@@ -1,0 +1,55 @@
+name: Bug report
+description: Something in BiasLens does not work as described
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. Do not paste API keys, service account JSON, or `.env` contents.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Web app (client/)
+        - Article pipeline (server/main.py)
+        - Bias or sentiment scoring
+        - Firebase / Firestore
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. 
+        2. 
+        3. 
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Node version, Python version, OS, and whether this is local or a host.
+      placeholder: Node 20, Python 3.12, local macOS
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Redact secrets before pasting.
+      render: shell
+    validations:
+      required: false
