@@ -1,181 +1,213 @@
 # BiasLens
 
-<div align="center">
-  <img src="/client/public/BiasLens.jpg" alt="BiasLens Logo" width="200" />
-  <h3>Uncovering media bias through data analysis</h3>
-</div>
+**See how the same story is told from different sides of the press.**
 
-## Overview
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Next.js](https://img.shields.io/badge/Next.js-15-black)](https://nextjs.org/)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB)](https://www.python.org/)
 
-BiasLens is a modern web application that helps users understand the political bias and sentiment of news articles across multiple sources. By aggregating content from various news outlets and applying natural language processing techniques, BiasLens provides users with insights into how different media sources cover the same topics from different perspectives.
+<p align="center">
+  <img src="client/public/BiasLens.jpg" alt="BiasLens logo" width="200" />
+</p>
+
+BiasLens collects headlines from several news APIs and RSS feeds, scores each item for sentiment and a coarse political lean, stores the results in Firebase Firestore, and shows them in a Next.js reader. You can search by keyword, filter by Left, Center, or Right, and switch between a flat list and a view grouped by source.
+
+This is a reading aid, not a verdict. Bias labels come from a fixed outlet map plus keyword counts. They are a starting point for comparison, not a measure of truth.
+
+## Contents
+
+- [Features](#features)
+- [Tech stack](#tech-stack)
+- [Getting started](#getting-started)
+- [Scripts](#scripts)
+- [Project structure](#project-structure)
+- [How analysis works](#how-analysis-works)
+- [Deployment](#deployment)
+- [Contributing](#contributing)
+- [Licence](#licence)
+- [Contact](#contact)
 
 ## Features
 
-- **Multi-source News Aggregation**: Collects articles from numerous news sources including NYT, The Guardian, CNN, Fox News, and more
-- **Political Bias Analysis**: Automatically classifies articles as Left-leaning, Right-leaning, or Centrist
-- **Sentiment Analysis**: Evaluates the emotional tone of each article (Positive, Negative, or Neutral)
-- **Interactive UI**: Modern, animated interface with multiple viewing options
-- **Search and Filter**: Find articles by keyword and filter by political orientation
-- **Responsive Design**: Optimized for all devices from mobile to desktop
+- Pulls articles from NewsAPI, The New York Times, The Guardian, MediaStack, Currents, GDELT, Google News RSS, and a CNN RSS feed
+- Labels each article Left, Center, or Right using a source table and keyword lists
+- Scores sentiment with NLTK VADER (about −1 to +1) and shows Positive, Neutral, or Negative
+- Search, bias filter, list view, and source-grouped view in the web UI
+- Article cards link out to the original story; `/articles/[id]` can also load one Firestore document
+- Web app manifest and icons for a basic installable front end
+- Batch upload of analysed articles into a Firestore `Articles` collection
 
-## Technology Stack
+## Tech stack
 
-### Frontend
-- **Framework**: Next.js with React
-- **State Management**: React Hooks
-- **Database Integration**: Firebase Firestore
-- **Styling**: Custom CSS with animations
-- **Deployment**: Vercel
+| Layer | What it uses |
+| --- | --- |
+| Web app | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS, custom CSS |
+| Data on the client | Firebase JS SDK, Firestore collection `Articles` |
+| Pipeline | Python script `server/main.py` |
+| NLP | NLTK (VADER, tokenizers), spaCy `en_core_web_sm` |
+| News access | `requests`, `feedparser`, provider APIs and public RSS |
+| Storage | Cloud Firestore via `firebase-admin` |
+| Hosting (intended) | Front end on Vercel or any Next.js host; pipeline as a scheduled job |
 
-### Backend
-- **Language**: Python
-- **Data Processing**: NLTK, spaCy for NLP
-- **Article Sources**: Multiple API integrations (NewsAPI, NYT, The Guardian, MediaStack, GDELT, etc.)
-- **Database**: Firebase Firestore
-- **Sentiment Analysis**: VADER (Valence Aware Dictionary and sEntiment Reasoner)
+`framer-motion` is listed in `client/package.json`. The current pages do not import it. Tailwind is loaded from `globals.css`; most of the home page is styled in `client/src/app/styles.css`.
 
-## Project Structure
+A Django 4.2 project lives under `server/server/` (`manage.py`, settings, WSGI/ASGI). It is a scaffold. The news pipeline does not go through Django views.
+
+## Getting started
+
+### Prerequisites
+
+- Node.js 20 (Next.js 15 does not support the Node 16 image in `client/Dockerfile`)
+- Python 3.10 or newer
+- A Firebase project with a Firestore database and a service account JSON file
+- API keys for the providers you want to call (GDELT and the RSS feeds do not need a key)
+
+There is no `server/requirements.txt` in this repository, even though `server/Dockerfile` expects one. Install the libraries the scripts import:
+
+```bash
+pip install requests python-dotenv feedparser nltk spacy firebase-admin
+python -m spacy download en_core_web_sm
+python -m nltk.downloader vader_lexicon punkt stopwords wordnet
+```
+
+`preprocessing.py` also expects the NLTK `stopwords` and `wordnet` data. Django is only needed if you run `manage.py`.
+
+### Front end
+
+```bash
+cd client
+npm install
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+The client reads Firebase settings from `client/src/app/lib/firebase.js`. It does **not** load `NEXT_PUBLIC_*` variables. To point a local copy at your own project, replace the config object in that file with values from the Firebase console. Do not commit new service-account files or private keys.
+
+An empty `Articles` collection shows “No articles found”. Run the pipeline (below) against the same Firebase project before expecting cards.
+
+`GET /api/articles` returns the same collection as JSON.
+
+### Pipeline
+
+From `server/`:
+
+```bash
+cd server
+```
+
+Create a `.env` file (gitignored). Use your own keys. Leave a variable empty to skip that provider; `main.py` catches fetch errors and continues.
+
+```bash
+NEWSAPI_KEY=
+NYT_KEY=
+GUARDIAN_KEY=
+MEDIASTACK_KEY=
+CURRENTS_KEY=
+```
+
+Place the Firebase service account JSON where `server/firebase/firebase_config.py` expects it (a path under `server/firebase/`). That filename pattern is gitignored. Do not commit the JSON file.
+
+The default query is the string `technology`, and the RSS URL is CNN’s edition feed. Both are set in `server/main.py`.
+
+```bash
+python main.py
+```
+
+The script writes `server/data/all_articles.json` and `server/data/analyzed_articles.json`, then uploads the analysed file to Firestore. Create the `server/data/` directory first if it is not there.
+
+## Scripts
+
+From `client/`:
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Next.js dev server with Turbopack |
+| `npm run build` | Production build |
+| `npm run start` | Serve the production build |
+| `npm run lint` | `next lint` |
+
+From `server/`:
+
+| Command | Purpose |
+| --- | --- |
+| `python main.py` | Fetch, analyse, and upload articles |
+| `python manage.py runserver` | Django scaffold only; no news API routes |
+
+## Project structure
 
 ```
 BiasLens/
-│
-├── client/                  # Frontend Next.js application
-│   ├── public/              # Static assets
-│   └── src/
-│       ├── app/             # Next.js app directory
-│       │   ├── lib/         # Firebase configuration
-│       │   ├── page.tsx     # Main application page
-│       │   └── styles.css   # Custom styling
-│
-├── server/                  # Python backend
-│   ├── api_scripts/         # API integrations for news sources
-│   ├── article_analyser.py  # NLP for sentiment and bias analysis
-│   ├── firebase/            # Firebase integration
-│   ├── data/                # JSON data storage
-│   └── main.py              # Main backend script
-│
-└── README.md                # Documentation
+├── client/                         # Next.js app
+│   ├── public/                     # Logo and static SVGs
+│   ├── src/app/
+│   │   ├── page.tsx                # Search, filter, list and grouped views
+│   │   ├── articles/[id]/page.js   # Single Firestore article
+│   │   ├── api/articles/route.js   # JSON list of articles
+│   │   ├── lib/firebase.js         # Firebase web config
+│   │   ├── components/             # JSON-LD helper
+│   │   ├── styles.css              # Home page styles
+│   │   ├── layout.tsx              # Metadata
+│   │   ├── manifest.ts             # Web app manifest
+│   │   ├── robots.ts
+│   │   └── sitemap.ts
+│   ├── Dockerfile                  # Node image; see Deployment notes
+│   └── package.json
+├── server/
+│   ├── main.py                     # Batch pipeline entry point
+│   ├── article_analyser.py         # VADER sentiment and bias labels
+│   ├── preprocessing.py            # Text cleaning helper (not called by main.py)
+│   ├── api_scripts/                # One module per news source
+│   ├── firebase/                   # Admin SDK init and Firestore upload
+│   ├── server/                     # Unused Django project package
+│   ├── manage.py
+│   └── Dockerfile                  # Expects requirements.txt, which is absent
+├── docker-compose.yml              # Present and empty
+├── docs/                           # Architecture, development, deployment
+├── LICENSE
+└── README.md
 ```
 
-## Setup and Installation
+## How analysis works
 
-### Prerequisites
-- Node.js (v14+)
-- Python (v3.7+)
-- Firebase account
+`article_analyser.py` does two things:
 
-### Frontend Setup
-1. Navigate to the client directory:
-   ```bash
-   cd client
-   ```
+1. **Source prior.** A dictionary maps well-known outlet names (CNN, Fox News, Reuters, BBC, and others) to Left, Right, or Center.
+2. **Keyword counts.** Separate left-leaning and right-leaning phrase lists are counted in the title and description. The higher count wins. If the counts tie, the source prior is kept. Unknown sources with no keyword signal are labeled Center.
 
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
+Sentiment uses VADER’s compound score:
 
-3. Create a `.env.local` file with your Firebase configuration:
-   ```
-   NEXT_PUBLIC_FIREBASE_API_KEY=your_api_key
-   NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=your_auth_domain
-   NEXT_PUBLIC_FIREBASE_PROJECT_ID=your_project_id
-   NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=your_storage_bucket
-   NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=your_messaging_sender_id
-   NEXT_PUBLIC_FIREBASE_APP_ID=your_app_id
-   ```
+- above 0.05 → Positive
+- below −0.05 → Negative
+- otherwise → Neutral
 
-4. Start the development server:
-   ```bash
-   npm run dev
-   ```
+The home page draws a bar from that score and a colour tag for the bias label. Cards link to `article.url` on the publisher’s site.
 
-### Backend Setup
-1. Navigate to the server directory:
-   ```bash
-   cd server
-   ```
+`preprocessing.py` lowercases text, strips URLs, tokenizes, and lemmatizes. Nothing in `main.py` imports it.
 
-2. Install Python dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
+## Deployment
 
-3. Create a `.env` file with your API keys:
-   ```
-   NEWSAPI_KEY=your_news_api_key
-   NYT_KEY=your_nyt_api_key
-   GUARDIAN_KEY=your_guardian_api_key
-   MEDIASTACK_KEY=your_mediastack_key
-   CURRENTS_KEY=your_currents_api_key
-   FIREBASE_SERVICE_ACCOUNT_KEY_PATH=path_to_your_firebase_service_account_key.json
-   ```
+The metadata in `client/src/app/layout.tsx` names `https://biaslens.com`. That hostname is not serving this app (it redirects to a domain marketplace). `client/next.config.ts` lists `https://biaslens.onrender.com` as an image domain; that host returns 404. Treat both as placeholders in source, not as a live demo.
 
-4. Download required NLP models:
-   ```bash
-   python -m spacy download en_core_web_sm
-   python -m nltk.downloader vader_lexicon punkt
-   ```
+A practical split:
 
-5. Run the data collection and analysis script:
-   ```bash
-   python main.py
-   ```
+- Build and host `client/` on Vercel, Netlify, or any Node host that can run Next.js 15. Set the Firebase web config to the project that holds `Articles`.
+- Run `python main.py` on a schedule (cron, GitHub Actions, or a worker) wherever the service account file and API keys are available. The filesystem on many free hosts is ephemeral, so Firestore is the store that matters; the JSON files under `server/data/` are intermediate output.
 
-## Usage
+`docker-compose.yml` is empty. The Dockerfiles are sketches: the client image uses Node 16, which is too old for this Next.js version, and the server image copies a `requirements.txt` that is not in the repo. Prefer the npm and pip commands above until those files are updated.
 
-1. **View Articles**: Browse the aggregated news articles on the home page
-2. **Search**: Use the search bar to find articles by keyword
-3. **Filter**: Select political orientation from the dropdown to filter articles
-4. **View Modes**: 
-   - List View: Traditional grid layout of all articles
-   - Grouped View: Articles organized by news source
+More detail is in [docs/deployment.md](docs/deployment.md), [docs/architecture.md](docs/architecture.md), and [docs/development.md](docs/development.md).
 
-## Political Bias Analysis
+## Contributing
 
-BiasLens determines political bias through:
+Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Security reports go through [SECURITY.md](SECURITY.md), not public issues.
 
-1. Source-based analysis (known political leanings of publications)
-2. Content analysis (keyword detection for politically charged terms)
-3. Contextual understanding (analyzing rhetoric and framing)
+## Licence
 
-The system classifies content as:
-- **Left**: Progressive/liberal perspective
-- **Center**: Balanced/neutral perspective
-- **Right**: Conservative perspective
+MIT. Copyright (c) 2026 Humza Butt. See [LICENSE](LICENSE).
 
-## Sentiment Analysis
+## Contact
 
-Article sentiment is rated on a scale from -1 (extremely negative) to +1 (extremely positive) and categorized as:
-- **Positive**: Upbeat, optimistic, or favorable coverage
-- **Negative**: Critical, pessimistic, or unfavorable coverage  
-- **Neutral**: Balanced or factual reporting without strong emotion
+Humza Butt — GitHub [@Hum2a](https://github.com/Hum2a) — repository [Hum2a/BiasLens](https://github.com/Hum2a/BiasLens).
 
-## Development
-
-### Building for Production
-
-#### Frontend
-```bash
-cd client
-npm run build
-```
-
-#### Deployment
-The front-end can be deployed on Vercel, Netlify, or any other Next.js compatible hosting service.
-
-The back-end is designed to run as a scheduled task to periodically update the article database.
-
-## Contribution
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-## License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## Acknowledgments
-
-- News data provided by various public APIs
-- Sentiment analysis powered by NLTK's VADER
-- Political bias detection using custom NLP techniques 
+Questions about using the project: [SUPPORT.md](SUPPORT.md).
