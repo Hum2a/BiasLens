@@ -16,6 +16,8 @@
 
 Invalid date/spectrum values return `400 VALIDATION_ERROR`. Responses include `query` with the parsed `text`, `sourceId`, `since`, `until`, `spectrum` for transparency. UI keeps recent searches only in browser `localStorage` (no analytics/tracking; clearable).
 
+Text queries use AND semantics across headline, summary, topic and source fields. Search responses include `sort` (`relevance` default with text, or `recency`/`spread`) and per-item `match: { terms, fields: [{ field, terms }], score }` explaining what matched; pass `sort=relevance|recency|spread` to `search_stories` or the feed for deterministic ordering. `sourceId` also accepts a comma-separated list (e.g. `bbc-news,the-independent`) for multi-outlet beat bundles.
+
 When `search_stories` or the feed returns zero items, the response includes `recovery: { suggestions: [{ clusterId, storyId, headline, sourceName }], fallbackRecent: boolean }`. Suggestions are the three nearest clusters by token/prefix/edit-distance-1 match; `fallbackRecent: true` means no close match and the most recent active stories are suggested instead. Agents should retry with a suggestion headline keyword or relax filters.
 
 ## Quickstart: zero to first sandbox meme in ~10 minutes

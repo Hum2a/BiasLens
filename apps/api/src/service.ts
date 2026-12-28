@@ -20,7 +20,7 @@ import {
   validateCaption,
   checkNeutralVoice,
 } from "@biaslens/shared";
-import { buildMemeBrief, rankClusters, effectiveWeights } from "@biaslens/core";
+import { buildMemeBrief, rankClusters, effectiveWeights, explainClusterMatch } from "@biaslens/core";
 import { buildSourceMaps, validateRegistry } from "@biaslens/ingestion";
 import { sha256Hex, idFromHash } from "@biaslens/core";
 import { ApiError, validationError } from "./errors";
@@ -321,6 +321,21 @@ export class BiasLensService {
     };
   }
 
+  /** Deterministic result ordering shared by search + feed (PRJ-5986). */
+  private sortSearchCandidates<T extends { cluster: StoryCluster; match?: { score: number } | null; rank?: number }>(cands: T[], sort: string): T[] {
+    const byId = (a: T, b: T) => a.cluster.id.localeCompare(b.cluster.id);
+    if (sort === "relevance") {
+      return cands.sort((a, b) => (b.match?.score ?? 0) - (a.match?.score ?? 0) || b.cluster.lastSeenAt.localeCompare(a.cluster.lastSeenAt) || byId(a, b));
+    }
+    if (sort === "recency") {
+      return cands.sort((a, b) => b.cluster.lastSeenAt.localeCompare(a.cluster.lastSeenAt) || byId(a, b));
+    }
+    if (sort === "spread") {
+      return cands.sort((a, b) => b.cluster.bias.spread - a.cluster.bias.spread || b.cluster.lastSeenAt.localeCompare(a.cluster.lastSeenAt) || byId(a, b));
+    }
+    return cands;
+  }
+
   async searchStories(raw: unknown, _auth: AuthContext | null = null) {
     const q = this.parse(SearchQuerySchema, raw);
     const mode: Mode = q.mode ?? "compact";
@@ -329,57 +344,73 @@ export class BiasLensService {
     const clusters = await this.store.listClusters();
     const allStories = await this.store.listStories();
     const storyById = new Map(allStories.map((s) => [s.id, s]));
-    const clusterById = new Map(clusters.map((c) => [c.id, c]));
     const { filters, parsed: parsedQuery } = this.applySearchSyntax({ ...q } as Record<string, unknown>);
-    let orderedIds: string[];
-    if (q.preset) {
-      const ranked = rankClusters({ clusters, storiesById: storyById, preset: q.preset, filters: filters as any, sourceNameBySource: this.maps.sourceNameBySource, trustTierBySource: this.maps.trustTierBySource, now: this.now() });
-      orderedIds = ranked.items.map((i) => i.clusterId);
-    } else {
-      const filtered = clusters.filter((c) => {
-        if (c.lifecycle === "takedown" || c.lifecycle === "quarantined") return false;
+    const f = filters as any;
+    const text = parsedQuery.text;
+    type Cand = { cluster: StoryCluster; match: ReturnType<typeof explainClusterMatch>; rank?: number };
+    let cands: Cand[] = clusters
+      .filter((c) => c.lifecycle !== "takedown" && c.lifecycle !== "quarantined")
+      .filter((c) => {
+        if (f.topic && !c.topics.map((t) => t.toLowerCase()).includes(String(f.topic).toLowerCase())) return false;
+        if (f.sourceId) {
+          const wanted = String(f.sourceId).split(",").map((s) => s.trim()).filter(Boolean);
+          if (wanted.length > 0 && !wanted.some((id) => c.sourceIds.includes(id))) return false;
+        }
+        if (f.lifecycle && c.lifecycle !== f.lifecycle) return false;
+        if (f.minBias !== undefined && c.bias.median < f.minBias) return false;
+        if (f.maxBias !== undefined && c.bias.median > f.maxBias) return false;
+        if (f.minMeme !== undefined && (c.scores?.memeability ?? 0) < f.minMeme) return false;
+        if (f.maxRisk !== undefined && (c.scores?.risk ?? 0) > f.maxRisk) return false;
+        if (f.since && c.lastSeenAt < new Date(f.since).toISOString()) return false;
+        if (f.until && c.firstSeenAt > new Date(f.until).toISOString()) return false;
         return true;
+      })
+      .map((cluster) => {
+        const members = cluster.articleIds.map((id) => storyById.get(id)).filter((s): s is Story => Boolean(s));
+        const match = text ? explainClusterMatch(cluster, members, text, this.maps.sourceNameBySource) : null;
+        if (text && !match) return null;
+        return { cluster, match };
+      })
+      .filter((x): x is Cand => Boolean(x));
+    let sortMode: string = q.sort ?? (text ? "relevance" : "recency");
+    if (q.preset) {
+      const ranked = rankClusters({
+        clusters: cands.map((c) => c.cluster),
+        storiesById: storyById,
+        preset: q.preset,
+        filters: { ...(filters as any), q: undefined } as any,
+        sourceNameBySource: this.maps.sourceNameBySource,
+        trustTierBySource: this.maps.trustTierBySource,
+        now: this.now(),
       });
-      orderedIds = filtered
-        .filter((c) => {
-          const f = filters as any;
-          if (f.topic && !c.topics.map((t) => t.toLowerCase()).includes(String(f.topic).toLowerCase())) return false;
-          if (f.sourceId && !c.sourceIds.includes(f.sourceId)) return false;
-          if (f.lifecycle && c.lifecycle !== f.lifecycle) return false;
-          if (f.minBias !== undefined && c.bias.median < f.minBias) return false;
-          if (f.maxBias !== undefined && c.bias.median > f.maxBias) return false;
-          if (f.minMeme !== undefined && (c.scores?.memeability ?? 0) < f.minMeme) return false;
-          if (f.maxRisk !== undefined && (c.scores?.risk ?? 0) > f.maxRisk) return false;
-          if (f.since && c.lastSeenAt < new Date(f.since).toISOString()) return false;
-          if (f.until && c.firstSeenAt > new Date(f.until).toISOString()) return false;
-          if (f.q) {
-            const needle = String(f.q).toLowerCase();
-            if (!c.representativeHeadline.toLowerCase().includes(needle) && !c.summary.toLowerCase().includes(needle)) return false;
-          }
-          return true;
-        })
-        .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt) || a.id.localeCompare(b.id))
-        .map((c) => c.id);
+      const order = new Map(ranked.items.map((it, idx) => [it.clusterId, idx]));
+      cands = cands.filter((c) => order.has(c.cluster.id)).map((c) => ({ ...c, rank: order.get(c.cluster.id) ?? 0 }));
+      if (!q.sort) {
+        sortMode = "preset";
+        cands.sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
+      }
     }
-    const total = orderedIds.length;
-    const pageIds = orderedIds.slice(offset, offset + limit);
+    if (sortMode !== "preset") this.sortSearchCandidates(cands, sortMode);
+    const total = cands.length;
+    const page = cands.slice(offset, offset + limit);
     const items = [];
-    for (const cid of pageIds) {
-      const cluster = clusterById.get(cid);
-      if (!cluster) continue;
+    for (const cand of page) {
+      const cluster = cand.cluster;
       const story = storyById.get(cluster.representativeArticleId);
       if (!story) continue;
       items.push({
         story: this.storyView(story, mode),
         cluster: this.clusterView(cluster, mode),
         claim: await this.activeClaimView(story.id),
+        ...(cand.match ? { match: cand.match } : {}),
       });
     }
-    const nextOffset = offset + pageIds.length;
+    const nextOffset = offset + page.length;
     const response: Record<string, unknown> = {
       items,
       total,
       limit,
+      sort: sortMode,
       nextCursor: nextOffset < total ? this.encodeCursor(nextOffset) : null,
       query: { text: parsedQuery.text, ...(parsedQuery.sourceId ? { sourceId: parsedQuery.sourceId } : {}), ...(parsedQuery.since ? { since: parsedQuery.since } : {}), ...(parsedQuery.until ? { until: parsedQuery.until } : {}), ...(parsedQuery.spectrum ? { spectrum: parsedQuery.spectrum } : {}), ...(parsedQuery.minBias !== undefined ? { minBias: parsedQuery.minBias } : {}), ...(parsedQuery.maxBias !== undefined ? { maxBias: parsedQuery.maxBias } : {}) },
     };
@@ -811,6 +842,13 @@ export class BiasLensService {
       if (raw[k] !== undefined && raw[k] !== "") filters[k] = raw[k];
     }
     const { parsed: parsedQuery } = this.applySearchSyntax(filters);
+    let explicitSort: string | null = null;
+    if (raw.sort !== undefined && raw.sort !== "") {
+      if (!["relevance", "recency", "spread"].includes(String(raw.sort))) {
+        throw new ApiError(400, "VALIDATION_ERROR", "sort must be relevance, recency or spread");
+      }
+      explicitSort = String(raw.sort);
+    }
     let weights: Record<string, number> | undefined;
     if (raw.weights !== undefined && raw.weights !== "") {
       try {
@@ -834,8 +872,10 @@ export class BiasLensService {
       if (!cluster) continue;
       const members = cluster.articleIds.map((id) => storyById.get(id)).filter((s): s is Story => Boolean(s));
       const story = members.find((m) => m.id === item.storyId) ?? members[0];
+      const match = parsedQuery.text ? explainClusterMatch(cluster, members, parsedQuery.text, this.maps.sourceNameBySource) : null;
       items.push({
         ...item,
+        ...(match ? { match } : {}),
         summary: cluster.summary,
         confidence: cluster.confidence,
         bias: cluster.bias,
@@ -853,12 +893,30 @@ export class BiasLensService {
         attribution: story?.rights.attributionText ?? this.sourceName(story?.sourceId ?? ""),
       });
     }
+    // Search/result sort controls (PRJ-5986): default is relevance when a text query is present.
+    const effectiveSort = explicitSort ?? (parsedQuery.text ? "relevance" : null);
+    if (effectiveSort === "relevance") {
+      items.sort((a, b) => (((b as any).match?.score ?? 0) - ((a as any).match?.score ?? 0)) || a.rank - b.rank || a.clusterId.localeCompare(b.clusterId));
+    } else if (effectiveSort === "recency") {
+      items.sort((a, b) => {
+        const ta = a.publishedAt ? Date.parse(a.publishedAt) : NaN;
+        const tb = b.publishedAt ? Date.parse(b.publishedAt) : NaN;
+        const fa = Number.isFinite(ta);
+        const fb = Number.isFinite(tb);
+        if (fa && fb && tb !== ta) return tb - ta;
+        if (fa !== fb) return fa ? -1 : 1;
+        return a.rank - b.rank || a.clusterId.localeCompare(b.clusterId);
+      });
+    } else if (effectiveSort === "spread") {
+      items.sort((a, b) => b.bias.spread - a.bias.spread || a.rank - b.rank || a.clusterId.localeCompare(b.clusterId));
+    }
     const response: Record<string, unknown> = {
       preset,
       weights: ranked.ranked.weights,
       presetVersion: ranked.ranked.presetVersion,
       generatedAt: this.now().toISOString(),
       excludedCount: ranked.ranked.excludedCount,
+      sort: effectiveSort ?? "preset",
       query: { text: parsedQuery.text, ...(parsedQuery.sourceId ? { sourceId: parsedQuery.sourceId } : {}), ...(parsedQuery.since ? { since: parsedQuery.since } : {}), ...(parsedQuery.until ? { until: parsedQuery.until } : {}), ...(parsedQuery.spectrum ? { spectrum: parsedQuery.spectrum } : {}) },
       items,
     };

@@ -9,8 +9,23 @@ import {
   lifecycleLabel,
   maskOutletName,
   riskTier,
+  applyPortableImport,
+  buildPortableBundle,
+  highlightParts,
+  previewPortableImport,
   type FeedItem,
+  type PortableImportPreview,
+  type PortableState,
 } from "./lib";
+
+function HighlightedText({ text, terms }: { text: string; terms?: string[] | null }) {
+  const parts = highlightParts(text, terms ?? []);
+  return (
+    <>
+      {parts.map((p, i) => (p.hit ? <mark key={i} className="search-hit">{p.text}</mark> : <span key={i}>{p.text}</span>))}
+    </>
+  );
+}
 
 export function Spectrum({
   bias,
@@ -126,9 +141,14 @@ export function RiverCard({
       </div>
       <h2 className="card__headline" id={`headline-${item.storyId}`}>
         <a href={item.url} target="_blank" rel="noopener noreferrer">
-          {item.headline}
+          <HighlightedText text={item.headline} terms={item.match?.terms} />
         </a>
       </h2>
+      {item.match && (
+        <p className="card__match" aria-label={`Search match explanation: matched in ${item.match.fields.map((f) => f.field).join(", ")}`}>
+          Matched in {item.match.fields.map((f) => f.field).join(" + ")} · relevance {item.match.score}
+        </p>
+      )}
       <p className="card__provenance">
         <span className="card__source">{item.sourceName}</span>
         <span aria-hidden="true"> · </span>
@@ -138,7 +158,9 @@ export function RiverCard({
         <span aria-hidden="true"> · </span>
         <span title="When BiasLens fetched the feed item">Fetched {formatClock(item.computedAt)}</span>
       </p>
-      <p className="card__summary">{item.summary}</p>
+      <p className="card__summary">
+        <HighlightedText text={item.summary} terms={item.match?.terms} />
+      </p>
 
       <div className="card__scores">
         <ScoreChip label="Meme potential" value={item.scores.memeability} suffix="/100" tone="accent" />
@@ -499,20 +521,25 @@ export function Onboarding({ onDismiss }: { onDismiss: () => void }) {
 
 export function SavedLibrary({
   savedIds,
+  searchHistory,
+  hiddenSources,
   onRemove,
   onClear,
-  onImport,
+  onImportBundle,
   onBack,
 }: {
   savedIds: string[];
+  searchHistory: string[];
+  hiddenSources: string[];
   onRemove: (id: string) => void;
   onClear: () => void;
-  onImport: (ids: string[]) => void;
+  onImportBundle: (next: PortableState) => void;
   onBack: () => void;
 }) {
   const [items, setItems] = useState<any[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [preview, setPreview] = useState<PortableImportPreview | null>(null);
 
   useEffect(() => {
     if (savedIds.length === 0) {
@@ -548,24 +575,35 @@ export function SavedLibrary({
     a.click();
     URL.revokeObjectURL(url);
   };
-  const exportJson = () => download("biaslens-saved.json", JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), savedClusterIds: savedIds }, null, 2), "application/json");
+  const exportJson = () => {
+    const bundle = buildPortableBundle({ savedIds, searchHistory, hiddenSources });
+    download("biaslens-saved.json", JSON.stringify(bundle, null, 2), "application/json");
+    setStatus(`Exported ${bundle.savedClusterIds.length} saved item(s), ${bundle.searchHistory.length} search(es), ${bundle.hiddenSources.length} hidden source(s).`);
+  };
   const exportMarkdown = () => {
     const lines = ["# BiasLens saved headlines", "", ...(items ?? []).filter((x) => x.ok && x.story).map((x) => `- [${x.story.title}](${x.story.url}) — ${x.story.sourceName ?? x.story.sourceId} (\`${x.story.id}\`)`)];
+    if (searchHistory.length > 0) lines.push("", "## Saved searches", "", ...searchHistory.map((s) => `- ${s}`));
     download("biaslens-saved.md", lines.join("\n") + "\n", "text/markdown");
   };
-  const importFile = async (file: File | null) => {
+  const chooseImport = async (file: File | null) => {
     if (!file) return;
     try {
       const text = await file.text();
       const parsed = JSON.parse(text);
-      const raw = Array.isArray(parsed) ? parsed : parsed.savedClusterIds ?? parsed.ids;
-      if (!Array.isArray(raw)) throw new Error("File must contain savedClusterIds array");
-      const ids = raw.filter((x: unknown): x is string => typeof x === "string").slice(0, 500);
-      onImport(ids);
-      setStatus(`Imported ${ids.length} saved item${ids.length === 1 ? "" : "s"}.`);
+      const p = previewPortableImport(parsed, { savedIds, searchHistory, hiddenSources });
+      setPreview(p);
+      setStatus(`Preview ready for ${file.name}: review duplicates before importing.`);
     } catch (e) {
+      setPreview(null);
       setStatus(`Import failed: ${(e as Error).message}`);
     }
+  };
+  const confirmImport = () => {
+    if (!preview) return;
+    const merged = applyPortableImport(preview, { savedIds, searchHistory, hiddenSources });
+    onImportBundle(merged);
+    setStatus(`Imported ${preview.newSavedIds.length} new saved item(s) (${preview.duplicateSavedIds.length} duplicate(s) skipped), ${preview.newSearchHistory.length} new search(es), ${preview.newHiddenSources.length} hidden source(s).`);
+    setPreview(null);
   };
 
   return (
@@ -573,7 +611,7 @@ export function SavedLibrary({
       <div className="panel__head">
         <div>
           <p className="eyebrow">Your library · stored in this browser only</p>
-          <h2 id="saved-library-title">Saved headlines &amp; clusters ({savedIds.length})</h2>
+          <h2 id="saved-library-title">Saved headlines &amp; queues ({savedIds.length})</h2>
         </div>
         <div className="card__actions">
           <button type="button" className="btn btn--ghost" onClick={onBack}>
@@ -582,15 +620,18 @@ export function SavedLibrary({
         </div>
       </div>
       <div className="card__actions">
-        <button type="button" className="btn btn--ghost" onClick={exportJson} disabled={savedIds.length === 0}>
-          Export JSON
+        <button type="button" className="btn btn--ghost" onClick={exportJson}>
+          Export bundle (JSON)
         </button>
         <button type="button" className="btn btn--ghost" onClick={exportMarkdown} disabled={!items || items.length === 0}>
           Export markdown
         </button>
+        <a className="btn btn--ghost" href="/api/v1/sources/opml" download="biaslens-sources.opml">
+          Export followed sources (OPML)
+        </a>
         <label className="btn btn--ghost">
-          Import JSON
-          <input type="file" accept="application/json,.json" hidden onChange={(e) => void importFile(e.target.files?.[0] ?? null)} />
+          Import bundle (JSON)
+          <input type="file" accept="application/json,.json" hidden onChange={(e) => void chooseImport(e.target.files?.[0] ?? null)} />
         </label>
         <button
           type="button"
@@ -609,6 +650,41 @@ export function SavedLibrary({
           {status}
         </p>
       )}
+      {preview && (
+        <div className="portable-preview" role="region" aria-label="Import preview">
+          <h3>Import preview (nothing applied yet)</h3>
+          <ul>
+            <li>
+              Saved items: <strong>{preview.newSavedIds.length}</strong> new, <strong>{preview.duplicateSavedIds.length}</strong> duplicate(s) already saved
+            </li>
+            <li>
+              Searches: <strong>{preview.newSearchHistory.length}</strong> new, <strong>{preview.duplicateSearchHistory.length}</strong> duplicate(s)
+            </li>
+            <li>
+              Hidden sources: <strong>{preview.newHiddenSources.length}</strong> new, <strong>{preview.duplicateHiddenSources.length}</strong> duplicate(s)
+            </li>
+            {preview.invalidCount > 0 && <li>{preview.invalidCount} invalid/oversized entr{preview.invalidCount === 1 ? "y" : "ies"} ignored</li>}
+          </ul>
+          {preview.newSavedIds.length > 0 && (
+            <p className="panel__meta">
+              New saved IDs: <code>{preview.newSavedIds.slice(0, 8).join(", ")}{preview.newSavedIds.length > 8 ? "…" : ""}</code>
+            </p>
+          )}
+          {preview.duplicateSavedIds.length > 0 && (
+            <p className="panel__meta">
+              Duplicates skipped: <code>{preview.duplicateSavedIds.slice(0, 8).join(", ")}{preview.duplicateSavedIds.length > 8 ? "…" : ""}</code>
+            </p>
+          )}
+          <div className="card__actions">
+            <button type="button" className="btn btn--primary" onClick={confirmImport}>
+              Confirm import
+            </button>
+            <button type="button" className="btn btn--ghost" onClick={() => setPreview(null)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
       {error && (
         <div className="state state--error" role="alert">
           Could not load saved stories: {error}
@@ -618,7 +694,7 @@ export function SavedLibrary({
       {!error && items && items.length === 0 && (
         <div className="state state--empty">
           <h2>Nothing saved yet</h2>
-          <p>Use the ☆ Save button on any river card (or import a BiasLens saved JSON file) to build your library.</p>
+          <p>Use the ☆ Save button on any river card (or import a BiasLens saved JSON bundle) to build your library.</p>
         </div>
       )}
       {!error && items && items.length > 0 && (

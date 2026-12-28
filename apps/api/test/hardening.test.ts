@@ -191,6 +191,79 @@ describe("inline search query syntax (PRJ-5990)", () => {
     expect(ok.json.items.length).toBeGreaterThan(0);
     expect(ok.json.recovery).toBeUndefined();
   });
+
+  it("explains search matches and applies deterministic sort orders (PRJ-5986)", async () => {
+    const { req } = await setup();
+    const q = encodeURIComponent("the");
+    const rel = await req("GET", `/api/v1/stories?q=${q}&sort=relevance&limit=50`);
+    expect(rel.status).toBe(200);
+    expect(rel.json.sort).toBe("relevance");
+    expect(rel.json.items.length).toBeGreaterThan(1);
+    const relScores = rel.json.items.map((it: any) => it.match.score);
+    expect([...relScores].sort((a, b) => b - a)).toEqual(relScores);
+    for (const it of rel.json.items) {
+      expect(it.match.terms).toEqual(["the"]);
+      expect(it.match.fields.length).toBeGreaterThan(0);
+      expect(["headline", "summary", "topic", "source"]).toContain(it.match.fields[0].field);
+    }
+    // Deterministic repeat
+    const rel2 = await req("GET", `/api/v1/stories?q=${q}&sort=relevance&limit=50`);
+    expect(rel2.json.items.map((i: any) => i.cluster.id)).toEqual(rel.json.items.map((i: any) => i.cluster.id));
+
+    const recent = await req("GET", `/api/v1/stories?q=${q}&sort=recency&limit=50`);
+    expect(recent.json.sort).toBe("recency");
+    const seen = recent.json.items.map((it: any) => it.cluster.lastSeenAt);
+    expect([...seen].sort((a, b) => b.localeCompare(a))).toEqual(seen);
+
+    const spread = await req("GET", `/api/v1/stories?q=${q}&sort=spread&limit=50`);
+    expect(spread.json.sort).toBe("spread");
+    const spreads = spread.json.items.map((it: any) => it.cluster.bias.spread);
+    expect([...spreads].sort((a, b) => b - a)).toEqual(spreads);
+
+    const defaultSort = await req("GET", `/api/v1/stories?q=${q}&limit=50`);
+    expect(defaultSort.json.sort).toBe("relevance");
+    const bad = await req("GET", `/api/v1/stories?q=${q}&sort=sideways`);
+    expect(bad.status).toBe(400);
+
+    // Topic/summary matches are labelled and term matching is AND semantics
+    const topic = await req("GET", `/api/v1/stories?q=${encodeURIComponent("weird")}&sort=relevance&limit=50`);
+    expect(topic.status).toBe(200);
+    if (topic.json.items.length > 0) {
+      expect(topic.json.items[0].match.terms).toContain("weird");
+      expect(topic.json.items[0].match.fields.some((f: any) => f.field === "topic" || f.field === "headline" || f.field === "source")).toBe(true);
+    }
+    const none = await req("GET", `/api/v1/stories?q=${encodeURIComponent("cat zzzzzz")}`);
+    expect(none.json.items.length).toBe(0);
+  });
+
+  it("sorts and explains feed results, supports multi-source beat bundles (PRJ-5986/5988)", async () => {
+    const { req } = await setup();
+    const q = encodeURIComponent("cat");
+    const feed = await req("GET", `/api/v1/feed?q=${q}&sort=recency`);
+    expect(feed.status).toBe(200);
+    expect(feed.json.sort).toBe("recency");
+    expect(feed.json.items.length).toBeGreaterThan(0);
+    expect(feed.json.items[0].match.terms).toContain("cat");
+    const defaultFeed = await req("GET", `/api/v1/feed?q=${q}`);
+    expect(defaultFeed.json.sort).toBe("relevance");
+    const plain = await req("GET", `/api/v1/feed`);
+    expect(plain.json.sort).toBe("preset");
+    const badSort = await req("GET", `/api/v1/feed?sort=nope`);
+    expect(badSort.status).toBe(400);
+
+    const multi = await req("GET", `/api/v1/feed?sourceId=${encodeURIComponent("bbc-news,the-guardian")}`);
+    expect(multi.status).toBe(200);
+    expect(multi.json.items.length).toBeGreaterThan(0);
+    for (const it of multi.json.items) {
+      expect(it.otherHeadlines.length + 1).toBeGreaterThan(0);
+    }
+    const searchMulti = await req("GET", `/api/v1/stories?sourceId=${encodeURIComponent("bbc-news,the-guardian")}&limit=50`);
+    expect(searchMulti.status).toBe(200);
+    expect(searchMulti.json.items.length).toBeGreaterThan(0);
+    for (const it of searchMulti.json.items) {
+      expect(it.cluster.sourceIds.some((id: string) => id === "bbc-news" || id === "the-guardian")).toBe(true);
+    }
+  });
 });
 
 describe("OPML source bundle export (PRJ-5504)", () => {

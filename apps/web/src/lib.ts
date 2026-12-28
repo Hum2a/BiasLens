@@ -40,6 +40,166 @@ export interface FeedItem {
   } | null;
   rights: { licenceStatus: string; excerptLimit: number; imageRights: string; paywall: boolean; attributionText?: string } | null;
   attribution: string;
+  /** Search match explanation when a text query is active (PRJ-5986). */
+  match?: { terms: string[]; fields: { field: string; terms: string[] }[]; score: number } | null;
+}
+
+export interface HighlightPart {
+  text: string;
+  hit: boolean;
+}
+
+/** Split text into highlighted/non-highlighted parts for matched search terms (PRJ-5986). */
+export function highlightParts(text: string, terms: string[] | null | undefined): HighlightPart[] {
+  if (!text) return [{ text: "", hit: false }];
+  const clean = [...new Set((terms ?? []).map((t) => String(t).trim().toLowerCase()).filter((t) => t.length >= 2))];
+  if (clean.length === 0) return [{ text, hit: false }];
+  const escaped = clean.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).sort((a, b) => b.length - a.length);
+  const rx = new RegExp(`(${escaped.join("|")})`, "gi");
+  const parts: HighlightPart[] = [];
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = rx.exec(text))) {
+    if (m.index > last) parts.push({ text: text.slice(last, m.index), hit: false });
+    parts.push({ text: m[0], hit: true });
+    last = m.index + m[0].length;
+    if (m[0].length === 0) rx.lastIndex++;
+  }
+  if (last < text.length) parts.push({ text: text.slice(last), hit: false });
+  return parts.length > 0 ? parts : [{ text, hit: false }];
+}
+
+export interface BeatBundle {
+  id: string;
+  label: string;
+  description: string;
+  preset: string;
+  topic?: string;
+  sourceId?: string;
+  q?: string;
+  minMeme?: number;
+  hideRisky?: boolean;
+}
+
+/** One-tap beat presets bundling topic + sources + ranking preset (PRJ-5988). Signed-out safe. */
+export const BEATS: BeatBundle[] = [
+  { id: "politics", label: "Politics", description: "Balanced ranking, politics & government coverage.", preset: "balanced", topic: "politics" },
+  { id: "tech", label: "Tech", description: "Balanced ranking, technology & science desk coverage.", preset: "balanced", topic: "tech" },
+  { id: "sport", label: "Sport", description: "Balanced ranking, sport coverage.", preset: "balanced", topic: "sport" },
+  {
+    id: "local",
+    label: "Local",
+    description: "UK local/regional outlets (BBC, Independent, Evening Standard, Metro) with Deep dive ranking.",
+    preset: "deep-dive",
+    sourceId: "bbc-news,the-independent,evening-standard,metro",
+  },
+  { id: "weird", label: "Weird", description: "Meme-hunt ranking, weird & offbeat stories.", preset: "meme-hunt", topic: "weird" },
+];
+
+export function findBeat(id: string | null | undefined): BeatBundle | undefined {
+  return BEATS.find((b) => b.id === id);
+}
+
+export interface PortableBundle {
+  version: 2;
+  exportedAt: string;
+  savedClusterIds: string[];
+  searchHistory: string[];
+  hiddenSources: string[];
+}
+
+export interface PortableState {
+  savedIds: string[];
+  searchHistory: string[];
+  hiddenSources: string[];
+}
+
+/** Build a portable export of saved items, searches and hidden sources (PRJ-5998). */
+export function buildPortableBundle(state: PortableState, now: Date = new Date()): PortableBundle {
+  return {
+    version: 2,
+    exportedAt: now.toISOString(),
+    savedClusterIds: [...new Set(state.savedIds)].slice(0, 500),
+    searchHistory: [...new Set(state.searchHistory)].slice(0, 20),
+    hiddenSources: [...new Set(state.hiddenSources)].slice(0, 200),
+  };
+}
+
+function readStringArray(raw: unknown, max: number): { values: string[]; invalid: number } {
+  if (!Array.isArray(raw)) return { values: [], invalid: raw === undefined || raw === null ? 0 : 1 };
+  const values: string[] = [];
+  let invalid = 0;
+  for (const item of raw) {
+    if (typeof item !== "string") {
+      invalid++;
+      continue;
+    }
+    const t = item.trim();
+    if (!t || t.length > 80) {
+      invalid++;
+      continue;
+    }
+    if (!values.includes(t)) values.push(t);
+    if (values.length >= max) break;
+  }
+  return { values, invalid };
+}
+
+export interface PortableImportPreview {
+  bundle: PortableBundle;
+  newSavedIds: string[];
+  duplicateSavedIds: string[];
+  newSearchHistory: string[];
+  duplicateSearchHistory: string[];
+  newHiddenSources: string[];
+  duplicateHiddenSources: string[];
+  invalidCount: number;
+}
+
+/** Parse an exported bundle (or legacy ID array) and preview new vs duplicate items before importing (PRJ-5998). */
+export function previewPortableImport(raw: unknown, current: PortableState): PortableImportPreview {
+  let savedRaw: unknown;
+  let historyRaw: unknown;
+  let hiddenRaw: unknown;
+  if (Array.isArray(raw)) {
+    savedRaw = raw;
+  } else if (raw && typeof raw === "object") {
+    const o = raw as Record<string, unknown>;
+    savedRaw = o.savedClusterIds ?? o.savedIds ?? o.ids ?? [];
+    historyRaw = o.searchHistory;
+    hiddenRaw = o.hiddenSources;
+  } else {
+    savedRaw = [];
+  }
+  const saved = readStringArray(savedRaw, 500);
+  const history = readStringArray(historyRaw, 20);
+  const hidden = readStringArray(hiddenRaw, 200);
+  const split = (values: string[], existing: string[]) => {
+    const existingSet = new Set(existing);
+    return { fresh: values.filter((v) => !existingSet.has(v)), dup: values.filter((v) => existingSet.has(v)) };
+  };
+  const s = split(saved.values, current.savedIds);
+  const h = split(history.values, current.searchHistory);
+  const d = split(hidden.values, current.hiddenSources);
+  return {
+    bundle: { version: 2, exportedAt: new Date().toISOString(), savedClusterIds: saved.values, searchHistory: history.values, hiddenSources: hidden.values },
+    newSavedIds: s.fresh,
+    duplicateSavedIds: s.dup,
+    newSearchHistory: h.fresh,
+    duplicateSearchHistory: h.dup,
+    newHiddenSources: d.fresh,
+    duplicateHiddenSources: d.dup,
+    invalidCount: saved.invalid + history.invalid + hidden.invalid,
+  };
+}
+
+/** Merge a previewed import into current local state without duplicating entries. */
+export function applyPortableImport(preview: PortableImportPreview, current: PortableState): PortableState {
+  return {
+    savedIds: [...new Set([...current.savedIds, ...preview.newSavedIds])].slice(0, 500),
+    searchHistory: [...preview.newSearchHistory, ...current.searchHistory].slice(0, 20),
+    hiddenSources: [...new Set([...current.hiddenSources, ...preview.newHiddenSources])].slice(0, 200),
+  };
 }
 
 export interface RecoverySuggestion {
@@ -186,6 +346,7 @@ export function buildFeedQuery(opts: {
   minMeme?: number;
   hideRisky?: boolean;
   weights?: Record<string, number> | null;
+  sort?: string | null;
 }): string {
   const p = new URLSearchParams();
   p.set("preset", opts.preset);
@@ -195,6 +356,7 @@ export function buildFeedQuery(opts: {
   if (opts.minMeme && opts.minMeme > 0) p.set("minMeme", String(opts.minMeme));
   if (opts.hideRisky) p.set("maxRisk", "59");
   if (opts.weights) p.set("weights", JSON.stringify(opts.weights));
+  if (opts.sort) p.set("sort", opts.sort);
   return p.toString();
 }
 

@@ -47,6 +47,73 @@ export interface SearchFilters {
   lifecycle?: string;
 }
 
+export type MatchField = "headline" | "summary" | "topic" | "source";
+
+export interface MatchExplanation {
+  terms: string[];
+  fields: { field: MatchField; terms: string[] }[];
+  score: number;
+}
+
+/** Lowercase query terms for AND-matching (PRJ-5986); punctuation treated as separators. */
+export function queryTerms(q: string | undefined): string[] {
+  if (!q) return [];
+  const words = q
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .split(/\s+/)
+    .filter((t) => t.length >= 2);
+  return [...new Set(words)].slice(0, 12);
+}
+
+/** Explain why a cluster matches a text query: matched terms, field labels and a relevance score (PRJ-5986). */
+export function explainClusterMatch(
+  cluster: StoryCluster,
+  members: Story[],
+  q: string | undefined,
+  sourceNameBySource?: Record<string, string>,
+): MatchExplanation | null {
+  const terms = queryTerms(q);
+  if (terms.length === 0) return null;
+  const fieldTexts: { field: MatchField; weight: number; text: string }[] = [
+    { field: "headline", weight: 3, text: [cluster.representativeHeadline, ...members.map((m) => m.title)].join(" ").toLowerCase() },
+    { field: "summary", weight: 1.5, text: [cluster.summary, ...members.map((m) => m.excerpt ?? "")].join(" ").toLowerCase() },
+    { field: "topic", weight: 2, text: cluster.topics.join(" ").toLowerCase() },
+    {
+      field: "source",
+      weight: 1,
+      text: [cluster.sourceIds.join(" "), ...cluster.sourceIds.map((id) => sourceNameBySource?.[id] ?? "")].join(" ").toLowerCase(),
+    },
+  ];
+  const perField = new Map<MatchField, string[]>();
+  let score = 0;
+  for (const term of terms) {
+    let bestWeight = 0;
+    let matchedAny = false;
+    for (const f of fieldTexts) {
+      if (f.text.includes(term)) {
+        matchedAny = true;
+        bestWeight = Math.max(bestWeight, f.weight);
+        const list = perField.get(f.field) ?? [];
+        if (!list.includes(term)) list.push(term);
+        perField.set(f.field, list);
+      }
+    }
+    if (!matchedAny) return null; // AND semantics: every term must match somewhere
+    score += bestWeight;
+  }
+  const phrase = (q ?? "").toLowerCase().trim();
+  if (phrase.length >= 3 && fieldTexts.some((f) => (f.field === "headline" || f.field === "summary") && f.text.includes(phrase))) {
+    score += 2; // phrase bonus
+  }
+  const order: MatchField[] = ["headline", "summary", "topic", "source"];
+  return {
+    terms,
+    fields: order.filter((f) => (perField.get(f)?.length ?? 0) > 0).map((field) => ({ field, terms: perField.get(field) ?? [] })),
+    score: Math.round(score * 100) / 100,
+  };
+}
+
 export interface RankInput {
   clusters: StoryCluster[];
   storiesById: Map<string, Story> | Record<string, Story>;
@@ -96,7 +163,10 @@ function getStory(stories: Map<string, Story> | Record<string, Story>, id: strin
 
 export function matchesFilters(cluster: StoryCluster, members: Story[], f: SearchFilters = {}): boolean {
   if (f.topic && !cluster.topics.map((t) => t.toLowerCase()).includes(f.topic.toLowerCase())) return false;
-  if (f.sourceId && !cluster.sourceIds.includes(f.sourceId)) return false;
+  if (f.sourceId) {
+    const wanted = String(f.sourceId).split(",").map((s) => s.trim()).filter(Boolean);
+    if (wanted.length > 0 && !wanted.some((id) => cluster.sourceIds.includes(id))) return false;
+  }
   if (f.lifecycle && cluster.lifecycle !== f.lifecycle) return false;
   if (f.minBias !== undefined && cluster.bias.median < f.minBias) return false;
   if (f.maxBias !== undefined && cluster.bias.median > f.maxBias) return false;
@@ -113,8 +183,19 @@ export function matchesFilters(cluster: StoryCluster, members: Story[], f: Searc
   if (f.q) {
     const q = f.q.toLowerCase().trim();
     if (q) {
-      const hay = [cluster.representativeHeadline, cluster.summary, ...members.map((m) => `${m.title} ${m.excerpt ?? ""}`)].join(" ").toLowerCase();
-      if (!hay.includes(q)) return false;
+      const terms = queryTerms(q);
+      const hay = [
+        cluster.representativeHeadline,
+        cluster.summary,
+        cluster.topics.join(" "),
+        cluster.sourceIds.join(" "),
+        ...members.map((m) => `${m.title} ${m.excerpt ?? ""}`),
+      ].join(" ").toLowerCase();
+      if (terms.length > 0) {
+        if (!terms.every((t) => hay.includes(t))) return false;
+      } else if (!hay.includes(q)) {
+        return false;
+      }
     }
   }
   return true;
