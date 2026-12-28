@@ -20,6 +20,8 @@ import { extractNamedEntities } from "./ner";
 import { computeSentimentDivergence } from "./sentiment";
 import { detectSatire } from "./satire";
 import { detectSyndication, buildSyndicationGroups, computeCorroborationCredits } from "./syndication";
+import { identifyUkCalendarHooks } from "./ukCalendar";
+import { computePersonas } from "./personas";
 
 export interface PipelineItem {
   item: FeedItem;
@@ -89,6 +91,9 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
   // Named entities with spans/types/confidence (PRJ-5688) and headline/body sentiment divergence (PRJ-5680).
   const ner = extractNamedEntities(title, excerpt);
   const sentiment = computeSentimentDivergence(title, excerpt);
+  // UK calendar hooks (PRJ-5796) and relatability personas + absurdity subscale (PRJ-5758).
+  const ukCalendarHooks = identifyUkCalendarHooks(title, excerpt);
+  const personas = computePersonas(title, excerpt);
   // Satire/parody classification (PRJ-5674) and syndication/wire-copy attribution (PRJ-5619).
   const satire = detectSatire({
     title,
@@ -156,6 +161,8 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
     ukRelevance,
     satire,
     syndication,
+    ukCalendarHooks,
+    personas,
     topics,
     topicLabels: { version: topicClass.version, labels: topicClass.labels },
     sentiment,

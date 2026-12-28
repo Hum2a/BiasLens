@@ -1,0 +1,62 @@
+{
+  "version": "personas-eval-v1",
+  "note": "Relatability persona + absurdity fixture: expected topPersona (or null) and absurdityHigh flag.",
+  "cases": [
+    {
+      "id": "p1",
+      "title": "Commuter fury as rail strike cancels trains across the country",
+      "excerpt": "Passengers face rush hour delays and roadworks near the station.",
+      "topPersona": "commuter",
+      "absurdityHigh": false
+    },
+    {
+      "id": "p2",
+      "title": "Renters face higher costs as landlords raise deposits",
+      "excerpt": "Tenants warn eviction risks are rising.",
+      "topPersona": "renter",
+      "absurdityHigh": false
+    },
+    {
+      "id": "p3",
+      "title": "Workers at factory announce strike over pay rise and wages",
+      "excerpt": "Staff say the boss refused a minimum wage increase.",
+      "topPersona": "worker",
+      "absurdityHigh": false
+    },
+    {
+      "id": "p4",
+      "title": "Fans celebrate as Premier League club wins dramatic match",
+      "excerpt": "Supporters say the fandom has never been stronger after the concert and album news.",
+      "topPersona": "fan",
+      "absurdityHigh": false
+    },
+    {
+      "id": "p5",
+      "title": "Parents warn school half term childcare costs hit families",
+      "excerpt": "Many kids face nursery and homework pressures.",
+      "topPersona": "parent",
+      "absurdityHigh": false
+    },
+    {
+      "id": "p6",
+      "title": "Students face exams chaos as university halls close",
+      "excerpt": "A-levels and gcses revision disrupted on campus.",
+      "topPersona": "student",
+      "absurdityHigh": false
+    },
+    {
+      "id": "p7",
+      "title": "Village elects cat as mayor after escaped goat steals the show",
+      "excerpt": "A bizarre stunt involving a giant cheese and a raccoon delighted record crowds.",
+      "topPersona": null,
+      "absurdityHigh": true
+    },
+    {
+      "id": "p8",
+      "title": "Commuter train delays and roadworks spark traffic chaos",
+      "excerpt": "Motorists report parking misery near the station.",
+      "topPersona": "commuter",
+      "absurdityHigh": false
+    }
+  ]
+}

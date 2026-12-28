@@ -306,6 +306,10 @@ export function buildMemeBrief(opts: BriefOptions): BuiltBrief {
       buildSummaryVariants({ story, cluster, sourceNameBySource: opts.sourceNameBySource, now }),
     satire: story.satire,
     corroborationCredits: cluster.corroborationCredits,
+    ukCalendarHooks: story.ukCalendarHooks,
+    personas: story.personas,
+    uncertainty: story.scores?.uncertainty,
+    appliedOverrides: story.appliedOverrides,
     suggestedFormats,
     risk: {
       level: riskLevel,

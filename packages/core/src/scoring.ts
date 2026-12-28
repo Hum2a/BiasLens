@@ -25,6 +25,7 @@ import { clamp, round2, sha256Hex } from "./hash";
 import { computeEmotions } from "./emotions";
 import { classifyTopics } from "./topics";
 import { computeLeanAxes } from "./leanAxes";
+import { buildScoreUncertainty } from "./uncertainty";
 
 export interface ScoreInput {
   title: string;
@@ -387,6 +388,13 @@ export function scoreStory(input: ScoreInput, now: Date = new Date()): ScoreObje
     risk,
     emotions: computeEmotions(input.title, input.excerpt, { factualUncertaintyHigh }),
     freshnessBreakdown: computeFreshnessBreakdown(input.publishedAt, input.fetchedAt, input.updatedAt, topics, now),
+    uncertainty: buildScoreUncertainty({
+      bias: { score: bias.score, confidence: bias.confidence },
+      virality: { score: virality, confidence: viralityConfidence },
+      memeability: { score: meme, confidence: memeConfidence },
+      freshness: { score: freshness.score, confidence: freshness.confidence },
+      risk: { score: risk.score, confidence: risk.confidence },
+    }),
   };
 }
 

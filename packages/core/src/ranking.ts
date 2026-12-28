@@ -9,6 +9,7 @@ import {
 import { clamp, round2 } from "./hash";
 import { computeCueScores } from "./scoring";
 import { computeUkRelevance } from "./ukRelevance";
+import { attachRankingUncertainty } from "./uncertainty";
 
 export type RankFactor =
   | "freshness"
@@ -361,6 +362,14 @@ export function rankClusters(input: RankInput): RankResult {
     return a.clusterId.localeCompare(b.clusterId);
   });
   items.forEach((item, i) => (item.rank = i + 1));
+  // Propagate score uncertainty into composite intervals and rank ranges (PRJ-5733).
+  attachRankingUncertainty(items, (item) => {
+    const cluster = input.clusters.find((c) => c.id === item.clusterId);
+    const rep = cluster ? getStory(input.storiesById, cluster.representativeArticleId) : undefined;
+    const s = rep?.scores;
+    if (!s) return 0.6;
+    return (s.bias.confidence + s.virality.confidence + s.memeability.confidence + s.freshness.confidence + s.risk.confidence) / 5;
+  });
 
   return { preset, weights, items, excludedCount, presetVersion: PRESET_VERSION };
 }

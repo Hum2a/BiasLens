@@ -437,6 +437,34 @@ export function createApp(opts: CreateAppOptions) {
     const body = await readJson(c);
     return c.json(await service.overrideClusterStatus(c.req.param("clusterId"), body, auth));
   });
+  app.post("/api/v1/admin/clusters/merge", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(await service.mergeClusters(body, auth));
+  });
+  app.get("/api/v1/admin/clusters/merges", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.listClusterMerges(auth));
+  });
+  app.post("/api/v1/admin/clusters/merges/:mergeId/unmerge", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(await service.unmergeClusters(c.req.param("mergeId"), body, auth));
+  });
+  app.get("/api/v1/admin/overrides", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.listLabelOverrides(c.req.query() as Record<string, unknown>, auth));
+  });
+  app.post("/api/v1/admin/overrides", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(await service.createLabelOverride(body, auth), 201);
+  });
+  app.post("/api/v1/admin/overrides/:overrideId/revoke", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(await service.revokeLabelOverride(c.req.param("overrideId"), body, auth));
+  });
   app.post("/api/v1/admin/clusters/:clusterId/summary/refresh", async (c) => {
     const auth = await authOf(c);
     return c.json(await service.refreshClusterSummary(c.req.param("clusterId"), auth));

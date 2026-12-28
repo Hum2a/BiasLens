@@ -10,6 +10,9 @@ import type {
   SharedQueueRecord,
   SharedQueueEvent,
   CorrectionRecord,
+  ClusterMergeRecord,
+  CannotLinkRecord,
+  LabelOverrideRecord,
 } from "@biaslens/shared";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
@@ -72,6 +75,8 @@ function rowToStory(r: any): Story {
     ...(r.sentiment_json ? { sentiment: JSON.parse(r.sentiment_json) } : {}),
     ...(r.satire_json ? { satire: JSON.parse(r.satire_json) } : {}),
     ...(r.syndication_json ? { syndication: JSON.parse(r.syndication_json) } : {}),
+    ...(r.uk_calendar_hooks_json ? { ukCalendarHooks: JSON.parse(r.uk_calendar_hooks_json) } : {}),
+    ...(r.personas_json ? { personas: JSON.parse(r.personas_json) } : {}),
   };
 }
 
@@ -238,9 +243,9 @@ export class D1Store implements Store {
     const now = s.fetchedAt;
     await this.db
       .prepare(
-        `INSERT INTO articles (id,source_id,feed_id,title,excerpt,url,canonical_url,guid,author,published_at,fetched_at,updated_at,language,topics_json,entities_json,rights_json,content_hash,simhash,cluster_id,duplicate_of,lifecycle,scores_json,explanation_json,created_at,updated_at_ts,first_seen_at,last_seen_at,language_confidence,language_low_confidence,language_method,provenance_json,geo_json,translation_json,uk_relevance_json,topic_labels_json,sentiment_json,satire_json,syndication_json)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-         ON CONFLICT(id) DO UPDATE SET title=excluded.title, excerpt=excluded.excerpt, cluster_id=excluded.cluster_id, duplicate_of=excluded.duplicate_of, lifecycle=excluded.lifecycle, scores_json=excluded.scores_json, explanation_json=excluded.explanation_json, updated_at_ts=excluded.updated_at_ts, last_seen_at=excluded.last_seen_at, language_confidence=excluded.language_confidence, language_low_confidence=excluded.language_low_confidence, language_method=excluded.language_method, provenance_json=excluded.provenance_json, geo_json=excluded.geo_json, translation_json=excluded.translation_json, uk_relevance_json=excluded.uk_relevance_json, entities_json=excluded.entities_json, topic_labels_json=excluded.topic_labels_json, sentiment_json=excluded.sentiment_json, satire_json=excluded.satire_json, syndication_json=excluded.syndication_json`,
+        `INSERT INTO articles (id,source_id,feed_id,title,excerpt,url,canonical_url,guid,author,published_at,fetched_at,updated_at,language,topics_json,entities_json,rights_json,content_hash,simhash,cluster_id,duplicate_of,lifecycle,scores_json,explanation_json,created_at,updated_at_ts,first_seen_at,last_seen_at,language_confidence,language_low_confidence,language_method,provenance_json,geo_json,translation_json,uk_relevance_json,topic_labels_json,sentiment_json,satire_json,syndication_json,uk_calendar_hooks_json,personas_json)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(id) DO UPDATE SET title=excluded.title, excerpt=excluded.excerpt, cluster_id=excluded.cluster_id, duplicate_of=excluded.duplicate_of, lifecycle=excluded.lifecycle, scores_json=excluded.scores_json, explanation_json=excluded.explanation_json, updated_at_ts=excluded.updated_at_ts, last_seen_at=excluded.last_seen_at, language_confidence=excluded.language_confidence, language_low_confidence=excluded.language_low_confidence, language_method=excluded.language_method, provenance_json=excluded.provenance_json, geo_json=excluded.geo_json, translation_json=excluded.translation_json, uk_relevance_json=excluded.uk_relevance_json, entities_json=excluded.entities_json, topic_labels_json=excluded.topic_labels_json, sentiment_json=excluded.sentiment_json, satire_json=excluded.satire_json, syndication_json=excluded.syndication_json, uk_calendar_hooks_json=excluded.uk_calendar_hooks_json, personas_json=excluded.personas_json`,
       )
       .bind(
         s.id, s.sourceId, s.feedId, s.title, s.excerpt ?? null, s.url, s.canonicalUrl, s.guid ?? null, s.author ?? null, s.publishedAt ?? null, s.fetchedAt, s.updatedAt ?? null,
@@ -250,6 +255,7 @@ export class D1Store implements Store {
         s.geo ? JSON.stringify(s.geo) : null, s.translation ? JSON.stringify(s.translation) : null, s.ukRelevance ? JSON.stringify(s.ukRelevance) : null,
         s.topicLabels ? JSON.stringify(s.topicLabels) : null, s.sentiment ? JSON.stringify(s.sentiment) : null,
         s.satire ? JSON.stringify(s.satire) : null, s.syndication ? JSON.stringify(s.syndication) : null,
+        s.ukCalendarHooks ? JSON.stringify(s.ukCalendarHooks) : null, s.personas ? JSON.stringify(s.personas) : null,
       )
       .run();
   }
@@ -444,6 +450,68 @@ export class D1Store implements Store {
       )
       .bind(JSON.stringify(patch.bullets), patch.bulletsAsOf, patch.bulletsVersion, patch.bulletsMaterialHash, now, clusterId)
       .run();
+  }
+
+  async saveClusterMerge(record: ClusterMergeRecord) {
+    await this.db
+      .prepare(
+        `INSERT INTO cluster_merges (merge_id, from_cluster_id, to_cluster_id, pair_key, status, record_json, created_at, reverted_at)
+         VALUES (?,?,?,?,?,?,?,?)
+         ON CONFLICT(merge_id) DO UPDATE SET status=excluded.status, record_json=excluded.record_json, reverted_at=excluded.reverted_at`,
+      )
+      .bind(record.mergeId, record.fromClusterId, record.toClusterId, record.pairKey, record.status, JSON.stringify(record), record.createdAt, record.revertedAt ?? null)
+      .run();
+  }
+
+  async updateClusterMerge(mergeId: string, patch: Partial<ClusterMergeRecord>) {
+    const existing = await this.getClusterMerge(mergeId);
+    if (!existing) return;
+    await this.saveClusterMerge({ ...existing, ...patch });
+  }
+
+  async getClusterMerge(mergeId: string) {
+    const r = await this.db.prepare(`SELECT record_json FROM cluster_merges WHERE merge_id = ?`).bind(mergeId).first<any>();
+    return r ? (JSON.parse(r.record_json) as ClusterMergeRecord) : undefined;
+  }
+
+  async listClusterMerges() {
+    const { results } = await this.db.prepare(`SELECT record_json FROM cluster_merges ORDER BY created_at ASC, merge_id ASC`).all<any>();
+    return results.map((r) => JSON.parse(r.record_json) as ClusterMergeRecord);
+  }
+
+  async saveCannotLink(record: CannotLinkRecord) {
+    await this.db
+      .prepare(`INSERT OR REPLACE INTO cluster_cannot_links (pair_key, merge_id, created_at, created_by) VALUES (?,?,?,?)`)
+      .bind(record.pairKey, record.mergeId, record.createdAt, record.createdBy)
+      .run();
+  }
+
+  async listCannotLinks() {
+    const { results } = await this.db.prepare(`SELECT pair_key, merge_id, created_at, created_by FROM cluster_cannot_links ORDER BY created_at ASC`).all<any>();
+    return results.map((r) => ({ pairKey: r.pair_key, mergeId: r.merge_id, createdAt: r.created_at, createdBy: r.created_by })) as CannotLinkRecord[];
+  }
+
+  async saveLabelOverride(record: LabelOverrideRecord) {
+    await this.db
+      .prepare(
+        `INSERT INTO label_overrides (override_id, target_type, story_id, cluster_id, status, record_json, created_at, expires_at)
+         VALUES (?,?,?,?,?,?,?,?)
+         ON CONFLICT(override_id) DO UPDATE SET status=excluded.status, record_json=excluded.record_json, expires_at=excluded.expires_at`,
+      )
+      .bind(record.overrideId, record.targetType, record.storyId, record.clusterId, record.status, JSON.stringify(record), record.createdAt, record.expiresAt)
+      .run();
+  }
+
+  async updateLabelOverride(overrideId: string, patch: Partial<LabelOverrideRecord>) {
+    const all = await this.listLabelOverrides();
+    const existing = all.find((o) => o.overrideId === overrideId);
+    if (!existing) return;
+    await this.saveLabelOverride({ ...existing, ...patch });
+  }
+
+  async listLabelOverrides() {
+    const { results } = await this.db.prepare(`SELECT record_json FROM label_overrides ORDER BY created_at ASC, override_id ASC`).all<any>();
+    return results.map((r) => JSON.parse(r.record_json) as LabelOverrideRecord);
   }
 
   async getDailyUsage(agent: string, day: string, metric: string) {
