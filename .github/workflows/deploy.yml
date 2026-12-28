@@ -1,0 +1,81 @@
+name: Deploy to Cloudflare
+
+# Production deploy for biaslens.humza.website (free tier only).
+# Applies pending D1 migrations to biaslens-db, deploys the Worker, then runs the
+# public synthetic checks against production.
+# Requires GitHub Actions secrets CLOUDFLARE_API_TOKEN (scoped token "biaslens-github-deploy")
+# and CLOUDFLARE_ACCOUNT_ID. Rotate the token with: npm run rotate:cloudflare-deploy-token
+# News ingestion is NOT done here: the Worker cron (*/10 * * * *) fetches feeds.
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      run_migrations:
+        description: "Apply pending D1 migrations before deploying"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER: npx --yes wrangler@4.177.0
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Tests
+        run: npm test
+      - name: Build web UI
+        run: npm --workspace @biaslens/web run build
+
+      - name: Check Cloudflare secrets
+        id: check
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping deploy: CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID secret not set."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Apply D1 migrations (biaslens-db)
+        if: steps.check.outputs.configured == 'true' && (github.event_name == 'push' || inputs.run_migrations)
+        working-directory: apps/api
+        run: $WRANGLER d1 migrations apply biaslens-db --remote --force
+
+      - name: Deploy Worker biaslens
+        if: steps.check.outputs.configured == 'true'
+        run: $WRANGLER deploy --config apps/api/wrangler.toml
+
+      - name: Live smoke test (synthetic checks)
+        if: steps.check.outputs.configured == 'true'
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if npm run synthetic:checks -- --base https://biaslens.humza.website; then
+              exit 0
+            fi
+            echo "Smoke attempt $attempt failed; retrying in 15s"
+            sleep 15
+          done
+          exit 1
