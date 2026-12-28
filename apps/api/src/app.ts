@@ -4,6 +4,7 @@ import { ApiError, validationError } from "./errors";
 import { authenticateRequest, loadApiKeysFromEnv, type ApiKeyRecord, type AuthContext } from "./auth";
 import { sha256Hex } from "@biaslens/core";
 import { registryToOpml, type SafeFetcher } from "@biaslens/ingestion";
+import type { FetchLike, HostResolver } from "./webhooks";
 import { BiasLensService } from "./service";
 import { runIngestion } from "./ingest";
 import { MCP_SERVER_INFO, MCP_TOOLS, handleMcpRequest } from "./mcp";
@@ -20,6 +21,10 @@ export interface CreateAppOptions {
   deepLinkBase?: string;
   /** Optional fetcher override for tests (mock network). */
   ingestionFetcher?: SafeFetcher;
+  /** Optional webhook delivery fetch override for tests. */
+  fetchImpl?: FetchLike;
+  /** Optional DNS resolver override to simulate webhook DNS rebinding checks. */
+  resolveHost?: HostResolver;
 }
 
 /** ETag + Cache-Control responder for public GET reads (PRJ-5853). Supports If-None-Match -> 304. */
@@ -55,6 +60,8 @@ export function createApp(opts: CreateAppOptions) {
     env,
     now: opts.now,
     deepLinkBase: opts.deepLinkBase,
+    fetchImpl: opts.fetchImpl,
+    resolveHost: opts.resolveHost,
   });
   const envKeysPromise = loadApiKeysFromEnv(env).catch(() => [] as ApiKeyRecord[]);
   const explicitKeys = new Map((opts.apiKeys ?? []).map((k) => [k.prefix, k]));
@@ -277,6 +284,55 @@ export function createApp(opts: CreateAppOptions) {
   });
   app.get("/api/v1/handoffs/:handoffId", async (c) => c.json(await service.getHandoff(c.req.param("handoffId"))));
 
+  // ---------- Subscriptions, webhooks & events (PRJ-5906..5913) ----------
+  app.post("/api/v1/subscriptions", async (c) => {
+    const auth = await authOf(c);
+    rateLimit(c, auth, "subscriptions", 30);
+    const body = await readJson(c);
+    return c.json(await service.webhooks.createSubscription(body, auth), 201);
+  });
+  app.get("/api/v1/subscriptions", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.webhooks.listSubscriptions(auth));
+  });
+  app.get("/api/v1/subscriptions/:subId", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.webhooks.getSubscription(c.req.param("subId"), auth));
+  });
+  app.patch("/api/v1/subscriptions/:subId", async (c) => {
+    const auth = await authOf(c);
+    rateLimit(c, auth, "subscriptions", 30);
+    const body = await readJson(c);
+    return c.json(await service.webhooks.updateSubscription(c.req.param("subId"), body, auth));
+  });
+  app.delete("/api/v1/subscriptions/:subId", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.webhooks.deleteSubscription(c.req.param("subId"), auth));
+  });
+  app.post("/api/v1/subscriptions/:subId/verify", async (c) => {
+    const auth = await authOf(c);
+    rateLimit(c, auth, "subscriptions", 30);
+    return c.json(await service.webhooks.verifySubscription(c.req.param("subId"), auth));
+  });
+  app.post("/api/v1/subscriptions/:subId/test", async (c) => {
+    const auth = await authOf(c);
+    rateLimit(c, auth, "subscriptions", 30);
+    return c.json(await service.webhooks.testEvent(c.req.param("subId"), auth));
+  });
+  app.get("/api/v1/subscriptions/:subId/deliveries", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.webhooks.listDeliveries(c.req.param("subId"), c.req.query(), auth));
+  });
+  app.post("/api/v1/subscriptions/:subId/deliveries/:deliveryId/replay", async (c) => {
+    const auth = await authOf(c);
+    rateLimit(c, auth, "subscriptions", 30);
+    return c.json(await service.webhooks.replayDelivery(c.req.param("subId"), c.req.param("deliveryId"), auth));
+  });
+  app.get("/api/v1/events", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.webhooks.listEvents(c.req.query(), auth));
+  });
+
   // ---------- Admin / kill switches ----------
   app.post("/api/v1/admin/ingest", async (c) => {
     const auth = await authOf(c);
@@ -284,6 +340,7 @@ export function createApp(opts: CreateAppOptions) {
     if (!auth.scopes.includes("admin")) throw new ApiError(403, "FORBIDDEN_SCOPE", "admin scope required");
     if (!service.kill.ingestionEnabled) throw new ApiError(503, "KILL_SWITCH", "Ingestion is disabled by kill switch");
     const body = (await readJson(c)) as { forceAll?: boolean; maxFeeds?: number };
+    let dispatched: { matched: number; breaking: number; digestsSent: number } | null = null;
     const summary = await runIngestion({
       store: service.store,
       registry,
@@ -292,8 +349,22 @@ export function createApp(opts: CreateAppOptions) {
       fetcher: opts.ingestionFetcher,
       forceAll: body.forceAll !== false,
       maxFeeds: typeof body.maxFeeds === "number" ? body.maxFeeds : undefined,
+      onNewClusters: async (clusters, stories) => {
+        dispatched = await service.dispatchNewClusters(clusters, stories);
+        return dispatched;
+      },
     });
-    return c.json({ ok: true, summary });
+    const due = await service.webhooks.processDue();
+    const d = (dispatched ?? { matched: 0, breaking: 0, digestsSent: 0 }) as { matched: number; breaking: number; digestsSent: number };
+    const webhooks = { ...due, matched: d.matched, breaking: d.breaking, digestsSent: d.digestsSent + due.digestsSent };
+    return c.json({ ok: true, summary, webhooks });
+  });
+
+  app.post("/api/v1/admin/webhooks/process", async (c) => {
+    const auth = await authOf(c);
+    if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Admin token required");
+    if (!auth.scopes.includes("admin")) throw new ApiError(403, "FORBIDDEN_SCOPE", "admin scope required");
+    return c.json({ ok: true, ...(await service.webhooks.processDue()) });
   });
 
   app.post("/api/v1/admin/keys", async (c) => {

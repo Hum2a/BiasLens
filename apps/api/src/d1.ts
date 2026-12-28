@@ -1,4 +1,13 @@
-import type { Claim, Feedback, Story, StoryCluster, SourceRegistry } from "@biaslens/shared";
+import type {
+  Claim,
+  Feedback,
+  Story,
+  StoryCluster,
+  SourceRegistry,
+  WebhookDeliveryRecord,
+  WebhookEventRecord,
+  WebhookSubscription,
+} from "@biaslens/shared";
 import type { ApiKeyRecord } from "./auth";
 import type { HandoffRecord, IdempotencyRecord, Store } from "./store";
 
@@ -39,6 +48,61 @@ function rowToStory(r: any): Story {
     lifecycle: r.lifecycle,
     scores: r.scores_json ? JSON.parse(r.scores_json) : undefined,
     explanation: r.explanation_json ? JSON.parse(r.explanation_json) : undefined,
+  };
+}
+
+function rowToSubscription(r: any): WebhookSubscription {
+  return {
+    subId: r.sub_id,
+    agent: r.agent,
+    name: r.name,
+    url: r.url,
+    secret: r.secret,
+    filters: r.filters_json ? JSON.parse(r.filters_json) : {},
+    mode: r.mode,
+    digestLimit: Number(r.digest_limit ?? 5),
+    kind: r.kind,
+    breaking: r.breaking_json ? JSON.parse(r.breaking_json) : { minMeme: 70, minVelocity: 65, cooldownMinutes: 60 },
+    enabled: Boolean(r.enabled),
+    verified: Boolean(r.verified),
+    verificationToken: r.verification_token ?? null,
+    digestBuffer: r.digest_buffer_json ? JSON.parse(r.digest_buffer_json) : [],
+    lastDigestAt: r.last_digest_at ?? null,
+    lastDeliveryAt: r.last_delivery_at ?? null,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
+
+function rowToEvent(r: any): WebhookEventRecord {
+  return {
+    eventId: r.event_id,
+    type: r.type,
+    version: r.version,
+    agent: r.agent ?? null,
+    subscriptionId: r.subscription_id ?? null,
+    payload: typeof r.payload_json === "string" ? JSON.parse(r.payload_json) : r.payload_json,
+    createdAt: r.created_at,
+    expiresAt: r.expires_at,
+  };
+}
+
+function rowToDelivery(r: any): WebhookDeliveryRecord {
+  return {
+    deliveryId: r.delivery_id,
+    subscriptionId: r.subscription_id,
+    eventId: r.event_id,
+    url: r.url,
+    attempt: Number(r.attempt ?? 0),
+    maxAttempts: Number(r.max_attempts ?? 5),
+    status: r.status,
+    responseCode: r.response_code === null || r.response_code === undefined ? null : Number(r.response_code),
+    latencyMs: r.latency_ms === null || r.latency_ms === undefined ? null : Number(r.latency_ms),
+    error: r.error ?? null,
+    signature: r.signature ?? null,
+    createdAt: r.created_at,
+    deliveredAt: r.delivered_at ?? null,
+    nextAttemptAt: r.next_attempt_at ?? null,
   };
 }
 
@@ -428,6 +492,173 @@ export class D1Store implements Store {
     await this.db
       .prepare(`INSERT INTO ingestion_runs (run_id, started_at, finished_at, stats_json) VALUES (?,?,?,?)`)
       .bind(run.runId, run.startedAt, run.finishedAt, JSON.stringify({ feedsAttempted, feedsOk, feedsNotModified, feedsError, feedsSkipped, rawItems, stories, clusters, errors }))
+      .run();
+  }
+
+  async saveSubscription(sub: WebhookSubscription) {
+    await this.db
+      .prepare(
+        `INSERT INTO subscriptions (sub_id,agent,name,url,secret,filters_json,mode,digest_limit,kind,breaking_json,enabled,verified,verification_token,digest_buffer_json,last_digest_at,last_delivery_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      )
+      .bind(
+        sub.subId,
+        sub.agent,
+        sub.name,
+        sub.url,
+        sub.secret,
+        JSON.stringify(sub.filters),
+        sub.mode,
+        sub.digestLimit,
+        sub.kind,
+        JSON.stringify(sub.breaking),
+        sub.enabled ? 1 : 0,
+        sub.verified ? 1 : 0,
+        sub.verificationToken,
+        JSON.stringify(sub.digestBuffer),
+        sub.lastDigestAt,
+        sub.lastDeliveryAt,
+        sub.createdAt,
+        sub.updatedAt,
+      )
+      .run();
+  }
+
+  async getSubscription(subId: string) {
+    const r = await this.db.prepare(`SELECT * FROM subscriptions WHERE sub_id = ?`).bind(subId).first<any>();
+    return r ? rowToSubscription(r) : undefined;
+  }
+
+  async listSubscriptions(agent?: string) {
+    const { results } = agent
+      ? await this.db.prepare(`SELECT * FROM subscriptions WHERE agent = ? ORDER BY created_at DESC LIMIT 200`).bind(agent).all<any>()
+      : await this.db.prepare(`SELECT * FROM subscriptions ORDER BY created_at ASC LIMIT 500`).all<any>();
+    return results.map(rowToSubscription);
+  }
+
+  async updateSubscription(sub: WebhookSubscription) {
+    await this.db
+      .prepare(
+        `UPDATE subscriptions SET name = ?, url = ?, filters_json = ?, mode = ?, digest_limit = ?, kind = ?, breaking_json = ?, enabled = ?, verified = ?, verification_token = ?, digest_buffer_json = ?, last_digest_at = ?, last_delivery_at = ?, updated_at = ? WHERE sub_id = ?`,
+      )
+      .bind(
+        sub.name,
+        sub.url,
+        JSON.stringify(sub.filters),
+        sub.mode,
+        sub.digestLimit,
+        sub.kind,
+        JSON.stringify(sub.breaking),
+        sub.enabled ? 1 : 0,
+        sub.verified ? 1 : 0,
+        sub.verificationToken,
+        JSON.stringify(sub.digestBuffer),
+        sub.lastDigestAt,
+        sub.lastDeliveryAt,
+        sub.updatedAt,
+        sub.subId,
+      )
+      .run();
+  }
+
+  async deleteSubscription(subId: string) {
+    await this.db.prepare(`DELETE FROM subscriptions WHERE sub_id = ?`).bind(subId).run();
+  }
+
+  async addEvent(ev: WebhookEventRecord) {
+    await this.db
+      .prepare(`INSERT INTO events (event_id,type,version,agent,subscription_id,payload_json,created_at,expires_at) VALUES (?,?,?,?,?,?,?,?)`)
+      .bind(ev.eventId, ev.type, ev.version, ev.agent, ev.subscriptionId, JSON.stringify(ev.payload), ev.createdAt, ev.expiresAt)
+      .run();
+  }
+
+  async getEvent(eventId: string) {
+    const r = await this.db.prepare(`SELECT * FROM events WHERE event_id = ?`).bind(eventId).first<any>();
+    return r ? rowToEvent(r) : undefined;
+  }
+
+  async listEvents(opts: { agent?: string | null; sinceCreatedAt?: string; sinceEventId?: string; limit?: number } = {}) {
+    const limit = Math.min(Math.max(opts.limit ?? 200, 1), 1000);
+    const clauses: string[] = [];
+    const binds: unknown[] = [];
+    if (opts.agent) {
+      clauses.push(`(agent = ? OR agent IS NULL)`);
+      binds.push(opts.agent);
+    }
+    if (opts.sinceCreatedAt && opts.sinceEventId) {
+      clauses.push(`(created_at > ? OR (created_at = ? AND event_id > ?))`);
+      binds.push(opts.sinceCreatedAt, opts.sinceCreatedAt, opts.sinceEventId);
+    }
+    const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+    const { results } = await this.db
+      .prepare(`SELECT * FROM events ${where} ORDER BY created_at ASC, event_id ASC LIMIT ?`)
+      .bind(...binds, limit)
+      .all<any>();
+    return results.map(rowToEvent);
+  }
+
+  async addDelivery(d: WebhookDeliveryRecord) {
+    await this.db
+      .prepare(
+        `INSERT INTO webhook_deliveries (delivery_id,subscription_id,event_id,url,attempt,max_attempts,status,response_code,latency_ms,error,signature,created_at,delivered_at,next_attempt_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      )
+      .bind(
+        d.deliveryId,
+        d.subscriptionId,
+        d.eventId,
+        d.url,
+        d.attempt,
+        d.maxAttempts,
+        d.status,
+        d.responseCode,
+        d.latencyMs,
+        d.error,
+        d.signature,
+        d.createdAt,
+        d.deliveredAt,
+        d.nextAttemptAt,
+      )
+      .run();
+  }
+
+  async getDelivery(deliveryId: string) {
+    const r = await this.db.prepare(`SELECT * FROM webhook_deliveries WHERE delivery_id = ?`).bind(deliveryId).first<any>();
+    return r ? rowToDelivery(r) : undefined;
+  }
+
+  async updateDelivery(d: WebhookDeliveryRecord) {
+    await this.db
+      .prepare(
+        `UPDATE webhook_deliveries SET attempt = ?, status = ?, response_code = ?, latency_ms = ?, error = ?, signature = ?, delivered_at = ?, next_attempt_at = ?, url = ? WHERE delivery_id = ?`,
+      )
+      .bind(d.attempt, d.status, d.responseCode, d.latencyMs, d.error, d.signature, d.deliveredAt, d.nextAttemptAt, d.url, d.deliveryId)
+      .run();
+  }
+
+  async listDeliveries(subscriptionId: string, limit = 100) {
+    const { results } = await this.db
+      .prepare(`SELECT * FROM webhook_deliveries WHERE subscription_id = ? ORDER BY created_at DESC, delivery_id DESC LIMIT ?`)
+      .bind(subscriptionId, Math.min(Math.max(limit, 1), 500))
+      .all<any>();
+    return results.map(rowToDelivery);
+  }
+
+  async listPendingDeliveries(nowIso: string, limit = 50) {
+    const { results } = await this.db
+      .prepare(`SELECT * FROM webhook_deliveries WHERE status = 'pending' AND (next_attempt_at IS NULL OR next_attempt_at <= ?) ORDER BY COALESCE(next_attempt_at, created_at) ASC, delivery_id ASC LIMIT ?`)
+      .bind(nowIso, Math.min(Math.max(limit, 1), 500))
+      .all<any>();
+    return results.map(rowToDelivery);
+  }
+
+  async hasBreakingAlert(subscriptionId: string, clusterId: string) {
+    const r = await this.db.prepare(`SELECT 1 AS one FROM breaking_alerts WHERE subscription_id = ? AND cluster_id = ?`).bind(subscriptionId, clusterId).first<any>();
+    return Boolean(r);
+  }
+
+  async recordBreakingAlert(subscriptionId: string, clusterId: string, alertedAt: string) {
+    await this.db
+      .prepare(`INSERT OR IGNORE INTO breaking_alerts (subscription_id, cluster_id, alerted_at) VALUES (?,?,?)`)
+      .bind(subscriptionId, clusterId, alertedAt)
       .run();
   }
 }

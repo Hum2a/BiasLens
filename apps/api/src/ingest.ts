@@ -1,4 +1,4 @@
-import { SOURCE_REGISTRY_SEED, type FeedItem, type Publisher, type SourceRegistry } from "@biaslens/shared";
+import { SOURCE_REGISTRY_SEED, type FeedItem, type Publisher, type SourceRegistry, type Story, type StoryCluster } from "@biaslens/shared";
 import { SafeFetcher, fetchFeed, selectDueFeeds, type FeedFetchResult, type FeedSyncState } from "@biaslens/ingestion";
 import { runPipeline } from "@biaslens/core";
 import type { Store } from "./store";
@@ -33,6 +33,8 @@ export interface RunIngestionOptions {
   forceAll?: boolean;
   maxFeeds?: number;
   respectRobots?: boolean;
+  /** Called once per ingest cycle with clusters that did not exist before this run (PRJ-5906). */
+  onNewClusters?: (clusters: StoryCluster[], stories: Story[]) => Promise<unknown>;
 }
 
 export async function runIngestion(opts: RunIngestionOptions): Promise<IngestionRunSummary> {
@@ -67,8 +69,20 @@ export async function runIngestion(opts: RunIngestionOptions): Promise<Ingestion
   const pipeline = items.length
     ? runPipeline(items, { now: nowFn(), publishers: registry.publishers, feeds: registry.feeds })
     : { stories: [], clusters: [], duplicateGroups: [], normalizationRejected: 0 };
+  let newClusters: StoryCluster[] = [];
   if (pipeline.stories.length || pipeline.clusters.length) {
+    if (opts.onNewClusters) {
+      const existingIds = new Set((await opts.store.listClusters()).map((c) => c.id));
+      newClusters = pipeline.clusters.filter((c) => !existingIds.has(c.id));
+    }
     await opts.store.upsertStoriesAndClusters(pipeline.stories, pipeline.clusters);
+    if (opts.onNewClusters && newClusters.length > 0) {
+      try {
+        await opts.onNewClusters(newClusters, pipeline.stories);
+      } catch (err) {
+        console.error(JSON.stringify({ event: "ingest_event_dispatch_error", errorName: (err as Error)?.name ?? "Error" }));
+      }
+    }
   }
   const finishedAt = nowFn().toISOString();
   const summary: IngestionRunSummary = {

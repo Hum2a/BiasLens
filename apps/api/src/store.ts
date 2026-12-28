@@ -1,4 +1,13 @@
-import type { Claim, Feedback, MemeBrief, Story, StoryCluster } from "@biaslens/shared";
+import type {
+  Claim,
+  Feedback,
+  MemeBrief,
+  Story,
+  StoryCluster,
+  WebhookDeliveryRecord,
+  WebhookEventRecord,
+  WebhookSubscription,
+} from "@biaslens/shared";
 import type { FeedFetchResult, FeedSyncState } from "@biaslens/ingestion";
 import type { ApiKeyRecord } from "./auth";
 import type { IngestionRunSummary } from "./ingest";
@@ -46,6 +55,23 @@ export interface Store {
   addFeedback(feedback: Feedback): Promise<void>;
   listFeedback(storyId?: string): Promise<Feedback[]>;
 
+  // Subscriptions, events and webhook deliveries (PRJ-5906..5913)
+  saveSubscription(sub: WebhookSubscription): Promise<void>;
+  getSubscription(subId: string): Promise<WebhookSubscription | undefined>;
+  listSubscriptions(agent?: string): Promise<WebhookSubscription[]>;
+  updateSubscription(sub: WebhookSubscription): Promise<void>;
+  deleteSubscription(subId: string): Promise<void>;
+  addEvent(ev: WebhookEventRecord): Promise<void>;
+  getEvent(eventId: string): Promise<WebhookEventRecord | undefined>;
+  listEvents(opts: { agent?: string | null; sinceCreatedAt?: string; sinceEventId?: string; limit?: number }): Promise<WebhookEventRecord[]>;
+  addDelivery(d: WebhookDeliveryRecord): Promise<void>;
+  getDelivery(deliveryId: string): Promise<WebhookDeliveryRecord | undefined>;
+  updateDelivery(d: WebhookDeliveryRecord): Promise<void>;
+  listDeliveries(subscriptionId: string, limit?: number): Promise<WebhookDeliveryRecord[]>;
+  listPendingDeliveries(nowIso: string, limit?: number): Promise<WebhookDeliveryRecord[]>;
+  hasBreakingAlert(subscriptionId: string, clusterId: string): Promise<boolean>;
+  recordBreakingAlert(subscriptionId: string, clusterId: string, alertedAt: string): Promise<void>;
+
   addHandoff(record: HandoffRecord): Promise<void>;
   getHandoff(handoffId: string): Promise<HandoffRecord | undefined>;
 
@@ -78,6 +104,10 @@ export class MemoryStore implements Store {
   private feedStates = new Map<string, FeedSyncState>();
   private ingestionRuns: IngestionRunSummary[] = [];
   private dailyUsage = new Map<string, number>();
+  private subscriptions = new Map<string, WebhookSubscription>();
+  private events: WebhookEventRecord[] = [];
+  private deliveries = new Map<string, WebhookDeliveryRecord>();
+  private breakingAlerts = new Map<string, string>();
 
   constructor(init?: { stories?: Story[]; clusters?: StoryCluster[]; apiKeys?: ApiKeyRecord[] }) {
     if (init?.stories) for (const s of init.stories) this.stories.set(s.id, { ...s });
@@ -169,6 +199,88 @@ export class MemoryStore implements Store {
 
   async listFeedback(storyId?: string) {
     return this.feedback.filter((f) => !storyId || f.storyId === storyId).map((f) => ({ ...f }));
+  }
+
+  async saveSubscription(sub: WebhookSubscription) {
+    this.subscriptions.set(sub.subId, JSON.parse(JSON.stringify(sub)));
+  }
+
+  async getSubscription(subId: string) {
+    const s = this.subscriptions.get(subId);
+    return s ? JSON.parse(JSON.stringify(s)) : undefined;
+  }
+
+  async listSubscriptions(agent?: string) {
+    return [...this.subscriptions.values()].filter((s) => !agent || s.agent === agent).map((s) => JSON.parse(JSON.stringify(s)));
+  }
+
+  async updateSubscription(sub: WebhookSubscription) {
+    this.subscriptions.set(sub.subId, JSON.parse(JSON.stringify(sub)));
+  }
+
+  async deleteSubscription(subId: string) {
+    this.subscriptions.delete(subId);
+  }
+
+  async addEvent(ev: WebhookEventRecord) {
+    this.events.push(JSON.parse(JSON.stringify(ev)));
+  }
+
+  async getEvent(eventId: string) {
+    const e = this.events.find((x) => x.eventId === eventId);
+    return e ? JSON.parse(JSON.stringify(e)) : undefined;
+  }
+
+  async listEvents(opts: { agent?: string | null; sinceCreatedAt?: string; sinceEventId?: string; limit?: number } = {}) {
+    const limit = Math.min(Math.max(opts.limit ?? 200, 1), 1000);
+    let list = this.events.filter((e) => !opts.agent || e.agent === opts.agent || e.agent === null);
+    if (opts.sinceCreatedAt && opts.sinceEventId) {
+      const sc = opts.sinceCreatedAt;
+      const sid = opts.sinceEventId;
+      list = list.filter((e) => e.createdAt > sc || (e.createdAt === sc && e.eventId > sid));
+    }
+    return list
+      .slice()
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.eventId.localeCompare(b.eventId))
+      .slice(0, limit)
+      .map((e) => JSON.parse(JSON.stringify(e)));
+  }
+
+  async addDelivery(d: WebhookDeliveryRecord) {
+    this.deliveries.set(d.deliveryId, { ...d });
+  }
+
+  async getDelivery(deliveryId: string) {
+    const d = this.deliveries.get(deliveryId);
+    return d ? { ...d } : undefined;
+  }
+
+  async updateDelivery(d: WebhookDeliveryRecord) {
+    this.deliveries.set(d.deliveryId, { ...d });
+  }
+
+  async listDeliveries(subscriptionId: string, limit = 100) {
+    return [...this.deliveries.values()]
+      .filter((d) => d.subscriptionId === subscriptionId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.deliveryId.localeCompare(a.deliveryId))
+      .slice(0, Math.min(Math.max(limit, 1), 500))
+      .map((d) => ({ ...d }));
+  }
+
+  async listPendingDeliveries(nowIso: string, limit = 50) {
+    return [...this.deliveries.values()]
+      .filter((d) => d.status === "pending" && (!d.nextAttemptAt || d.nextAttemptAt <= nowIso))
+      .sort((a, b) => (a.nextAttemptAt ?? a.createdAt).localeCompare(b.nextAttemptAt ?? b.createdAt) || a.deliveryId.localeCompare(b.deliveryId))
+      .slice(0, Math.min(Math.max(limit, 1), 500))
+      .map((d) => ({ ...d }));
+  }
+
+  async hasBreakingAlert(subscriptionId: string, clusterId: string) {
+    return this.breakingAlerts.has(`${subscriptionId}|${clusterId}`);
+  }
+
+  async recordBreakingAlert(subscriptionId: string, clusterId: string, alertedAt: string) {
+    this.breakingAlerts.set(`${subscriptionId}|${clusterId}`, alertedAt);
   }
 
   async addHandoff(record: HandoffRecord) {
