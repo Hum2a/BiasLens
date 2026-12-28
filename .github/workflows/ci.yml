@@ -35,6 +35,10 @@ jobs:
         run: npm run check:changelog -- --base "$CHANGELOG_BASE_REF"
       - name: Unit tests + schema validation
         run: npm test
+      - name: Safety-critical coverage gate (>=80% lines)
+        run: npm run test:coverage
+      - name: Flaky-test quarantine gate (14-day expiry)
+        run: npm run check:quarantine
       - name: Build
         run: npm run build
       - name: Bundle performance budget

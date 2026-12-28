@@ -78,6 +78,18 @@ import {
   type AbuseAssessment,
   type AgentReputation,
   type WeeklyAgentDigest,
+  SOURCE_QUARANTINE_VERSION,
+  SOURCE_QUARANTINE_TARGET_MINUTES,
+  quarantineElapsedSeconds,
+  type SourceQuarantineRecord,
+  MEME_TEMPLATE_REGISTRY_VERSION,
+  auditMemeTemplateRegistry,
+  ANALYTICS_TAXONOMY_VERSION,
+  ANALYTICS_TAXONOMY,
+  ANALYTICS_MIN_AGGREGATE_COUNT,
+  validateAnalyticsEvent,
+  aggregateAnalyticsEvents,
+  type AnalyticsEvent,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -790,9 +802,14 @@ export class BiasLensService {
     const mode: Mode = q.mode ?? "compact";
     const limit = q.limit ?? 20;
     const offset = this.decodeCursor(q.cursor);
-    const clusters = await this.store.listClusters();
-    const allStories = await this.store.listStories();
+    let clusters = await this.store.listClusters();
+    const activeQuarantines = await this.store.listSourceQuarantines(true);
+    const quarantinedSourceIds = new Set(activeQuarantines.map((x) => x.sourceId));
+    const allStoriesRaw = await this.store.listStories();
+    // Quarantined sources are hidden from search too; clusters with no remaining source are dropped (PRJ-6213).
+    const allStories = quarantinedSourceIds.size ? allStoriesRaw.filter((s) => !quarantinedSourceIds.has(s.sourceId)) : allStoriesRaw;
     const storyById = new Map(allStories.map((s) => [s.id, s]));
+    if (quarantinedSourceIds.size) clusters = clusters.filter((c) => c.articleIds.some((id) => storyById.has(id)));
     const { filters, parsed: parsedQuery } = this.applySearchSyntax({ ...q } as Record<string, unknown>);
     const f = filters as any;
     const text = parsedQuery.text;
@@ -845,7 +862,7 @@ export class BiasLensService {
     const items = [];
     for (const cand of page) {
       const cluster = cand.cluster;
-      const story = storyById.get(cluster.representativeArticleId);
+      const story = storyById.get(cluster.representativeArticleId) ?? cluster.articleIds.map((id) => storyById.get(id)).find((s): s is Story => Boolean(s));
       if (!story) continue;
       const claim = await this.activeClaimView(story.id);
       if (mode === "full") {
@@ -906,6 +923,16 @@ export class BiasLensService {
       sort: sortMode,
       nextCursor: nextOffset < total ? this.encodeCursor(nextOffset) : null,
       query: { text: parsedQuery.text, ...(parsedQuery.sourceId ? { sourceId: parsedQuery.sourceId } : {}), ...(parsedQuery.since ? { since: parsedQuery.since } : {}), ...(parsedQuery.until ? { until: parsedQuery.until } : {}), ...(parsedQuery.spectrum ? { spectrum: parsedQuery.spectrum } : {}), ...(parsedQuery.minBias !== undefined ? { minBias: parsedQuery.minBias } : {}), ...(parsedQuery.maxBias !== undefined ? { maxBias: parsedQuery.maxBias } : {}) },
+      ...(activeQuarantines.length
+        ? {
+            sourceBanner: {
+              type: "source_quarantine",
+              active: true,
+              message: `${activeQuarantines.length} source${activeQuarantines.length === 1 ? "" : "s"} temporarily quarantined while we review a feed issue; affected stories are hidden from search.`,
+              sources: activeQuarantines.map((x) => x.sourceId),
+            },
+          }
+        : {}),
     };
     if (items.length === 0) response.recovery = this.computeRecovery(parsedQuery.text, clusters, allStories);
     return response;
@@ -966,8 +993,16 @@ export class BiasLensService {
     // Active merged source clusters are hidden from ranking/feed; members live in the target (PRJ-5622).
     const activeMerges = (await this.store.listClusterMerges?.()) ?? [];
     const mergedFrom = new Set(activeMerges.filter((m) => m.status === "active").map((m) => m.fromClusterId));
-    const clusters = mergedFrom.size ? allClusters.filter((c) => !mergedFrom.has(c.id)) : allClusters;
-    const stories = await this.store.listStories();
+    let clusters = mergedFrom.size ? allClusters.filter((c) => !mergedFrom.has(c.id)) : allClusters;
+    const allStories = await this.store.listStories();
+    // Source quarantine rebalance (PRJ-6213): hide stories from quarantined sources and drop clusters with no remaining source.
+    const activeQuarantines = await this.store.listSourceQuarantines(true);
+    const quarantinedSourceIds = new Set(activeQuarantines.map((q) => q.sourceId));
+    const stories = quarantinedSourceIds.size ? allStories.filter((s) => !quarantinedSourceIds.has(s.sourceId)) : allStories;
+    if (quarantinedSourceIds.size) {
+      const visibleStoryIds = new Set(stories.map((s) => s.id));
+      clusters = clusters.filter((c) => c.articleIds.some((id) => visibleStoryIds.has(id)));
+    }
     const ranked = rankClusters({
       clusters,
       storiesById: new Map(stories.map((s) => [s.id, s])),
@@ -979,7 +1014,7 @@ export class BiasLensService {
       trustTierBySource: this.maps.trustTierBySource,
       now: this.now(),
     });
-    return { req, preset, ranked, clusters, stories };
+    return { req, preset, ranked, clusters, stories, activeQuarantines };
   }
 
   private rankedView(item: RankedItem, mode: Mode, explain: boolean) {
@@ -1993,6 +2028,16 @@ export class BiasLensService {
       sort: effectiveSort ?? "preset",
       query: { text: parsedQuery.text, ...(parsedQuery.sourceId ? { sourceId: parsedQuery.sourceId } : {}), ...(parsedQuery.since ? { since: parsedQuery.since } : {}), ...(parsedQuery.until ? { until: parsedQuery.until } : {}), ...(parsedQuery.spectrum ? { spectrum: parsedQuery.spectrum } : {}) },
       items,
+      ...(ranked.activeQuarantines.length
+        ? {
+            sourceBanner: {
+              type: "source_quarantine",
+              active: true,
+              message: `${ranked.activeQuarantines.length} source${ranked.activeQuarantines.length === 1 ? "" : "s"} temporarily quarantined while we review a feed issue; affected stories are hidden from the feed.`,
+              sources: ranked.activeQuarantines.map((q) => q.sourceId),
+            },
+          }
+        : {}),
     };
     if (items.length === 0) response.recovery = this.computeRecovery(parsedQuery.text, ranked.clusters, ranked.stories); // ranked = rankInternal result (has clusters/stories)
     return response;
@@ -3550,9 +3595,15 @@ export class BiasLensService {
   /** Public status page payload: overall status, components, active incidents and published updates only. */
   async publicStatus() {
     const nowIso = this.now().toISOString();
-    const [incidents, updates, health] = await Promise.all([this.store.listIncidents(), this.store.listIncidentUpdates(), this.health()]);
+    const [incidents, updates, health, activeQuarantines] = await Promise.all([
+      this.store.listIncidents(),
+      this.store.listIncidentUpdates(),
+      this.health(),
+      this.store.listSourceQuarantines(true),
+    ]);
     const published = updates.filter((u) => u.publishState === "published");
     let overall = summarizeStatus(incidents, published);
+    const quarantinedSources = activeQuarantines.map((q) => ({ sourceId: q.sourceId, sourceName: this.sourceName(q.sourceId), quarantinedAt: q.quarantinedAt }));
     const components = [
       { id: "api", name: "API & MCP", status: "operational" as "operational" | "degraded" | "outage", detail: `v${health.version}` },
       {
@@ -3570,10 +3621,11 @@ export class BiasLensService {
       {
         id: "sources",
         name: "Source registry",
-        status: health.sources.registryErrors > 0 ? ("degraded" as const) : ("operational" as const),
-        detail: `${health.sources.enabled} enabled feeds, ${health.sources.registryErrors} registry errors`,
+        status: health.sources.registryErrors > 0 || quarantinedSources.length > 0 ? ("degraded" as const) : ("operational" as const),
+        detail: quarantinedSources.length > 0 ? `${health.sources.enabled} enabled feeds, ${quarantinedSources.length} source(s) temporarily quarantined` : `${health.sources.enabled} enabled feeds, ${health.sources.registryErrors} registry errors`,
       },
     ];
+    if (quarantinedSources.length > 0 && overall === "operational") overall = "degraded";
     if (overall === "operational" && components.some((c) => c.status !== "operational")) overall = "degraded";
     const openIncidents = incidents.filter((i) => i.status !== "resolved");
     const activeIncidents = openIncidents.map((i) => ({
@@ -3612,7 +3664,8 @@ export class BiasLensService {
       components,
       activeIncidents,
       recentUpdates,
-      counts: { incidents: incidents.length, open: openIncidents.length, publishedUpdates: published.length },
+      quarantinedSources,
+      counts: { incidents: incidents.length, open: openIncidents.length, publishedUpdates: published.length, quarantinedSources: quarantinedSources.length },
       contact: this.env.LEGAL_CONTACT ?? "biaslens@humza.website",
       templates: INCIDENT_TYPES.map((t) => ({
         type: t,
@@ -3621,6 +3674,123 @@ export class BiasLensService {
         targetPublishMinutes: INCIDENT_TEMPLATES[t].targetPublishMinutes,
         channels: INCIDENT_TEMPLATES[t].channels,
       })),
+    };
+  }
+
+  // ---------- Source feed quarantine (PRJ-6213) ----------
+  /** Admin: quarantine a source (outage/poisoning) in <15 min target; ingestion + feed/rank rebalance immediately. */
+  async quarantineSource(sourceId: string, raw: unknown, auth: AuthContext | null, requestId?: string | null) {
+    const admin = this.requireAdmin(auth);
+    const sid = String(sourceId ?? "").trim();
+    if (!sid) throw new ApiError(400, "VALIDATION_ERROR", "sourceId is required");
+    const known = this.registry.publishers.some((p) => p.id === sid) || this.registry.feeds.some((f) => f.sourceId === sid);
+    if (!known) throw new ApiError(404, "NOT_FOUND", `Source ${sid} is not in the registry`);
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const reason = typeof body.reason === "string" && body.reason.trim().length >= 3 ? body.reason.trim().slice(0, 300) : null;
+    if (!reason) throw new ApiError(400, "VALIDATION_ERROR", "reason is required (min 3 chars)");
+    const nowIso = this.now().toISOString();
+    const opened = typeof body.incidentOpenedAt === "string" && Number.isFinite(Date.parse(body.incidentOpenedAt)) ? new Date(body.incidentOpenedAt).toISOString() : nowIso;
+    const rec: SourceQuarantineRecord = {
+      sourceId: sid,
+      reason,
+      quarantinedAt: nowIso,
+      quarantinedBy: admin.agent,
+      releasedAt: null,
+      releasedBy: null,
+      incidentOpenedAt: opened,
+    };
+    await this.store.saveSourceQuarantine(rec);
+    const elapsedSeconds = quarantineElapsedSeconds(opened, nowIso);
+    // Rebalance preview: how many clusters lose the source entirely vs retain other outlets.
+    const [clusters, stories] = await Promise.all([this.store.listClusters(), this.store.listStories()]);
+    const storySource = new Map(stories.map((s) => [s.id, s.sourceId]));
+    const affected = clusters.filter((c) => c.articleIds.some((id) => storySource.get(id) === sid) || c.sourceIds.includes(sid));
+    const retained = affected.filter((c) => c.sourceIds.some((s) => s !== sid)).length;
+    const rebalance = { affectedClusters: affected.length, clustersRetainedWithOtherSources: retained, clustersHidden: affected.length - retained };
+    await this.store.addAuditEvent({
+      ts: nowIso,
+      actor: admin.agent,
+      actorProfile: admin.profile ?? null,
+      action: "source.quarantined",
+      targetType: "source",
+      targetId: sid,
+      requestId: requestId ?? null,
+      meta: { sourceId: sid, reason, elapsedSeconds, targetMinutes: SOURCE_QUARANTINE_TARGET_MINUTES, rebalance, requestId: requestId ?? null },
+    });
+    return {
+      ok: true,
+      version: SOURCE_QUARANTINE_VERSION,
+      quarantine: rec,
+      elapsedSeconds,
+      targetMinutes: SOURCE_QUARANTINE_TARGET_MINUTES,
+      withinTarget: elapsedSeconds < SOURCE_QUARANTINE_TARGET_MINUTES * 60,
+      rebalance,
+    };
+  }
+
+  async releaseSourceQuarantine(sourceId: string, auth: AuthContext | null, requestId?: string | null) {
+    const admin = this.requireAdmin(auth);
+    const existing = await this.store.getSourceQuarantine(sourceId);
+    if (!existing || existing.releasedAt) throw new ApiError(404, "NOT_FOUND", `No active quarantine for source ${sourceId}`);
+    const nowIso = this.now().toISOString();
+    const rec: SourceQuarantineRecord = { ...existing, releasedAt: nowIso, releasedBy: admin.agent };
+    await this.store.saveSourceQuarantine(rec);
+    await this.store.addAuditEvent({
+      ts: nowIso,
+      actor: admin.agent,
+      actorProfile: admin.profile ?? null,
+      action: "source.quarantine_released",
+      targetType: "source",
+      targetId: sourceId,
+      requestId: requestId ?? null,
+      meta: { sourceId, quarantinedAt: existing.quarantinedAt, releasedAt: nowIso, requestId: requestId ?? null },
+    });
+    return { ok: true, quarantine: rec };
+  }
+
+  async listSourceQuarantines(auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const all = await this.store.listSourceQuarantines(false);
+    return {
+      version: SOURCE_QUARANTINE_VERSION,
+      generatedAt: this.now().toISOString(),
+      counts: { total: all.length, active: all.filter((q) => !q.releasedAt).length },
+      active: all.filter((q) => !q.releasedAt),
+      quarantines: all,
+    };
+  }
+
+  /** Public transparent meme template licensing provenance register + publishability audit (PRJ-6163). */
+  memeTemplates() {
+    const audit = auditMemeTemplateRegistry(undefined, this.now());
+    return { ...audit, version: MEME_TEMPLATE_REGISTRY_VERSION };
+  }
+
+  /** Privacy-preserving analytics taxonomy (PRJ-6206): allowlisted events/props, forbidden fields, aggregation + retention. */
+  analyticsTaxonomy() {
+    return { ...ANALYTICS_TAXONOMY, version: ANALYTICS_TAXONOMY_VERSION, generatedAt: this.now().toISOString() };
+  }
+
+  /** Admin: validate and aggregate analytics events; raw events are never stored or returned, small cells are suppressed. */
+  analyticsAggregate(raw: unknown, auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const input = Array.isArray(body.events) ? body.events.slice(0, 2000) : [];
+    const accepted: AnalyticsEvent[] = [];
+    const rejected: { index: number; violations: string[] }[] = [];
+    input.forEach((ev, i) => {
+      const res = validateAnalyticsEvent(ev);
+      if (res.ok && res.event) accepted.push(res.event);
+      else rejected.push({ index: i, violations: res.violations.slice(0, 5) });
+    });
+    const agg = aggregateAnalyticsEvents(accepted, { minCount: ANALYTICS_MIN_AGGREGATE_COUNT, now: this.now() });
+    return {
+      ...agg,
+      received: input.length,
+      accepted: accepted.length,
+      rejectedCount: rejected.length,
+      rejected: rejected.slice(0, 20),
+      retentionCutoff: new Date(this.now().getTime() - agg.retentionDays * 86_400_000).toISOString(),
     };
   }
 

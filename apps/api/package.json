@@ -6,6 +6,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "build": "tsc --noEmit -p tsconfig.json",
     "dev": "tsx src/node.ts"
   },

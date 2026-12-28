@@ -1,0 +1,5 @@
+{
+  "version": "flaky-quarantine-v1",
+  "maxDays": 14,
+  "entries": []
+}

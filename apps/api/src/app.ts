@@ -179,6 +179,8 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/llms.txt", (c) => c.text(quickstartText(new URL(c.req.url).origin), 200, { "Content-Type": "text/markdown; charset=utf-8" }));
   app.get("/api/v1/quickstart", (c) => c.text(quickstartText(new URL(c.req.url).origin), 200, { "Content-Type": "text/markdown; charset=utf-8" }));
   app.get("/api/v1/sources", async (c) => sendCached(c, await service.listSources(), { maxAge: 300, swr: 600 }));
+  /** Meme template & image licensing provenance register with publishability audit (PRJ-6163). */
+  app.get("/api/v1/meme-templates", async (c) => sendCached(c, service.memeTemplates(), { maxAge: 300, swr: 600 }));
   app.get("/api/v1/presets", async (c) => sendCached(c, await service.presets(), { maxAge: 300, swr: 600 }));
   app.get("/api/v1/presets/compare", async (c) => sendCached(c, await service.comparePresets(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/trends", async (c) => sendCached(c, await service.trendingTerms(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
@@ -516,6 +518,34 @@ export function createApp(opts: CreateAppOptions) {
     return c.json(log);
   });
 
+  // ---------- Source feed quarantine (PRJ-6213) ----------
+  app.get("/api/v1/admin/sources/quarantines", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.listSourceQuarantines(auth));
+  });
+  app.post("/api/v1/admin/sources/:sourceId/quarantine", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(await service.quarantineSource(c.req.param("sourceId"), body, auth, rid(c)));
+  });
+  app.delete("/api/v1/admin/sources/:sourceId/quarantine", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.releaseSourceQuarantine(c.req.param("sourceId"), auth, rid(c)));
+  });
+
+  // ---------- Privacy-preserving analytics taxonomy & aggregate (PRJ-6206) ----------
+  app.get("/api/v1/admin/analytics/taxonomy", async (c) => {
+    const auth = await authOf(c);
+    if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Admin token required");
+    if (!auth.scopes.includes("admin")) throw new ApiError(403, "FORBIDDEN_SCOPE", "admin scope required");
+    return c.json(service.analyticsTaxonomy());
+  });
+  app.post("/api/v1/admin/analytics/aggregate", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(service.analyticsAggregate(body, auth));
+  });
+
   // ---------- Abuse guardrails, reputation, anti-gaming & weekly digest (PRJ-5863, PRJ-5901, PRJ-5904, PRJ-5905) ----------
   app.get("/api/v1/admin/abuse", async (c) => {
     const auth = await authOf(c);
@@ -624,7 +654,10 @@ export function createApp(opts: CreateAppOptions) {
     const recent = s.recentUpdates.length
       ? s.recentUpdates.map((u) => `<li><strong>${esc(u.publishedAt)}</strong> — ${esc(u.incidentTitle ?? u.incidentId)} [${esc(u.status)}]: ${esc(u.message)}</li>`).join("")
       : `<li>No published incident updates yet.</li>`;
-    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BiasLens status</title><meta name="description" content="BiasLens service status and incident updates"></head><body style="font-family:system-ui;max-width:48rem;margin:2.5rem auto;padding:0 1rem;line-height:1.5;color:#111"><header><h1>BiasLens status</h1><p style="font-size:1.2rem;color:${color(s.status)};font-weight:700">${esc(s.statusLabel)}</p><small>Generated ${esc(s.generatedAt)} · <a href="/api/v1/status/incidents">JSON</a> · <a href="/status.xml">RSS</a> · Contact <a href="mailto:${esc(s.contact)}">${esc(s.contact)}</a></small></header><h2>Components</h2><ul style="list-style:none;padding:0">${componentRows}</ul><h2>Active incidents</h2>${incidentBlocks}<h2>Recent updates</h2><ul>${recent}</ul><footer style="margin-top:2rem;color:#6b7280"><small>BiasLens status page v${esc(s.version)}. Incident updates are published only after the approval chain completes. Subscribe via <a href="/status.xml">RSS</a>.</small></footer></body></html>`;
+    const quarantineBanner = s.quarantinedSources.length
+      ? `<div role="status" style="border:1px solid #a16207;background:#fffbeb;border-radius:8px;padding:.75rem 1rem;margin:1rem 0"><strong>Source temporarily quarantined:</strong> ${s.quarantinedSources.map((q) => esc(q.sourceName)).join(", ")}. Stories from ${s.quarantinedSources.length === 1 ? "this source are" : "these sources are"} hidden from the feed while we review a feed issue.</div>`
+      : "";
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BiasLens status</title><meta name="description" content="BiasLens service status and incident updates"></head><body style="font-family:system-ui;max-width:48rem;margin:2.5rem auto;padding:0 1rem;line-height:1.5;color:#111"><header><h1>BiasLens status</h1><p style="font-size:1.2rem;color:${color(s.status)};font-weight:700">${esc(s.statusLabel)}</p><small>Generated ${esc(s.generatedAt)} · <a href="/api/v1/status/incidents">JSON</a> · <a href="/status.xml">RSS</a> · Contact <a href="mailto:${esc(s.contact)}">${esc(s.contact)}</a></small></header>${quarantineBanner}<h2>Components</h2><ul style="list-style:none;padding:0">${componentRows}</ul><h2>Active incidents</h2>${incidentBlocks}<h2>Recent updates</h2><ul>${recent}</ul><footer style="margin-top:2rem;color:#6b7280"><small>BiasLens status page v${esc(s.version)}. Incident updates are published only after the approval chain completes. Subscribe via <a href="/status.xml">RSS</a>.</small></footer></body></html>`;
     c.header("Cache-Control", "public, max-age=10, stale-while-revalidate=30");
     return c.html(html);
   });

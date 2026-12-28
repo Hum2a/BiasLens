@@ -17,7 +17,12 @@ BiasLens itself is licensed under the MIT License (see LICENSE).
 - scheduler@0.23.2 — MIT — https://github.com/facebook/react
 - zod@3.24.1 — MIT — https://github.com/colinhacks/zod
 
-## Development / build tooling (103)
+## Development / build tooling (115)
+- @babel/helper-string-parser@7.29.20 — MIT — https://github.com/babel/babel
+- @babel/helper-validator-identifier@7.29.20 — MIT — https://github.com/babel/babel
+- @babel/parser@7.29.21 — MIT — https://github.com/babel/babel
+- @babel/types@7.29.20 — MIT — https://github.com/babel/babel
+- @bcoe/v8-coverage@1.0.2 — MIT — https://github.com/bcoe/v8-coverage
 - @esbuild/aix-ppc64@0.28.2 — MIT
 - @esbuild/android-arm@0.28.2 — MIT
 - @esbuild/android-arm64@0.28.2 — MIT
@@ -72,11 +77,15 @@ BiasLens itself is licensed under the MIT License (see LICENSE).
 - @types/prop-types@15.7.15 — MIT — https://github.com/DefinitelyTyped/DefinitelyTyped
 - @types/react@18.3.18 — MIT — https://github.com/DefinitelyTyped/DefinitelyTyped
 - @types/react-dom@18.3.5 — MIT — https://github.com/DefinitelyTyped/DefinitelyTyped
+- @vitest/coverage-v8@5.1.2 — MIT — https://github.com/vitest-dev/vitest
+- @vitest/istanbul-lib-coverage@2.2.0 — MIT — https://github.com/vitest-dev/istanbuljs
+- @vitest/istanbul-lib-report@2.2.0 — MIT — https://github.com/vitest-dev/istanbuljs
 - @vitest/mocker@5.1.2 — MIT — https://github.com/vitest-dev/vitest
 - @vitest/spy@5.1.2 — MIT — https://github.com/vitest-dev/vitest
 - ajv@8.21.0 — MIT — https://github.com/ajv-validator/ajv
 - ajv-formats@3.0.1 — MIT — https://github.com/ajv-validator/ajv-formats
 - assertion-error@2.0.1 — MIT — git@github.com:chaijs/assertion-error
+- ast-v8-to-istanbul@1.1.1 — MIT — https://github.com/AriPerkkio/ast-v8-to-istanbul
 - chai@6.3.0 — MIT — https://github.com/chaijs/chai
 - csstype@3.2.4 — MIT — https://github.com/frenic/csstype
 - detect-libc@2.1.2 — Apache-2.0 — https://github.com/lovell/detect-libc
@@ -88,6 +97,7 @@ BiasLens itself is licensed under the MIT License (see LICENSE).
 - fast-uri@3.1.9 — BSD-3-Clause — https://github.com/fastify/fast-uri
 - fdir@6.5.0 — MIT — https://github.com/thecodrr/fdir
 - fsevents@2.3.3 — MIT
+- js-tokens@10.0.3 — MIT — lydell/js-tokens
 - json-schema-traverse@1.0.0 — MIT — https://github.com/epoberezkin/json-schema-traverse
 - lightningcss@1.33.0 — MPL-2.0 — https://github.com/parcel-bundler/lightningcss
 - lightningcss-android-arm64@1.33.0 — MPL-2.0
@@ -102,6 +112,7 @@ BiasLens itself is licensed under the MIT License (see LICENSE).
 - lightningcss-win32-arm64-msvc@1.33.0 — MPL-2.0
 - lightningcss-win32-x64-msvc@1.33.0 — MPL-2.0
 - magic-string@1.5.3 — MIT — https://github.com/made-in-common/magic-string
+- magicast@0.5.5 — MIT — unjs/magicast
 - nanoid@3.3.20 — MIT — ai/nanoid
 - napi-windows-process-start-time@0.1.0 — MIT
 - obug@3.0.0 — MIT — https://github.com/sxzz/obug
@@ -115,6 +126,7 @@ BiasLens itself is licensed under the MIT License (see LICENSE).
 - tinybench@6.2.6 — MIT — tinylibs/tinybench
 - tinyexec@1.6.0 — MIT — https://github.com/tinylibs/tinyexec
 - tinyglobby@0.2.17 — MIT — https://github.com/SuperchupuDev/tinyglobby
+- tinyrainbow@3.2.1 — MIT — https://github.com/tinylibs/tinyrainbow
 - tsx@4.23.16 — MIT — privatenumber/tsx
 - typescript@5.7.2 — Apache-2.0 — https://github.com/microsoft/TypeScript
 - undici-types@6.21.0 — MIT — https://github.com/nodejs/undici
