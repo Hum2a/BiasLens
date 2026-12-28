@@ -121,6 +121,17 @@ export interface Store {
   listIngestionRuns?(): Promise<IngestionRunSummary[]>;
   countActiveClaims?(): Promise<number>;
   setClusterLifecycle?(clusterId: string, lifecycle: StoryCluster["lifecycle"]): Promise<void>;
+  setClusterSummary?(
+    clusterId: string,
+    patch: {
+      summary: string;
+      summaryAsOf: string;
+      summaryVersion: string;
+      summaryMaterialHash: string;
+      summaryStale: false;
+      summaryStaleSince: null;
+    },
+  ): Promise<void>;
   getDailyUsage?(agent: string, day: string, metric: string): Promise<number>;
   incrementDailyUsage?(agent: string, day: string, metric: string): Promise<number>;
 }
@@ -160,7 +171,28 @@ export class MemoryStore implements Store {
 
   async upsertStoriesAndClusters(stories: Story[], clusters: StoryCluster[]) {
     for (const s of stories) this.stories.set(s.id, { ...s });
-    for (const c of clusters) this.clusters.set(c.id, { ...c });
+    for (const c of clusters) {
+      const existing = this.clusters.get(c.id);
+      if (
+        existing?.summaryMaterialHash &&
+        c.summaryMaterialHash &&
+        existing.summaryMaterialHash !== c.summaryMaterialHash
+      ) {
+        // Material update (new member/headline/representative): keep the old summary but mark it stale immediately (PRJ-5649).
+        const staleSince = existing.summaryStale ? (existing.summaryStaleSince ?? new Date().toISOString()) : new Date().toISOString();
+        this.clusters.set(c.id, {
+          ...c,
+          summary: existing.summary,
+          summaryAsOf: existing.summaryAsOf,
+          summaryVersion: existing.summaryVersion,
+          summaryMaterialHash: existing.summaryMaterialHash,
+          summaryStale: true,
+          summaryStaleSince: staleSince,
+        });
+      } else {
+        this.clusters.set(c.id, { ...c });
+      }
+    }
   }
 
   async getStory(id: string) {
@@ -453,6 +485,12 @@ export class MemoryStore implements Store {
     const c = this.clusters.get(clusterId);
     if (!c) return;
     this.clusters.set(clusterId, { ...c, lifecycle, statusSince: new Date().toISOString() });
+  }
+
+  async setClusterSummary(clusterId: string, patch: Parameters<NonNullable<Store["setClusterSummary"]>>[1]): Promise<void> {
+    const c = this.clusters.get(clusterId);
+    if (!c) return;
+    this.clusters.set(clusterId, { ...c, ...patch });
   }
 
   async getDailyUsage(agent: string, day: string, metric: string): Promise<number> {

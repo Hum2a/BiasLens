@@ -11,6 +11,22 @@ Create a webhook subscription with a key holding `subscriptions:write`: `POST /a
 
 Create a share link from the queue board or `POST /api/v1/queues/share` (bearer agent key) with `{ title, permission: "read_only"|"assignable", instructions, board, expiresInHours? }`; response includes `token` and `url` (`/?queue=<token>`). Read-only links (`GET /api/v1/queues/share/:token`) show packet/completion state only; assignable links accept `POST /api/v1/queues/share/:token/complete` with `{ clusterId, status: drafting|posted|dropped, postedUrl? (required for posted), dropReason? (required for dropped), actorName?, note? }`. Owner routes: `GET /api/v1/queues/shares`, `GET/POST /api/v1/queues/shares/:shareId[/revoke]`. Revoked → `410 QUEUE_SHARE_REVOKED`, expired → `410 QUEUE_SHARE_EXPIRED`, read-only completion → `403 SHARE_READ_ONLY`.
 
+## Summary provenance & staleness (PRJ-5649)
+
+Clusters carry `summaryAsOf`, `summaryVersion` (`summary-v1`), `summaryMaterialHash`, `summaryStale` and `summaryStaleSince`. When a material update changes members/headlines/representative, the store marks the summary stale immediately; API responses then withhold it (`summary: null`, `summaryFallback: "headline_only"`, brief/dossier `summaryStatus { stale: true, summaryAsOf, summaryVersion, fallback: "headline_only", summary: null }`) so stale text is never presented as current. Admins refresh via `POST /api/v1/admin/clusters/:clusterId/summary/refresh` (audited `cluster.summary_refreshed`), which regenerates the summary and updates `summaryAsOf`.
+
+## Explainable misinformation labels (PRJ-5678)
+
+Story dossiers, feed items and MemeBriefs include `labels[]` (`labelVersion: "labels-v1"`): each label (`health_misinformation`, `election_misinformation`, `prompt_injection_screened`, `legal_uncertainty`, `single_source_unverified`, `non_english_framing_skipped`, `language_low_confidence`, `emotional_charge_capped`, `developing_story`) has an explanation, severity, `citedSignals[]` and `links[]`. Labels are generated only from signals that actually fired (`risk.flags`, `virality/memeability/bias.sensationalism` signals, cluster `statusSignals`); every cited signal can be matched against the story's evidence, and stories with no fired signals produce no labels.
+
+## Preset A/B comparison (PRJ-5809)
+
+`GET /api/v1/presets/compare?storyId=<id>&left=balanced&right=meme-hunt` (or `presets=balanced,breaking,meme-hunt`; MCP `compare_presets`) returns per-preset `rank`, `composite`, `weights` + `weightsPercent` (sums to 100), guardrail status (`ranked|risk_demoted|risk_excluded|not_admitted`), `delta { rankDelta, compositeDelta, preferred }`, `recommended`, and `fallback { code: "NO_PRESET_ADMITS", guardrail: "risk_exclude_threshold", riskScore }` when no preset admits the story (risk >= 85 hard block). Weights for all live presets sum to 1 and are documented in `/api/v1/presets`.
+
+## Feedback rate limits & duplicate submissions (PRJ-5834)
+
+`POST /api/v1/feedback` (and `report_story_issue`) deduplicates exact and near-identical submissions (same story, reason code, outcome, angle fields, posted URL; normalised note equal or token Jaccard >= 0.85) within 6 hours: duplicates return `{ deduplicated: true, recorded: false, duplicateOf, dedupeReason: "exact|near_identical" }` and are not stored again. Per-agent floods are blocked after `FEEDBACK_HOURLY_LIMIT` (default 30) stored submissions/hour with HTTP 429 `RATE_LIMITED` (`limit`, `windowMinutes`, `retryAfterSeconds`); distinct legitimate feedback under the limit is recorded normally.
+
 ## Story identity & deduplication keys (PRJ-5590)
 
 Stories expose `dedupeKeys { guid, url, titleDate }` alongside `guid`: `guid` is a source-scoped hash of `sourceId + normalised guid` (null if the feed has no guid), `url` hashes the canonical URL with tracking params stripped, and `titleDate` hashes the normalised title + UTC publish date. Story IDs prefer the source-scoped GUID over the URL so tracking/URL changes keep a stable ID; duplicates across feeds/publishers collapse to one canonical cluster member (`duplicateOf` pointer, dedupe reasons `url|guid|hash|title_date|near_duplicate`). Short headlines (<4 tokens) never collapse on title+date alone.

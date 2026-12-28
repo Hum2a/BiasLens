@@ -25,6 +25,7 @@ import {
   reorderReadingQueue,
   SAVED_ALERT_THRESHOLDS,
   snapshotSavedItem,
+  type ExplainedLabel,
   type FeedItem,
   type PortableImportPreview,
   type PortableState,
@@ -120,6 +121,36 @@ export function WhyOrder({ item }: { item: FeedItem }) {
   );
 }
 
+/** Explains misinformation/uncertainty labels strictly from fired signals (PRJ-5678). */
+export function LabelExplanations({ labels }: { labels: ExplainedLabel[] }) {
+  if (!labels.length) return null;
+  return (
+    <details className="label-explain" aria-label="Story labels and why they fired">
+      <summary>
+        Why this story is labelled ({labels.length}): {labels.map((l) => l.label).join("; ")}
+      </summary>
+      <ul className="label-explain__list">
+        {labels.map((l) => (
+          <li key={l.id} className={`label-explain__item label-explain__item--${l.severity}`}>
+            <strong>{l.label}</strong> <span className="tag">{l.severity}</span>
+            <p>{l.explanation}</p>
+            <p className="label-explain__signals">
+              Cited signals: {l.citedSignals.map((s) => `${s.type}${s.value !== undefined ? `=${s.value}` : ""}${s.evidence ? ` (${s.evidence})` : ""}`).join("; ")}
+            </p>
+            <p className="label-explain__links">
+              {l.links.map((link) => (
+                <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer">
+                  {link.label}
+                </a>
+              ))}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 export function RiverCard({
   item,
   onCompare,
@@ -181,7 +212,13 @@ export function RiverCard({
         <span title="When BiasLens fetched the feed item">Fetched {formatClock(item.computedAt)}</span>
       </p>
       <p className="card__summary">
-        <HighlightedText text={item.summary} terms={item.match?.terms} />
+        {item.summary ? (
+          <HighlightedText text={item.summary} terms={item.match?.terms} />
+        ) : item.summaryStale ? (
+          <span className="summary-stale" role="note">
+            Summary refreshing — showing headline only{item.summaryAsOf ? ` (previous summary as of ${formatClock(item.summaryAsOf)})` : ""}.
+          </span>
+        ) : null}
       </p>
       {item.corrections && item.corrections.length > 0 && (
         <details className="card__corrections">
@@ -231,6 +268,7 @@ export function RiverCard({
           ) : null}
         </div>
       )}
+      {item.labels && item.labels.length > 0 && <LabelExplanations labels={item.labels} />}
 
       <div className="card__actions">
         {(spread || item.memberCount > 1) && (
@@ -355,8 +393,12 @@ interface BriefResponse {
     deepLink?: string;
     provenance: { storyId: string; clusterId: string; briefId: string; claimId: string | null; handoffId: string | null; rubricVersion: string; preset: string };
     expiresAt: string;
+    labels?: ExplainedLabel[];
+    summaryStatus?: { stale: boolean; summaryAsOf: string | null; summaryVersion: string; fallback: "headline_only" | null; summary: string | null };
   };
   claim: { claimId: string; expiresAt: string; agent: string } | null;
+  labels?: ExplainedLabel[];
+  summaryStatus?: { stale: boolean; summaryAsOf: string | null; summaryVersion: string; fallback: "headline_only" | null; summary: string | null };
 }
 
 export function BriefDrawer({ item, onClose }: { item: FeedItem; onClose: () => void }) {
@@ -436,6 +478,12 @@ export function BriefDrawer({ item, onClose }: { item: FeedItem; onClose: () => 
       )}
       {data && contextPacket && (
         <>
+          {data.summaryStatus?.stale && (
+            <p className="summary-stale" role="note">
+              Cluster summary is refreshing — headline-only fallback in use{data.summaryStatus.summaryAsOf ? ` (previous summary as of ${formatClock(data.summaryStatus.summaryAsOf)})` : ""}.
+            </p>
+          )}
+          {(data.labels ?? data.brief.labels ?? []).length > 0 && <LabelExplanations labels={data.labels ?? data.brief.labels ?? []} />}
           {data.brief.risk.allowRiskyRequired && (
             <div className="risk-note risk-note--high" role="alert">
               <strong>Needs human review.</strong> This story has risk {item.scores.risk}/100 ({data.brief.risk.flags.join(", ") || "sensitive"}). Record an override reason before

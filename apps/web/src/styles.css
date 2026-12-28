@@ -2260,6 +2260,40 @@ code {
   }
 }
 
+.label-explain {
+  margin: 0.5rem 0;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border, #d8d4cc);
+  border-radius: 8px;
+  font-size: 0.88rem;
+}
+.label-explain summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.label-explain__list {
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+}
+.label-explain__item {
+  margin-bottom: 0.5rem;
+}
+.label-explain__item p {
+  margin: 0.15rem 0;
+}
+.label-explain__signals {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+.label-explain__links a {
+  margin-right: 0.6rem;
+}
+.summary-stale {
+  font-style: italic;
+  opacity: 0.85;
+}
+
 @media print {
   .site-header,
   .controls,

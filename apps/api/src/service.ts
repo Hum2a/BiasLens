@@ -29,7 +29,15 @@ import {
   validateCaption,
   checkNeutralVoice,
 } from "@biaslens/shared";
-import { buildMemeBrief, rankClusters, effectiveWeights, explainClusterMatch } from "@biaslens/core";
+import {
+  buildMemeBrief,
+  rankClusters,
+  effectiveWeights,
+  explainClusterMatch,
+  explainStoryLabels,
+  refreshClusterSummary,
+  SUMMARY_VERSION,
+} from "@biaslens/core";
 import { buildSourceMaps, validateRegistry } from "@biaslens/ingestion";
 import { sha256Hex, idFromHash } from "@biaslens/core";
 import { ApiError, validationError } from "./errors";
@@ -251,7 +259,12 @@ export class BiasLensService {
       statusSince: cluster.statusSince ?? null,
       statusSignals: cluster.statusSignals ?? null,
       confidence: cluster.confidence,
-      summary: cluster.summary,
+      summary: cluster.summaryStale ? null : cluster.summary,
+      summaryStale: Boolean(cluster.summaryStale),
+      summaryStaleSince: cluster.summaryStaleSince ?? null,
+      summaryAsOf: cluster.summaryAsOf ?? null,
+      summaryVersion: cluster.summaryVersion ?? SUMMARY_VERSION,
+      summaryFallback: cluster.summaryStale ? "headline_only" : null,
       memberCount: cluster.articleIds.length,
     };
     if (mode === "full") return { ...base, bias: cluster.bias, biasSpread: cluster.bias.spread, scores: cluster.scores, articleIds: cluster.articleIds };
@@ -529,7 +542,10 @@ export class BiasLensService {
           },
           cluster: {
             id: cluster.id,
-            summary: cluster.summary,
+            summary: cluster.summaryStale ? null : cluster.summary,
+            ...(cluster.summaryStale
+              ? { summaryStale: true, summaryAsOf: cluster.summaryAsOf ?? null, summaryFallback: "headline_only" as const }
+              : {}),
             topics: cluster.topics,
             sourceIds: cluster.sourceIds,
             bias: { median: cluster.bias.median, spread: cluster.bias.spread },
@@ -586,6 +602,7 @@ export class BiasLensService {
       },
       membersTruncated: members.length > memberViews.length,
       corrections: (await this.store.listCorrections({ clusterId: cluster.id, limit: 50 })).map((c) => correctionView(c, this.sourceName(c.sourceId))),
+      labels: explainStoryLabels(story, cluster),
     };
   }
 
@@ -755,6 +772,15 @@ export class BiasLensService {
       brief,
       handoffPayload,
       claim: active ? { claimId: active.claimId, expiresAt: active.expiresAt, agent: active.agent } : null,
+      labels: brief.labels ?? explainStoryLabels(story, cluster),
+      summaryStatus: brief.summaryStatus ?? {
+        stale: Boolean(cluster.summaryStale),
+        summaryAsOf: cluster.summaryAsOf ?? null,
+        summaryVersion: cluster.summaryVersion ?? SUMMARY_VERSION,
+        fallback: cluster.summaryStale ? "headline_only" : null,
+        staleSince: cluster.summaryStaleSince ?? null,
+        summary: cluster.summaryStale ? null : (cluster.summary ?? null),
+      },
       ...(mode === "full" ? { story: this.storyView(story, "full"), cluster: this.clusterView(cluster, "full") } : {}),
     };
   }
@@ -984,8 +1010,63 @@ export class BiasLensService {
           throw new ApiError(400, "VALIDATION_ERROR", "claimId does not belong to this story");
         }
       }
-      const nowIso = this.now().toISOString();
+      const now = this.now();
+      const nowIso = now.toISOString();
       await this.expire(nowIso);
+      // Near-identical submission dedupe + hourly flood limit (PRJ-5834).
+      const normNote = (s: string | null | undefined) => (s ?? "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+      const noteTokens = (s: string) => new Set(s.split(" ").filter((w) => w.length > 1));
+      const similarity = (a: string, b: string) => {
+        if (a === b) return 1;
+        const ta = noteTokens(a);
+        const tb = noteTokens(b);
+        if (ta.size === 0 || tb.size === 0) return 0;
+        let inter = 0;
+        for (const t of ta) if (tb.has(t)) inter++;
+        return inter / (ta.size + tb.size - inter);
+      };
+      const allForAgent = (await this.store.listFeedback()).filter((f) => f.agent === a.agent);
+      const dedupeWindowStart = new Date(now.getTime() - 6 * 3600_000).toISOString();
+      const reqNote = normNote(req.note);
+      const recent = allForAgent.filter((f) => f.createdAt >= dedupeWindowStart);
+      const duplicate = recent.find((f) => {
+        if (f.storyId !== req.storyId || f.reasonCode !== req.reasonCode || (f.outcome ?? null) !== (req.outcome ?? null)) return false;
+        if ((f.angleId ?? null) !== (req.angleId ?? null) || (f.angleOutcome ?? null) !== (req.angleOutcome ?? null)) return false;
+        if ((f.rejectionReason ?? null) !== (req.rejectionReason ?? null) || (f.briefVersion ?? null) !== (req.briefVersion ?? null)) return false;
+        if ((f.postedUrl ?? null) !== (req.postedUrl ?? null)) return false;
+        const prevNote = normNote(f.note);
+        if (prevNote === reqNote) return true;
+        if (prevNote.length >= 12 && reqNote.length >= 12 && similarity(prevNote, reqNote) >= 0.85) return true;
+        return false;
+      });
+      if (duplicate) {
+        return {
+          feedbackId: duplicate.feedbackId,
+          recorded: false,
+          deduplicated: true,
+          duplicateOf: duplicate.feedbackId,
+          dedupeReason: normNote(duplicate.note) === reqNote ? "exact" : "near_identical",
+          storyId: req.storyId,
+          reasonCode: req.reasonCode,
+          outcome: req.outcome ?? null,
+          claimStatus: undefined,
+          angleId: req.angleId ?? null,
+          angleOutcome: req.angleOutcome ?? null,
+          briefVersion: req.briefVersion ?? null,
+        };
+      }
+      const hourlyLimitRaw = Number(this.env.FEEDBACK_HOURLY_LIMIT ?? 30);
+      const hourlyLimit = Number.isFinite(hourlyLimitRaw) && hourlyLimitRaw > 0 ? Math.floor(hourlyLimitRaw) : 30;
+      const hourAgo = new Date(now.getTime() - 3600_000).toISOString();
+      const lastHour = allForAgent.filter((f) => f.createdAt >= hourAgo);
+      if (lastHour.length >= hourlyLimit) {
+        const oldest = lastHour.map((f) => f.createdAt).sort()[0];
+        const retryAfterMs = Math.max(0, Date.parse(oldest) + 3600_000 - now.getTime());
+        throw new ApiError(429, "RATE_LIMITED", `Feedback submission limit exceeded (${hourlyLimit}/hour); retry later`, {
+          retryAfter: Math.ceil(retryAfterMs / 1000),
+          extra: { limit: hourlyLimit, windowMinutes: 60, retryAfterSeconds: Math.ceil(retryAfterMs / 1000) },
+        });
+      }
       const feedbackId = idFromHash("fb", `${req.storyId}|${a.agent}|${nowIso}|${Math.random()}`, 12);
       const record: Feedback = {
         feedbackId,
@@ -1026,6 +1107,7 @@ export class BiasLensService {
       return {
         feedbackId,
         recorded: true,
+        deduplicated: false,
         storyId: req.storyId,
         reasonCode: req.reasonCode,
         outcome: req.outcome ?? null,
@@ -1293,7 +1375,12 @@ export class BiasLensService {
         statusSignals: cluster.statusSignals ?? null,
         languageLowConfidence: story?.languageLowConfidence ?? false,
         emotions: story?.scores?.emotions ?? null,
-        summary: cluster.summary,
+        summary: cluster.summaryStale ? null : cluster.summary,
+        summaryStale: Boolean(cluster.summaryStale),
+        summaryAsOf: cluster.summaryAsOf ?? null,
+        summaryVersion: cluster.summaryVersion ?? SUMMARY_VERSION,
+        summaryFallback: cluster.summaryStale ? "headline_only" : null,
+        labels: story ? explainStoryLabels(story, cluster) : [],
         confidence: cluster.confidence,
         bias: cluster.bias,
         otherHeadlines: members
@@ -1558,6 +1645,156 @@ export class BiasLensService {
       statusSince: nowIso,
       previousStatus: prev,
       override: { by: admin.agent, at: nowIso, note },
+    };
+  }
+
+  /** Regenerate a stale cluster summary (admin; PRJ-5649). */
+  async refreshClusterSummary(clusterId: string, auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    const cluster = await this.store.getCluster(clusterId);
+    if (!cluster) throw new ApiError(404, "NOT_FOUND", `Cluster ${clusterId} not found`);
+    const stories = await this.store.listStories();
+    const byId = new Map(stories.map((s) => [s.id, s]));
+    const members = cluster.articleIds.map((id) => byId.get(id)).filter((s): s is Story => Boolean(s));
+    const now = this.now();
+    const nowIso = now.toISOString();
+    const previous = {
+      stale: Boolean(cluster.summaryStale),
+      staleSince: cluster.summaryStaleSince ?? null,
+      summaryAsOf: cluster.summaryAsOf ?? null,
+      summaryVersion: cluster.summaryVersion ?? null,
+      summaryMaterialHash: cluster.summaryMaterialHash ?? null,
+    };
+    const updated = refreshClusterSummary(cluster, members, { now, sourceNameBySource: this.maps.sourceNameBySource });
+    await this.store.setClusterSummary?.(clusterId, {
+      summary: updated.summary,
+      summaryAsOf: updated.summaryAsOf!,
+      summaryVersion: updated.summaryVersion!,
+      summaryMaterialHash: updated.summaryMaterialHash!,
+      summaryStale: false,
+      summaryStaleSince: null,
+    });
+    await this.store.addAuditEvent({
+      ts: nowIso,
+      actor: admin.agent,
+      actorProfile: admin.profile ?? null,
+      action: "cluster.summary_refreshed",
+      targetType: "cluster",
+      targetId: clusterId,
+      meta: { previous, summaryAsOf: updated.summaryAsOf, summaryVersion: updated.summaryVersion },
+    });
+    return {
+      clusterId,
+      summary: updated.summary,
+      summaryAsOf: updated.summaryAsOf,
+      summaryVersion: updated.summaryVersion,
+      summaryMaterialHash: updated.summaryMaterialHash,
+      summaryStale: false,
+      previous,
+    };
+  }
+
+  /** A/B (or multi-preset) comparison for one story/cluster across named presets (PRJ-5809). */
+  async comparePresets(raw: Record<string, unknown> = {}) {
+    const storyKey = typeof raw.storyId === "string" ? raw.storyId.trim() : typeof raw.id === "string" ? raw.id.trim() : "";
+    if (!storyKey) throw new ApiError(400, "VALIDATION_ERROR", "storyId is required");
+    let names: string[] = [];
+    if (typeof raw.left === "string" || typeof raw.right === "string") {
+      names = [raw.left, raw.right].filter((x): x is string => typeof x === "string" && x.trim().length > 0).map((x) => x.trim());
+      if (names.length !== 2) throw new ApiError(400, "VALIDATION_ERROR", "left and right presets are both required");
+    } else if (Array.isArray(raw.presets)) {
+      names = raw.presets.filter((x): x is string => typeof x === "string").map((s) => s.trim()).filter(Boolean);
+    } else if (typeof raw.presets === "string" && raw.presets.trim()) {
+      names = raw.presets.split(",").map((s) => s.trim()).filter(Boolean);
+    } else {
+      names = ["balanced", "meme-hunt"];
+    }
+    const unique = [...new Set(names)];
+    if (unique.length < 2) throw new ApiError(400, "VALIDATION_ERROR", "At least two presets are required for comparison");
+    if (unique.length > Object.keys(PRESETS).length) throw new ApiError(400, "VALIDATION_ERROR", "Too many presets requested");
+    for (const p of unique) {
+      if (!PRESETS[p as keyof typeof PRESETS]) throw new ApiError(400, "VALIDATION_ERROR", `Unknown preset ${p}`);
+    }
+    const { story, cluster } = await this.resolve(storyKey);
+    const riskScore = cluster.scores?.risk ?? 0;
+    const pct = (weights: Record<string, number>) => {
+      const rawEntries = Object.entries(weights).map(([k, v]) => ({ k, exact: v * 100 }));
+      const out: Record<string, number> = {};
+      let used = 0;
+      for (const e of rawEntries) {
+        const floor = Math.floor(e.exact);
+        out[e.k] = floor;
+        used += floor;
+      }
+      const order = [...rawEntries].sort((a, b) => (b.exact - Math.floor(b.exact)) - (a.exact - Math.floor(a.exact)) || a.k.localeCompare(b.k));
+      for (let i = 0; i < 100 - used; i++) out[order[i % order.length].k] += 1;
+      return out;
+    };
+    const results = [];
+    for (const preset of unique) {
+      const cfg = PRESETS[preset as keyof typeof PRESETS];
+      const { ranked } = await this.rankInternal({ preset, limit: 100 }, { allowRisky: true });
+      const item = ranked.items.find((i) => i.clusterId === cluster.id);
+      const excludedByRisk = riskScore >= 85;
+      const status = excludedByRisk ? "risk_excluded" : !item ? "not_admitted" : item.riskAdjustment?.reason ? "risk_demoted" : "ranked";
+      results.push({
+        preset,
+        name: cfg.name,
+        weights: cfg.weights,
+        weightsPercent: pct(cfg.weights as Record<string, number>),
+        riskDemoteThreshold: cfg.riskDemoteThreshold,
+        riskExcludeThreshold: cfg.riskExcludeThreshold,
+        status,
+        admitted: Boolean(item) && !excludedByRisk,
+        rank: item?.rank ?? null,
+        composite: item?.composite ?? null,
+        explanation: item?.explanation ?? null,
+        contributions: item?.contributions ?? null,
+        riskAdjustment: item?.riskAdjustment
+          ? { included: item.riskAdjustment.included, multiplier: item.riskAdjustment.multiplier, reason: item.riskAdjustment.reason ?? null }
+          : null,
+        evaluatedAt: this.now().toISOString(),
+      });
+    }
+    const admitted = results.filter((r) => r.admitted);
+    admitted.sort((a, b) => (a.rank ?? 9999) - (b.rank ?? 9999) || (b.composite ?? 0) - (a.composite ?? 0) || a.preset.localeCompare(b.preset));
+    const recommended = admitted[0]?.preset ?? null;
+    const byName = new Map(results.map((r) => [r.preset, r]));
+    const left = unique[0];
+    const right = unique[1];
+    const l = byName.get(left)!;
+    const r = byName.get(right)!;
+    const fallback =
+      admitted.length === 0
+        ? {
+            code: "NO_PRESET_ADMITS",
+            message:
+              riskScore >= 85
+                ? `Story risk ${riskScore} is at or above the hard-block threshold (85); no preset admits it. Pick another story.`
+                : "No preset admitted this story; relax filters or pick another story.",
+            guardrail: "risk_exclude_threshold",
+            riskScore,
+          }
+        : null;
+    return {
+      storyId: story.id,
+      clusterId: cluster.id,
+      presetVersion: PRESET_VERSION,
+      compared: unique,
+      left,
+      right,
+      presets: results,
+      recommended,
+      admittedCount: admitted.length,
+      delta: {
+        left,
+        right,
+        rankDelta: l.rank !== null && r.rank !== null ? l.rank - r.rank : null,
+        compositeDelta: l.composite !== null && r.composite !== null ? Math.round((r.composite - l.composite) * 100) / 100 : null,
+        preferred: l.rank !== null && (r.rank === null || l.rank < r.rank) ? left : r.rank !== null && (l.rank === null || r.rank < l.rank) ? right : null,
+      },
+      risk: { score: riskScore, reviewThreshold: 60, blockThreshold: 85 },
+      fallback,
     };
   }
 

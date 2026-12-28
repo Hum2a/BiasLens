@@ -7,6 +7,16 @@ export function previousProfileWeights(preset: string): Record<string, number> |
   return w ? { ...w } : null;
 }
 
+export interface ExplainedLabel {
+  id: string;
+  label: string;
+  explanation: string;
+  severity: "info" | "caution" | "warning";
+  citedSignals: { type: string; value?: number; evidence?: string }[];
+  links: { label: string; url: string }[];
+  labelVersion?: string;
+}
+
 export interface FeedItem {
   rank: number;
   clusterId: string;
@@ -36,7 +46,12 @@ export interface FeedItem {
   memberCount: number;
   lifecycle: "breaking" | "developing" | "settled" | "archived" | "takedown" | "quarantined";
   topics: string[];
-  summary: string;
+  summary: string | null;
+  summaryStale?: boolean;
+  summaryAsOf?: string | null;
+  summaryVersion?: string;
+  summaryFallback?: string | null;
+  labels?: ExplainedLabel[];
   confidence: number;
   bias: { median: number; min: number; max: number; spread: number; bySource: Record<string, number> };
   otherHeadlines: { storyId: string; sourceId: string; sourceName: string; headline: string; url: string; publishedAt: string | null; bias: number | null }[];

@@ -57,5 +57,6 @@ D1 migrations run automatically from `migrations/*.sql` during `deploy.yml` (`wr
 | `0007_agent_profiles_audit` | Key profile columns + admin audit table | `/api/v1` | `/api/v1/me` and `/api/v1/admin/audit` additive. |
 | `0008_corrections_feed` | Corrections/retractions table | `/api/v1` | `/api/v1/corrections` + dossier `corrections` additive; old snapshots unaffected. |
 | `0009_provenance_language_status` | Story provenance/language columns, cluster `status_since`/`status_signals_json` | `/api/v1`, MemeBrief 1.0 | Additive optional fields (`provenance`, language fields, `statusSince`/`statusSignals`, brief `clusterStatus`). |
+| `0010_summary_staleness` | Cluster `summary_as_of`, `summary_version`, `summary_material_hash`, `summary_stale`, `summary_stale_since` | `/api/v1`, MemeBrief 1.0 | Additive nullable columns; stale summaries are withheld (`summary: null`, `summaryFallback: "headline_only"`, brief `summaryStatus`) until admin refresh. |
 
 **Pending/upcoming migrations:** record each new migration here in the same PR (CI enforces `docs/api/VERSIONING.md` changes alongside `migrations/*.sql`).

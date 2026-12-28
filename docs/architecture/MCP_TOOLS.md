@@ -21,7 +21,8 @@
 | `get_story` | `GET /api/v1/stories/:id` | Full dossier for a story or `cl_` cluster | `{ id, mode?, version? }` | story/cluster, sources, scores, evidence, provenance, claims summary |
 | `get_stories` | `POST /api/v1/stories/batch` | Bulk dossiers for up to 50 ids; per-id errors isolated | `{ ids[], mode? }` | `{ items: [{ id, ok, ...dossier | error }], requested, ok }` |
 | `rank_stories` | `POST /api/v1/rank` | Ranked list with explanations | `{ preset?, weights?, filters?, limit?, mode?, explain? }` | `{ preset, weights, items[] }` |
-| `meme_brief` | `GET /api/v1/stories/:id/brief` | Structured creative brief | `{ id, preset?, tone?, mode? }` | `MemeBrief v1` + handoff payload |
+| `meme_brief` | `GET /api/v1/stories/:id/brief` | Structured creative brief | `{ id, preset?, tone?, mode? }` | `MemeBrief v1` (including `labels` + `summaryStatus`) + handoff payload |
+| `compare_presets` | `GET /api/v1/presets/compare` | A/B compare named presets for one story/cluster (`?storyId=&left=&right=` or `?presets=a,b,c`) | `{ storyId, left?, right?, presets? }` | `{ presets[] (rank/composite/weightsPercent/status/risk), delta, recommended, fallback }` |
 | `claim_story` (alias `reserve_story`) | `POST /api/v1/stories/:id/claim` | Time-boxed claim/reserve | `{ id, intent?, ttlSeconds?, idempotencyKey? }` | `{ claimId, expiresAt, status, storyId, agent }` or 409 with current holder |
 | `claim_batch` | `POST /api/v1/claims/batch` | Bulk claim up to 20 stories; per-story results (claimed/reused/conflict), outer Idempotency-Key | `{ storyIds[], intent?, ttlSeconds?, idempotencyKey? }` | `{ results[], requested, claimed, reused, failed }` |
 | `release_story` | `POST /api/v1/claims/:claimId/release` | Release claim early | `{ claimId }` | `{ claimId, status: "released" }` |

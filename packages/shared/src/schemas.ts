@@ -198,6 +198,12 @@ export const StoryClusterSchema = z.object({
       derivedFrom: z.string(),
     })
     .optional(),
+  /** Summary provenance + staleness tracking (PRJ-5649). */
+  summaryAsOf: z.string().datetime().optional(),
+  summaryVersion: z.string().optional(),
+  summaryMaterialHash: z.string().optional(),
+  summaryStale: z.boolean().optional(),
+  summaryStaleSince: z.string().datetime().nullable().optional(),
 });
 export type StoryCluster = z.infer<typeof StoryClusterSchema>;
 
@@ -369,6 +375,31 @@ export const MemeBriefSchema = z.object({
       statusSince: z.string().datetime().nullable(),
       resolutionSignal: z.boolean().optional(),
     })
+    .optional(),
+  /** Cluster summary provenance/staleness at brief time; stale summaries are withheld (PRJ-5649). */
+  summaryStatus: z
+    .object({
+      stale: z.boolean(),
+      summaryAsOf: z.string().datetime().nullable(),
+      summaryVersion: z.string(),
+      fallback: z.enum(["headline_only"]).nullable(),
+      staleSince: z.string().datetime().nullable().optional(),
+      summary: z.string().nullable(),
+    })
+    .optional(),
+  /** Misinformation/uncertainty labels explained from actually fired signals (PRJ-5678). */
+  labels: z
+    .array(
+      z.object({
+        id: z.string(),
+        label: z.string(),
+        explanation: z.string(),
+        severity: z.enum(["info", "caution", "warning"]),
+        citedSignals: z.array(z.object({ type: z.string(), value: z.number().optional(), evidence: z.string().optional() })),
+        links: z.array(z.object({ label: z.string(), url: z.string() })),
+        labelVersion: z.string(),
+      }),
+    )
     .optional(),
   suggestedFormats: z.array(z.string()),
   risk: z.object({

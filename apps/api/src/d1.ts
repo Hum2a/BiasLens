@@ -248,16 +248,36 @@ export class D1Store implements Store {
     const now = new Date().toISOString();
     const rep = await this.getStory(c.representativeArticleId);
     const repFetched = rep?.fetchedAt ?? now;
+    const existing = await this.db
+      .prepare(`SELECT summary, summary_as_of, summary_version, summary_material_hash, summary_stale, summary_stale_since FROM story_clusters WHERE id = ?`)
+      .bind(c.id)
+      .first<any>();
+    let summary = c.summary;
+    let summaryAsOf = c.summaryAsOf ?? null;
+    let summaryVersion = c.summaryVersion ?? null;
+    let summaryMaterialHash = c.summaryMaterialHash ?? null;
+    let summaryStale = c.summaryStale ? 1 : 0;
+    let summaryStaleSince = c.summaryStaleSince ?? null;
+    if (existing?.summary_material_hash && c.summaryMaterialHash && existing.summary_material_hash !== c.summaryMaterialHash) {
+      // Material update: keep old summary/asOf but mark stale immediately (PRJ-5649).
+      summary = existing.summary;
+      summaryAsOf = existing.summary_as_of ?? null;
+      summaryVersion = existing.summary_version ?? null;
+      summaryMaterialHash = existing.summary_material_hash;
+      summaryStaleSince = existing.summary_stale ? (existing.summary_stale_since ?? now) : now;
+      summaryStale = 1;
+    }
     await this.db
       .prepare(
-        `INSERT INTO story_clusters (id,representative_headline,representative_article_id,source_ids_json,first_seen_at,last_seen_at,topics_json,bias_json,scores_json,lifecycle,confidence,summary,created_at,updated_at,status_since,status_signals_json)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-         ON CONFLICT(id) DO UPDATE SET representative_headline=excluded.representative_headline, representative_article_id=excluded.representative_article_id, source_ids_json=excluded.source_ids_json, last_seen_at=excluded.last_seen_at, topics_json=excluded.topics_json, bias_json=excluded.bias_json, scores_json=excluded.scores_json, lifecycle=excluded.lifecycle, confidence=excluded.confidence, summary=excluded.summary, updated_at=excluded.updated_at, status_since=excluded.status_since, status_signals_json=excluded.status_signals_json`,
+        `INSERT INTO story_clusters (id,representative_headline,representative_article_id,source_ids_json,first_seen_at,last_seen_at,topics_json,bias_json,scores_json,lifecycle,confidence,summary,created_at,updated_at,status_since,status_signals_json,summary_as_of,summary_version,summary_material_hash,summary_stale,summary_stale_since)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(id) DO UPDATE SET representative_headline=excluded.representative_headline, representative_article_id=excluded.representative_article_id, source_ids_json=excluded.source_ids_json, last_seen_at=excluded.last_seen_at, topics_json=excluded.topics_json, bias_json=excluded.bias_json, scores_json=excluded.scores_json, lifecycle=excluded.lifecycle, confidence=excluded.confidence, summary=excluded.summary, updated_at=excluded.updated_at, status_since=excluded.status_since, status_signals_json=excluded.status_signals_json, summary_as_of=excluded.summary_as_of, summary_version=excluded.summary_version, summary_material_hash=excluded.summary_material_hash, summary_stale=excluded.summary_stale, summary_stale_since=excluded.summary_stale_since`,
       )
       .bind(
         c.id, c.representativeHeadline, c.representativeArticleId, JSON.stringify(c.sourceIds), c.firstSeenAt, c.lastSeenAt, JSON.stringify(c.topics),
-        JSON.stringify(c.bias), c.scores ? JSON.stringify(c.scores) : null, c.lifecycle, c.confidence, c.summary, repFetched, now,
+        JSON.stringify(c.bias), c.scores ? JSON.stringify(c.scores) : null, c.lifecycle, c.confidence, summary, repFetched, now,
         c.statusSince ?? null, c.statusSignals ? JSON.stringify(c.statusSignals) : null,
+        summaryAsOf, summaryVersion, summaryMaterialHash, summaryStale, summaryStaleSince,
       )
       .run();
     for (const articleId of c.articleIds) {
@@ -305,6 +325,11 @@ export class D1Store implements Store {
       summary: r.summary,
       ...(r.status_since ? { statusSince: r.status_since } : {}),
       ...(r.status_signals_json ? { statusSignals: JSON.parse(r.status_signals_json) } : {}),
+      ...(r.summary_as_of ? { summaryAsOf: r.summary_as_of } : {}),
+      ...(r.summary_version ? { summaryVersion: r.summary_version } : {}),
+      ...(r.summary_material_hash ? { summaryMaterialHash: r.summary_material_hash } : {}),
+      summaryStale: Boolean(r.summary_stale),
+      ...(r.summary_stale_since ? { summaryStaleSince: r.summary_stale_since } : {}),
     };
   }
 
@@ -336,6 +361,26 @@ export class D1Store implements Store {
   async setClusterLifecycle(clusterId: string, lifecycle: StoryCluster["lifecycle"]) {
     const now = new Date().toISOString();
     await this.db.prepare(`UPDATE story_clusters SET lifecycle = ?, status_since = ?, updated_at = ? WHERE id = ?`).bind(lifecycle, now, now, clusterId).run();
+  }
+
+  async setClusterSummary(
+    clusterId: string,
+    patch: {
+      summary: string;
+      summaryAsOf: string;
+      summaryVersion: string;
+      summaryMaterialHash: string;
+      summaryStale: false;
+      summaryStaleSince: null;
+    },
+  ) {
+    const now = new Date().toISOString();
+    await this.db
+      .prepare(
+        `UPDATE story_clusters SET summary = ?, summary_as_of = ?, summary_version = ?, summary_material_hash = ?, summary_stale = 0, summary_stale_since = NULL, updated_at = ? WHERE id = ?`,
+      )
+      .bind(patch.summary, patch.summaryAsOf, patch.summaryVersion, patch.summaryMaterialHash, now, clusterId)
+      .run();
   }
 
   async getDailyUsage(agent: string, day: string, metric: string) {
