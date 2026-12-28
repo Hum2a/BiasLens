@@ -1,0 +1,18 @@
+{
+  "version": "topic-eval-v1",
+  "note": "Multi-label topic fixture; expected labels exclude general. Test computes per-label precision/recall/F1 against TOPIC_LABEL_THRESHOLDS classifier.",
+  "samples": [
+    { "id": "t1", "text": "Chancellor unveils budget with tax cuts for working families", "expected": ["politics", "business"] },
+    { "id": "t2", "text": "MPs debate election bill in Parliament as parties launch campaigns", "expected": ["politics"] },
+    { "id": "t3", "text": "NHS waiting list falls as vaccine rollout expands", "expected": ["health", "science"] },
+    { "id": "t4", "text": "Bank of England holds interest rates as inflation falls", "expected": ["business"] },
+    { "id": "t5", "text": "AI chatbot and cybersecurity startup launch new app", "expected": ["tech"] },
+    { "id": "t6", "text": "Space agency launches satellite to study climate change", "expected": ["science"] },
+    { "id": "t7", "text": "Premier League football match ends in dramatic goal", "expected": ["sport"] },
+    { "id": "t8", "text": "Film festival awards actor as new movie breaks box office", "expected": ["culture"] },
+    { "id": "t9", "text": "Village elects cat as mayor after escaped goat joins race", "expected": ["weird"] },
+    { "id": "t10", "text": "Ukraine and Russia trade blows at UN summit as Europe warns", "expected": ["world"] },
+    { "id": "t11", "text": "Council budget cuts spark strike and cost of living warning", "expected": ["politics", "business"] },
+    { "id": "t12", "text": "New study links air pollution to hospital admissions", "expected": ["science", "health"] }
+  ]
+}

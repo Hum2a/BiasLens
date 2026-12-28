@@ -223,7 +223,14 @@ export class BiasLensService {
       languageMethod: story.languageMethod ?? null,
       firstSeenAt: story.firstSeenAt ?? story.fetchedAt,
       lastSeenAt: story.lastSeenAt ?? story.fetchedAt,
-      provenance: story.provenance ?? null,
+      provenance: story.provenance
+        ? {
+            version: story.provenance.version,
+            earliestCrediblePublishedAt: story.provenance.earliestCrediblePublishedAt,
+            republicationSuspected: story.provenance.republicationSuspected,
+            clockSkewSuspected: story.provenance.clockSkewSuspected,
+          }
+        : null,
       // Compact payloads keep score essentials; full mode returns complete evidence/breakdown objects.
       geo: story.geo
         ? {
@@ -231,15 +238,24 @@ export class BiasLensService {
             publisherRegion: story.geo.publisherRegion,
             storyCountry: story.geo.storyCountry,
             storyLocation: story.geo.storyLocation,
-            confidence: story.geo.confidence,
-            method: story.geo.method,
           }
         : null,
       ...(mode === "full" ? { translation: story.translation ?? null } : {}),
       ukRelevance: story.ukRelevance
-        ? { ...story.ukRelevance, evidence: story.ukRelevance.evidence.slice(0, 2) }
+        ? { ...story.ukRelevance, evidence: story.ukRelevance.evidence.slice(0, 1) }
         : null,
-      emotions: story.scores?.emotions ?? null,
+      emotions: story.scores?.emotions
+        ? {
+            dominant: story.scores.emotions.dominant,
+            scores: story.scores.emotions.scores,
+            confidence: story.scores.emotions.confidence,
+            cappedForUncertainty: story.scores.emotions.cappedForUncertainty,
+            rubricVersion: story.scores.emotions.rubricVersion,
+            eventCharge: story.scores.emotions.eventCharge,
+            framingCharge: story.scores.emotions.framingCharge,
+            framingAmplification: story.scores.emotions.framingAmplification,
+          }
+        : null,
       topics: story.topics,
       lifecycle: story.lifecycle,
     };
@@ -265,15 +281,28 @@ export class BiasLensService {
   private trimBriefForCompact(brief: MemeBrief): MemeBrief {
     return {
       ...brief,
+      angles: brief.angles.slice(0, 2),
+      facts: brief.facts.slice(0, 2),
+      captionDrafts: brief.captionDrafts.slice(0, 2),
+      hookTemplates: brief.hookTemplates?.slice(0, 2),
       labels: brief.labels?.map((l) => ({
         ...l,
-        citedSignals: l.citedSignals.slice(0, 2),
+        citedSignals: l.citedSignals.slice(0, 1),
         links: l.links.slice(0, 1),
       })),
-      keyphrases: brief.keyphrases?.slice(0, 3),
+      keyphrases: brief.keyphrases?.slice(0, 2),
       ukRelevance: brief.ukRelevance
-        ? { ...brief.ukRelevance, evidence: brief.ukRelevance.evidence.slice(0, 2) }
+        ? { ...brief.ukRelevance, evidence: brief.ukRelevance.evidence.slice(0, 1), coverage: brief.ukRelevance.coverage.slice(0, 2) }
         : undefined,
+      entities: brief.entities?.slice(0, 3).map((e) => ({ name: e.name, type: e.type })),
+      topicLabels: brief.topicLabels
+        ? {
+            version: brief.topicLabels.version,
+            labels: brief.topicLabels.labels.slice(0, 2).map((l) => ({ topic: l.topic, score: l.score, confidence: l.confidence })),
+          }
+        : undefined,
+      topicCounts: brief.topicCounts?.slice(0, 2),
+      sentiment: brief.sentiment ? { ...brief.sentiment, caveat: "Body = feed excerpt (metadata-only)." } : undefined,
     };
   }
 
@@ -308,6 +337,7 @@ export class BiasLensService {
         scores: cluster.scores,
         articleIds: cluster.articleIds,
         keyphrases: cluster.keyphrases ?? [],
+        topicCounts: cluster.topicCounts ?? [],
       };
     // Compact: trim scores/bias to the fields agents rank on (PRJ-5424 ~2k token budget for 10 items).
     return {
@@ -818,6 +848,10 @@ export class BiasLensService {
       translation: brief.translation ?? story.translation ?? null,
       ukRelevance: brief.ukRelevance ?? story.ukRelevance ?? null,
       keyphrases: brief.keyphrases ?? cluster.keyphrases ?? [],
+      entities: brief.entities ?? story.entities ?? [],
+      topicLabels: brief.topicLabels ?? story.topicLabels ?? null,
+      sentiment: brief.sentiment ?? story.sentiment ?? null,
+      topicCounts: brief.topicCounts ?? cluster.topicCounts ?? [],
       summaryStatus: brief.summaryStatus ?? {
         stale: Boolean(cluster.summaryStale),
         summaryAsOf: cluster.summaryAsOf ?? null,
@@ -1431,6 +1465,10 @@ export class BiasLensService {
         translation: story?.translation ?? null,
         ukRelevance: story?.ukRelevance ?? null,
         freshnessBreakdown: story?.scores?.freshnessBreakdown ?? null,
+        entities: story?.entities ?? [],
+        topicLabels: story?.topicLabels ?? null,
+        sentiment: story?.sentiment ?? null,
+        topicCounts: cluster.topicCounts ?? [],
         confidence: cluster.confidence,
         bias: cluster.bias,
         otherHeadlines: members

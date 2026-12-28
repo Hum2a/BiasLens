@@ -101,6 +101,25 @@ export const ScoreObjectSchema = z.object({
       cappedForUncertainty: z.boolean().optional(),
       rubricVersion: z.string(),
       evidence: z.array(z.object({ emotion: z.string(), term: z.string(), weight: z.number() })).optional(),
+      /** Separate emotional charge of event vs framing subscales (PRJ-5752). */
+      eventCharge: z.number().min(0).max(100).optional(),
+      framingCharge: z.number().min(0).max(100).optional(),
+      framingAmplification: z.number().min(-100).max(100).optional(),
+      eventVsFraming: z
+        .object({
+          version: z.string(),
+          event: z.object({ charge: z.number().min(0).max(100), evidence: z.array(z.string()), severityHits: z.number().int().min(0) }),
+          framing: z.object({
+            charge: z.number().min(0).max(100),
+            exaggeration: z.number().min(0).max(100),
+            curiosityGap: z.number().min(0).max(100),
+            moralEmotional: z.number().min(0).max(100),
+            evidence: z.array(z.string()),
+          }),
+          amplification: z.number().min(-100).max(100),
+          cappedForUncertainty: z.boolean(),
+        })
+        .optional(),
     })
     .optional(),
   /** Separated freshness for event, article update and meme angle (PRJ-5785). */
@@ -148,7 +167,53 @@ export const StorySchema = z.object({
   updatedAt: z.string().datetime().nullable().optional(),
   language: z.string().regex(/^[a-z]{2}(-[A-Za-z0-9]+)*$/),
   topics: z.array(z.string()),
-  entities: z.array(z.object({ name: z.string(), type: z.enum(["person", "org", "place", "other"]) })).optional(),
+  entities: z
+    .array(
+      z.object({
+        name: z.string(),
+        type: z.enum(["person", "org", "place", "other"]),
+        confidence: z.number().min(0).max(1).optional(),
+        mentions: z
+          .array(
+            z.object({
+              field: z.enum(["headline", "excerpt"]),
+              start: z.number().int().min(0),
+              end: z.number().int().min(0),
+              text: z.string(),
+            }),
+          )
+          .optional(),
+      }),
+    )
+    .optional(),
+  /** Multi-label topic classification with per-label confidence + matched terms (PRJ-5687). */
+  topicLabels: z
+    .object({
+      version: z.string(),
+      labels: z.array(
+        z.object({
+          topic: z.string(),
+          score: z.number(),
+          confidence: z.number().min(0).max(1),
+          matchedTerms: z.array(z.string()).optional(),
+          subtopics: z.array(z.string()).optional(),
+        }),
+      ),
+    })
+    .optional(),
+  /** Headline vs excerpt sentiment divergence (PRJ-5680). */
+  sentiment: z
+    .object({
+      version: z.string(),
+      headline: z.object({ score: z.number().min(-100).max(100), intensity: z.number().min(0).max(100), label: z.enum(["positive", "neutral", "negative"]) }),
+      body: z.object({ score: z.number().min(-100).max(100), intensity: z.number().min(0).max(100), label: z.enum(["positive", "neutral", "negative"]) }),
+      divergence: z.number().min(0).max(100),
+      direction: z.enum(["headline_more_negative", "headline_more_positive", "aligned", "unknown"]),
+      flagged: z.boolean(),
+      confidence: z.number().min(0).max(1),
+      caveat: z.string(),
+    })
+    .optional(),
   rights: RightsSchema,
   contentHash: z.string().regex(/^[a-f0-9]{64}$/),
   simhash: z.string().regex(/^[a-f0-9]{16}$/),
@@ -260,6 +325,8 @@ export const StoryClusterSchema = z.object({
   summaryStaleSince: z.string().datetime().nullable().optional(),
   /** Extracted keyphrases for the cluster (PRJ-5691). */
   keyphrases: z.array(z.object({ term: z.string(), score: z.number(), count: z.number().int().min(1) })).optional(),
+  /** Cluster-level topic aggregation from member multi-label classifications (PRJ-5687). */
+  topicCounts: z.array(z.object({ topic: z.string(), count: z.number().int().min(1) })).optional(),
 });
 export type StoryCluster = z.infer<typeof StoryClusterSchema>;
 
@@ -469,6 +536,56 @@ export const MemeBriefSchema = z.object({
     .optional(),
   /** Cluster keyphrases copied into the bundle for agents (PRJ-5691). */
   keyphrases: z.array(z.object({ term: z.string(), score: z.number(), count: z.number().int().min(1) })).optional(),
+  /** Named entities extracted from headline/excerpt with types + confidence (PRJ-5688). */
+  entities: z
+    .array(
+      z.object({
+        name: z.string(),
+        type: z.enum(["person", "org", "place", "other"]),
+        confidence: z.number().min(0).max(1).optional(),
+        mentions: z
+          .array(
+            z.object({
+              field: z.enum(["headline", "excerpt"]),
+              start: z.number().int().min(0),
+              end: z.number().int().min(0),
+              text: z.string(),
+            }),
+          )
+          .optional(),
+      }),
+    )
+    .optional(),
+  /** Multi-label topic classification for the bundle (PRJ-5687). */
+  topicLabels: z
+    .object({
+      version: z.string(),
+      labels: z.array(
+        z.object({
+          topic: z.string(),
+          score: z.number(),
+          confidence: z.number().min(0).max(1),
+          matchedTerms: z.array(z.string()).optional(),
+          subtopics: z.array(z.string()).optional(),
+        }),
+      ),
+    })
+    .optional(),
+  /** Headline vs body/excerpt sentiment divergence (PRJ-5680). */
+  sentiment: z
+    .object({
+      version: z.string(),
+      headline: z.object({ score: z.number().min(-100).max(100), intensity: z.number().min(0).max(100), label: z.enum(["positive", "neutral", "negative"]) }),
+      body: z.object({ score: z.number().min(-100).max(100), intensity: z.number().min(0).max(100), label: z.enum(["positive", "neutral", "negative"]) }),
+      divergence: z.number().min(0).max(100),
+      direction: z.enum(["headline_more_negative", "headline_more_positive", "aligned", "unknown"]),
+      flagged: z.boolean(),
+      confidence: z.number().min(0).max(1),
+      caveat: z.string(),
+    })
+    .optional(),
+  /** Cluster topic counts aggregated from member multi-label classifications (PRJ-5687). */
+  topicCounts: z.array(z.object({ topic: z.string(), count: z.number().int().min(1) })).optional(),
   /** Misinformation/uncertainty labels explained from actually fired signals (PRJ-5678). */
   labels: z
     .array(

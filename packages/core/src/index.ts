@@ -14,3 +14,6 @@ export * from "./labels";
 export * from "./geo";
 export * from "./ukRelevance";
 export * from "./keyphrases";
+export * from "./ner";
+export * from "./topics";
+export * from "./sentiment";

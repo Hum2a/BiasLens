@@ -1,0 +1,54 @@
+{
+  "version": "sentiment-divergence-eval-v1",
+  "note": "Headline vs excerpt (body proxy) sentiment divergence cases; expected flagged/direction.",
+  "cases": [
+    {
+      "id": "s1",
+      "title": "Furious MPs blast disastrous budget shambles",
+      "excerpt": "The chancellor published the budget document on Tuesday. It sets out departmental spending plans.",
+      "expected": { "flagged": true, "direction": "headline_more_negative" }
+    },
+    {
+      "id": "s2",
+      "title": "Council publishes annual road maintenance budget",
+      "excerpt": "Residents welcomed the improved plan and praised the successful road safety works.",
+      "expected": { "flagged": true, "direction": "headline_more_negative" }
+    },
+    {
+      "id": "s3",
+      "title": "Fury as hospital crisis deepens",
+      "excerpt": "Patients face dangerous delays and staff warn of a collapse in services.",
+      "expected": { "flagged": false, "direction": "aligned" }
+    },
+    {
+      "id": "s4",
+      "title": "Team wins historic victory as fans celebrate",
+      "excerpt": "Supporters cheered the success and welcomed the record result.",
+      "expected": { "flagged": false, "direction": "aligned" }
+    },
+    {
+      "id": "s5",
+      "title": "Council publishes annual road maintenance budget",
+      "excerpt": "The council set out road spending plans for the next year.",
+      "expected": { "flagged": false, "direction": "aligned" }
+    },
+    {
+      "id": "s6",
+      "title": "Housing plan wins praise and boosts recovery",
+      "excerpt": "Critics warn of chaos, delays and a dangerous shortage of homes.",
+      "expected": { "flagged": true, "direction": "headline_more_positive" }
+    },
+    {
+      "id": "s7",
+      "title": "Furious residents slam council over crisis",
+      "excerpt": null,
+      "expected": { "flagged": false, "direction": "unknown" }
+    },
+    {
+      "id": "s8",
+      "title": "Minister announces review of hospital plan",
+      "excerpt": "Officials said the hospital review will report next year.",
+      "expected": { "flagged": false, "direction": "aligned" }
+    }
+  ]
+}

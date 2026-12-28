@@ -16,6 +16,10 @@
 | `fixtures/evals/golden-clusters.json` | Labelled cluster corpus | Pairwise clustering ground truth used for precision/recall/F1 | Hand-labelled cluster membership over fixture articles. |
 | `fixtures/evals/golden-parse.json` | 8 recorded fixtures / 30 parsed items | Parser contract goldens (RSS/Atom/RDF/JSON Feed/news sitemap/GDELT/Guardian API) | Recorded offline fixtures in `fixtures/`; golden outputs regenerated deliberately via `npm run fixtures:update-golden`. |
 | `fixtures/evals/summary-snapshots.json` | 8 ranked snapshot items | Agent regression snapshots for summaries/briefs/captions | Generated deterministically from offline fixtures at a fixed clock (`2026-12-28T12:30:00Z`). |
+| `fixtures/evals/ner-eval.json` | 6 labelled headline/excerpt samples | Gold named-entity mentions with type and exact substring spans (people, orgs, places) | Hand-labelled UK news-style examples; spans verified against source text; mention-level F1 gate ≥ 0.80 (PRJ-5688). |
+| `fixtures/evals/topic-eval.json` | 12 multi-label headlines | Expected top-level topic label sets (including multi-label pairs) | Hand-labelled fixture; per-label F1 floor ≥ 0.75 (PRJ-5687). |
+| `fixtures/evals/sentiment-divergence.json` | 8 headline/excerpt cases | Expected `flagged` and `direction` (angry headline/neutral body, neutral/positive, aligned, no-excerpt) | Hand-labelled metadata-only excerpt cases (body = feed excerpt); (PRJ-5680). |
+| `fixtures/evals/emotion-framing.json` | 8 event-vs-framing cases | Expected framing (charge ≥ 30) and event severity (charge ≥ 20) flags | Hand-labelled anchored examples; framing/event precision & recall floors ≥ 0.85 (PRJ-5752). |
 
 ## Labelling and adjudication process
 
@@ -39,6 +43,10 @@ Thresholds are enforced in tests (`packages/core/test/evals.test.ts`, `packages/
 | Attribution/neutral-voice checks | 100% pass on golden briefs/snapshots | `evals.test.ts`, `snapshots.test.ts` |
 | Golden parser outputs | exact match + deterministic re-parse | `golden-fixtures.test.ts` |
 | UK relevance skew audit (`uk-relevance-v1`) | London/England-only share ≤ 0.40 on balanced corpus and London/England weights ≤ devolved weights | `keyphrases-geo-freshness-uk-translation.test.ts` |
+| NER mention-level F1 (`ner-eval.json`, `ner-v1`) | ≥ 0.80 with exact span verification | `ner-topics-sentiment-emotions.test.ts` |
+| Multi-label topic per-label F1 (`topic-eval.json`, `topics-v1`) | ≥ 0.75 each | `ner-topics-sentiment-emotions.test.ts` |
+| Sentiment divergence (`sentiment-divergence.json`) | exact flagged/direction on all cases (threshold ≥ 0.875) | `ner-topics-sentiment-emotions.test.ts` |
+| Event/framing emotion precision & recall (`emotion-framing.json`) | ≥ 0.85 both detectors | `ner-topics-sentiment-emotions.test.ts` |
 
 ## Limitations
 
