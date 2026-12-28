@@ -132,6 +132,17 @@ export interface Store {
       summaryStaleSince: null;
     },
   ): Promise<void>;
+  setClusterBullets?(
+    clusterId: string,
+    patch: {
+      bullets: NonNullable<StoryCluster["bullets"]>;
+      bulletsAsOf: string;
+      bulletsVersion: string;
+      bulletsMaterialHash: string;
+      bulletsStale: false;
+      bulletsStaleSince: null;
+    },
+  ): Promise<void>;
   getDailyUsage?(agent: string, day: string, metric: string): Promise<number>;
   incrementDailyUsage?(agent: string, day: string, metric: string): Promise<number>;
 }
@@ -191,6 +202,23 @@ export class MemoryStore implements Store {
         });
       } else {
         this.clusters.set(c.id, { ...c });
+      }
+      // Bullets invalidation mirrors summary staleness (PRJ-5644).
+      const nowStored = this.clusters.get(c.id)!;
+      const prevBulletsHash = existing?.bulletsMaterialHash;
+      if (prevBulletsHash && c.bulletsMaterialHash && prevBulletsHash !== c.bulletsMaterialHash) {
+        const staleSince = existing?.bulletsStale
+          ? (existing.bulletsStaleSince ?? new Date().toISOString())
+          : new Date().toISOString();
+        this.clusters.set(c.id, {
+          ...nowStored,
+          bullets: existing?.bullets,
+          bulletsAsOf: existing?.bulletsAsOf,
+          bulletsVersion: existing?.bulletsVersion,
+          bulletsMaterialHash: prevBulletsHash,
+          bulletsStale: true,
+          bulletsStaleSince: staleSince,
+        });
       }
     }
   }
@@ -488,6 +516,12 @@ export class MemoryStore implements Store {
   }
 
   async setClusterSummary(clusterId: string, patch: Parameters<NonNullable<Store["setClusterSummary"]>>[1]): Promise<void> {
+    const c = this.clusters.get(clusterId);
+    if (!c) return;
+    this.clusters.set(clusterId, { ...c, ...patch });
+  }
+
+  async setClusterBullets(clusterId: string, patch: Parameters<NonNullable<Store["setClusterBullets"]>>[1]): Promise<void> {
     const c = this.clusters.get(clusterId);
     if (!c) return;
     this.clusters.set(clusterId, { ...c, ...patch });

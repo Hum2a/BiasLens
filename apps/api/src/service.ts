@@ -39,6 +39,10 @@ import {
   SUMMARY_VERSION,
   computeTrendingTerms,
   KEYPHRASE_VERSION,
+  buildEvidencePack,
+  buildClusterBullets,
+  computeBulletsMaterialHash,
+  BULLETS_VERSION,
 } from "@biaslens/core";
 import { buildSourceMaps, validateRegistry } from "@biaslens/ingestion";
 import { sha256Hex, idFromHash } from "@biaslens/core";
@@ -303,6 +307,10 @@ export class BiasLensService {
         : undefined,
       topicCounts: brief.topicCounts?.slice(0, 2),
       sentiment: brief.sentiment ? { ...brief.sentiment, caveat: "Body = feed excerpt (metadata-only)." } : undefined,
+      // Bulky analytics/bundle-only fields stay available in full mode (dossier/feed/brief?mode=full).
+      leanAxes: undefined,
+      bullets: undefined,
+      summaryVariants: undefined,
     };
   }
 
@@ -338,6 +346,12 @@ export class BiasLensService {
         articleIds: cluster.articleIds,
         keyphrases: cluster.keyphrases ?? [],
         topicCounts: cluster.topicCounts ?? [],
+        bullets: cluster.bulletsStale ? [] : (cluster.bullets ?? []),
+        bulletsStale: Boolean(cluster.bulletsStale),
+        bulletsStaleSince: cluster.bulletsStaleSince ?? null,
+        bulletsAsOf: cluster.bulletsAsOf ?? null,
+        bulletsVersion: cluster.bulletsVersion ?? BULLETS_VERSION,
+        summaryVariants: cluster.summaryVariants ?? null,
       };
     // Compact: trim scores/bias to the fields agents rank on (PRJ-5424 ~2k token budget for 10 items).
     return {
@@ -656,6 +670,28 @@ export class BiasLensService {
       biasConfidence: m.scores?.bias.confidence ?? null,
       risk: m.scores?.risk.score ?? null,
     }));
+    const rawCorrections = await this.store.listCorrections({ clusterId: cluster.id, limit: 50 });
+    const labels = explainStoryLabels(story, cluster);
+    const evidencePack =
+      mode === "full"
+        ? buildEvidencePack({
+            story,
+            cluster,
+            members,
+            sourceNameBySource: this.maps.sourceNameBySource,
+            corrections: rawCorrections.map((c) => ({
+              sourceId: c.sourceId,
+              type: c.type,
+              severity: c.severity,
+              note: c.note,
+              correctedHeadline: c.correctedHeadline,
+              sourceUrl: c.sourceUrl,
+              publishedAt: c.publishedAt,
+            })),
+            labels,
+            now: this.now(),
+          })
+        : undefined;
     return {
       story: this.storyView(story, mode),
       cluster: this.clusterView(cluster, mode),
@@ -672,8 +708,9 @@ export class BiasLensService {
         attribution: story.rights.attributionText ?? this.sourceName(story.sourceId),
       },
       membersTruncated: members.length > memberViews.length,
-      corrections: (await this.store.listCorrections({ clusterId: cluster.id, limit: 50 })).map((c) => correctionView(c, this.sourceName(c.sourceId))),
-      labels: explainStoryLabels(story, cluster),
+      corrections: rawCorrections.map((c) => correctionView(c, this.sourceName(c.sourceId))),
+      labels,
+      ...(evidencePack ? { evidencePack } : {}),
     };
   }
 
@@ -852,6 +889,9 @@ export class BiasLensService {
       topicLabels: brief.topicLabels ?? story.topicLabels ?? null,
       sentiment: brief.sentiment ?? story.sentiment ?? null,
       topicCounts: brief.topicCounts ?? cluster.topicCounts ?? [],
+      leanAxes: brief.leanAxes ?? story.scores?.bias.axes ?? null,
+      bullets: brief.bullets ?? (cluster.bulletsStale ? [] : cluster.bullets ?? []),
+      summaryVariants: brief.summaryVariants ?? cluster.summaryVariants ?? null,
       summaryStatus: brief.summaryStatus ?? {
         stale: Boolean(cluster.summaryStale),
         summaryAsOf: cluster.summaryAsOf ?? null,
@@ -1469,6 +1509,11 @@ export class BiasLensService {
         topicLabels: story?.topicLabels ?? null,
         sentiment: story?.sentiment ?? null,
         topicCounts: cluster.topicCounts ?? [],
+        leanAxes: story?.scores?.bias.axes ?? null,
+        bullets: cluster.bulletsStale ? [] : (cluster.bullets ?? []),
+        bulletsStale: Boolean(cluster.bulletsStale),
+        bulletsAsOf: cluster.bulletsAsOf ?? null,
+        summaryVariants: cluster.summaryVariants ?? null,
         confidence: cluster.confidence,
         bias: cluster.bias,
         otherHeadlines: members
@@ -1762,6 +1807,17 @@ export class BiasLensService {
       summaryStale: false,
       summaryStaleSince: null,
     });
+    // Regenerate stale grounded bullets in the same refresh (PRJ-5644).
+    const bullets = buildClusterBullets(updated, members, { sourceNameBySource: this.maps.sourceNameBySource });
+    const bulletsMaterialHash = computeBulletsMaterialHash(members, updated.representativeArticleId);
+    await this.store.setClusterBullets?.(clusterId, {
+      bullets,
+      bulletsAsOf: nowIso,
+      bulletsVersion: BULLETS_VERSION,
+      bulletsMaterialHash,
+      bulletsStale: false,
+      bulletsStaleSince: null,
+    });
     await this.store.addAuditEvent({
       ts: nowIso,
       actor: admin.agent,
@@ -1769,7 +1825,7 @@ export class BiasLensService {
       action: "cluster.summary_refreshed",
       targetType: "cluster",
       targetId: clusterId,
-      meta: { previous, summaryAsOf: updated.summaryAsOf, summaryVersion: updated.summaryVersion },
+      meta: { previous, summaryAsOf: updated.summaryAsOf, summaryVersion: updated.summaryVersion, bulletsVersion: BULLETS_VERSION },
     });
     return {
       clusterId,
@@ -1778,8 +1834,38 @@ export class BiasLensService {
       summaryVersion: updated.summaryVersion,
       summaryMaterialHash: updated.summaryMaterialHash,
       summaryStale: false,
+      bullets,
+      bulletsAsOf: nowIso,
+      bulletsVersion: BULLETS_VERSION,
+      bulletsStale: false,
       previous,
     };
+  }
+
+  /** Token-bounded evidence pack per story/cluster claim (PRJ-5668). */
+  async evidencePack(id: string, raw: Record<string, unknown> = {}) {
+    const { story, cluster, members } = await this.resolve(id);
+    const corrections = await this.store.listCorrections({ clusterId: cluster.id, limit: 20 });
+    const budgetRaw = Number(raw.budgetTokens ?? raw.budget ?? 1200);
+    const budgetTokens = Number.isFinite(budgetRaw) ? Math.min(2000, Math.max(300, Math.floor(budgetRaw))) : 1200;
+    return buildEvidencePack({
+      story,
+      cluster,
+      members,
+      sourceNameBySource: this.maps.sourceNameBySource,
+      corrections: corrections.map((c) => ({
+        sourceId: c.sourceId,
+        type: c.type,
+        severity: c.severity,
+        note: c.note,
+        correctedHeadline: c.correctedHeadline,
+        sourceUrl: c.sourceUrl,
+        publishedAt: c.publishedAt,
+      })),
+      labels: explainStoryLabels(story, cluster),
+      now: this.now(),
+      budgetTokens,
+    });
   }
 
   /** Windowed trending terms across clusters vs baseline (PRJ-5691). */

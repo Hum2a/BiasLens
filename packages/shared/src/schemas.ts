@@ -72,11 +72,33 @@ const SubScoreSchema = z.object({
   confidence: z.number().min(0).max(1),
   signals: z.array(ScoreSignalSchema).optional(),
 });
+export const LeanAxisScoreSchema = z.object({
+  score: z.number().min(-100).max(100),
+  band: z.string(),
+  confidence: z.number().min(0).max(1),
+  anchors: z.array(z.string()),
+  leftHits: z.number().int().min(0).optional(),
+  rightHits: z.number().int().min(0).optional(),
+  centreHits: z.number().int().min(0).optional(),
+  trustHits: z.number().int().min(0).optional(),
+  distrustHits: z.number().int().min(0).optional(),
+});
+export const LeanAxesSchema = z.object({
+  version: z.string(),
+  topicLean: LeanAxisScoreSchema,
+  framingLean: LeanAxisScoreSchema,
+  institutionalTrust: LeanAxisScoreSchema,
+  neutralMidpoint: z.object({ value: z.number(), calibrated: z.boolean(), method: z.string(), tolerance: z.number() }),
+  framingVsTopicGap: z.number(),
+  separation: z.object({ topicVsFraming: z.number(), interpretation: z.string() }),
+});
 const BiasScoreSchema = z.object({
   score: z.number().int().min(-100).max(100),
   confidence: z.number().min(0).max(1),
   label: z.string(),
   signals: z.array(ScoreSignalSchema),
+  /** Separate topic lean / framing lean / institutional trust axes + neutral midpoint (PRJ-5737/5740/5743). */
+  axes: LeanAxesSchema.optional(),
 });
 export const ScoreObjectSchema = z.object({
   rubricVersion: z.string(),
@@ -280,6 +302,42 @@ export const StorySchema = z.object({
 });
 export type Story = z.infer<typeof StorySchema>;
 
+export const ClusterBulletSchema = z.object({
+  id: z.enum(["what_happened", "why_it_matters", "what_next"]),
+  label: z.string(),
+  text: z.string().min(1).max(600),
+  citations: z
+    .array(
+      z.object({
+        storyId: z.string(),
+        sourceId: z.string(),
+        sourceName: z.string().optional(),
+        url: z.string(),
+        field: z.enum(["headline", "excerpt"]),
+        quote: z.string().min(1).max(280),
+      }),
+    )
+    .min(1),
+  version: z.string(),
+});
+export type ClusterBullet = z.infer<typeof ClusterBulletSchema>;
+
+export const SummaryVariantsSchema = z.object({
+  version: z.string(),
+  suggestionsOnly: z.literal(true),
+  hook: z.string().max(400),
+  context: z.string().max(600),
+  safeAngle: z.string().max(600),
+  riskNotes: z.array(z.string()),
+  provenance: z.object({
+    version: z.string(),
+    rule: z.string(),
+    computedAt: z.string().datetime(),
+    inputs: z.array(z.string()).optional(),
+  }),
+});
+export type SummaryVariants = z.infer<typeof SummaryVariantsSchema>;
+
 export const StoryClusterSchema = z.object({
   id: z.string().regex(/^cl_[a-z0-9]+$/),
   representativeHeadline: z.string().min(1).max(500),
@@ -327,6 +385,15 @@ export const StoryClusterSchema = z.object({
   keyphrases: z.array(z.object({ term: z.string(), score: z.number(), count: z.number().int().min(1) })).optional(),
   /** Cluster-level topic aggregation from member multi-label classifications (PRJ-5687). */
   topicCounts: z.array(z.object({ topic: z.string(), count: z.number().int().min(1) })).optional(),
+  /** Grounded what-happened / why-it-matters / what-next bullets (PRJ-5644). */
+  bullets: z.array(ClusterBulletSchema).optional(),
+  bulletsAsOf: z.string().datetime().optional(),
+  bulletsVersion: z.string().optional(),
+  bulletsMaterialHash: z.string().optional(),
+  bulletsStale: z.boolean().optional(),
+  bulletsStaleSince: z.string().datetime().nullable().optional(),
+  /** Grounded summary variants for meme agents (PRJ-5647). */
+  summaryVariants: SummaryVariantsSchema.optional(),
 });
 export type StoryCluster = z.infer<typeof StoryClusterSchema>;
 
@@ -586,6 +653,12 @@ export const MemeBriefSchema = z.object({
     .optional(),
   /** Cluster topic counts aggregated from member multi-label classifications (PRJ-5687). */
   topicCounts: z.array(z.object({ topic: z.string(), count: z.number().int().min(1) })).optional(),
+  /** Separate topic/framing/establishment lean axes + calibrated neutral midpoint (PRJ-5737/5740/5743). */
+  leanAxes: LeanAxesSchema.optional(),
+  /** Grounded what-happened / why-it-matters / what-next bullets (PRJ-5644). */
+  bullets: z.array(ClusterBulletSchema).optional(),
+  /** Grounded summary variants for meme agents: hook, context, safe angle (PRJ-5647). */
+  summaryVariants: SummaryVariantsSchema.optional(),
   /** Misinformation/uncertainty labels explained from actually fired signals (PRJ-5678). */
   labels: z
     .array(

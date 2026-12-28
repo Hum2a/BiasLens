@@ -256,7 +256,7 @@ export class D1Store implements Store {
     const rep = await this.getStory(c.representativeArticleId);
     const repFetched = rep?.fetchedAt ?? now;
     const existing = await this.db
-      .prepare(`SELECT summary, summary_as_of, summary_version, summary_material_hash, summary_stale, summary_stale_since FROM story_clusters WHERE id = ?`)
+      .prepare(`SELECT summary, summary_as_of, summary_version, summary_material_hash, summary_stale, summary_stale_since, bullets, bullets_as_of, bullets_version, bullets_material_hash, bullets_stale, bullets_stale_since FROM story_clusters WHERE id = ?`)
       .bind(c.id)
       .first<any>();
     let summary = c.summary;
@@ -274,11 +274,25 @@ export class D1Store implements Store {
       summaryStaleSince = existing.summary_stale ? (existing.summary_stale_since ?? now) : now;
       summaryStale = 1;
     }
+    let bullets = c.bullets ? JSON.stringify(c.bullets) : null;
+    let bulletsAsOf = c.bulletsAsOf ?? null;
+    let bulletsVersion = c.bulletsVersion ?? null;
+    let bulletsMaterialHash = c.bulletsMaterialHash ?? null;
+    let bulletsStale = c.bulletsStale ? 1 : 0;
+    let bulletsStaleSince = c.bulletsStaleSince ?? null;
+    if (existing?.bullets_material_hash && c.bulletsMaterialHash && existing.bullets_material_hash !== c.bulletsMaterialHash) {
+      bullets = existing.bullets;
+      bulletsAsOf = existing.bullets_as_of ?? null;
+      bulletsVersion = existing.bullets_version ?? null;
+      bulletsMaterialHash = existing.bullets_material_hash;
+      bulletsStaleSince = existing.bullets_stale ? (existing.bullets_stale_since ?? now) : now;
+      bulletsStale = 1;
+    }
     await this.db
       .prepare(
-        `INSERT INTO story_clusters (id,representative_headline,representative_article_id,source_ids_json,first_seen_at,last_seen_at,topics_json,bias_json,scores_json,lifecycle,confidence,summary,created_at,updated_at,status_since,status_signals_json,summary_as_of,summary_version,summary_material_hash,summary_stale,summary_stale_since,keyphrases_json,topic_counts_json)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-         ON CONFLICT(id) DO UPDATE SET representative_headline=excluded.representative_headline, representative_article_id=excluded.representative_article_id, source_ids_json=excluded.source_ids_json, last_seen_at=excluded.last_seen_at, topics_json=excluded.topics_json, bias_json=excluded.bias_json, scores_json=excluded.scores_json, lifecycle=excluded.lifecycle, confidence=excluded.confidence, summary=excluded.summary, updated_at=excluded.updated_at, status_since=excluded.status_since, status_signals_json=excluded.status_signals_json, summary_as_of=excluded.summary_as_of, summary_version=excluded.summary_version, summary_material_hash=excluded.summary_material_hash, summary_stale=excluded.summary_stale, summary_stale_since=excluded.summary_stale_since, keyphrases_json=excluded.keyphrases_json, topic_counts_json=excluded.topic_counts_json`,
+        `INSERT INTO story_clusters (id,representative_headline,representative_article_id,source_ids_json,first_seen_at,last_seen_at,topics_json,bias_json,scores_json,lifecycle,confidence,summary,created_at,updated_at,status_since,status_signals_json,summary_as_of,summary_version,summary_material_hash,summary_stale,summary_stale_since,keyphrases_json,topic_counts_json,bullets_json,bullets_as_of,bullets_version,bullets_material_hash,bullets_stale,bullets_stale_since,summary_variants_json)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(id) DO UPDATE SET representative_headline=excluded.representative_headline, representative_article_id=excluded.representative_article_id, source_ids_json=excluded.source_ids_json, last_seen_at=excluded.last_seen_at, topics_json=excluded.topics_json, bias_json=excluded.bias_json, scores_json=excluded.scores_json, lifecycle=excluded.lifecycle, confidence=excluded.confidence, summary=excluded.summary, updated_at=excluded.updated_at, status_since=excluded.status_since, status_signals_json=excluded.status_signals_json, summary_as_of=excluded.summary_as_of, summary_version=excluded.summary_version, summary_material_hash=excluded.summary_material_hash, summary_stale=excluded.summary_stale, summary_stale_since=excluded.summary_stale_since, keyphrases_json=excluded.keyphrases_json, topic_counts_json=excluded.topic_counts_json, bullets_json=excluded.bullets_json, bullets_as_of=excluded.bullets_as_of, bullets_version=excluded.bullets_version, bullets_material_hash=excluded.bullets_material_hash, bullets_stale=excluded.bullets_stale, bullets_stale_since=excluded.bullets_stale_since, summary_variants_json=excluded.summary_variants_json`,
       )
       .bind(
         c.id, c.representativeHeadline, c.representativeArticleId, JSON.stringify(c.sourceIds), c.firstSeenAt, c.lastSeenAt, JSON.stringify(c.topics),
@@ -287,6 +301,8 @@ export class D1Store implements Store {
         summaryAsOf, summaryVersion, summaryMaterialHash, summaryStale, summaryStaleSince,
         c.keyphrases ? JSON.stringify(c.keyphrases) : null,
         c.topicCounts ? JSON.stringify(c.topicCounts) : null,
+        bullets, bulletsAsOf, bulletsVersion, bulletsMaterialHash, bulletsStale, bulletsStaleSince,
+        c.summaryVariants ? JSON.stringify(c.summaryVariants) : null,
       )
       .run();
     for (const articleId of c.articleIds) {
@@ -341,6 +357,13 @@ export class D1Store implements Store {
       ...(r.summary_stale_since ? { summaryStaleSince: r.summary_stale_since } : {}),
       ...(r.keyphrases_json ? { keyphrases: JSON.parse(r.keyphrases_json) } : {}),
       ...(r.topic_counts_json ? { topicCounts: JSON.parse(r.topic_counts_json) } : {}),
+      ...(r.bullets_json ? { bullets: JSON.parse(r.bullets_json) } : {}),
+      ...(r.bullets_as_of ? { bulletsAsOf: r.bullets_as_of } : {}),
+      ...(r.bullets_version ? { bulletsVersion: r.bullets_version } : {}),
+      ...(r.bullets_material_hash ? { bulletsMaterialHash: r.bullets_material_hash } : {}),
+      bulletsStale: Boolean(r.bullets_stale),
+      ...(r.bullets_stale_since ? { bulletsStaleSince: r.bullets_stale_since } : {}),
+      ...(r.summary_variants_json ? { summaryVariants: JSON.parse(r.summary_variants_json) } : {}),
     };
   }
 
@@ -391,6 +414,26 @@ export class D1Store implements Store {
         `UPDATE story_clusters SET summary = ?, summary_as_of = ?, summary_version = ?, summary_material_hash = ?, summary_stale = 0, summary_stale_since = NULL, updated_at = ? WHERE id = ?`,
       )
       .bind(patch.summary, patch.summaryAsOf, patch.summaryVersion, patch.summaryMaterialHash, now, clusterId)
+      .run();
+  }
+
+  async setClusterBullets(
+    clusterId: string,
+    patch: {
+      bullets: NonNullable<StoryCluster["bullets"]>;
+      bulletsAsOf: string;
+      bulletsVersion: string;
+      bulletsMaterialHash: string;
+      bulletsStale: false;
+      bulletsStaleSince: null;
+    },
+  ) {
+    const now = new Date().toISOString();
+    await this.db
+      .prepare(
+        `UPDATE story_clusters SET bullets_json = ?, bullets_as_of = ?, bullets_version = ?, bullets_material_hash = ?, bullets_stale = 0, bullets_stale_since = NULL, updated_at = ? WHERE id = ?`,
+      )
+      .bind(JSON.stringify(patch.bullets), patch.bulletsAsOf, patch.bulletsVersion, patch.bulletsMaterialHash, now, clusterId)
       .run();
   }
 

@@ -20,6 +20,7 @@
 | `fixtures/evals/topic-eval.json` | 12 multi-label headlines | Expected top-level topic label sets (including multi-label pairs) | Hand-labelled fixture; per-label F1 floor ≥ 0.75 (PRJ-5687). |
 | `fixtures/evals/sentiment-divergence.json` | 8 headline/excerpt cases | Expected `flagged` and `direction` (angry headline/neutral body, neutral/positive, aligned, no-excerpt) | Hand-labelled metadata-only excerpt cases (body = feed excerpt); (PRJ-5680). |
 | `fixtures/evals/emotion-framing.json` | 8 event-vs-framing cases | Expected framing (charge ≥ 30) and event severity (charge ≥ 20) flags | Hand-labelled anchored examples; framing/event precision & recall floors ≥ 0.85 (PRJ-5752). |
+| `fixtures/evals/lean-calibration.json` | 12 lean-axis cases (incl. 3 neutral) | Anchored targets for topic lean, framing lean and institutional trust (-90/0/90) | Hand-labelled synthetic headlines against leanRubrics anchors; MAE thresholds and midpoint calibration (PRJ-5737/5740/5743). |
 
 ## Labelling and adjudication process
 
@@ -47,6 +48,7 @@ Thresholds are enforced in tests (`packages/core/test/evals.test.ts`, `packages/
 | Multi-label topic per-label F1 (`topic-eval.json`, `topics-v1`) | ≥ 0.75 each | `ner-topics-sentiment-emotions.test.ts` |
 | Sentiment divergence (`sentiment-divergence.json`) | exact flagged/direction on all cases (threshold ≥ 0.875) | `ner-topics-sentiment-emotions.test.ts` |
 | Event/framing emotion precision & recall (`emotion-framing.json`) | ≥ 0.85 both detectors | `ner-topics-sentiment-emotions.test.ts` |
+| Lean axes calibration (`lean-calibration.json`) | topic/framing/trust MAE ≤ 20; neutral midpoint error ≤ 8 | `lean-bullets-evidence-variants.test.ts` |
 
 ## Limitations
 

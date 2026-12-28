@@ -12,6 +12,9 @@ import { idFromHash } from "./hash";
 import { computeCueScores } from "./scoring";
 import { explainStoryLabels } from "./labels";
 import { computeUkRelevance } from "./ukRelevance";
+import { computeLeanAxes } from "./leanAxes";
+import { buildSummaryVariants } from "./variants";
+import { buildClusterBullets } from "./bullets";
 
 export interface BriefOptions {
   story: Story;
@@ -294,6 +297,13 @@ export function buildMemeBrief(opts: BriefOptions): BuiltBrief {
     topicLabels: story.topicLabels,
     sentiment: story.sentiment,
     topicCounts: cluster.topicCounts,
+    leanAxes: story.scores?.bias.axes ?? computeLeanAxes(story.title, story.excerpt),
+    bullets: cluster.bulletsStale
+      ? undefined
+      : (cluster.bullets ?? buildClusterBullets(cluster, opts.members, { sourceNameBySource: opts.sourceNameBySource })),
+    summaryVariants:
+      cluster.summaryVariants ??
+      buildSummaryVariants({ story, cluster, sourceNameBySource: opts.sourceNameBySource, now }),
     suggestedFormats,
     risk: {
       level: riskLevel,
