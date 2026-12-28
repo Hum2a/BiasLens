@@ -64,20 +64,24 @@ export function scanLicences(rootDir) {
         pkg = null;
       }
     }
-    const licence = normalizeLicence(pkg?.license ?? meta.license);
-    if (!licence && (meta.optional || meta.os || meta.cpu) && !installed) {
+    // Deterministic across OSes: lockfile licence first; installed metadata only for platform-independent packages.
+    const platformSpecific = Boolean(meta.os || meta.cpu);
+    const lockedLicence = normalizeLicence(meta.license);
+    const licence = lockedLicence || (!platformSpecific ? normalizeLicence(pkg?.license) : "");
+    if (!licence && (meta.optional || platformSpecific)) {
       skippedOptional++;
       continue;
     }
     const status = classifyLicence(licence);
     entries.push({
-      name: pkg?.name ?? name,
-      version: pkg?.version ?? meta.version ?? "",
+      name: name,
+      version: meta.version ?? pkg?.version ?? "",
       licence: licence || "UNKNOWN",
       status,
       dev: Boolean(meta.dev),
       optional: Boolean(meta.optional),
-      repo: repoUrl(pkg ?? meta),
+      // Avoid platform-specific repository URLs (e.g. @esbuild/win32-x64 vs linux-x64) so NOTICE is identical everywhere.
+      repo: repoUrl(meta) || (platformSpecific ? "" : repoUrl(pkg)),
       installed,
     });
   }
