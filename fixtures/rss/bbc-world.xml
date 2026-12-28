@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>BBC News - World (fixture)</title>
+    <link>https://www.bbc.co.uk/news/world</link>
+    <description>Recorded fixture for BiasLens tests (synthetic/fictional stories).</description>
+    <language>en-gb</language>
+    <item>
+      <title><![CDATA[Village elects cat as honorary mayor]]></title>
+      <link>https://www.bbc.co.uk/news/world-cat-mayor</link>
+      <guid isPermaLink="false">bbc-cat-mayor-1</guid>
+      <pubDate>Sat, 28 Dec 2026 10:00:00 GMT</pubDate>
+      <description><![CDATA[<p>Residents of a small village have elected a cat as their honorary mayor in a ceremony watched by dozens.</p>]]></description>
+      <author>Fixture Reporter</author>
+      <category>Weird</category>
+    </item>
+    <item>
+      <title>Chancellor unveils budget with tax changes for working families</title>
+      <link>https://www.bbc.co.uk/news/uk-politics-budget-2026</link>
+      <guid isPermaLink="false">bbc-budget-2</guid>
+      <pubDate>Sat, 28 Dec 2026 09:00:00 GMT</pubDate>
+      <description>The chancellor announced a package of tax relief for working families alongside changes to public spending.</description>
+      <dc:creator>Fixture Political Editor</dc:creator>
+    </item>
+    <item>
+      <title>England win dramatic last-ball cricket final</title>
+      <link>https://www.bbc.co.uk/sport/cricket/england-final-2026</link>
+      <guid isPermaLink="false">bbc-cricket-3</guid>
+      <pubDate>Sat, 28 Dec 2026 08:30:00 GMT</pubDate>
+      <description>England won the World Cup final off the last ball in a thrilling finish watched by a record crowd.</description>
+      <category>Sport</category>
+    </item>
+    <item>
+      <title>Scientists discover giant penguin fossil on remote island</title>
+      <link>https://www.bbc.co.uk/news/science-giant-penguin-fossil</link>
+      <guid isPermaLink="false">bbc-penguin-4</guid>
+      <pubDate>Sat, 28 Dec 2026 11:00:00 GMT</pubDate>
+      <description>A fossil found on a remote island belongs to a giant penguin that stood as tall as a person.</description>
+      <category>Science</category>
+    </item>
+    <item>
+      <title>Graphic footage shows aftermath of factory explosion</title>
+      <link>https://www.bbc.co.uk/news/factory-explosion-graphic</link>
+      <guid isPermaLink="false">bbc-explosion-5</guid>
+      <pubDate>Sat, 28 Dec 2026 11:20:00 GMT</pubDate>
+      <description>Graphic footage shows the aftermath of an explosion at a factory, with several people killed.</description>
+    </item>
+    <item>
+      <title>Rail fares to rise again as commuters face another year of disruption</title>
+      <link>https://www.bbc.co.uk/news/rail-fares-rise-2026</link>
+      <guid isPermaLink="false">bbc-rail-6</guid>
+      <pubDate>Sat, 28 Dec 2026 07:30:00 GMT</pubDate>
+      <description>Rail fares will rise again in the new year, adding to the cost of the commute for millions of workers.</description>
+    </item>
+    <item>
+      <title>Anime studio confirms sequel season after record finale</title>
+      <link>https://www.bbc.co.uk/news/anime-sequel-season</link>
+      <guid isPermaLink="false">bbc-anime-7</guid>
+      <pubDate>Sat, 28 Dec 2026 11:40:00 GMT</pubDate>
+      <description>The studio behind the hit anime series confirmed a sequel season after a record-breaking finale.</description>
+      <category>Entertainment</category>
+    </item>
+    <item>
+      <title>Dog rescued after swimming two miles to deliver cheese to owner</title>
+      <link>https://www.bbc.co.uk/news/dog-cheese-swim</link>
+      <guid isPermaLink="false">bbc-dog-8</guid>
+      <pubDate>Sat, 28 Dec 2026 09:30:00 GMT</pubDate>
+      <description>A dog was rescued by volunteers after it swam two miles across a lake carrying a packet of cheese to its owner.</description>
+      <category>Weird</category>
+    </item>
+  </channel>
+</rss>

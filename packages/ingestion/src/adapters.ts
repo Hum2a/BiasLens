@@ -1,0 +1,203 @@
+import type { Feed, FeedItem, Publisher, SourceRegistry } from "@biaslens/shared";
+import { FetchError, SafeFetcher, type FetchedText } from "./http";
+import { RobotsManager } from "./robots";
+import { parseFeedXml } from "./rss";
+import { buildGdeltUrl, parseGdeltResponse } from "./gdelt";
+import { buildGuardianUrl, parseGuardianResponse } from "./guardian";
+
+export interface FeedFetchState {
+  etag?: string | null;
+  lastModified?: string | null;
+}
+
+export interface FeedFetchResult {
+  feedId: string;
+  sourceId: string;
+  status: "ok" | "not_modified" | "skipped_no_key" | "disabled" | "robots_disallowed" | "unsupported" | "error";
+  items: FeedItem[];
+  etag?: string | null;
+  lastModified?: string | null;
+  httpStatus?: number;
+  errorClass?: string;
+  errorMessage?: string;
+  fetchedAt: string;
+  latencyMs?: number;
+  robotsReason?: string;
+}
+
+export interface FetchFeedOptions {
+  env?: Record<string, string | undefined>;
+  state?: FeedFetchState;
+  robots?: RobotsManager;
+  now?: () => number;
+  respectRobots?: boolean;
+}
+
+const XML_TYPES = ["application/rss+xml", "application/atom+xml", "application/xml", "text/xml", "application/rdf+xml", "text/plain"];
+const JSON_TYPES = ["application/json", "text/json", "text/plain"];
+
+/** Fetch and parse one feed via its registered kind (PRJ-6070, 5516, 5519). */
+export async function fetchFeed(
+  feed: Feed,
+  publisher: Publisher | undefined,
+  fetcher: SafeFetcher,
+  opts: FetchFeedOptions = {},
+): Promise<FeedFetchResult> {
+  const now = opts.now ?? (() => Date.now());
+  const started = now();
+  const base: FeedFetchResult = { feedId: feed.id, sourceId: feed.sourceId, status: "ok", items: [], fetchedAt: new Date(started).toISOString() };
+  if (!feed.enabled) {
+    return { ...base, status: "disabled" };
+  }
+  const env = opts.env ?? {};
+  if (feed.requiresKey && feed.keyEnv && !env[feed.keyEnv]) {
+    return { ...base, status: "skipped_no_key" };
+  }
+  const robots = opts.robots ?? new RobotsManager(fetcher, { now });
+  const respectRobots = opts.respectRobots ?? (feed.kind === "rss" || feed.kind === "atom");
+
+  try {
+    if (respectRobots) {
+      const check = await robots.check(feed.url);
+      if (!check.allowed) {
+        return { ...base, status: "robots_disallowed", robotsReason: check.reason ?? "disallowed" };
+      }
+    }
+    const cond = opts.state ?? {};
+    let res: FetchedText;
+    let items: FeedItem[] = [];
+
+    if (feed.kind === "rss" || feed.kind === "atom") {
+      res = await fetcher.fetchText(feed.url, {
+        etag: cond.etag,
+        lastModified: cond.lastModified,
+        accept: "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.1",
+        allowedContentTypes: XML_TYPES,
+      });
+      if (res.notModified) {
+        return { ...base, status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
+      }
+      items = parseFeedXml(res.body, res.url || feed.url);
+    } else if (feed.kind === "gdelt") {
+      const url = buildGdeltUrl(feed.url, { query: feed.query ?? "politics OR business OR technology OR sport", maxRecords: 50, timespan: "1d" });
+      res = await fetcher.fetchText(url, {
+        etag: cond.etag,
+        lastModified: cond.lastModified,
+        accept: "application/json, text/plain;q=0.5",
+        allowedContentTypes: JSON_TYPES,
+      });
+      if (res.notModified) {
+        return { ...base, status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
+      }
+      items = parseGdeltResponse(res.body);
+    } else if (feed.kind === "guardian") {
+      const key = feed.keyEnv ? env[feed.keyEnv] : undefined;
+      if (!key) return { ...base, status: "skipped_no_key" };
+      const url = buildGuardianUrl(feed.url, { query: feed.query, apiKey: key, pageSize: 30 });
+      res = await fetcher.fetchText(url, {
+        etag: cond.etag,
+        lastModified: cond.lastModified,
+        accept: "application/json",
+        allowedContentTypes: JSON_TYPES,
+      });
+      if (res.notModified) {
+        return { ...base, status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
+      }
+      items = parseGuardianResponse(res.body).items;
+    } else {
+      return { ...base, status: "unsupported" };
+    }
+
+    // Apply hard excerpt cap defensively per feed rights (paywall/metadata-only -> 160 / none).
+    const cap = Math.min(feed.excerptLimit ?? 280, 280);
+    const noExcerpt = feed.licenceStatus === "metadata_only" || feed.licenceStatus === "licensed_wire";
+    const itemsCapped = items.map((it) => ({
+      ...it,
+      excerpt: noExcerpt || !it.excerpt ? null : it.excerpt.slice(0, feed.paywall ? Math.min(cap, 160) : cap),
+    }));
+    return {
+      ...base,
+      status: "ok",
+      items: itemsCapped,
+      etag: res.etag ?? null,
+      lastModified: res.lastModified ?? null,
+      httpStatus: res.status,
+      latencyMs: now() - started,
+    };
+  } catch (err) {
+    if (err instanceof FetchError) {
+      return {
+        ...base,
+        status: "error",
+        errorClass: err.code,
+        errorMessage: err.message,
+        httpStatus: err.status,
+        latencyMs: now() - started,
+      };
+    }
+    const name = (err as Error)?.name ?? "Error";
+    return {
+      ...base,
+      status: "error",
+      errorClass: name === "FeedSecurityError" ? "FeedSecurityError" : "ParseError",
+      errorMessage: (err as Error)?.message ?? "Unknown error",
+      latencyMs: now() - started,
+    };
+  }
+}
+
+export interface FetchAllOptions extends FetchFeedOptions {
+  /** Optional pre-existing conditional state by feed id. */
+  states?: Record<string, FeedFetchState>;
+  /** Max number of feeds fetched concurrently. */
+  concurrency?: number;
+}
+
+export interface FetchAllResult {
+  results: FeedFetchResult[];
+  okCount: number;
+  errorCount: number;
+  skippedCount: number;
+  items: { item: FeedItem; feed: Feed; publisher?: Publisher }[];
+}
+
+import { findPublisher } from "./registry";
+
+export async function fetchAllFeeds(
+  registry: SourceRegistry,
+  fetcher: SafeFetcher,
+  opts: FetchAllOptions = {},
+): Promise<FetchAllResult> {
+  const now = opts.now ?? (() => Date.now());
+  const robots = opts.robots ?? new RobotsManager(fetcher, { now });
+  const feeds = registry.feeds.filter((f) => f.enabled);
+  const results: FeedFetchResult[] = [];
+  const items: FetchAllResult["items"] = [];
+  const concurrency = Math.max(1, Math.min(opts.concurrency ?? 2, 4));
+
+  for (let i = 0; i < feeds.length; i += concurrency) {
+    const batch = feeds.slice(i, i + concurrency);
+    const batchResults = await Promise.all(
+      batch.map((feed) =>
+        fetchFeed(feed, findPublisher(registry, feed.sourceId), fetcher, {
+          ...opts,
+          robots,
+          state: opts.states?.[feed.id] ?? opts.state,
+        }),
+      ),
+    );
+    for (let j = 0; j < batch.length; j++) {
+      const feed = batch[j];
+      const r = batchResults[j];
+      results.push(r);
+      if (r.status === "ok") {
+        const publisher = findPublisher(registry, feed.sourceId);
+        for (const item of r.items) items.push({ item, feed, publisher });
+      }
+    }
+  }
+  const okCount = results.filter((r) => r.status === "ok" || r.status === "not_modified").length;
+  const errorCount = results.filter((r) => r.status === "error").length;
+  const skippedCount = results.filter((r) => !["ok", "not_modified", "error"].includes(r.status)).length;
+  return { results, okCount, errorCount, skippedCount, items };
+}

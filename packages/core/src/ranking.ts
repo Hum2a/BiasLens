@@ -1,0 +1,278 @@
+import {
+  PRESET_VERSION,
+  PRESETS,
+  type PresetName,
+  type RankedItem,
+  type Story,
+  type StoryCluster,
+} from "@biaslens/shared";
+import { clamp, round2 } from "./hash";
+import { computeCueScores } from "./scoring";
+
+export type RankFactor =
+  | "freshness"
+  | "virality"
+  | "memeability"
+  | "diversity"
+  | "riskInverse"
+  | "absurdity"
+  | "fandom"
+  | "positivity"
+  | "authority"
+  | "confidence";
+
+const FACTOR_ORDER: RankFactor[] = [
+  "freshness",
+  "virality",
+  "memeability",
+  "diversity",
+  "riskInverse",
+  "absurdity",
+  "fandom",
+  "positivity",
+  "authority",
+  "confidence",
+];
+
+export interface SearchFilters {
+  q?: string;
+  topic?: string;
+  sourceId?: string;
+  since?: string;
+  until?: string;
+  minBias?: number;
+  maxBias?: number;
+  minMeme?: number;
+  maxRisk?: number;
+  lifecycle?: string;
+}
+
+export interface RankInput {
+  clusters: StoryCluster[];
+  storiesById: Map<string, Story> | Record<string, Story>;
+  sourceNameBySource?: Record<string, string>;
+  trustTierBySource?: Record<string, number>;
+  preset?: PresetName;
+  weights?: Record<string, number>;
+  filters?: SearchFilters;
+  allowRisky?: boolean;
+  now?: Date;
+}
+
+export function factorValues(
+  cluster: StoryCluster,
+  rep: Story,
+  trustTierBySource?: Record<string, number>,
+): Record<RankFactor, number> {
+  const scores = cluster.scores ?? { virality: 0, memeability: 0, freshness: 0, risk: 0, diversity: 0 };
+  const derived = computeCueScores(rep.title, rep.excerpt);
+  const tiers = cluster.sourceIds.map((id) => trustTierBySource?.[id] ?? 3);
+  const bestTier = Math.min(...tiers);
+  const authority = clamp((6 - bestTier) * 20, 0, 100);
+  const repScores = rep.scores;
+  const confidence = repScores
+    ? round2(
+        ((repScores.bias.confidence + repScores.virality.confidence + repScores.memeability.confidence + repScores.freshness.confidence) / 4) * 100,
+      )
+    : 50;
+  return {
+    freshness: scores.freshness,
+    virality: scores.virality,
+    memeability: scores.memeability,
+    diversity: scores.diversity,
+    riskInverse: 100 - scores.risk,
+    absurdity: derived.absurdity,
+    fandom: derived.fandom,
+    positivity: derived.positivity,
+    authority,
+    confidence,
+  };
+}
+
+function getStory(stories: Map<string, Story> | Record<string, Story>, id: string): Story | undefined {
+  if (stories instanceof Map) return stories.get(id);
+  return stories[id];
+}
+
+export function matchesFilters(cluster: StoryCluster, members: Story[], f: SearchFilters = {}): boolean {
+  if (f.topic && !cluster.topics.map((t) => t.toLowerCase()).includes(f.topic.toLowerCase())) return false;
+  if (f.sourceId && !cluster.sourceIds.includes(f.sourceId)) return false;
+  if (f.lifecycle && cluster.lifecycle !== f.lifecycle) return false;
+  if (f.minBias !== undefined && cluster.bias.median < f.minBias) return false;
+  if (f.maxBias !== undefined && cluster.bias.median > f.maxBias) return false;
+  if (f.minMeme !== undefined && (cluster.scores?.memeability ?? 0) < f.minMeme) return false;
+  if (f.maxRisk !== undefined && (cluster.scores?.risk ?? 0) > f.maxRisk) return false;
+  if (f.since) {
+    const t = Date.parse(f.since);
+    if (Number.isFinite(t) && Date.parse(cluster.lastSeenAt) < t) return false;
+  }
+  if (f.until) {
+    const t = Date.parse(f.until);
+    if (Number.isFinite(t) && Date.parse(cluster.firstSeenAt) > t) return false;
+  }
+  if (f.q) {
+    const q = f.q.toLowerCase().trim();
+    if (q) {
+      const hay = [cluster.representativeHeadline, cluster.summary, ...members.map((m) => `${m.title} ${m.excerpt ?? ""}`)].join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+  }
+  return true;
+}
+
+export function effectiveWeights(preset: PresetName, custom?: Record<string, number>): Record<RankFactor, number> {
+  const base = PRESETS[preset].weights as Partial<Record<RankFactor, number>>;
+  const merged: Partial<Record<RankFactor, number>> = { ...base };
+  if (custom) {
+    for (const k of FACTOR_ORDER) {
+      if (typeof custom[k] === "number" && Number.isFinite(custom[k])) {
+        merged[k] = clamp(custom[k], 0, 1);
+      }
+    }
+  }
+  // Safety: safe presets keep at least 0.10 riskInverse weight.
+  if (["safe-viral", "wholesome", "shitpost"].includes(preset)) {
+    merged.riskInverse = Math.max(merged.riskInverse ?? 0, 0.1);
+  }
+  const total = FACTOR_ORDER.reduce((a, k) => a + (merged[k] ?? 0), 0);
+  const out = {} as Record<RankFactor, number>;
+  for (const k of FACTOR_ORDER) out[k] = total > 0 ? round2((merged[k] ?? 0) / total) : 0;
+  return out;
+}
+
+export function buildExplanation(
+  preset: PresetName,
+  weights: Record<RankFactor, number>,
+  values: Record<RankFactor, number>,
+  contributions: { factor: string; contribution: number }[],
+  risk: number,
+  riskMultiplier: number,
+): string {
+  const top = [...contributions].sort((a, b) => b.contribution - a.contribution).slice(0, 2);
+  const parts: string[] = [];
+  if (top.length >= 1) {
+    const f1 = top[0].factor;
+    parts.push(`${humanFactor(f1)} (${Math.round(values[f1 as RankFactor])}/100, weight ${Math.round((weights[f1 as RankFactor] ?? 0) * 100)}%)`);
+  }
+  if (top.length >= 2) {
+    const f2 = top[1].factor;
+    parts.push(`${humanFactor(f2)} (${Math.round(values[f2 as RankFactor])}/100)`);
+  }
+  const riskLabel = risk >= 85 ? "blocked" : risk >= 60 ? "elevated" : risk >= 30 ? "moderate" : "low";
+  const riskNote = riskMultiplier < 1 ? ` Risk is ${riskLabel} (${risk}/100), so the score is multiplied by ${riskMultiplier}.` : ` Risk is ${riskLabel} (${risk}/100).`;
+  return `Under the ${preset} preset, the main factors are ${parts.join(" and ") || "freshness and coverage"}.${riskNote}`;
+}
+
+function humanFactor(f: string): string {
+  const map: Record<string, string> = {
+    freshness: "freshness",
+    virality: "buzz",
+    memeability: "meme potential",
+    diversity: "source diversity",
+    riskInverse: "low risk",
+    absurdity: "absurdity",
+    fandom: "fandom/lore relevance",
+    positivity: "positivity",
+    authority: "source authority",
+    confidence: "score confidence",
+  };
+  return map[f] ?? f;
+}
+
+export interface RankResult {
+  preset: PresetName;
+  weights: Record<RankFactor, number>;
+  items: RankedItem[];
+  excludedCount: number;
+  presetVersion: string;
+}
+
+export function rankClusters(input: RankInput): RankResult {
+  const preset = input.preset ?? "balanced";
+  const cfg = PRESETS[preset];
+  const weights = effectiveWeights(preset, input.weights);
+  const now = input.now ?? new Date();
+  const computedAt = now.toISOString();
+  const items: RankedItem[] = [];
+  let excludedCount = 0;
+
+  for (const cluster of input.clusters) {
+    if (cluster.lifecycle === "takedown" || cluster.lifecycle === "quarantined") continue;
+    const rep = getStory(input.storiesById, cluster.representativeArticleId);
+    if (!rep) continue;
+    const members = cluster.articleIds.map((id) => getStory(input.storiesById, id)).filter((s): s is Story => Boolean(s));
+    if (!matchesFilters(cluster, members, input.filters)) continue;
+    const values = factorValues(cluster, rep, input.trustTierBySource);
+    const rawScores = cluster.scores ?? { virality: 0, memeability: 0, freshness: 0, risk: 0, diversity: 0 };
+    const risk = rawScores.risk;
+
+    const excluded = risk >= cfg.riskExcludeThreshold;
+    if (excluded) {
+      excludedCount++;
+      continue;
+    }
+    const riskAdjusted = risk >= cfg.riskDemoteThreshold && !input.allowRisky;
+    const multiplier = riskAdjusted ? cfg.riskDemoteMultiplier : 1;
+
+    const contributions: { factor: string; raw: number; normalised: number; weight: number; contribution: number }[] = [];
+    let composite = 0;
+    for (const f of FACTOR_ORDER) {
+      const w = weights[f];
+      if (!w) continue;
+      const normalised = values[f];
+      const contribution = w * normalised;
+      composite += contribution;
+      contributions.push({ factor: f, raw: normalised, normalised, weight: w, contribution: round2(contribution) });
+    }
+    composite = round2(composite * multiplier);
+
+    const explanation = buildExplanation(preset, weights, values, contributions, risk, multiplier);
+    items.push({
+      rank: 0,
+      clusterId: cluster.id,
+      storyId: rep.id,
+      headline: rep.title,
+      sourceName: input.sourceNameBySource?.[rep.sourceId] ?? rep.sourceId,
+      url: rep.canonicalUrl || rep.url,
+      publishedAt: rep.publishedAt ?? null,
+      preset,
+      composite,
+      scores: {
+        bias: cluster.bias.median,
+        biasConfidence: rep.scores?.bias.confidence ?? 0,
+        biasSpread: cluster.bias.spread,
+        virality: rawScores.virality,
+        memeability: rawScores.memeability,
+        freshness: rawScores.freshness,
+        risk: rawScores.risk,
+        diversity: rawScores.diversity,
+      },
+      explanation,
+      contributions,
+      riskAdjustment: {
+        included: true,
+        multiplier,
+        reason: riskAdjusted ? `Risk ${risk} >= ${cfg.riskDemoteThreshold}; demoted for ${preset}` : undefined,
+      },
+      computedAt,
+      presetVersion: PRESET_VERSION,
+      weights: weights as unknown as Record<string, number>,
+      memberCount: cluster.articleIds.length,
+      lifecycle: cluster.lifecycle,
+      topics: cluster.topics,
+    });
+  }
+
+  items.sort((a, b) => {
+    if (b.composite !== a.composite) return b.composite - a.composite;
+    if (b.scores.freshness !== a.scores.freshness) return b.scores.freshness - a.scores.freshness;
+    if (b.scores.virality !== a.scores.virality) return b.scores.virality - a.scores.virality;
+    const ca = input.clusters.find((c) => c.id === a.clusterId)!;
+    const cb = input.clusters.find((c) => c.id === b.clusterId)!;
+    if (ca.firstSeenAt !== cb.firstSeenAt) return ca.firstSeenAt.localeCompare(cb.firstSeenAt);
+    return a.clusterId.localeCompare(b.clusterId);
+  });
+  items.forEach((item, i) => (item.rank = i + 1));
+
+  return { preset, weights, items, excludedCount, presetVersion: PRESET_VERSION };
+}

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>The Guardian - World (fixture)</title>
+  <link href="https://www.theguardian.com/world" rel="alternate"/>
+  <id>guardian-world-fixture</id>
+  <updated>2026-12-28T10:30:00Z</updated>
+  <entry>
+    <id>tag:theguardian.com,2026-12-28:/world/2026/dec/28/cat-mayor-village</id>
+    <title>Cat takes office: village picks feline first citizen</title>
+    <link rel="alternate" href="https://www.theguardian.com/world/2026/dec/28/cat-mayor-village"/>
+    <published>2026-12-28T10:20:00Z</published>
+    <updated>2026-12-28T10:20:00Z</updated>
+    <summary>A small village has elected a cat as its honorary mayor, drawing crowds and a lot of fish.</summary>
+    <author><name>Fixture Staff</name></author>
+    <category term="World news"/>
+  </entry>
+  <entry>
+    <id>tag:theguardian.com,2026-12-28:/uk-news/2026/dec/28/budget-benefits-poorest</id>
+    <title>Millions face hardship as ministers slash benefits for the poorest</title>
+    <link rel="alternate" href="https://www.theguardian.com/uk-news/2026/dec/28/budget-benefits-poorest"/>
+    <published>2026-12-28T09:15:00Z</published>
+    <summary>The chancellor's budget cuts support for low-income families while offering tax relief to working households.</summary>
+  </entry>
+  <entry>
+    <id>tag:theguardian.com,2026-12-28:/sport/2026/dec/28/cricket-final-england</id>
+    <title>England seal cricket world title in final-ball thriller</title>
+    <link rel="alternate" href="https://www.theguardian.com/sport/2026/dec/28/cricket-final-england"/>
+    <published>2026-12-28T08:45:00Z</published>
+    <summary>England won the World Cup final off the last ball in a dramatic finish that had fans on their feet.</summary>
+    <category term="Sport"/>
+  </entry>
+  <entry>
+    <id>tag:theguardian.com,2026-12-28:/science/2026/dec/28/giant-penguin-fossil</id>
+    <title>Remote island fossil reveals giant penguin that stood as tall as a person</title>
+    <link rel="alternate" href="https://www.theguardian.com/science/2026/dec/28/giant-penguin-fossil"/>
+    <published>2026-12-28T11:10:00Z</published>
+    <summary>Scientists say a fossil found on a remote island belongs to a giant penguin that stood as tall as a person.</summary>
+  </entry>
+  <entry>
+    <id>tag:theguardian.com,2026-12-28:/uk-news/2026/dec/28/rail-fares-rise</id>
+    <title>Rail fares to jump above inflation as commuters squeezed again</title>
+    <link rel="alternate" href="https://www.theguardian.com/uk-news/2026/dec/28/rail-fares-rise"/>
+    <published>2026-12-28T07:45:00Z</published>
+    <summary>Rail fares will rise above inflation in the new year, squeezing commuters already facing higher bills.</summary>
+  </entry>
+  <entry>
+    <id>tag:theguardian.com,2026-12-28:/culture/2026/dec/28/anime-sequel-season</id>
+    <title>Anime studio announces sequel season after record finale</title>
+    <link rel="alternate" href="https://www.theguardian.com/culture/2026/dec/28/anime-sequel-season"/>
+    <published>2026-12-28T11:50:00Z</published>
+    <summary>The studio behind the hit anime series has confirmed a sequel season following a record-breaking finale.</summary>
+    <category term="Culture"/>
+  </entry>
+  <entry>
+    <id>tag:theguardian.com,2026-12-28:/sport/2026/dec/28/tennis-ace-retires</id>
+    <title>Tennis champion announces retirement after emotional final match</title>
+    <link rel="alternate" href="https://www.theguardian.com/sport/2026/dec/28/tennis-ace-retires"/>
+    <published>2026-12-28T10:50:00Z</published>
+    <summary>The champion announced her retirement after an emotional final match in front of a home crowd.</summary>
+    <category term="Sport"/>
+  </entry>
+</feed>

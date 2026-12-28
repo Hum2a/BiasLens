@@ -1,0 +1,308 @@
+import {
+  ABSURDITY_CUES,
+  ESTABLISHMENT_CUES,
+  FANDOM_CUES,
+  LEFT_CUES,
+  POSITIVITY_CUES,
+  RELATABILITY_CUES,
+  RIGHT_CUES,
+  RISK_RULES,
+  RUBRIC_VERSION,
+  SENSATIONALISM_CUES,
+  TOPIC_HALF_LIVES_HOURS,
+  TOPIC_TAXONOMY,
+  biasSeedFor,
+  findPersonalNames,
+  type Cue,
+  type ScoreObject,
+  type ScoreSignal,
+  type Story,
+} from "@biaslens/shared";
+import { clamp, round2, sha256Hex } from "./hash";
+
+export interface ScoreInput {
+  title: string;
+  excerpt?: string | null;
+  sourceId: string;
+  sourceName?: string;
+  publishedAt?: string | null;
+  fetchedAt?: string | null;
+  topics?: string[];
+  clusterSpread?: number;
+  distinctSources?: number;
+}
+
+interface MatchedCue {
+  cue: Cue;
+  where: "headline" | "excerpt";
+}
+
+function textParts(input: { title: string; excerpt?: string | null }): { headline: string; excerpt: string; all: string } {
+  const headline = input.title.toLowerCase();
+  const excerpt = (input.excerpt ?? "").toLowerCase();
+  return { headline, excerpt, all: `${headline} ${excerpt}` };
+}
+
+function matchesCue(hay: string, term: string): boolean {
+  const t = term.toLowerCase();
+  if (!t) return false;
+  if (/^[a-z0-9 ]+$/.test(t)) {
+    const esc = t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+    return new RegExp(`(^|[^a-z0-9])${esc}($|[^a-z0-9])`, "i").test(hay);
+  }
+  return hay.includes(t);
+}
+
+function matchCues(input: { title: string; excerpt?: string | null }, cues: Cue[]): MatchedCue[] {
+  const parts = textParts(input);
+  const hits: MatchedCue[] = [];
+  for (const cue of cues) {
+    if (matchesCue(parts.headline, cue.term)) hits.push({ cue, where: "headline" });
+    else if (parts.excerpt && matchesCue(parts.excerpt, cue.term)) hits.push({ cue, where: "excerpt" });
+  }
+  return hits;
+}
+
+export function classifyTopics(text: string, max = 2): string[] {
+  const hay = text.toLowerCase();
+  const scores: [string, number][] = [];
+  for (const [topic, terms] of Object.entries(TOPIC_TAXONOMY)) {
+    let s = 0;
+    for (const term of terms) if (matchesCue(hay, term)) s += 1;
+    if (s > 0) scores.push([topic, s]);
+  }
+  scores.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const out = scores.slice(0, max).map(([t]) => t);
+  return out.length ? out : ["general"];
+}
+
+export interface DerivedCueScores {
+  absurdity: number;
+  relatability: number;
+  fandom: number;
+  positivity: number;
+  sensationalism: number;
+  captionability: number;
+}
+
+export function computeCueScores(title: string, excerpt?: string | null): DerivedCueScores {
+  const input = { title, excerpt };
+  const sumWeights = (cues: Cue[]) => matchCues(input, cues).reduce((a, m) => a + m.cue.weight, 0);
+  const absurdity = clamp(Math.round(5 + sumWeights(ABSURDITY_CUES) * 45), 0, 100);
+  const relatability = clamp(Math.round(10 + sumWeights(RELATABILITY_CUES) * 40), 10, 100);
+  const fandom = clamp(Math.round(sumWeights(FANDOM_CUES) * 60), 0, 100);
+  const positivity = clamp(Math.round(sumWeights(POSITIVITY_CUES) * 60), 0, 100);
+  const sensHits = matchCues(input, SENSATIONALISM_CUES);
+  const sensSum = sensHits.reduce((a, m) => a + m.cue.weight, 0);
+  const allText = `${title} ${excerpt ?? ""}`;
+  const exclam = (allText.match(/!/g) ?? []).length;
+  const quest = (allText.match(/\?/g) ?? []).length;
+  const capsWords = (allText.match(/\b[A-Z]{3,}\b/g) ?? []).length;
+  const sensationalism = clamp(Math.round(8 + sensSum * 55 + Math.min(2, exclam) * 6 + Math.min(2, quest) * 4 + Math.min(3, capsWords) * 5), 0, 100);
+  const len = title.length;
+  const captionability = clamp(
+    Math.round(
+      40 +
+        (len <= 90 ? 20 : 0) +
+        (len <= 60 ? 10 : 0) +
+        (/[?]/.test(title) ? 10 : 0) +
+        (/["'“”]/.test(title) ? 8 : 0) +
+        (findPersonalNames(title).length === 0 ? 7 : 0),
+    ),
+    0,
+    100,
+  );
+  return { absurdity, relatability, fandom, positivity, sensationalism, captionability };
+}
+
+export function computeFreshness(
+  publishedAt: string | null | undefined,
+  fetchedAt: string | null | undefined,
+  topics: string[] | undefined,
+  now: Date,
+): { score: number; confidence: number; ageHours: number | null; halfLife: number; signal: ScoreSignal } {
+  let halfLife = TOPIC_HALF_LIVES_HOURS.default;
+  for (const t of topics ?? []) {
+    if (TOPIC_HALF_LIVES_HOURS[t]) {
+      halfLife = TOPIC_HALF_LIVES_HOURS[t];
+      break;
+    }
+  }
+  const publishedMs = publishedAt ? Date.parse(publishedAt) : NaN;
+  const fetchedMs = fetchedAt ? Date.parse(fetchedAt) : NaN;
+  const baseMs = Number.isFinite(publishedMs) ? publishedMs : Number.isFinite(fetchedMs) ? fetchedMs : NaN;
+  if (!Number.isFinite(baseMs)) {
+    return {
+      score: 25,
+      confidence: 0.3,
+      ageHours: null,
+      halfLife,
+      signal: { type: "age_hours", value: -1, halfLife, evidence: "missing timestamp" },
+    };
+  }
+  const ageHours = Math.max(0, (now.getTime() - baseMs) / 3600_000);
+  const score = clamp(Math.round(100 * Math.pow(0.5, ageHours / halfLife)), 0, 100);
+  return {
+    score,
+    confidence: Number.isFinite(publishedMs) ? 0.9 : 0.5,
+    ageHours: round2(ageHours),
+    halfLife,
+    signal: { type: "age_hours", value: round2(ageHours), halfLife },
+  };
+}
+
+export function computeRisk(title: string, excerpt?: string | null): { score: number; confidence: number; flags: ScoreSignal[] } {
+  const hay = `${title} ${excerpt ?? ""}`.toLowerCase();
+  const flags: ScoreSignal[] = [];
+  let total = 0;
+  const cats = new Set<string>();
+  let hardBlock = false;
+  for (const rule of RISK_RULES) {
+    let matched = false;
+    for (const term of rule.terms) {
+      if (matchesCue(hay, term)) {
+        matched = true;
+        flags.push({ type: rule.category, term, weight: rule.weight / 100 });
+      }
+    }
+    if (matched) {
+      cats.add(rule.category);
+      total += rule.weight;
+      if (rule.hardBlock) hardBlock = true;
+    }
+  }
+  let score = clamp(Math.round(total), 0, 100);
+  if (hardBlock) score = Math.max(score, 90);
+  const confidence = Number(cats.size === 0 ? 0.7 : clamp(0.55 + 0.08 * cats.size, 0.55, 0.95));
+  return { score, confidence: round2(confidence), flags };
+}
+
+export function computeBias(
+  input: { title: string; excerpt?: string | null; sourceId: string; sourceName?: string },
+): { score: number; confidence: number; label: string; signals: ScoreSignal[] } {
+  const parts = textParts(input);
+  const signals: ScoreSignal[] = [];
+  const matched: MatchedCue[] = [];
+  for (const cue of LEFT_CUES) {
+    for (const c of matchCues(input, [cue])) {
+      matched.push({ cue: { ...c.cue, direction: -1 }, where: c.where });
+    }
+  }
+  for (const cue of RIGHT_CUES) {
+    for (const c of matchCues(input, [cue])) {
+      matched.push({ cue: { ...c.cue, direction: 1 }, where: c.where });
+    }
+  }
+  for (const cue of ESTABLISHMENT_CUES) {
+    for (const c of matchCues(input, [cue])) {
+      const dir = cue.direction ?? 0;
+      if (dir !== 0) matched.push({ cue: { ...c.cue, direction: dir }, where: c.where });
+    }
+  }
+  let cueNet = 0;
+  let cueStrength = 0;
+  for (const m of matched) {
+    const dir = m.cue.direction ?? 1;
+    cueNet += dir * m.cue.weight;
+    cueStrength += m.cue.weight;
+    signals.push({
+      type: m.cue.term && /establish|elite|bubble|brussels|watchdog|experts/i.test(m.cue.term) ? "establishment_cue" : "partisan_cue",
+      term: m.cue.term,
+      direction: dir,
+      weight: m.cue.weight,
+      evidence: m.where,
+    });
+  }
+  cueNet = clamp(cueNet, -1, 1);
+  cueStrength = clamp(cueStrength, 0, 1);
+  const prior = biasSeedFor(input.sourceId, input.sourceName);
+  if (prior.confidence > 0) {
+    signals.unshift({
+      type: "outlet_prior",
+      direction: Math.sign(prior.score),
+      weight: prior.confidence,
+      evidence: "seeded estimate (legacy table)",
+    });
+  }
+  const priorNet = (prior.score / 100) * 0.25;
+  const raw = clamp(cueNet * 0.75 + priorNet * (1 - cueStrength), -1, 1);
+  const score = clamp(Math.round(raw * 100), -100, 100);
+  const confidence = round2(clamp(0.2 + cueStrength * 0.65 + (prior.confidence > 0 ? 0.08 : 0), 0.2, 0.9));
+  // keep parts referenced
+  void parts;
+  return { score, confidence, label: "Lean estimate", signals };
+}
+
+export function scoreStory(input: ScoreInput, now: Date = new Date()): ScoreObject {
+  const topics = input.topics?.length ? input.topics : classifyTopics(`${input.title} ${input.excerpt ?? ""}`);
+  const derived = computeCueScores(input.title, input.excerpt);
+  const bias = computeBias(input);
+  const risk = computeRisk(input.title, input.excerpt);
+  const freshness = computeFreshness(input.publishedAt, input.fetchedAt, topics, now);
+
+  const sensHits = matchCues(input, SENSATIONALISM_CUES);
+  const sensSignals: ScoreSignal[] = sensHits.map((m) => ({ type: "sensational_cue", term: m.cue.term, weight: m.cue.weight, evidence: m.where }));
+  const sensConfidence = round2(clamp(0.4 + 0.08 * sensHits.length, 0.4, 0.9));
+
+  const contrastScore = clamp(Math.round((input.clusterSpread ?? 25) * 3), 0, 100);
+  let meme = Math.round(
+    0.3 * derived.absurdity +
+      0.25 * contrastScore +
+      0.2 * derived.relatability +
+      0.15 * derived.captionability +
+      0.1 * derived.sensationalism,
+  );
+  meme = clamp(meme, 0, 100);
+  if (risk.score >= 85) meme = 0;
+  else if (risk.score >= 60) meme = Math.round(meme * 0.5);
+  const memeSignals: ScoreSignal[] = [];
+  if (derived.absurdity >= 40) memeSignals.push({ type: "absurdity", value: derived.absurdity });
+  if (contrastScore >= 40) memeSignals.push({ type: "framing_contrast", value: contrastScore });
+  if (derived.relatability >= 40) memeSignals.push({ type: "relatability", value: derived.relatability });
+  if (derived.captionability >= 60) memeSignals.push({ type: "captionability", value: derived.captionability });
+  const memeConfidence = round2(clamp(0.35 + (derived.absurdity >= 40 ? 0.15 : 0) + (input.clusterSpread !== undefined ? 0.1 : 0) + (derived.captionability >= 60 ? 0.1 : 0), 0.35, 0.85));
+
+  const distinctSources = Math.max(1, input.distinctSources ?? 1);
+  const virality = clamp(
+    Math.round(20 + 14 * (distinctSources - 1) + 0.2 * freshness.score + 0.12 * derived.sensationalism + 0.08 * meme),
+    0,
+    100,
+  );
+  const viralitySignals: ScoreSignal[] = [
+    { type: "distinct_sources", value: distinctSources },
+    { type: "freshness_component", value: freshness.score },
+  ];
+  if (sensHits.length) viralitySignals.push({ type: "sensationalism_component", value: derived.sensationalism });
+  const viralityConfidence = round2(clamp(0.5 + (distinctSources > 1 ? 0.1 : 0) + (sensHits.length ? 0.08 : 0), 0.5, 0.8));
+
+  const inputsHash = sha256Hex(
+    [RUBRIC_VERSION, input.title, input.excerpt ?? "", input.sourceId, input.publishedAt ?? "", topics.join(","), String(input.clusterSpread ?? ""), String(distinctSources)].join("|"),
+  );
+
+  return {
+    rubricVersion: RUBRIC_VERSION,
+    computedAt: now.toISOString(),
+    inputsHash,
+    bias,
+    virality: { score: virality, confidence: viralityConfidence, signals: viralitySignals },
+    memeability: { score: meme, confidence: memeConfidence, signals: memeSignals },
+    freshness: { score: freshness.score, confidence: freshness.confidence, signals: [freshness.signal] },
+    sensationalism: { score: derived.sensationalism, confidence: sensConfidence, signals: sensSignals },
+    risk,
+  };
+}
+
+export function ensureStoryScores(story: Story, now: Date = new Date()): ScoreObject {
+  if (story.scores) return story.scores;
+  return scoreStory(
+    {
+      title: story.title,
+      excerpt: story.excerpt,
+      sourceId: story.sourceId,
+      publishedAt: story.publishedAt,
+      fetchedAt: story.fetchedAt,
+      topics: story.topics,
+    },
+    now,
+  );
+}
