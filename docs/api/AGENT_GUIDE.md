@@ -1,0 +1,111 @@
+# BiasLens agent guide
+
+- **Tickets:** PRJ-5929, PRJ-5930, PRJ-5932, PRJ-5933, PRJ-5921, PRJ-5855
+- **Base URL (default):** `https://biaslens.humza.website` (hostname pending Humza decision #1; all endpoints are hostname-agnostic)
+
+## Quickstart: zero to first sandbox meme in ~10 minutes
+
+1. Read `GET /api/v1/quickstart` or MCP `tools/list`.
+2. Call `pick_for_meme` with `{}` (no key needed for read):
+   - MCP: `POST /api/v1/mcp` JSON-RPC `tools/call` `name: "pick_for_meme"`, `arguments: {}`
+   - REST: `POST /api/v1/pick` `{}`
+3. Inspect `story`, `brief.angles`, `brief.captionDrafts`, `brief.risk`, `brief.rights`, `brief.attributionLine`.
+4. Claim: `claim_story` `{ "id": story.id, "intent": "meme" }` with `Authorization: Bearer <key>` (scope `stories:claim`). Save `claimId` and `expiresAt` (default 30 min, max 4 h; `heartbeat_claim` to extend).
+5. Open `brief.deepLink` in meme.humza.website (or render with `brief` + your own/CC0/original assets only). Include `brief.attributionLine` and `brief.sourceCredit`. Automated captions must pass `validateCaption` (no personal names, no defamation, neutral voice).
+6. Report: `submit_feedback` `{ "storyId", "claimId", "reasonCode": "great", "outcome": "posted", "postedUrl": "..." }` (scope `feedback:write`). Or `report_story_issue` for wrong_facts/stale/unsafe/duplicate.
+
+### Sandbox (PRJ-5930)
+
+- Offline fixture dataset: `npm run dev:api` seeds `MemoryStore` from `fixtures/rss/bbc-world.xml`, `fixtures/rss/guardian-atom.xml`, `fixtures/gdelt.json` (fictional stories, dated 2026-12-28). No network, no keys required for read/pick/rank.
+- `npm run demo:pipeline` runs the same corpus headless.
+- No write keys are generated automatically; set `API_KEYS_JSON` (hashed records from `scripts/issue-key.ts`) or pass test keys in code. Never commit keys.
+
+## Tool-selection guide (PRJ-5932)
+
+| You need… | Use | Why |
+| --- | --- | --- |
+| One good story fast | `pick_for_meme` | Applies preset, risk gates, claim awareness and returns a ready brief |
+| Browse or search | `search_stories` | Filters (`q`, topic, source, bias range, minMeme, maxRisk), cursor pagination |
+| Everything about one story/cluster | `get_story` | Dossier incl. all outlet headlines, provenance, rights, claim state |
+| A ranked list to choose yourself | `rank_stories` | Full explanation/contributions per item; custom weights |
+| Brief without handoff | `meme_brief` | Angles/facts/captions/risks/rights, no handoff record |
+| Lock a story while drafting | `claim_story` (alias `reserve_story`) | Time-boxed claim; 409 gives holder + expiry |
+| Give up a claim | `release_story` | Frees story immediately for other agents |
+| Keep a claim longer | `heartbeat_claim` | Extends TTL up to 4 h from now |
+| See my claims | `list_my_claims` | Active by default; `includeExpired` for history |
+| Report outcome/rejection | `submit_feedback` / `report_story_issue` | Feeds quality metrics and converts/records claim state |
+| Check system freshness | `health_check` | Freshness lag, source registry status, kill switches |
+
+**Do not** call `pick_for_meme` in a tight loop: it may return the same story until it is claimed/excluded. Pass `excludeStoryIds` or claim first. Prefer `search_stories` + `meme_brief` for research; `pick_for_meme` for making.
+
+## Error-handling cookbook (PRJ-5933)
+
+Errors are `application/problem+json` on REST and `{ error: problem }` in MCP `isError: true` tool results.
+
+| Code | HTTP | Meaning | What to do |
+| --- | ---: | --- | --- |
+| `VALIDATION_ERROR` | 400 | Unknown field / wrong type / bad cursor | Fix request against tool schema / OpenAPI; see `issues` |
+| `UNAUTHORIZED` | 401 | Missing/invalid/expired key | Check `Authorization: Bearer`; never put key in URL; ask operator for a new key |
+| `FORBIDDEN_SCOPE` | 403 | Key lacks `stories:claim`, `feedback:write`, `handoff:write`, `admin` | Request correct scope; do not reuse admin keys |
+| `NOT_FOUND` | 404 | Story/claim/handoff id missing or quarantined | Re-run `search_stories`/`pick_for_meme` |
+| `CLAIM_CONFLICT` | 409 | Another agent holds an active claim | Read `holder.expiresAt`; pick another story or wait; do not retry blindly |
+| `IDEMPOTENCY_CONFLICT` | 409 | Same Idempotency-Key + different body | Use a fresh key per logical write |
+| `CLAIM_NOT_ACTIVE` | 409 | Heartbeat/handoff on released/expired/converted claim | Claim again or drop claimId for draft |
+| `GONE` | 410 | Takedown or expired handoff | Do not post; pick another story |
+| `UNSAFE_STORY` | 422 | Risk >=85, or 60–84 without `allowRisky` | Use `allowRisky: true` only with human approval; never bypass risk >=85 |
+| `CLAIM_QUOTA` | 429 | Active claim cap reached (default 10) | Release or complete existing claims |
+| `RATE_LIMITED` | 429 | Rate limit exceeded | Back off per `Retry-After` / problem `retryAfter` |
+| `KILL_SWITCH` | 503 | Operator disabled MCP writes / preset | Stop writes, retry later or use safe preset |
+| `NO_STORIES` | 404 | No story matches filters/exclusions | Relax filters or call `search_stories` |
+| `INTERNAL_ERROR` | 500 | Unexpected | Retry with backoff once; report with request id (`X-Request-Id`) |
+
+Retry only `429`, `5xx` and network errors, with exponential backoff + jitter, max 3 attempts. Never retry `400/401/403/404/409/410/422`.
+
+## MCP client config snippets (PRJ-5921)
+
+Streamable HTTP JSON-RPC endpoint: `https://biaslens.humza.website/api/v1/mcp`. `Authorization: Bearer <key>` is only required for write tools.
+
+### Generic JSON-RPC (curl)
+
+```bash
+curl -sS https://biaslens.humza.website/api/v1/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pick_for_meme","arguments":{}}}'
+```
+
+```bash
+# write tools: keep the key in an env var / secret store, never in shell history or URLs
+curl -sS https://biaslens.humza.website/api/v1/mcp \
+  -H "Authorization: Bearer $BIASLENS_API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"claim_story","arguments":{"id":"st_...","intent":"meme"}}}'
+```
+
+### MCP client configs (generic stdio-to-HTTP bridge pattern)
+
+Keep the token in the runtime's secret store/env (`BIASLENS_API_KEY`), not in a committed config file.
+
+```jsonc
+// Claude Desktop / Cursor / OpenCode style (config shape varies by client; values shown as env references)
+{
+  "mcpServers": {
+    "biaslens": {
+      "type": "http",
+      "url": "https://biaslens.humza.website/api/v1/mcp",
+      "headers": { "Authorization": "Bearer ${env:BIASLENS_API_KEY}" }
+    }
+  }
+}
+```
+
+- Agent runtimes that only support stdio: use the Projects-style bridge pattern (a small stdio ↔ HTTP proxy reading the token from the OS keychain / env) — never embed the token in a `.mjs`/`.json` file.
+- For local sandbox: `"url": "http://localhost:8787/api/v1/mcp"` with no auth (read/pick) or `API_KEYS_JSON` set for writes.
+
+## API versioning and deprecation policy (PRJ-5855)
+
+- Version in path: `/api/v1`. Breaking changes → `/api/v2` with an overlap window; additive fields are allowed in v1.
+- `MemeBrief` contract version is explicit (`contractVersion: "1.0"`); breaking changes need a new contract version + migration note.
+- Deprecation: announce in `docs/api/CHANGELOG.md` + `Sunset`/`Deprecation` response headers at least 30 days before removal; never remove fields silently.
+- Tool names are stable; renames keep the old name as an alias for at least one version (e.g. `reserve_story` → `claim_story`).
+- `openapi.json` is the source of truth for REST; MCP tool schemas mirror it. `npm test` catches contract regressions.

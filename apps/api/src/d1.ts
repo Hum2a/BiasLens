@@ -1,0 +1,292 @@
+import type { Claim, Feedback, Story, StoryCluster, SourceRegistry } from "@biaslens/shared";
+import type { ApiKeyRecord } from "./auth";
+import type { HandoffRecord, IdempotencyRecord, Store } from "./store";
+
+export interface D1Stmt {
+  bind(...values: unknown[]): D1Stmt;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
+  run(): Promise<unknown>;
+}
+export interface D1Like {
+  prepare(sql: string): D1Stmt;
+  batch?(statements: D1Stmt[]): Promise<unknown[]>;
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+function rowToStory(r: any): Story {
+  return {
+    id: r.id,
+    sourceId: r.source_id,
+    feedId: r.feed_id,
+    title: r.title,
+    excerpt: r.excerpt ?? null,
+    url: r.url,
+    canonicalUrl: r.canonical_url,
+    guid: r.guid ?? null,
+    author: r.author ?? null,
+    publishedAt: r.published_at ?? null,
+    fetchedAt: r.fetched_at,
+    updatedAt: r.updated_at ?? null,
+    language: r.language,
+    topics: JSON.parse(r.topics_json ?? "[]"),
+    entities: JSON.parse(r.entities_json ?? "[]"),
+    rights: JSON.parse(r.rights_json),
+    contentHash: r.content_hash,
+    simhash: r.simhash,
+    clusterId: r.cluster_id ?? null,
+    duplicateOf: r.duplicate_of ?? null,
+    lifecycle: r.lifecycle,
+    scores: r.scores_json ? JSON.parse(r.scores_json) : undefined,
+    explanation: r.explanation_json ? JSON.parse(r.explanation_json) : undefined,
+  };
+}
+
+function rowToClaim(r: any): Claim {
+  return {
+    claimId: r.claim_id,
+    storyId: r.story_id,
+    clusterId: r.cluster_id ?? null,
+    agent: r.agent,
+    intent: r.intent,
+    status: r.status,
+    createdAt: r.created_at,
+    expiresAt: r.expires_at,
+    releasedAt: r.released_at ?? null,
+    idempotencyKey: r.idempotency_key ?? null,
+  };
+}
+
+/** D1-backed Store for the Cloudflare Worker. SQL matches migrations/0001_init.sql. */
+export class D1Store implements Store {
+  private db: D1Like;
+  private registry?: SourceRegistry;
+
+  constructor(db: D1Like, registry?: SourceRegistry) {
+    this.db = db;
+    this.registry = registry;
+  }
+
+  private async ensureRegistryRows() {
+    if (!this.registry) return;
+    const now = new Date().toISOString();
+    for (const p of this.registry.publishers) {
+      await this.db
+        .prepare(
+          `INSERT INTO publishers (id,name,homepage,ownership,ownership_type,region,language,verticals_json,trust_tier,attribution_text,notes,created_at,updated_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, updated_at=excluded.updated_at`,
+        )
+        .bind(p.id, p.name, p.homepage, p.ownership, p.ownershipType, p.region, p.language, JSON.stringify(p.verticals), p.trustTier, p.attributionText, p.notes ?? null, now, now)
+        .run();
+    }
+    for (const f of this.registry.feeds) {
+      await this.db
+        .prepare(
+          `INSERT INTO feeds (id,source_id,kind,url,enabled,requires_key,key_env,cadence_minutes,priority,licence_status,paywall,excerpt_limit,image_rights,attribution_text,tos_url,tos_checked_at,robots_status,region,language,query,notes,created_at,updated_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled, updated_at=excluded.updated_at`,
+        )
+        .bind(
+          f.id, f.sourceId, f.kind, f.url, f.enabled ? 1 : 0, f.requiresKey ? 1 : 0, f.keyEnv ?? null, f.cadenceMinutes, f.priority, f.licenceStatus,
+          f.paywall ? 1 : 0, f.excerptLimit, f.imageRights, f.attributionText, f.tosUrl ?? null, f.tosCheckedAt ?? null, f.robotsStatus, f.region, f.language,
+          f.query ?? null, f.notes ?? null, now, now,
+        )
+        .run();
+    }
+  }
+
+  private async upsertStory(s: Story) {
+    const now = s.fetchedAt;
+    await this.db
+      .prepare(
+        `INSERT INTO articles (id,source_id,feed_id,title,excerpt,url,canonical_url,guid,author,published_at,fetched_at,updated_at,language,topics_json,entities_json,rights_json,content_hash,simhash,cluster_id,duplicate_of,lifecycle,scores_json,explanation_json,created_at,updated_at_ts)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(id) DO UPDATE SET title=excluded.title, excerpt=excluded.excerpt, cluster_id=excluded.cluster_id, duplicate_of=excluded.duplicate_of, lifecycle=excluded.lifecycle, scores_json=excluded.scores_json, explanation_json=excluded.explanation_json, updated_at_ts=excluded.updated_at_ts`,
+      )
+      .bind(
+        s.id, s.sourceId, s.feedId, s.title, s.excerpt ?? null, s.url, s.canonicalUrl, s.guid ?? null, s.author ?? null, s.publishedAt ?? null, s.fetchedAt, s.updatedAt ?? null,
+        s.language, JSON.stringify(s.topics), JSON.stringify(s.entities ?? []), JSON.stringify(s.rights), s.contentHash, s.simhash, s.clusterId ?? null, s.duplicateOf ?? null,
+        s.lifecycle, s.scores ? JSON.stringify(s.scores) : null, s.explanation ? JSON.stringify(s.explanation) : null, now, now,
+      )
+      .run();
+  }
+
+  private async upsertCluster(c: StoryCluster) {
+    const now = new Date().toISOString();
+    const rep = await this.getStory(c.representativeArticleId);
+    const repFetched = rep?.fetchedAt ?? now;
+    await this.db
+      .prepare(
+        `INSERT INTO story_clusters (id,representative_headline,representative_article_id,source_ids_json,first_seen_at,last_seen_at,topics_json,bias_json,scores_json,lifecycle,confidence,summary,created_at,updated_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(id) DO UPDATE SET representative_headline=excluded.representative_headline, representative_article_id=excluded.representative_article_id, source_ids_json=excluded.source_ids_json, last_seen_at=excluded.last_seen_at, topics_json=excluded.topics_json, bias_json=excluded.bias_json, scores_json=excluded.scores_json, lifecycle=excluded.lifecycle, confidence=excluded.confidence, summary=excluded.summary, updated_at=excluded.updated_at`,
+      )
+      .bind(
+        c.id, c.representativeHeadline, c.representativeArticleId, JSON.stringify(c.sourceIds), c.firstSeenAt, c.lastSeenAt, JSON.stringify(c.topics),
+        JSON.stringify(c.bias), c.scores ? JSON.stringify(c.scores) : null, c.lifecycle, c.confidence, c.summary, repFetched, now,
+      )
+      .run();
+    for (const articleId of c.articleIds) {
+      await this.db.prepare(`INSERT OR IGNORE INTO cluster_articles (cluster_id, article_id, added_at) VALUES (?,?,?)`).bind(c.id, articleId, now).run();
+    }
+  }
+
+  async replaceDataset(stories: Story[], clusters: StoryCluster[]) {
+    await this.ensureRegistryRows();
+    for (const c of clusters) await this.upsertCluster({ ...c, articleIds: [] });
+    for (const s of stories) await this.upsertStory(s);
+    for (const c of clusters) await this.upsertCluster(c);
+  }
+
+  async upsertStoriesAndClusters(stories: Story[], clusters: StoryCluster[]) {
+    await this.ensureRegistryRows();
+    for (const s of stories) await this.upsertStory(s);
+    for (const c of clusters) await this.upsertCluster(c);
+  }
+
+  async getStory(id: string) {
+    const r = await this.db.prepare(`SELECT * FROM articles WHERE id = ?`).bind(id).first<any>();
+    return r ? rowToStory(r) : undefined;
+  }
+
+  async listStories() {
+    const { results } = await this.db.prepare(`SELECT * FROM articles WHERE lifecycle IN ('active','ingested')`).all<any>();
+    return results.map(rowToStory);
+  }
+
+  private async clusterFromRow(r: any): Promise<StoryCluster> {
+    const { results } = await this.db.prepare(`SELECT article_id FROM cluster_articles WHERE cluster_id = ? ORDER BY added_at`).bind(r.id).all<{ article_id: string }>();
+    return {
+      id: r.id,
+      representativeHeadline: r.representative_headline,
+      representativeArticleId: r.representative_article_id,
+      articleIds: results.map((x) => x.article_id),
+      sourceIds: JSON.parse(r.source_ids_json ?? "[]"),
+      firstSeenAt: r.first_seen_at,
+      lastSeenAt: r.last_seen_at,
+      topics: JSON.parse(r.topics_json ?? "[]"),
+      bias: JSON.parse(r.bias_json),
+      scores: r.scores_json ? JSON.parse(r.scores_json) : undefined,
+      lifecycle: r.lifecycle,
+      confidence: r.confidence,
+      summary: r.summary,
+    };
+  }
+
+  async getCluster(id: string) {
+    const r = await this.db.prepare(`SELECT * FROM story_clusters WHERE id = ?`).bind(id).first<any>();
+    return r ? this.clusterFromRow(r) : undefined;
+  }
+
+  async listClusters() {
+    const { results } = await this.db.prepare(`SELECT * FROM story_clusters`).all<any>();
+    return Promise.all(results.map((r) => this.clusterFromRow(r)));
+  }
+
+  async getClaim(claimId: string) {
+    const r = await this.db.prepare(`SELECT * FROM claims WHERE claim_id = ?`).bind(claimId).first<any>();
+    return r ? rowToClaim(r) : undefined;
+  }
+
+  async getActiveClaimForStory(storyId: string) {
+    const r = await this.db.prepare(`SELECT * FROM claims WHERE story_id = ? AND status = 'active' LIMIT 1`).bind(storyId).first<any>();
+    return r ? rowToClaim(r) : undefined;
+  }
+
+  async saveClaim(claim: Claim) {
+    try {
+      await this.db
+        .prepare(`INSERT INTO claims (claim_id,story_id,cluster_id,agent,intent,status,created_at,expires_at,released_at,idempotency_key) VALUES (?,?,?,?,?,?,?,?,?,?)`)
+        .bind(claim.claimId, claim.storyId, claim.clusterId, claim.agent, claim.intent, claim.status, claim.createdAt, claim.expiresAt, claim.releasedAt ?? null, claim.idempotencyKey ?? null)
+        .run();
+    } catch (err) {
+      if (String((err as Error)?.message ?? err).includes("UNIQUE")) throw new Error("CLAIM_CONFLICT");
+      throw err;
+    }
+  }
+
+  async updateClaim(claim: Claim) {
+    await this.db
+      .prepare(`UPDATE claims SET status = ?, expires_at = ?, released_at = ? WHERE claim_id = ?`)
+      .bind(claim.status, claim.expiresAt, claim.releasedAt ?? null, claim.claimId)
+      .run();
+  }
+
+  async listClaimsByAgent(agent: string, includeInactive: boolean) {
+    const sql = includeInactive ? `SELECT * FROM claims WHERE agent = ? ORDER BY created_at DESC LIMIT 100` : `SELECT * FROM claims WHERE agent = ? AND status = 'active' ORDER BY created_at DESC LIMIT 100`;
+    const { results } = await this.db.prepare(sql).bind(agent).all<any>();
+    return results.map(rowToClaim);
+  }
+
+  async expireClaims(nowIso: string) {
+    await this.db.prepare(`UPDATE claims SET status = 'expired' WHERE status = 'active' AND expires_at <= ?`).bind(nowIso).run();
+  }
+
+  async countActiveClaimsByAgent(agent: string) {
+    const r = await this.db.prepare(`SELECT COUNT(*) AS n FROM claims WHERE agent = ? AND status = 'active'`).bind(agent).first<{ n: number }>();
+    return Number(r?.n ?? 0);
+  }
+
+  async addFeedback(f: Feedback) {
+    await this.db
+      .prepare(`INSERT INTO feedback (feedback_id,story_id,claim_id,agent,reason_code,outcome,posted_url,note,created_at,idempotency_key) VALUES (?,?,?,?,?,?,?,?,?,?)`)
+      .bind(f.feedbackId, f.storyId, f.claimId ?? null, f.agent, f.reasonCode, f.outcome ?? null, f.postedUrl ?? null, f.note ?? null, f.createdAt, null)
+      .run();
+  }
+
+  async listFeedback(storyId?: string) {
+    const { results } = storyId
+      ? await this.db.prepare(`SELECT * FROM feedback WHERE story_id = ? ORDER BY created_at DESC LIMIT 100`).bind(storyId).all<any>()
+      : await this.db.prepare(`SELECT * FROM feedback ORDER BY created_at DESC LIMIT 100`).all<any>();
+    return results.map((r: any) => ({
+      feedbackId: r.feedback_id, storyId: r.story_id, claimId: r.claim_id ?? undefined, agent: r.agent, reasonCode: r.reason_code,
+      outcome: r.outcome ?? undefined, postedUrl: r.posted_url ?? undefined, note: r.note ?? undefined, createdAt: r.created_at,
+    }));
+  }
+
+  async addHandoff(h: HandoffRecord) {
+    await this.db
+      .prepare(`INSERT INTO handoffs (handoff_id,brief_id,story_id,cluster_id,claim_id,agent,preset,payload_json,created_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?)`)
+      .bind(h.handoffId, h.briefId, h.storyId, h.clusterId, h.claimId, h.agent, h.preset, JSON.stringify(h.payload), h.createdAt, h.expiresAt)
+      .run();
+  }
+
+  async getHandoff(handoffId: string) {
+    const r = await this.db.prepare(`SELECT * FROM handoffs WHERE handoff_id = ?`).bind(handoffId).first<any>();
+    if (!r) return undefined;
+    return {
+      handoffId: r.handoff_id, briefId: r.brief_id, storyId: r.story_id, clusterId: r.cluster_id, claimId: r.claim_id ?? null, agent: r.agent,
+      preset: r.preset, payload: JSON.parse(r.payload_json), createdAt: r.created_at, expiresAt: r.expires_at,
+    } as HandoffRecord;
+  }
+
+  async getIdempotency(key: string) {
+    const r = await this.db.prepare(`SELECT * FROM idempotency_keys WHERE key = ?`).bind(key).first<any>();
+    if (!r) return undefined;
+    return { key: r.key, scope: r.scope, requestHash: r.request_hash, responseStatus: r.response_status, responseBody: JSON.parse(r.response_json), createdAt: r.created_at, expiresAt: r.expires_at } as IdempotencyRecord;
+  }
+
+  async setIdempotency(rec: IdempotencyRecord) {
+    await this.db
+      .prepare(`INSERT OR REPLACE INTO idempotency_keys (key,scope,request_hash,response_status,response_json,created_at,expires_at) VALUES (?,?,?,?,?,?,?)`)
+      .bind(rec.key, rec.scope, rec.requestHash, rec.responseStatus, JSON.stringify(rec.responseBody), rec.createdAt, rec.expiresAt)
+      .run();
+  }
+
+  async findApiKeyByPrefix(prefix: string) {
+    const r = await this.db.prepare(`SELECT * FROM api_keys WHERE key_prefix = ?`).bind(prefix).first<any>();
+    if (!r) return undefined;
+    return { id: r.key_id, agent: r.agent, hash: r.key_hash, prefix: r.key_prefix, scopes: JSON.parse(r.scopes_json ?? "[]"), createdAt: r.created_at, expiresAt: r.expires_at ?? null, revokedAt: r.revoked_at ?? null } as ApiKeyRecord;
+  }
+
+  async saveApiKey(rec: ApiKeyRecord) {
+    await this.db
+      .prepare(`INSERT OR REPLACE INTO api_keys (key_id,key_prefix,key_hash,agent,scopes_json,created_at,expires_at,revoked_at,last_used_at) VALUES (?,?,?,?,?,?,?,?,?)`)
+      .bind(rec.id, rec.prefix, rec.hash, rec.agent, JSON.stringify(rec.scopes), rec.createdAt ?? new Date().toISOString(), rec.expiresAt ?? null, rec.revokedAt ?? null, null)
+      .run();
+  }
+
+  async listApiKeys() {
+    const { results } = await this.db.prepare(`SELECT * FROM api_keys`).all<any>();
+    return results.map((r: any) => ({ id: r.key_id, agent: r.agent, hash: r.key_hash, prefix: r.key_prefix, scopes: JSON.parse(r.scopes_json ?? "[]"), createdAt: r.created_at, expiresAt: r.expires_at ?? null, revokedAt: r.revoked_at ?? null }) as ApiKeyRecord);
+  }
+}

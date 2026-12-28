@@ -1,0 +1,771 @@
+import {
+  CaptionValidateRequestSchema,
+  ClaimRequestSchema,
+  FeedbackRequestSchema,
+  HandoffRequestSchema,
+  PickRequestSchema,
+  RankRequestSchema,
+  SearchQuerySchema,
+  PRESETS,
+  type Claim,
+  type Feedback,
+  type MemeBrief,
+  type RankedItem,
+  type Story,
+  type StoryCluster,
+  type SourceRegistry,
+  validateCaption,
+  checkNeutralVoice,
+} from "@biaslens/shared";
+import { buildMemeBrief, rankClusters, effectiveWeights } from "@biaslens/core";
+import { buildSourceMaps, validateRegistry } from "@biaslens/ingestion";
+import { sha256Hex, idFromHash } from "@biaslens/core";
+import { ApiError, validationError } from "./errors";
+import { requireAuth, requireScope, type AuthContext } from "./auth";
+import type { HandoffRecord, Store } from "./store";
+
+export interface ServiceDeps {
+  store: Store;
+  registry: SourceRegistry;
+  env?: Record<string, string | undefined>;
+  now?: () => Date;
+  deepLinkBase?: string;
+}
+
+export interface KillSwitches {
+  ingestionEnabled: boolean;
+  mcpWritesEnabled: boolean;
+  blockedPresets: string[];
+}
+
+export type Mode = "compact" | "full";
+
+const DEFAULT_TTL_SECONDS = 1800;
+const MAX_TTL_SECONDS = 14400;
+const IDEMPOTENCY_TTL_HOURS = 24;
+
+export class BiasLensService {
+  readonly store: Store;
+  readonly registry: SourceRegistry;
+  readonly env: Record<string, string | undefined>;
+  private nowFn: () => Date;
+  private deepLinkBase: string;
+  private maps: ReturnType<typeof buildSourceMaps>;
+  readonly kill: KillSwitches;
+
+  constructor(deps: ServiceDeps) {
+    this.store = deps.store;
+    this.registry = deps.registry;
+    this.env = deps.env ?? {};
+    this.nowFn = deps.now ?? (() => new Date());
+    this.deepLinkBase = deps.deepLinkBase ?? this.env.MEME_EDITOR_URL ?? "https://meme.humza.website/editor";
+    this.maps = buildSourceMaps(this.registry);
+    this.kill = {
+      ingestionEnabled: this.env.INGESTION_ENABLED !== "false",
+      mcpWritesEnabled: this.env.MCP_WRITES_ENABLED !== "false",
+      blockedPresets: (this.env.PRESET_BLOCKLIST ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+    };
+  }
+
+  now(): Date {
+    return this.nowFn();
+  }
+
+  private assertWritesEnabled() {
+    if (!this.kill.mcpWritesEnabled) throw new ApiError(503, "KILL_SWITCH", "Agent writes are temporarily disabled", { retryable: true });
+  }
+
+  private parse<T>(schema: { safeParse: (v: unknown) => { success: boolean; data?: T; error?: { issues: unknown } } }, input: unknown): T {
+    const res = schema.safeParse(input);
+    if (!res.success) throw validationError(res.error?.issues);
+    return res.data as T;
+  }
+
+  private sourceName(sourceId: string): string {
+    return this.maps.sourceNameBySource[sourceId] ?? sourceId;
+  }
+
+  private expire(nowIso: string) {
+    return this.store.expireClaims(nowIso);
+  }
+
+  private async membersOf(cluster: StoryCluster): Promise<Story[]> {
+    const out: Story[] = [];
+    for (const id of cluster.articleIds) {
+      const s = await this.store.getStory(id);
+      if (s) out.push(s);
+    }
+    return out;
+  }
+
+  private async resolve(id: string): Promise<{ story: Story; cluster: StoryCluster; members: Story[] }> {
+    let story: Story | undefined;
+    let cluster: StoryCluster | undefined;
+    if (id.startsWith("cl_")) {
+      cluster = await this.store.getCluster(id);
+      if (!cluster) throw new ApiError(404, "NOT_FOUND", `Cluster ${id} not found`);
+      story = await this.store.getStory(cluster.representativeArticleId);
+    } else {
+      story = await this.store.getStory(id);
+      if (story?.duplicateOf) {
+        const canonical = await this.store.getStory(story.duplicateOf);
+        if (canonical) story = canonical;
+      }
+      if (story?.clusterId) cluster = await this.store.getCluster(story.clusterId);
+    }
+    if (!story) throw new ApiError(404, "NOT_FOUND", `Story ${id} not found`);
+    if (!cluster) throw new ApiError(404, "NOT_FOUND", `Cluster for story ${id} not found`);
+    if (story.lifecycle === "takedown" || cluster.lifecycle === "takedown") throw new ApiError(410, "GONE", "Story has been removed (takedown)", { retryable: false });
+    if (story.lifecycle === "quarantined" || cluster.lifecycle === "quarantined") throw new ApiError(404, "NOT_FOUND", "Story is unavailable");
+    const members = await this.membersOf(cluster);
+    return { story, cluster, members };
+  }
+
+  storyView(story: Story, mode: Mode = "compact") {
+    const base = {
+      id: story.id,
+      title: story.title,
+      excerpt: story.excerpt ?? null,
+      sourceId: story.sourceId,
+      sourceName: this.sourceName(story.sourceId),
+      url: story.canonicalUrl || story.url,
+      publishedAt: story.publishedAt ?? null,
+      fetchedAt: story.fetchedAt,
+      topics: story.topics,
+      lifecycle: story.lifecycle,
+    };
+    if (mode === "full") return { ...base, ...story, sourceName: this.sourceName(story.sourceId), scores: story.scores };
+    return {
+      ...base,
+      scores: story.scores
+        ? {
+            bias: story.scores.bias.score,
+            biasConfidence: story.scores.bias.confidence,
+            biasLabel: story.scores.bias.label,
+            virality: story.scores.virality.score,
+            memeability: story.scores.memeability.score,
+            freshness: story.scores.freshness.score,
+            risk: story.scores.risk.score,
+            rubricVersion: story.scores.rubricVersion,
+          }
+        : null,
+    };
+  }
+
+  clusterView(cluster: StoryCluster, mode: Mode = "compact") {
+    const base = {
+      id: cluster.id,
+      representativeHeadline: cluster.representativeHeadline,
+      representativeArticleId: cluster.representativeArticleId,
+      sourceIds: cluster.sourceIds,
+      sourceNames: cluster.sourceIds.map((s) => this.sourceName(s)),
+      firstSeenAt: cluster.firstSeenAt,
+      lastSeenAt: cluster.lastSeenAt,
+      topics: cluster.topics,
+      bias: cluster.bias,
+      scores: cluster.scores,
+      lifecycle: cluster.lifecycle,
+      confidence: cluster.confidence,
+      summary: cluster.summary,
+      memberCount: cluster.articleIds.length,
+    };
+    return mode === "full" ? { ...base, articleIds: cluster.articleIds, biasSpread: cluster.bias.spread } : base;
+  }
+
+  private async activeClaimView(storyId: string) {
+    const c = await this.store.getActiveClaimForStory(storyId);
+    return c ? { claimId: c.claimId, agent: c.agent, expiresAt: c.expiresAt } : null;
+  }
+
+  private encodeCursor(offset: number): string {
+    return btoa(`o:${offset}`);
+  }
+
+  private decodeCursor(cursor: string | undefined): number {
+    if (!cursor) return 0;
+    try {
+      const s = atob(cursor);
+      const m = s.match(/^o:(\d+)$/);
+      if (!m) throw new Error("bad cursor");
+      return Number(m[1]);
+    } catch {
+      throw new ApiError(400, "VALIDATION_ERROR", "Invalid cursor");
+    }
+  }
+
+  async searchStories(raw: unknown, _auth: AuthContext | null = null) {
+    const q = this.parse(SearchQuerySchema, raw);
+    const mode: Mode = q.mode ?? "compact";
+    const limit = q.limit ?? 20;
+    const offset = this.decodeCursor(q.cursor);
+    const clusters = await this.store.listClusters();
+    const filters = { ...q };
+    let orderedIds: string[];
+    if (q.preset) {
+      const ranked = rankClusters({ clusters, storiesById: new Map((await this.store.listStories()).map((s) => [s.id, s])), preset: q.preset, filters, sourceNameBySource: this.maps.sourceNameBySource, trustTierBySource: this.maps.trustTierBySource, now: this.now() });
+      orderedIds = ranked.items.map((i) => i.clusterId);
+    } else {
+      const filtered = clusters.filter((c) => {
+        if (c.lifecycle === "takedown" || c.lifecycle === "quarantined") return false;
+        return true;
+      });
+      orderedIds = filtered
+        .filter((c) => {
+          const f = filters;
+          if (f.topic && !c.topics.map((t) => t.toLowerCase()).includes(f.topic.toLowerCase())) return false;
+          if (f.sourceId && !c.sourceIds.includes(f.sourceId)) return false;
+          if (f.lifecycle && c.lifecycle !== f.lifecycle) return false;
+          if (f.minBias !== undefined && c.bias.median < f.minBias) return false;
+          if (f.maxBias !== undefined && c.bias.median > f.maxBias) return false;
+          if (f.minMeme !== undefined && (c.scores?.memeability ?? 0) < f.minMeme) return false;
+          if (f.maxRisk !== undefined && (c.scores?.risk ?? 0) > f.maxRisk) return false;
+          if (f.since && c.lastSeenAt < new Date(f.since).toISOString()) return false;
+          if (f.until && c.firstSeenAt > new Date(f.until).toISOString()) return false;
+          if (f.q) {
+            const needle = f.q.toLowerCase();
+            if (!c.representativeHeadline.toLowerCase().includes(needle) && !c.summary.toLowerCase().includes(needle)) return false;
+          }
+          return true;
+        })
+        .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt) || a.id.localeCompare(b.id))
+        .map((c) => c.id);
+    }
+    const total = orderedIds.length;
+    const pageIds = orderedIds.slice(offset, offset + limit);
+    const items = [];
+    for (const cid of pageIds) {
+      const cluster = await this.store.getCluster(cid);
+      if (!cluster) continue;
+      const story = await this.store.getStory(cluster.representativeArticleId);
+      if (!story) continue;
+      items.push({
+        story: this.storyView(story, mode),
+        cluster: this.clusterView(cluster, mode),
+        claim: await this.activeClaimView(story.id),
+      });
+    }
+    const nextOffset = offset + pageIds.length;
+    return { items, total, limit, nextCursor: nextOffset < total ? this.encodeCursor(nextOffset) : null };
+  }
+
+  async getStory(id: string, raw: { mode?: Mode } = {}) {
+    const mode: Mode = raw.mode === "full" ? "full" : "compact";
+    const { story, cluster, members } = await this.resolve(id);
+    const memberViews = members.slice(0, mode === "full" ? 50 : 6).map((m) => ({
+      id: m.id,
+      title: m.title,
+      excerpt: mode === "full" ? m.excerpt ?? null : undefined,
+      sourceId: m.sourceId,
+      sourceName: this.sourceName(m.sourceId),
+      url: m.canonicalUrl || m.url,
+      publishedAt: m.publishedAt ?? null,
+      bias: m.scores?.bias.score ?? null,
+      biasConfidence: m.scores?.bias.confidence ?? null,
+      risk: m.scores?.risk.score ?? null,
+    }));
+    return {
+      story: this.storyView(story, mode),
+      cluster: this.clusterView(cluster, mode),
+      members: memberViews,
+      scores: mode === "full" ? story.scores : undefined,
+      evidence: mode === "full" && story.scores ? { bias: story.scores.bias.signals, risk: story.scores.risk.flags } : undefined,
+      claim: await this.activeClaimView(story.id),
+      provenance: {
+        sourceUrl: story.url,
+        canonicalUrl: story.canonicalUrl,
+        fetchedAt: story.fetchedAt,
+        publishedAt: story.publishedAt ?? null,
+        rights: story.rights,
+        attribution: story.rights.attributionText ?? this.sourceName(story.sourceId),
+      },
+      membersTruncated: members.length > memberViews.length,
+    };
+  }
+
+  private async rankInternal(raw: unknown, opts: { allowRisky?: boolean; defaultPreset?: string; agent?: string } = {}) {
+    const req = this.parse(RankRequestSchema, raw ?? {});
+    const preset = (req.preset ?? opts.defaultPreset ?? "balanced") as keyof typeof PRESETS;
+    if (!PRESETS[preset]) throw new ApiError(400, "VALIDATION_ERROR", `Unknown preset ${preset}`);
+    if (this.kill.blockedPresets.includes(preset)) throw new ApiError(503, "KILL_SWITCH", `Preset ${preset} is temporarily blocked`);
+    const clusters = await this.store.listClusters();
+    const stories = await this.store.listStories();
+    const ranked = rankClusters({
+      clusters,
+      storiesById: new Map(stories.map((s) => [s.id, s])),
+      preset,
+      weights: req.weights,
+      filters: req.filters,
+      allowRisky: opts.allowRisky,
+      sourceNameBySource: this.maps.sourceNameBySource,
+      trustTierBySource: this.maps.trustTierBySource,
+      now: this.now(),
+    });
+    return { req, preset, ranked };
+  }
+
+  private rankedView(item: RankedItem, mode: Mode, explain: boolean) {
+    if (mode === "full") return { ...item, explanation: explain || true ? item.explanation : item.explanation };
+    const { contributions, ...rest } = item;
+    return {
+      ...rest,
+      contributions: explain ? contributions : undefined,
+    };
+  }
+
+  async rankStories(raw: unknown) {
+    const { req, preset, ranked } = await this.rankInternal(raw, {});
+    const mode: Mode = req.mode ?? "compact";
+    const explain = req.explain !== false;
+    const limit = req.limit ?? 20;
+    const items = ranked.items.slice(0, limit).map((i) => this.rankedView(i, mode, explain));
+    return {
+      preset,
+      presetVersion: ranked.presetVersion,
+      weights: ranked.weights,
+      generatedAt: this.now().toISOString(),
+      excludedCount: ranked.excludedCount,
+      total: ranked.items.length,
+      items,
+    };
+  }
+
+  async pickForMeme(raw: unknown, auth: AuthContext | null = null) {
+    const req = this.parse(PickRequestSchema, raw ?? {});
+    const mode: Mode = req.mode ?? "compact";
+    const preset = req.preset ?? "meme-hunt";
+    const exclude = new Set(req.excludeStoryIds ?? []);
+    const { ranked } = await this.rankInternal({ preset, filters: req.filters, limit: 100 }, { allowRisky: req.allowRisky, defaultPreset: "meme-hunt" });
+    const nowIso = this.now().toISOString();
+    await this.expire(nowIso);
+    let riskySkipped = 0;
+    for (const item of ranked.items) {
+      if (exclude.has(item.storyId) || exclude.has(item.clusterId)) continue;
+      if (!req.allowRisky && item.scores.risk >= 60) {
+        riskySkipped++;
+        continue;
+      }
+      const active = await this.store.getActiveClaimForStory(item.storyId);
+      if (active && active.agent !== auth?.agent) continue;
+      const { story, cluster, members } = await this.resolve(item.storyId);
+      const { brief } = buildMemeBrief({
+        story,
+        cluster,
+        members,
+        sourceNameBySource: this.maps.sourceNameBySource,
+        preset,
+        claimId: active && active.agent === auth?.agent ? active.claimId : null,
+        now: this.now(),
+        deepLinkBase: this.deepLinkBase,
+      });
+      const response = {
+        story: this.storyView(story, mode === "full" ? "full" : "compact"),
+        cluster: this.clusterView(cluster, mode),
+        brief,
+        ranking: {
+          rank: item.rank,
+          preset: item.preset,
+          composite: item.composite,
+          explanation: item.explanation,
+          contributions: item.contributions,
+          riskAdjustment: item.riskAdjustment,
+          weights: item.weights,
+        },
+        ...(mode === "full" ? { members: members.map((m) => this.storyView(m, "compact")) } : {}),
+        claimHint: {
+          tool: "claim_story",
+          args: { id: story.id, intent: "meme" },
+          note: "Call claim_story (or reserve_story) before drafting; claim expires after 30 minutes by default.",
+          activeClaim: active && active.agent === auth?.agent ? { claimId: active.claimId, expiresAt: active.expiresAt } : null,
+        },
+      };
+      return response;
+    }
+    if (riskySkipped > 0) {
+      throw new ApiError(422, "UNSAFE_STORY", "No low-risk story available; remaining candidates need allowRisky: true", {
+        hint: "Pass allowRisky: true only for human-approved use or non-safe presets; risk >= 85 is never returned.",
+      });
+    }
+    throw new ApiError(404, "NO_STORIES", "No unclaimed story matched the pick filters", { hint: "Relax filters or try search_stories." });
+  }
+
+  async getBrief(id: string, raw: { preset?: string; tone?: string; mode?: Mode } = {}, auth: AuthContext | null = null) {
+    const mode: Mode = raw.mode === "full" ? "full" : "compact";
+    const { story, cluster, members } = await this.resolve(id);
+    if ((cluster.scores?.risk ?? 0) >= 85) throw new ApiError(422, "UNSAFE_STORY", "Story is blocked by risk policy", { hint: "Pick another story." });
+    const nowIso = this.now().toISOString();
+    await this.expire(nowIso);
+    let active = await this.store.getActiveClaimForStory(story.id);
+    if (active && active.agent !== auth?.agent) active = undefined;
+    const preset = (raw.preset && PRESETS[raw.preset as keyof typeof PRESETS] ? raw.preset : "meme-hunt") as keyof typeof PRESETS;
+    const { brief, handoffPayload } = buildMemeBrief({
+      story,
+      cluster,
+      members,
+      sourceNameBySource: this.maps.sourceNameBySource,
+      preset,
+      claimId: active?.claimId ?? null,
+      now: this.now(),
+      deepLinkBase: this.deepLinkBase,
+    });
+    return {
+      brief,
+      handoffPayload,
+      claim: active ? { claimId: active.claimId, expiresAt: active.expiresAt, agent: active.agent } : null,
+      ...(mode === "full" ? { story: this.storyView(story, "full"), cluster: this.clusterView(cluster, "full") } : {}),
+    };
+  }
+
+  private async idempotent<T>(scope: string, key: string | undefined | null, payload: unknown, fn: () => Promise<T>): Promise<T> {
+    if (!key) return fn();
+    if (key.length > 200) throw new ApiError(400, "VALIDATION_ERROR", "Idempotency-Key too long (max 200)");
+    const now = this.now();
+    const nowIso = now.toISOString();
+    const requestHash = sha256Hex(`${scope}:${JSON.stringify(payload)}`);
+    const existing = await this.store.getIdempotency(key);
+    if (existing && existing.expiresAt > nowIso) {
+      if (existing.scope !== scope || existing.requestHash !== requestHash) {
+        throw new ApiError(409, "IDEMPOTENCY_CONFLICT", "Idempotency-Key was already used with a different request");
+      }
+      return existing.responseBody as T;
+    }
+    const body = await fn();
+    await this.store.setIdempotency({
+      key,
+      scope,
+      requestHash,
+      responseStatus: 200,
+      responseBody: body,
+      createdAt: nowIso,
+      expiresAt: new Date(now.getTime() + IDEMPOTENCY_TTL_HOURS * 3600_000).toISOString(),
+    });
+    return body;
+  }
+
+  async claimStory(id: string, raw: unknown, auth: AuthContext | null, idemKey?: string | null) {
+    this.assertWritesEnabled();
+    const a = requireScope(auth, "stories:claim");
+    const reqRaw = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const req = this.parse(ClaimRequestSchema, reqRaw);
+    const key = idemKey ?? req.idempotencyKey ?? null;
+    return this.idempotent("claim_story", key, { id, ...req }, async () => {
+      const { story, cluster } = await this.resolve(id);
+      if ((cluster.scores?.risk ?? 0) >= 85) throw new ApiError(422, "UNSAFE_STORY", "Story is blocked by risk policy");
+      const now = this.now();
+      const nowIso = now.toISOString();
+      await this.expire(nowIso);
+      const existing = await this.store.getActiveClaimForStory(story.id);
+      if (existing) {
+        if (existing.agent === a.agent) {
+          return { claimId: existing.claimId, storyId: story.id, clusterId: existing.clusterId, agent: existing.agent, status: existing.status, intent: existing.intent, expiresAt: existing.expiresAt, createdAt: existing.createdAt, reused: true };
+        }
+        throw new ApiError(409, "CLAIM_CONFLICT", "Story is already claimed by another agent", {
+          hint: "Pick another story or wait for the claim to expire.",
+          extra: { holder: { agent: existing.agent, expiresAt: existing.expiresAt }, storyId: story.id },
+        });
+      }
+      const maxActive = Number(this.env.MAX_ACTIVE_CLAIMS ?? "10");
+      const activeCount = await this.store.countActiveClaimsByAgent(a.agent);
+      if (Number.isFinite(maxActive) && activeCount >= maxActive) {
+        throw new ApiError(429, "CLAIM_QUOTA", `Agent has reached the active claim cap (${maxActive})`, { hint: "Release or complete existing claims first.", retryable: false });
+      }
+      const ttl = Math.min(MAX_TTL_SECONDS, Math.max(60, req.ttlSeconds ?? DEFAULT_TTL_SECONDS));
+      const claimId = idFromHash("clm", `${story.id}|${a.agent}|${now.getTime()}|${Math.random()}`, 12);
+      const claim: Claim = {
+        claimId,
+        storyId: story.id,
+        clusterId: cluster.id,
+        agent: a.agent,
+        intent: req.intent ?? "meme",
+        status: "active",
+        createdAt: nowIso,
+        expiresAt: new Date(now.getTime() + ttl * 1000).toISOString(),
+        releasedAt: null,
+        idempotencyKey: key,
+      };
+      try {
+        await this.store.saveClaim(claim);
+      } catch (err) {
+        if (String((err as Error)?.message).includes("CLAIM_CONFLICT")) {
+          const holder = await this.store.getActiveClaimForStory(story.id);
+          throw new ApiError(409, "CLAIM_CONFLICT", "Story was claimed concurrently by another agent", { extra: { holder: holder ? { agent: holder.agent, expiresAt: holder.expiresAt } : null } });
+        }
+        throw err;
+      }
+      return { claimId, storyId: story.id, clusterId: cluster.id, agent: a.agent, status: claim.status, intent: claim.intent, expiresAt: claim.expiresAt, createdAt: claim.createdAt, reused: false };
+    });
+  }
+
+  async releaseStory(claimId: string, auth: AuthContext | null) {
+    this.assertWritesEnabled();
+    const a = requireAuth(auth);
+    const claim = await this.store.getClaim(claimId);
+    if (!claim) throw new ApiError(404, "NOT_FOUND", `Claim ${claimId} not found`);
+    if (claim.agent !== a.agent && !a.scopes.includes("admin")) throw new ApiError(403, "FORBIDDEN_SCOPE", "Only the claim owner or admin can release this claim");
+    const nowIso = this.now().toISOString();
+    if (claim.status === "active") {
+      await this.expire(nowIso);
+      const fresh = (await this.store.getClaim(claimId)) ?? claim;
+      if (fresh.status === "active") {
+        const updated: Claim = { ...fresh, status: "released", releasedAt: nowIso };
+        await this.store.updateClaim(updated);
+        return { claimId, status: "released", releasedAt: nowIso };
+      }
+      return { claimId, status: fresh.status, releasedAt: fresh.releasedAt ?? null };
+    }
+    return { claimId, status: claim.status, releasedAt: claim.releasedAt ?? null };
+  }
+
+  async heartbeatClaim(claimId: string, raw: { ttlSeconds?: number }, auth: AuthContext | null) {
+    this.assertWritesEnabled();
+    const a = requireScope(auth, "stories:claim");
+    const claim = await this.store.getClaim(claimId);
+    if (!claim) throw new ApiError(404, "NOT_FOUND", `Claim ${claimId} not found`);
+    if (claim.agent !== a.agent) throw new ApiError(403, "FORBIDDEN_SCOPE", "Cannot heartbeart another agent's claim");
+    const now = this.now();
+    await this.expire(now.toISOString());
+    const fresh = (await this.store.getClaim(claimId)) ?? claim;
+    if (fresh.status !== "active") throw new ApiError(409, "CLAIM_NOT_ACTIVE", `Claim is ${fresh.status}`);
+    const ttl = Math.min(MAX_TTL_SECONDS, Math.max(60, raw.ttlSeconds ?? DEFAULT_TTL_SECONDS));
+    const updated: Claim = { ...fresh, expiresAt: new Date(now.getTime() + ttl * 1000).toISOString() };
+    await this.store.updateClaim(updated);
+    return { claimId, status: "active", expiresAt: updated.expiresAt };
+  }
+
+  async listMyClaims(raw: { status?: string; includeExpired?: boolean } = {}, auth: AuthContext | null) {
+    const a = requireAuth(auth);
+    await this.expire(this.now().toISOString());
+    let claims = await this.store.listClaimsByAgent(a.agent, Boolean(raw.includeExpired) || Boolean(raw.status));
+    if (raw.status) claims = claims.filter((c) => c.status === raw.status);
+    return { items: claims, count: claims.length };
+  }
+
+  async submitFeedback(raw: unknown, auth: AuthContext | null, idemKey?: string | null) {
+    this.assertWritesEnabled();
+    const a = requireScope(auth, "feedback:write");
+    const req = this.parse(FeedbackRequestSchema, raw ?? {});
+    const key = idemKey ?? req.idempotencyKey ?? null;
+    return this.idempotent("submit_feedback", key, req, async () => {
+      const story = await this.store.getStory(req.storyId);
+      if (!story) throw new ApiError(404, "NOT_FOUND", `Story ${req.storyId} not found`);
+      if (req.outcome === "posted" && !req.postedUrl) {
+        throw new ApiError(400, "VALIDATION_ERROR", "postedUrl is required when outcome is posted");
+      }
+      let claim: Claim | undefined;
+      if (req.claimId) {
+        claim = await this.store.getClaim(req.claimId);
+        if (!claim) throw new ApiError(404, "NOT_FOUND", `Claim ${req.claimId} not found`);
+        if (claim.agent !== a.agent) throw new ApiError(403, "FORBIDDEN_SCOPE", "Cannot submit feedback for another agent's claim");
+        if (claim.storyId !== req.storyId && claim.storyId !== (story.duplicateOf ?? story.id)) {
+          throw new ApiError(400, "VALIDATION_ERROR", "claimId does not belong to this story");
+        }
+      }
+      const nowIso = this.now().toISOString();
+      await this.expire(nowIso);
+      const feedbackId = idFromHash("fb", `${req.storyId}|${a.agent}|${nowIso}|${Math.random()}`, 12);
+      const record: Feedback = {
+        feedbackId,
+        storyId: req.storyId,
+        claimId: req.claimId ?? null,
+        agent: a.agent,
+        reasonCode: req.reasonCode,
+        outcome: req.outcome,
+        postedUrl: req.postedUrl ?? null,
+        note: req.note ?? null,
+        createdAt: nowIso,
+      };
+      await this.store.addFeedback(record);
+      let claimStatus: string | undefined;
+      if (claim && claim.status === "active") {
+        const updated: Claim = { ...claim, status: "converted" };
+        await this.store.updateClaim(updated);
+        claimStatus = "converted";
+      } else if (claim) {
+        claimStatus = claim.status;
+      }
+      return { feedbackId, recorded: true, storyId: req.storyId, reasonCode: req.reasonCode, outcome: req.outcome ?? null, claimStatus };
+    });
+  }
+
+  async reportStoryIssue(raw: { storyId?: string; issue?: string; note?: string; idempotencyKey?: string }, auth: AuthContext | null, idemKey?: string | null) {
+    const map: Record<string, string> = { wrong_facts: "wrong_facts", stale: "stale", unsafe: "unsafe", duplicate: "duplicate", other: "other" };
+    const issue = map[raw.issue ?? ""] ?? "other";
+    return this.submitFeedback({ storyId: raw.storyId, reasonCode: issue, outcome: "rejected", note: raw.note, idempotencyKey: raw.idempotencyKey }, auth, idemKey);
+  }
+
+  async createHandoff(raw: unknown, auth: AuthContext | null, idemKey?: string | null) {
+    this.assertWritesEnabled();
+    const a = requireScope(auth, "handoff:write");
+    const req = this.parse(HandoffRequestSchema, raw ?? {});
+    const key = idemKey ?? null;
+    return this.idempotent("handoff", key, req, async () => {
+      const { story, cluster, members } = await this.resolve(req.storyId);
+      if ((cluster.scores?.risk ?? 0) >= 85) throw new ApiError(422, "UNSAFE_STORY", "Story is blocked by risk policy");
+      const now = this.now();
+      const nowIso = now.toISOString();
+      await this.expire(nowIso);
+      let claim: Claim | undefined;
+      if (req.claimId) {
+        claim = await this.store.getClaim(req.claimId);
+        if (!claim) throw new ApiError(404, "NOT_FOUND", `Claim ${req.claimId} not found`);
+        if (claim.agent !== a.agent) throw new ApiError(403, "FORBIDDEN_SCOPE", "Cannot hand off another agent's claim");
+        if (claim.status !== "active") throw new ApiError(409, "CLAIM_NOT_ACTIVE", `Claim is ${claim.status}`, { hint: "Claim again or create a draft handoff without claimId." });
+      }
+      const preset = (req.preset && PRESETS[req.preset] ? req.preset : "meme-hunt") as keyof typeof PRESETS;
+      const handoffId = idFromHash("ho", `${story.id}|${a.agent}|${now.getTime()}|${Math.random()}`, 12);
+      const { brief, handoffPayload } = buildMemeBrief({
+        story,
+        cluster,
+        members,
+        sourceNameBySource: this.maps.sourceNameBySource,
+        preset,
+        claimId: claim?.claimId ?? null,
+        handoffId,
+        now: this.now(),
+        deepLinkBase: this.deepLinkBase,
+      });
+      const expiresAt = new Date(Math.min(Date.parse(brief.expiresAt), now.getTime() + 6 * 3600_000)).toISOString();
+      const record: HandoffRecord = {
+        handoffId,
+        briefId: brief.briefId,
+        storyId: story.id,
+        clusterId: cluster.id,
+        claimId: claim?.claimId ?? null,
+        agent: a.agent,
+        preset,
+        payload: handoffPayload,
+        createdAt: nowIso,
+        expiresAt,
+      };
+      await this.store.addHandoff(record);
+      return { handoffId, briefId: brief.briefId, storyId: story.id, clusterId: cluster.id, claimId: claim?.claimId ?? null, deepLink: handoffPayload.deepLink, expiresAt, payload: handoffPayload, format: req.format ?? null };
+    });
+  }
+
+  async getHandoff(handoffId: string) {
+    const h = await this.store.getHandoff(handoffId);
+    if (!h) throw new ApiError(404, "NOT_FOUND", `Handoff ${handoffId} not found`);
+    const story = await this.store.getStory(h.storyId);
+    if (h.expiresAt <= this.now().toISOString() || !story || story.lifecycle === "takedown") {
+      throw new ApiError(410, "GONE", "Handoff or story has expired/been removed");
+    }
+    return h;
+  }
+
+  async validateCaption(raw: unknown) {
+    const req = this.parse(CaptionValidateRequestSchema, raw ?? {});
+    const validation = validateCaption(req.text, { sourceUrl: req.sourceUrl, allowSourceUrl: Boolean(req.sourceUrl) });
+    const voice = checkNeutralVoice(req.text);
+    return { ok: validation.ok, violations: validation.violations, voice: { ok: voice.ok, violations: voice.violations } };
+  }
+
+  async feed(raw: Record<string, unknown>) {
+    const presetRaw = typeof raw.preset === "string" && PRESETS[raw.preset as keyof typeof PRESETS] ? raw.preset : "balanced";
+    const preset = presetRaw as keyof typeof PRESETS;
+    const filters: Record<string, unknown> = {};
+    for (const k of ["q", "topic", "sourceId", "since", "until", "minBias", "maxBias", "minMeme", "maxRisk", "lifecycle"]) {
+      if (raw[k] !== undefined && raw[k] !== "") filters[k] = raw[k];
+    }
+    const ranked = await this.rankInternal({ preset, filters, limit: 60 }, { allowRisky: raw.allowRisky === "1" || raw.allowRisky === "true" });
+    const clusters = await this.store.listClusters();
+    const clusterById = new Map(clusters.map((c) => [c.id, c]));
+    const items = [];
+    for (const item of ranked.ranked.items.slice(0, 60)) {
+      const cluster = clusterById.get(item.clusterId);
+      if (!cluster) continue;
+      const members = await this.membersOf(cluster);
+      const story = members.find((m) => m.id === item.storyId) ?? members[0];
+      items.push({
+        ...item,
+        summary: cluster.summary,
+        confidence: cluster.confidence,
+        bias: cluster.bias,
+        otherHeadlines: members
+          .filter((m) => m.id !== item.storyId)
+          .map((m) => ({ storyId: m.id, sourceId: m.sourceId, sourceName: this.sourceName(m.sourceId), headline: m.title, url: m.canonicalUrl || m.url, publishedAt: m.publishedAt ?? null, bias: m.scores?.bias.score ?? null })),
+        storyScores: story?.scores
+          ? {
+              biasSignals: story.scores.bias.signals,
+              riskFlags: story.scores.risk.flags,
+              sensitiveness: story.scores.sensationalism?.score ?? 0,
+            }
+          : null,
+        rights: story?.rights ?? null,
+        attribution: story?.rights.attributionText ?? this.sourceName(story?.sourceId ?? ""),
+      });
+    }
+    return {
+      preset,
+      weights: ranked.ranked.weights,
+      presetVersion: ranked.ranked.presetVersion,
+      generatedAt: this.now().toISOString(),
+      excludedCount: ranked.ranked.excludedCount,
+      items,
+    };
+  }
+
+  async health() {
+    await this.expire(this.now().toISOString());
+    const [stories, clusters] = await Promise.all([this.store.listStories(), this.store.listClusters()]);
+    const now = this.now();
+    const latestFetched = stories.reduce((max, s) => (s.fetchedAt > max ? s.fetchedAt : max), "");
+    const latestPublished = stories.reduce((max, s) => ((s.publishedAt ?? "") > max ? s.publishedAt ?? max : max), "");
+    const ageMin = latestFetched ? (now.getTime() - Date.parse(latestFetched)) / 60000 : null;
+    const validation = validateRegistry(this.registry, now);
+    const enabledFeeds = this.registry.feeds.filter((f) => f.enabled);
+    return {
+      status: "ok",
+      version: "1.0.0",
+      time: now.toISOString(),
+      freshness: {
+        latestFetchedAt: latestFetched || null,
+        latestPublishedAt: latestPublished || null,
+        lagMinutes: ageMin === null ? null : Math.round(ageMin * 10) / 10,
+        stale: ageMin === null ? stories.length === 0 : ageMin > 60,
+        targetMinutes: 30,
+      },
+      sources: {
+        enabled: enabledFeeds.length,
+        ok: validation.ok ? enabledFeeds.length : Math.max(0, enabledFeeds.length - validation.errors.length),
+        registryErrors: validation.errors.length,
+        registryWarnings: validation.warnings.length,
+      },
+      counts: { stories: stories.length, clusters: clusters.length, activeClaims: await this.countActiveClaims() },
+      killSwitches: this.kill,
+      mcpWritesEnabled: this.kill.mcpWritesEnabled,
+    };
+  }
+
+  private async countActiveClaims(): Promise<number> {
+    // Cheap aggregate via store API: active claims across known stories; per-agent listing not available on interface.
+    const stories = await this.store.listStories();
+    let n = 0;
+    for (const s of stories) if (await this.store.getActiveClaimForStory(s.id)) n++;
+    return n;
+  }
+
+  async listSources() {
+    return {
+      publishers: this.registry.publishers.map((p) => ({ id: p.id, name: p.name, ownership: p.ownership, ownershipType: p.ownershipType, region: p.region, language: p.language, verticals: p.verticals, trustTier: p.trustTier, attributionText: p.attributionText })),
+      feeds: this.registry.feeds.map((f) => ({
+        id: f.id,
+        sourceId: f.sourceId,
+        kind: f.kind,
+        enabled: f.enabled,
+        cadenceMinutes: f.cadenceMinutes,
+        licenceStatus: f.licenceStatus,
+        paywall: f.paywall,
+        excerptLimit: f.excerptLimit,
+        imageRights: f.imageRights,
+        attributionText: f.attributionText,
+        robotsStatus: f.robotsStatus,
+        tosCheckedAt: f.tosCheckedAt ?? null,
+        notes: f.notes ?? null,
+      })),
+    };
+  }
+
+  effectivePresetWeights(preset: string, custom?: Record<string, number>) {
+    if (!PRESETS[preset as keyof typeof PRESETS]) return null;
+    return effectiveWeights(preset as keyof typeof PRESETS, custom);
+  }
+}

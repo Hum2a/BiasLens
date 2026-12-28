@@ -1,0 +1,19 @@
+{
+  "name": "@biaslens/api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "tsc --noEmit -p tsconfig.json",
+    "dev": "tsx src/node.ts"
+  },
+  "dependencies": {
+    "@biaslens/core": "*",
+    "@biaslens/ingestion": "*",
+    "@biaslens/shared": "*",
+    "@hono/node-server": "1.13.7",
+    "hono": "4.6.14"
+  }
+}

@@ -1,0 +1,35 @@
+name = "biaslens"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Static reader UI (built by `npm --workspace @biaslens/web run build`)
+[assets]
+directory = "../web/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/bot", "/security.txt"]
+
+[vars]
+ALLOW_ANON_READ = "1"
+MEME_EDITOR_URL = "https://meme.humza.website/editor"
+ALLOWED_ORIGINS = "https://biaslens.humza.website,https://meme.humza.website"
+BOT_NAME = "BiasLensBot"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "biaslens-db"
+database_id = "REPLACE_WITH_D1_ID"
+migrations_dir = "../../migrations"
+
+[[r2_buckets]]
+binding = "RAW"
+bucket_name = "biaslens-raw"
+
+[triggers]
+crons = ["*/10 * * * *"]
+
+# Secrets (set with `wrangler secret put`, never commit):
+#   GUARDIAN_API_KEY   Guardian Open Platform key (optional; API feed skipped if absent)
+#   API_KEYS_JSON      JSON array of {id,agent,hash,scopes,expiresAt?} (hashed keys only)
+#   ADMIN_TOKEN        optional admin token (sha256 hash compared) for kill switches
