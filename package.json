@@ -1,0 +1,28 @@
+{
+  "name": "biaslens",
+  "private": true,
+  "version": "1.0.0",
+  "description": "BiasLens headline engine — fresh, clustered, explainable headlines for humans and meme agents",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "validate:schemas": "node scripts/validate-schemas.mjs",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present && npm run validate:schemas",
+    "build": "npm run build --workspaces --if-present",
+    "demo:pipeline": "node scripts/demo-pipeline.mjs",
+    "dev:web": "npm --workspace @biaslens/web run dev",
+    "dev:api": "npm --workspace @biaslens/api run dev"
+  },
+  "devDependencies": {
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

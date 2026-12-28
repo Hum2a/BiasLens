@@ -1,0 +1,57 @@
+{
+  "contractVersion": "1.0",
+  "briefId": "br_demo0001",
+  "storyId": "st_demo0001",
+  "clusterId": "cl_demo0001",
+  "generatedAt": "2026-12-28T10:21:00Z",
+  "expiresAt": "2026-12-28T16:21:00Z",
+  "headline": "Village elects cat as honorary mayor",
+  "source": {
+    "sourceId": "bbc-news",
+    "name": "BBC News",
+    "url": "https://www.bbc.co.uk/news/world-demo-cat-mayor",
+    "attributionLine": "Source: BBC News — https://www.bbc.co.uk/news/world-demo-cat-mayor"
+  },
+  "excerpt": "Residents of a small village have elected a cat as their honorary mayor in a ceremony watched by dozens.",
+  "framing": {
+    "bias": 0,
+    "confidence": 0.25,
+    "spread": 30,
+    "otherHeadlines": [
+      { "sourceName": "The Guardian", "headline": "Cat takes office: village picks feline first citizen", "url": "https://www.theguardian.com/world/demo-cat-mayor" }
+    ]
+  },
+  "scores": { "virality": 56, "memeability": 80, "freshness": 91, "risk": 5 },
+  "angles": [
+    { "id": "contrast", "label": "Same story, wild headlines", "description": "Show how outlets framed the same village vote differently", "safety": "safe" },
+    { "id": "deadpan", "label": "Deadpan civic pride", "description": "Treat the cat's new office with complete bureaucratic seriousness", "safety": "safe" }
+  ],
+  "facts": [
+    { "text": "A village elected a cat as honorary mayor.", "citation": { "sourceId": "bbc-news", "url": "https://www.bbc.co.uk/news/world-demo-cat-mayor", "field": "headline" } }
+  ],
+  "captionDrafts": [
+    { "text": "The new mayor has four paws and zero policy positions. #localgovernment", "style": "deadpan", "passesGuardrails": true }
+  ],
+  "suggestedFormats": ["headline-remix", "two-panel-pov", "reaction-caption"],
+  "risk": { "level": "low", "flags": [], "requiresReview": false, "allowRiskyRequired": false },
+  "rights": {
+    "headlineUse": "quote_with_attribution",
+    "excerptMaxChars": 280,
+    "imageRights": "none",
+    "allowedAssetSources": ["original", "cc0", "generated"]
+  },
+  "attributionLine": "Source: BBC News — https://www.bbc.co.uk/news/world-demo-cat-mayor",
+  "sourceCredit": "Headline via BBC News",
+  "altText": "Text-only meme card: \"Village elects cat as honorary mayor\" — via BBC News",
+  "provenance": {
+    "storyId": "st_demo0001",
+    "clusterId": "cl_demo0001",
+    "briefId": "br_demo0001",
+    "claimId": "clm_demo0001",
+    "handoffId": null,
+    "rubricVersion": "scores-v1",
+    "preset": "meme-hunt"
+  },
+  "deepLink": "https://meme.humza.website/editor?handoff=demo-token",
+  "captionPolicy": "No personal names; label satire/commentary; no defamatory claims; include source credit."
+}

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://biaslens.humza.website/schemas/story.schema.json",
+  "title": "BiasLens Story v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "sourceId", "feedId", "title", "url", "canonicalUrl", "fetchedAt", "language", "rights", "contentHash", "simhash", "lifecycle"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^st_[a-z0-9]+$" },
+    "sourceId": { "type": "string", "minLength": 1 },
+    "feedId": { "type": "string", "minLength": 1 },
+    "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+    "excerpt": { "type": ["string", "null"], "maxLength": 280 },
+    "url": { "type": "string", "format": "uri", "pattern": "^https?://" },
+    "canonicalUrl": { "type": "string", "format": "uri", "pattern": "^https?://" },
+    "guid": { "type": ["string", "null"] },
+    "author": { "type": ["string", "null"] },
+    "publishedAt": { "type": ["string", "null"], "format": "date-time" },
+    "fetchedAt": { "type": "string", "format": "date-time" },
+    "updatedAt": { "type": ["string", "null"], "format": "date-time" },
+    "language": { "type": "string", "pattern": "^[a-z]{2}(-[A-Za-z0-9]+)*$" },
+    "topics": { "type": "array", "items": { "type": "string" } },
+    "entities": { "type": "array", "items": { "type": "object", "required": ["name", "type"], "properties": { "name": { "type": "string" }, "type": { "type": "string", "enum": ["person", "org", "place", "other"] } }, "additionalProperties": false } },
+    "rights": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["licenceStatus", "excerptLimit", "imageRights", "paywall"],
+      "properties": {
+        "licenceStatus": { "type": "string", "enum": ["open_feed", "api_free", "api_key_free_tier", "licensed", "metadata_only", "unknown"] },
+        "excerptLimit": { "type": "integer", "minimum": 0, "maximum": 280 },
+        "imageRights": { "type": "string", "enum": ["none", "unknown", "licensed", "cc0", "owned", "generated"] },
+        "attributionText": { "type": "string", "maxLength": 200 },
+        "paywall": { "type": "boolean" }
+      }
+    },
+    "contentHash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "simhash": { "type": "string", "pattern": "^[a-f0-9]{16}$" },
+    "clusterId": { "type": ["string", "null"], "pattern": "^cl_[a-z0-9]+$" },
+    "duplicateOf": { "type": ["string", "null"], "pattern": "^st_[a-z0-9]+$" },
+    "lifecycle": { "type": "string", "enum": ["ingested", "active", "archived", "takedown", "quarantined"] },
+    "scores": { "$ref": "https://biaslens.humza.website/schemas/score.schema.json" },
+    "explanation": { "type": "array", "items": { "type": "string" } }
+  }
+}

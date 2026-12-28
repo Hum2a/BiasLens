@@ -1,20 +1,21 @@
 ## Summary
 
-<!-- What changed, and why? -->
+<!-- What changed and why. Link the ticket(s) in this PR. -->
 
-## How to test
+## Tickets
 
-<!-- Commands you ran, or the click-path in the UI. -->
+- Closes PRJ-XXXX
+- Refs PRJ-YYYY
 
-- [ ] `cd client && npm run lint`
-- [ ] `cd client && npm run build` (if the web app changed)
-- [ ] Python change checked with `python -m py_compile` or `python main.py` against your own keys
+## Verification
 
-## Notes
+- [ ] `npm run typecheck`
+- [ ] `npm test`
+- [ ] `npm run build`
+- [ ] No secrets committed or printed
+- [ ] Legal/licensing checks considered (metadata-only, attribution, rights flags)
+- [ ] Human/agent parity updated (REST + MCP) where applicable
 
-- [ ] No API keys, service account files, or `.env` values are included
-- [ ] Docs updated if behaviour or setup changed
+## Notes / follow-ups
 
-## Related issues
-
-<!-- Fixes # -->
+<!-- Fast-follows, open decisions, risks. -->
