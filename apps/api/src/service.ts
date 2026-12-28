@@ -26,6 +26,7 @@ import { sha256Hex, idFromHash } from "@biaslens/core";
 import { ApiError, validationError } from "./errors";
 import { ALL_SCOPES, makeApiKeyRecord, requireAuth, requireScope, type AuthContext } from "./auth";
 import type { HandoffRecord, Store } from "./store";
+import { WebhookService, type FetchLike, type HostResolver } from "./webhooks";
 
 export interface ServiceDeps {
   store: Store;
@@ -33,6 +34,8 @@ export interface ServiceDeps {
   env?: Record<string, string | undefined>;
   now?: () => Date;
   deepLinkBase?: string;
+  fetchImpl?: FetchLike;
+  resolveHost?: HostResolver;
 }
 
 export interface KillSwitches {
@@ -55,6 +58,7 @@ export class BiasLensService {
   private deepLinkBase: string;
   private maps: ReturnType<typeof buildSourceMaps>;
   readonly kill: KillSwitches;
+  readonly webhooks: WebhookService;
 
   constructor(deps: ServiceDeps) {
     this.store = deps.store;
@@ -63,6 +67,14 @@ export class BiasLensService {
     this.nowFn = deps.now ?? (() => new Date());
     this.deepLinkBase = deps.deepLinkBase ?? this.env.MEME_EDITOR_URL ?? "https://meme.humza.website/editor";
     this.maps = buildSourceMaps(this.registry);
+    this.webhooks = new WebhookService({
+      store: this.store,
+      registry: this.registry,
+      env: this.env,
+      now: () => this.nowFn(),
+      fetchImpl: deps.fetchImpl,
+      resolveHost: deps.resolveHost,
+    });
     this.kill = {
       ingestionEnabled: this.env.INGESTION_ENABLED !== "false",
       mcpWritesEnabled: this.env.MCP_WRITES_ENABLED !== "false",
@@ -114,6 +126,19 @@ export class BiasLensService {
         const t75 = start + 0.75 * Math.max(0, exp - start);
         if (nowMs >= t75 && nowMs < exp) {
           await this.store.updateClaim({ ...c, nudgedAt: nowIso });
+          try {
+            await this.webhooks.emitAgentEvent(c.agent, "claim.expiring", {
+              claimId: c.claimId,
+              storyId: c.storyId,
+              clusterId: c.clusterId ?? null,
+              agent: c.agent,
+              expiresAt: c.expiresAt,
+              graceUntil: new Date(nowMs + grace).toISOString(),
+              nudgeAt: nowIso,
+            });
+          } catch {
+            // The in-app nudge is recorded above; webhook delivery failures must not block rescue.
+          }
         }
         continue;
       }
@@ -825,6 +850,18 @@ export class BiasLensService {
         createdAt: nowIso,
       };
       await this.store.addFeedback(record);
+      if (req.outcome === "posted" && req.postedUrl) {
+        try {
+          await this.webhooks.emitAgentEvent(a.agent, "post.published", {
+            storyId: req.storyId,
+            claimId: req.claimId ?? null,
+            postedUrl: req.postedUrl,
+            feedbackId,
+          });
+        } catch {
+          // Feedback is stored even if webhook fan-out fails.
+        }
+      }
       let claimStatus: string | undefined;
       if (claim && claim.status === "active") {
         const updated: Claim = { ...claim, status: "converted" };
@@ -971,9 +1008,26 @@ export class BiasLensService {
         expiresAt,
       };
       await this.store.addHandoff(record);
+      try {
+        await this.webhooks.emitAgentEvent(a.agent, "meme.completed", {
+          handoffId,
+          storyId: story.id,
+          clusterId: cluster.id,
+          claimId: claim?.claimId ?? null,
+          preset: req.preset ?? preset,
+          format: req.format ?? null,
+        });
+      } catch {
+        // Handoff is stored even if webhook fan-out fails.
+      }
       await this.recordDailyUsage(a.agent, "handoff");
       return { handoffId, briefId: brief.briefId, storyId: story.id, clusterId: cluster.id, claimId: claim?.claimId ?? null, deepLink: handoffPayload.deepLink, expiresAt, payload: handoffPayload, format: req.format ?? null };
     });
+  }
+
+  /** Ingest-cycle event hook: match new clusters against subscriptions (PRJ-5906/5910/5913). */
+  async dispatchNewClusters(clusters: StoryCluster[], stories: Story[]) {
+    return this.webhooks.dispatchNewClusters(clusters, stories, this.now());
   }
 
   async getHandoff(handoffId: string) {

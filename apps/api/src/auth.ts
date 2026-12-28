@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import { ApiError } from "./errors";
 
-export const ALL_SCOPES = ["stories:read", "stories:claim", "feedback:write", "handoff:write", "admin"] as const;
+export const ALL_SCOPES = ["stories:read", "stories:claim", "feedback:write", "handoff:write", "subscriptions:write", "admin"] as const;
 
 export interface ApiKeyRecord {
   id: string;

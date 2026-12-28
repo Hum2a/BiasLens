@@ -3,6 +3,7 @@ import { createApp } from "./app";
 import { D1Store, type D1Like } from "./d1";
 import { runIngestion } from "./ingest";
 import { MemoryStore } from "./store";
+import { WebhookService } from "./webhooks";
 
 export interface WorkerEnv {
   DB?: D1Like;
@@ -24,13 +25,16 @@ export default {
     if (!env.DB) return;
     try {
       const store = new D1Store(env.DB, SOURCE_REGISTRY_SEED);
+      const webhooks = new WebhookService({ store, registry: SOURCE_REGISTRY_SEED, env: env as Record<string, string | undefined> });
       const summary = await runIngestion({
         store,
         registry: SOURCE_REGISTRY_SEED,
         env: env as Record<string, string | undefined>,
         forceAll: false,
+        onNewClusters: (clusters, stories) => webhooks.dispatchNewClusters(clusters, stories),
       });
-      console.log(JSON.stringify({ event: "ingestion_run", ...summary }));
+      const webhookSummary = await webhooks.processDue();
+      console.log(JSON.stringify({ event: "ingestion_run", ...summary, webhooks: webhookSummary }));
     } catch (err) {
       console.error(JSON.stringify({ event: "ingestion_error", errorName: (err as Error)?.name ?? "Error" }));
     }
