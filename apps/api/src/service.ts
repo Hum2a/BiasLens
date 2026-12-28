@@ -10,6 +10,9 @@ import {
   RankRequestSchema,
   SearchQuerySchema,
   PRESETS,
+  PRESET_VERSION,
+  RANKING_CHANGELOG,
+  PREVIOUS_RANKING_PROFILE,
   CreateCorrectionRequestSchema,
   correctionView,
   type CorrectionRecord,
@@ -1801,6 +1804,30 @@ export class BiasLensService {
       counts: { stories: stories.length, clusters: clusters.length, activeClaims: this.store.countActiveClaims ? await this.store.countActiveClaims() : 0 },
       killSwitches: this.kill,
       mcpWritesEnabled: this.kill.mcpWritesEnabled,
+    };
+  }
+
+  /** Public composite preset config + version + changelog + rollback profile (PRJ-5811). */
+  async presets() {
+    return {
+      presetVersion: PRESET_VERSION,
+      presets: Object.entries(PRESETS).map(([id, p]) => ({
+        id,
+        name: p.name,
+        description: p.description,
+        weights: p.weights,
+        riskDemoteThreshold: p.riskDemoteThreshold,
+        riskDemoteMultiplier: p.riskDemoteMultiplier,
+        riskExcludeThreshold: p.riskExcludeThreshold,
+      })),
+      changelog: RANKING_CHANGELOG,
+      rollback: {
+        supported: true,
+        previousProfileVersion: PREVIOUS_RANKING_PROFILE.version,
+        previousProfileLabel: PREVIOUS_RANKING_PROFILE.label,
+        weightsByPreset: PREVIOUS_RANKING_PROFILE.weightsByPreset,
+        howTo: "Apply previousProfile weights via the ranking panel (restore previous profile) or pass weights per preset; RANKING_CHANGELOG records before/after deltas.",
+      },
     };
   }
 

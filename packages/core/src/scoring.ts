@@ -276,12 +276,18 @@ export function scoreStory(input: ScoreInput, now: Date = new Date()): ScoreObje
   const sensConfidence = round2(clamp(0.4 + 0.08 * sensHits.length, 0.4, 0.9));
 
   const contrastScore = clamp(Math.round((input.clusterSpread ?? 25) * 3), 0, 100);
+  const distinctSources = Math.max(1, input.distinctSources ?? 1);
+  // Factual uncertainty proxy: legal/allegation, election-integrity or health-misinfo flags cap sensationalism (PRJ-5753).
+  const uncertaintyFlags = new Set(["defamation_legal", "election_integrity", "health_misinfo", "prompt_injection"]);
+  const factualUncertaintyHigh = risk.flags.some((f) => uncertaintyFlags.has(f.type));
+  const rawSensContribution = MEMEABILITY_WEIGHTS.sensationalism * derived.sensationalism;
+  const sensContribution = factualUncertaintyHigh ? Math.min(rawSensContribution, 3) : rawSensContribution;
   let meme = Math.round(
     MEMEABILITY_WEIGHTS.absurdity * derived.absurdity +
       MEMEABILITY_WEIGHTS.framingContrast * contrastScore +
       MEMEABILITY_WEIGHTS.relatability * derived.relatability +
       MEMEABILITY_WEIGHTS.captionability * derived.captionability +
-      MEMEABILITY_WEIGHTS.sensationalism * derived.sensationalism,
+      sensContribution,
   );
   meme = clamp(meme, 0, 100);
   if (risk.score >= MEMEABILITY_RISK_BLOCK_SCORE) meme = 0;
@@ -291,11 +297,15 @@ export function scoreStory(input: ScoreInput, now: Date = new Date()): ScoreObje
   if (contrastScore >= 40) memeSignals.push({ type: "framing_contrast", value: contrastScore });
   if (derived.relatability >= 40) memeSignals.push({ type: "relatability", value: derived.relatability });
   if (derived.captionability >= 60) memeSignals.push({ type: "captionability", value: derived.captionability });
+  if (factualUncertaintyHigh && rawSensContribution > 3) {
+    memeSignals.push({ type: "sensationalism_capped_uncertainty", value: Math.round(sensContribution) });
+  }
   const memeConfidence = round2(clamp(0.35 + (derived.absurdity >= 40 ? 0.15 : 0) + (input.clusterSpread !== undefined ? 0.1 : 0) + (derived.captionability >= 60 ? 0.1 : 0), 0.35, 0.85));
 
-  const distinctSources = Math.max(1, input.distinctSources ?? 1);
+  // Single-source unverified claims are penalised in virality ranking (PRJ-5788); multi-source pickup keeps the boost.
+  const singleSourcePenalty = distinctSources <= 1 ? 8 : 0;
   const virality = clamp(
-    Math.round(20 + 14 * (distinctSources - 1) + 0.2 * freshness.score + 0.12 * derived.sensationalism + 0.08 * meme),
+    Math.round(20 + 14 * (distinctSources - 1) + 0.2 * freshness.score + 0.12 * derived.sensationalism + 0.08 * meme - singleSourcePenalty),
     0,
     100,
   );
@@ -303,6 +313,7 @@ export function scoreStory(input: ScoreInput, now: Date = new Date()): ScoreObje
     { type: "distinct_sources", value: distinctSources },
     { type: "freshness_component", value: freshness.score },
   ];
+  if (singleSourcePenalty > 0) viralitySignals.push({ type: "single_source_penalty", value: singleSourcePenalty, evidence: "only one outlet has picked this up; unverified single-source claim" });
   if (sensHits.length) viralitySignals.push({ type: "sensationalism_component", value: derived.sensationalism });
   const viralityConfidence = round2(clamp(0.5 + (distinctSources > 1 ? 0.1 : 0) + (sensHits.length ? 0.08 : 0), 0.5, 0.8));
 
