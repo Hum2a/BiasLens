@@ -30,6 +30,7 @@ import {
   type TextSize,
 } from "./lib";
 import { BriefDrawer, ClusterCompare, Methodology, Onboarding, RiverCard, SavedLibrary, SourceHealth } from "./components";
+import { Insights } from "./insights";
 
 const TOPICS = ["politics", "world", "business", "tech", "science", "sport", "culture", "weird", "general"];
 const ONBOARD_KEY = "biaslens_onboarding_seen";
@@ -54,7 +55,7 @@ function store(key: string, value: string) {
 }
 
 export default function App() {
-  const [view, setView] = useState<"river" | "methodology" | "sources" | "saved">("river");
+  const [view, setView] = useState<"river" | "methodology" | "sources" | "saved" | "insights">("river");
   const [theme, setTheme] = useState<Theme>(() => {
     const t = readStored(THEME_KEY);
     return t === "light" || t === "dark" ? t : "auto";
@@ -484,6 +485,9 @@ export default function App() {
             <button type="button" className={`nav-btn ${view === "river" ? "is-active" : ""}`} onClick={() => setView("river")} aria-current={view === "river" ? "page" : undefined}>
               Headline river
             </button>
+            <button type="button" className={`nav-btn ${view === "insights" ? "is-active" : ""}`} onClick={() => setView("insights")} aria-current={view === "insights" ? "page" : undefined}>
+              Insights
+            </button>
             <button type="button" className={`nav-btn ${view === "methodology" ? "is-active" : ""}`} onClick={() => setView("methodology")} aria-current={view === "methodology" ? "page" : undefined}>
               Methodology
             </button>
@@ -552,6 +556,16 @@ export default function App() {
           <Methodology onBack={() => setView("river")} />
         ) : view === "sources" ? (
           <SourceHealth onBack={() => setView("river")} />
+        ) : view === "insights" ? (
+          <Insights
+            items={feed?.items ?? []}
+            generatedAt={feed?.generatedAt}
+            onQueue={(item) => {
+              setBriefItem(item);
+              setView("river");
+            }}
+            onBack={() => setView("river")}
+          />
         ) : view === "saved" ? (
           <SavedLibrary
             savedIds={savedIds}
