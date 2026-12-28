@@ -349,6 +349,35 @@ select {
   flex-wrap: wrap;
   gap: 0.4rem;
 }
+.banner--ranking {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  max-width: none;
+  margin: 0 0 0.85rem;
+}
+.banner--ranking .card__actions {
+  margin-top: 0.45rem;
+}
+.ranking-changelog {
+  margin-top: 0.7rem;
+  border-top: 1px dashed var(--line);
+  padding-top: 0.5rem;
+}
+.ranking-changelog summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+.ranking-changelog__entry {
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+}
+.ranking-changelog__entry ul {
+  margin: 0.3rem 0 0.5rem;
+  padding-left: 1.2rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+}
 .search-hit {
   background: var(--accent-soft);
   color: var(--ink);

@@ -56,6 +56,10 @@ export const FeedbackRequestSchema = z.object({
   outcome: z.enum(["posted", "draft", "rejected"]).optional(),
   postedUrl: z.string().url().optional(),
   note: z.string().max(1000).optional(),
+  angleId: z.string().min(1).max(80).optional(),
+  angleOutcome: z.enum(["used", "rejected"]).optional(),
+  rejectionReason: z.string().min(1).max(200).optional(),
+  briefVersion: z.string().min(1).max(40).optional(),
   idempotencyKey: z.string().max(200).optional(),
 });
 export type FeedbackRequest = z.infer<typeof FeedbackRequestSchema>;

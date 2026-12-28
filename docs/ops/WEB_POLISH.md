@@ -1,6 +1,6 @@
 # Reader web polish: SEO, social cards, localisation, keyboard and live river controls
 
-- **Tickets:** PRJ-6230, PRJ-6231, PRJ-6232, PRJ-5941, PRJ-5937, PRJ-5938, PRJ-5940, PRJ-5944, PRJ-5955, PRJ-5971, PRJ-5942, PRJ-5965, PRJ-5962, PRJ-6015, PRJ-6020, PRJ-6229, PRJ-5989, PRJ-5992, PRJ-6021, PRJ-5986, PRJ-5988, PRJ-5998
+- **Tickets:** PRJ-6230, PRJ-6231, PRJ-6232, PRJ-5941, PRJ-5937, PRJ-5938, PRJ-5940, PRJ-5944, PRJ-5955, PRJ-5971, PRJ-5942, PRJ-5965, PRJ-5962, PRJ-6015, PRJ-6020, PRJ-6229, PRJ-5989, PRJ-5992, PRJ-6021, PRJ-5986, PRJ-5988, PRJ-5998, PRJ-5966
 - **Status:** v1, 2026-12-28
 
 ## River grouping, chronological purity, anti-bubble warning (PRJ-5942, PRJ-5965, PRJ-5962)
@@ -18,6 +18,7 @@
 - **Search explain & sort** (PRJ-5986): search (`/api/v1/stories`) and feed (`/api/v1/feed`) explain matches with `match: { terms, fields:[{field: headline|summary|topic|source, terms}], score }`; AND-semantics term matching across headline/summary/topic/source/member titles; deterministic `sort=relevance|recency|spread` (search defaults to relevance with text; feed defaults to preset ranking unless text/sort given). UI: sort select (Default/Relevance/Recency/Spectrum spread), `<mark>` highlights in headline+summary and "Matched in …" label.
 - **Beat presets** (PRJ-5988): one-tap chips Politics / Tech / Sport / Local / Weird (`BEATS`) apply documented bundle of preset+topic+multi-source (Local: BBC, Independent, Evening Standard, Metro with Deep dive); multi-source `sourceId=a,b,c` supported in core filters/search/feed; any edit clears active beat and shows "Custom"; no sign-in/localStorage required.
 - **Portable export/import** (PRJ-5998): Saved view exports JSON bundle v2 (`savedClusterIds`, `searchHistory`, `hiddenSources`), markdown, and OPML sources (`/api/v1/sources/opml`); import parses legacy array or bundle, shows preview (new vs duplicate counts + ignored invalid entries) before Confirm; round-trip preserves items, duplicates skipped.
+- **Ranking changelog + previous profile opt-out** (PRJ-5966): shared `RANKING_CHANGELOG` (presets-v1 entries with before/after per preset factor) and `PREVIOUS_RANKING_PROFILE` (presets-v0 weights for balanced/meme-hunt/wholesome); banner (dismissed once via `biaslens_ranking_changelog_seen_v1`) shows summary with Restore previous profile / View changelog / Dismiss; changelog reachable from the ranking panel (`#ranking-tuner` → `#ranking-changelog`) with before → after list and restore/use-current buttons; previous profile applied as non-personalised weights override and persisted (`biaslens_legacy_profile`); preset desc shows active profile with link to restore defaults; applying a beat resets to current profile.
 - **Screen-reader model** (PRJ-6017): cluster compare exposes an `sr-only` narrative summary (outlet/headline/lean or blind-mode state) + accessible caption/header table + spectrum `role=img` descriptions; `aria-describedby` links the summary to the panel.
 
 ## Live river updates, pause and catch-up digest (PRJ-5937, PRJ-5940)

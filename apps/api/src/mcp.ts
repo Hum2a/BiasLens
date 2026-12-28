@@ -97,13 +97,13 @@ export const MCP_TOOLS: McpToolDef[] = [
   },
   {
     name: "list_my_claims",
-    description: "List your active claims (or include expired/released with includeExpired=true).",
+    description: "List your active claims (or include expired/released with includeExpired=true). Claims past 75% TTL include a nudge with graceUntil; call heartbeat_claim to keep a nudged claim.",
     inputSchema: { type: "object", additionalProperties: false, properties: { status: { type: "string", enum: ["active", "released", "expired", "converted"] }, includeExpired: { type: "boolean", default: false } } },
   },
   {
     name: "submit_feedback",
-    description: "Report outcome after using a story: reasonCode dud/stale/risky/duplicate/great/unsafe/wrong_facts/other; outcome posted/draft/rejected; postedUrl required for posted. Requires feedback:write scope.",
-    inputSchema: { type: "object", additionalProperties: false, required: ["storyId", "reasonCode"], properties: { storyId: { type: "string" }, claimId: { type: "string" }, reasonCode: { type: "string", enum: ["dud", "stale", "risky", "duplicate", "great", "unsafe", "wrong_facts", "other"] }, outcome: { type: "string", enum: ["posted", "draft", "rejected"] }, postedUrl: { type: "string" }, note: { type: "string", maxLength: 1000 }, idempotencyKey: { type: "string" } } },
+    description: "Report outcome after using a story: reasonCode dud/stale/risky/duplicate/great/unsafe/wrong_facts/other; outcome posted/draft/rejected; postedUrl required for posted. Also accepts brief angle quality feedback: angleId, angleOutcome used/rejected, rejectionReason (required when rejected), briefVersion. Requires feedback:write scope.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["storyId", "reasonCode"], properties: { storyId: { type: "string" }, claimId: { type: "string" }, reasonCode: { type: "string", enum: ["dud", "stale", "risky", "duplicate", "great", "unsafe", "wrong_facts", "other"] }, outcome: { type: "string", enum: ["posted", "draft", "rejected"] }, postedUrl: { type: "string" }, note: { type: "string", maxLength: 1000 }, angleId: { type: "string", maxLength: 80 }, angleOutcome: { type: "string", enum: ["used", "rejected"] }, rejectionReason: { type: "string", maxLength: 200 }, briefVersion: { type: "string", maxLength: 40 }, idempotencyKey: { type: "string" } } },
   },
   {
     name: "report_story_issue",

@@ -219,6 +219,10 @@ export const ClaimSchema = z.object({
   expiresAt: z.string().datetime(),
   releasedAt: z.string().datetime().nullable().optional(),
   idempotencyKey: z.string().nullable().optional(),
+  /** Set once when the claim passes 75% of its TTL and a rescue nudge is delivered (PRJ-5875). */
+  nudgedAt: z.string().datetime().nullable().optional(),
+  /** Last heartbeat timestamp; heartbeats after nudgedAt prevent early grace release (PRJ-5875). */
+  lastHeartbeatAt: z.string().datetime().nullable().optional(),
 });
 export type Claim = z.infer<typeof ClaimSchema>;
 
@@ -231,6 +235,11 @@ export const FeedbackSchema = z.object({
   outcome: z.enum(FEEDBACK_OUTCOMES).optional(),
   postedUrl: z.string().url().nullable().optional(),
   note: z.string().max(1000).nullable().optional(),
+  /** Brief angle quality feedback (PRJ-5902): which angle was used or rejected, why, and brief version. */
+  angleId: z.string().nullable().optional(),
+  angleOutcome: z.enum(["used", "rejected"]).nullable().optional(),
+  rejectionReason: z.string().max(200).nullable().optional(),
+  briefVersion: z.string().max(40).nullable().optional(),
   createdAt: z.string().datetime(),
 });
 export type Feedback = z.infer<typeof FeedbackSchema>;

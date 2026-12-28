@@ -54,6 +54,8 @@ function rowToClaim(r: any): Claim {
     expiresAt: r.expires_at,
     releasedAt: r.released_at ?? null,
     idempotencyKey: r.idempotency_key ?? null,
+    nudgedAt: r.nudged_at ?? null,
+    lastHeartbeatAt: r.last_heartbeat_at ?? null,
   };
 }
 
@@ -225,8 +227,21 @@ export class D1Store implements Store {
   async saveClaim(claim: Claim) {
     try {
       await this.db
-        .prepare(`INSERT INTO claims (claim_id,story_id,cluster_id,agent,intent,status,created_at,expires_at,released_at,idempotency_key) VALUES (?,?,?,?,?,?,?,?,?,?)`)
-        .bind(claim.claimId, claim.storyId, claim.clusterId, claim.agent, claim.intent, claim.status, claim.createdAt, claim.expiresAt, claim.releasedAt ?? null, claim.idempotencyKey ?? null)
+        .prepare(`INSERT INTO claims (claim_id,story_id,cluster_id,agent,intent,status,created_at,expires_at,released_at,idempotency_key,nudged_at,last_heartbeat_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .bind(
+          claim.claimId,
+          claim.storyId,
+          claim.clusterId,
+          claim.agent,
+          claim.intent,
+          claim.status,
+          claim.createdAt,
+          claim.expiresAt,
+          claim.releasedAt ?? null,
+          claim.idempotencyKey ?? null,
+          claim.nudgedAt ?? null,
+          claim.lastHeartbeatAt ?? null,
+        )
         .run();
     } catch (err) {
       if (String((err as Error)?.message ?? err).includes("UNIQUE")) throw new Error("CLAIM_CONFLICT");
@@ -236,14 +251,19 @@ export class D1Store implements Store {
 
   async updateClaim(claim: Claim) {
     await this.db
-      .prepare(`UPDATE claims SET status = ?, expires_at = ?, released_at = ? WHERE claim_id = ?`)
-      .bind(claim.status, claim.expiresAt, claim.releasedAt ?? null, claim.claimId)
+      .prepare(`UPDATE claims SET status = ?, expires_at = ?, released_at = ?, nudged_at = ?, last_heartbeat_at = ? WHERE claim_id = ?`)
+      .bind(claim.status, claim.expiresAt, claim.releasedAt ?? null, claim.nudgedAt ?? null, claim.lastHeartbeatAt ?? null, claim.claimId)
       .run();
   }
 
   async listClaimsByAgent(agent: string, includeInactive: boolean) {
     const sql = includeInactive ? `SELECT * FROM claims WHERE agent = ? ORDER BY created_at DESC LIMIT 100` : `SELECT * FROM claims WHERE agent = ? AND status = 'active' ORDER BY created_at DESC LIMIT 100`;
     const { results } = await this.db.prepare(sql).bind(agent).all<any>();
+    return results.map(rowToClaim);
+  }
+
+  async listActiveClaims() {
+    const { results } = await this.db.prepare(`SELECT * FROM claims WHERE status = 'active' ORDER BY expires_at ASC LIMIT 500`).all<any>();
     return results.map(rowToClaim);
   }
 
@@ -258,18 +278,34 @@ export class D1Store implements Store {
 
   async addFeedback(f: Feedback) {
     await this.db
-      .prepare(`INSERT INTO feedback (feedback_id,story_id,claim_id,agent,reason_code,outcome,posted_url,note,created_at,idempotency_key) VALUES (?,?,?,?,?,?,?,?,?,?)`)
-      .bind(f.feedbackId, f.storyId, f.claimId ?? null, f.agent, f.reasonCode, f.outcome ?? null, f.postedUrl ?? null, f.note ?? null, f.createdAt, null)
+      .prepare(`INSERT INTO feedback (feedback_id,story_id,claim_id,agent,reason_code,outcome,posted_url,note,created_at,idempotency_key,angle_id,angle_outcome,rejection_reason,brief_version) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(
+        f.feedbackId,
+        f.storyId,
+        f.claimId ?? null,
+        f.agent,
+        f.reasonCode,
+        f.outcome ?? null,
+        f.postedUrl ?? null,
+        f.note ?? null,
+        f.createdAt,
+        null,
+        f.angleId ?? null,
+        f.angleOutcome ?? null,
+        f.rejectionReason ?? null,
+        f.briefVersion ?? null,
+      )
       .run();
   }
 
   async listFeedback(storyId?: string) {
     const { results } = storyId
       ? await this.db.prepare(`SELECT * FROM feedback WHERE story_id = ? ORDER BY created_at DESC LIMIT 100`).bind(storyId).all<any>()
-      : await this.db.prepare(`SELECT * FROM feedback ORDER BY created_at DESC LIMIT 100`).all<any>();
+      : await this.db.prepare(`SELECT * FROM feedback ORDER BY created_at DESC LIMIT 1000`).all<any>();
     return results.map((r: any) => ({
       feedbackId: r.feedback_id, storyId: r.story_id, claimId: r.claim_id ?? undefined, agent: r.agent, reasonCode: r.reason_code,
       outcome: r.outcome ?? undefined, postedUrl: r.posted_url ?? undefined, note: r.note ?? undefined, createdAt: r.created_at,
+      angleId: r.angle_id ?? undefined, angleOutcome: r.angle_outcome ?? undefined, rejectionReason: r.rejection_reason ?? undefined, briefVersion: r.brief_version ?? undefined,
     }));
   }
 
