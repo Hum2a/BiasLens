@@ -111,6 +111,21 @@ export const MCP_TOOLS: McpToolDef[] = [
     inputSchema: { type: "object", additionalProperties: false, required: ["storyId", "issue"], properties: { storyId: { type: "string" }, issue: { type: "string", enum: ["wrong_facts", "stale", "unsafe", "duplicate", "other"] }, note: { type: "string", maxLength: 1000 } } },
   },
   {
+    name: "compare_presets",
+    description: "A/B compare named presets for one story/cluster: rank, composite, weights (sum 100%), risk guardrail status, delta and recommended preset (PRJ-5809).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["storyId"],
+      properties: {
+        storyId: { type: "string", description: "Story or cluster id (st_... / cl_...)" },
+        left: { type: "string", description: "First preset for A/B delta (defaults to balanced when presets omitted)" },
+        right: { type: "string", description: "Second preset for A/B delta (defaults to meme-hunt when presets omitted)" },
+        presets: { type: "array", items: { type: "string" }, minItems: 2, maxItems: 6, description: "Optional list of presets to compare (defaults to [balanced, meme-hunt])" },
+      },
+    },
+  },
+  {
     name: "health_check",
     description: "Service health: freshness lag, source registry status, counts and kill switches.",
     inputSchema: { type: "object", additionalProperties: false, properties: {} },
@@ -214,6 +229,9 @@ export async function handleMcpRequest(body: unknown, service: BiasLensService, 
       }
       case "report_story_issue":
         result = await service.reportStoryIssue(args as { storyId?: string; issue?: string; note?: string }, auth, headerIdemKey ?? null);
+        break;
+      case "compare_presets":
+        result = await service.comparePresets(args);
         break;
       case "health_check":
         result = await service.health();

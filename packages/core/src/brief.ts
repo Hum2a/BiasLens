@@ -10,6 +10,7 @@ import {
 } from "@biaslens/shared";
 import { idFromHash } from "./hash";
 import { computeCueScores } from "./scoring";
+import { explainStoryLabels } from "./labels";
 
 export interface BriefOptions {
   story: Story;
@@ -275,6 +276,16 @@ export function buildMemeBrief(opts: BriefOptions): BuiltBrief {
       statusSince: cluster.statusSince ?? null,
       resolutionSignal: cluster.statusSignals?.resolutionSignal,
     },
+    summaryStatus: {
+      stale: Boolean(cluster.summaryStale),
+      summaryAsOf: cluster.summaryAsOf ?? null,
+      summaryVersion: cluster.summaryVersion ?? "summary-v1",
+      fallback: cluster.summaryStale ? ("headline_only" as const) : null,
+      staleSince: cluster.summaryStaleSince ?? null,
+      // Never present a stale summary as current; fall back to headline-only until refreshed.
+      summary: cluster.summaryStale ? null : (cluster.summary ?? null),
+    },
+    labels: explainStoryLabels(story, cluster),
     suggestedFormats,
     risk: {
       level: riskLevel,

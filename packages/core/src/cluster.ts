@@ -1,7 +1,50 @@
 import type { ScoreObject, Story, StoryCluster, ClusterLifecycle } from "@biaslens/shared";
 import { extractEntitiesFromTexts, jaccard, tokenize } from "./text";
-import { idFromHash, clamp, round2 } from "./hash";
+import { idFromHash, clamp, round2, sha256Hex } from "./hash";
 import { scoreStory } from "./scoring";
+
+export const SUMMARY_VERSION = "summary-v1";
+
+/** Hash of the material inputs that make a cluster summary valid (members, headlines, sources, representative). */
+export function computeSummaryMaterialHash(
+  members: { id: string; title: string; sourceId: string; publishedAt?: string | null }[],
+  representativeArticleId: string,
+): string {
+  const material = [...members]
+    .map((m) => `${m.id}|${m.sourceId}|${m.title}|${m.publishedAt ?? ""}`)
+    .sort()
+    .join("\n");
+  return sha256Hex(`${material}\nrep:${representativeArticleId}`).slice(0, 32);
+}
+
+/** Compose the deterministic summary line from distinct outlet names + representative headline. */
+export function composeClusterSummary(sourceNames: string[], repTitle: string): string {
+  const uniqueSources = [...new Set(sourceNames.filter(Boolean))];
+  return `${uniqueSources.slice(0, 3).join(" and ")}${uniqueSources.length > 3 ? " and others" : ""} report: ${repTitle}`;
+}
+
+/** Regenerate a stale/current cluster summary and update its provenance (PRJ-5649). */
+export function refreshClusterSummary(
+  cluster: StoryCluster,
+  members: Pick<Story, "id" | "title" | "sourceId" | "publishedAt">[],
+  opts: { now?: Date; sourceNameBySource?: Record<string, string> } = {},
+): StoryCluster {
+  const now = opts.now ?? new Date();
+  const rep = members.find((m) => m.id === cluster.representativeArticleId) ?? members[0];
+  const repTitle = rep?.title ?? cluster.representativeHeadline;
+  const sourceNames = members.length
+    ? members.map((m) => opts.sourceNameBySource?.[m.sourceId] ?? m.sourceId)
+    : cluster.sourceIds;
+  return {
+    ...cluster,
+    summary: composeClusterSummary(sourceNames, repTitle),
+    summaryAsOf: now.toISOString(),
+    summaryVersion: SUMMARY_VERSION,
+    summaryMaterialHash: computeSummaryMaterialHash(members, cluster.representativeArticleId),
+    summaryStale: false,
+    summaryStaleSince: null,
+  };
+}
 
 export interface ClusterOptions {
   now?: Date;
@@ -280,8 +323,9 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
     const confidence = round2(clamp(0.35 + 0.12 * (c.members.length - 1) + (distinctSourceIds.length > 1 ? 0.15 : 0) + cohesion * 0.2, 0.3, 0.95));
 
     const sourceNames = distinctSourceIds.map((id) => opts.sourceNameBySource?.[id] ?? opts.sourceNameBySource?.[c.members.find((m) => m.sourceId === id)!.sourceId] ?? id);
-    const uniqueSources = [...new Set(sourceNames)];
-    const summary = `${uniqueSources.slice(0, 3).join(" and ")}${uniqueSources.length > 3 ? " and others" : ""} report: ${rep.title}`;
+    const summary = composeClusterSummary(sourceNames, rep.title);
+    const summaryMaterialHash = computeSummaryMaterialHash(c.members, rep.id);
+    const summaryAsOf = now.toISOString();
     const topics = [...new Set(c.members.flatMap((m) => m.topics ?? []))];
     const firstSeenAt = new Date(c.firstMs).toISOString();
     const lastSeenAt = new Date(c.lastMs).toISOString();
@@ -303,6 +347,11 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
       statusSignals: derived.statusSignals,
       confidence,
       summary,
+      summaryAsOf,
+      summaryVersion: SUMMARY_VERSION,
+      summaryMaterialHash,
+      summaryStale: false,
+      summaryStaleSince: null,
     });
   }
 

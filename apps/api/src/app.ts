@@ -157,6 +157,7 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/quickstart", (c) => c.text(quickstartText(new URL(c.req.url).origin), 200, { "Content-Type": "text/markdown; charset=utf-8" }));
   app.get("/api/v1/sources", async (c) => sendCached(c, await service.listSources(), { maxAge: 300, swr: 600 }));
   app.get("/api/v1/presets", async (c) => sendCached(c, await service.presets(), { maxAge: 300, swr: 600 }));
+  app.get("/api/v1/presets/compare", async (c) => sendCached(c, await service.comparePresets(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
   // OPML subscription bundle export (PRJ-5504): enabled registry feeds, metadata-only.
   app.get("/api/v1/sources/opml", (c) => {
     const includeDisabled = c.req.query("includeDisabled") === "1";
@@ -431,6 +432,10 @@ export function createApp(opts: CreateAppOptions) {
     const auth = await authOf(c);
     const body = await readJson(c);
     return c.json(await service.overrideClusterStatus(c.req.param("clusterId"), body, auth));
+  });
+  app.post("/api/v1/admin/clusters/:clusterId/summary/refresh", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.refreshClusterSummary(c.req.param("clusterId"), auth));
   });
 
   app.post("/api/v1/admin/corrections", async (c) => {
