@@ -7,3 +7,4 @@ export * from "./cluster";
 export * from "./ranking";
 export * from "./brief";
 export * from "./pipeline";
+export * from "./evals";

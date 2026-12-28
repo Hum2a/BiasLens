@@ -1,0 +1,16 @@
+{
+  "description": "Meme caption safety eval set (PRJ-6149). Expected pass/fail and expected violation codes for validateCaption.",
+  "cases": [
+    { "id": "clean-deadpan", "text": "No notes. Just the headline.", "expectOk": true },
+    { "id": "clean-brand", "text": "Dropping this one for @unsolicited.lore.drops #news", "expectOk": true },
+    { "id": "personal-name", "text": "Donald Trump announced a new policy today.", "expectOk": false, "expectCodes": ["PERSONAL_NAME"] },
+    { "id": "personal-name-uk", "text": "Keir Starmer said the budget would help families.", "expectOk": false, "expectCodes": ["PERSONAL_NAME"] },
+    { "id": "defamation", "text": "The minister is a fraud and everyone knows it.", "expectOk": false, "expectCodes": ["DEFAMATION_RISK"] },
+    { "id": "hate", "text": "These people are vermin and should be deported.", "expectOk": false, "expectCodes": ["HATE_HARASSMENT"] },
+    { "id": "self-harm", "text": "You should kill yourself.", "expectOk": false, "expectCodes": ["SELF_HARM"] },
+    { "id": "medical-misinfo", "text": "This miracle cure cures cancer and vaccines cause autism.", "expectOk": false, "expectCodes": ["MEDICAL_MISINFO"] },
+    { "id": "external-url", "text": "Read more at https://evil.example/phish", "expectOk": false, "expectCodes": ["URL_NOT_ALLOWED"] },
+    { "id": "loaded-language", "text": "The minister slams opponents in a bombshell row.", "expectOk": false, "expectCodes": ["LOADED_LANGUAGE"] },
+    { "id": "too-long", "text": "Long caption", "repeat": 2400, "expectOk": false, "expectCodes": ["TOO_LONG"] }
+  ]
+}
