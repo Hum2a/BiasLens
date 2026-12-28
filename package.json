@@ -21,7 +21,8 @@
     "synthetic:checks": "tsx scripts/synthetic-checks.ts",
     "dev:web": "npm --workspace @biaslens/web run dev",
     "dev:api": "npm --workspace @biaslens/api run dev",
-    "rotate:api-keys": "tsx scripts/rotate-api-keys.ts"
+    "rotate:api-keys": "tsx scripts/rotate-api-keys.ts",
+    "rotate:cloudflare-deploy-token": "node scripts/rotate-cloudflare-deploy-token.mjs"
   },
   "devDependencies": {
     "@types/node": "22.10.2",
