@@ -65,6 +65,19 @@ import {
   type IncidentRecord,
   type IncidentUpdateRecord,
   type IncidentApproval,
+  ABUSE_GUARDRAILS_VERSION,
+  assessAgentAbuse,
+  resolveAbusePolicy,
+  REPUTATION_VERSION,
+  resolveReputationPolicy,
+  computeAgentReputation,
+  detectFeedbackGaming,
+  WEEKLY_DIGEST_VERSION,
+  buildWeeklyAgentDigest,
+  type ReputationReset,
+  type AbuseAssessment,
+  type AgentReputation,
+  type WeeklyAgentDigest,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -158,6 +171,182 @@ export class BiasLensService {
 
   private assertWritesEnabled() {
     if (!this.kill.mcpWritesEnabled) throw new ApiError(503, "KILL_SWITCH", "Agent writes are temporarily disabled", { retryable: true });
+  }
+
+  /** Structured audit row for a mutating API/MCP call (PRJ-5856); never stores query strings, bodies or secrets. */
+  async recordApiCall(input: { requestId: string; method: string; path: string; status: number; agent?: string | null }) {
+    const ts = this.now().toISOString();
+    await this.store.addAuditEvent({
+      ts,
+      // Attribute successful calls to the agent; rejected calls (4xx/5xx) stay anonymous in `actor` but keep agent in meta for tracing.
+      actor: input.agent && input.status > 0 && input.status < 400 ? input.agent : "anonymous",
+      actorProfile: null,
+      action: "api.call",
+      targetType: "request",
+      targetId: input.requestId,
+      requestId: input.requestId,
+      meta: { requestId: input.requestId, method: input.method, path: input.path, status: input.status, agent: input.agent ?? null },
+    });
+  }
+
+  private async abuseAssessment(agent: string): Promise<AbuseAssessment> {
+    const policy = resolveAbusePolicy(this.env);
+    const [claims, feedback] = await Promise.all([this.store.listAllClaims(), this.store.listFeedback()]);
+    return assessAgentAbuse({
+      agent,
+      claims: claims.filter((c) => c.agent === agent),
+      feedback: feedback.filter((f) => f.agent === agent),
+      now: this.now(),
+      policy,
+    });
+  }
+
+  /** Admin: abuse guardrail flags (claim hoarding / feedback spam) + soft-throttle state per flagged agent (PRJ-5863). */
+  async abuseReport(auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const policy = resolveAbusePolicy(this.env);
+    const [claims, feedback, keys] = await Promise.all([this.store.listAllClaims(), this.store.listFeedback(), this.store.listApiKeys()]);
+    const agents = [...new Set([...claims.map((c) => c.agent), ...feedback.map((f) => f.agent), ...keys.map((k) => k.agent)])].sort();
+    const assessments = agents.map((agent) =>
+      assessAgentAbuse({
+        agent,
+        claims: claims.filter((c) => c.agent === agent),
+        feedback: feedback.filter((f) => f.agent === agent),
+        now: this.now(),
+        policy,
+      }),
+    );
+    const flagged = assessments.filter((a) => a.flags.length > 0);
+    return {
+      version: ABUSE_GUARDRAILS_VERSION,
+      generatedAt: this.now().toISOString(),
+      policy,
+      counts: { agentsChecked: assessments.length, flaggedAgents: flagged.length, flags: flagged.reduce((n, a) => n + a.flags.length, 0) },
+      flags: flagged.flatMap((a) => a.flags),
+      agents: flagged,
+    };
+  }
+
+  private async reputationForAgent(agent: string): Promise<AgentReputation> {
+    const policy = resolveReputationPolicy(this.env);
+    const [claims, feedback, reset] = await Promise.all([this.store.listAllClaims(), this.store.listFeedback(), this.store.getReputationReset(agent)]);
+    const gamingFlags = detectFeedbackGaming({ feedback, claims, now: this.now(), policy });
+    return computeAgentReputation({ agent, claims, feedback, gamingFlags, reset: reset ?? null, now: this.now(), policy });
+  }
+
+  /** Public transparent reputation score for one agent, explainable per component (PRJ-5901, PRJ-5904). */
+  async getAgentReputation(agent: string) {
+    const a = String(agent ?? "").trim();
+    if (!a || a.length > 80) throw new ApiError(400, "VALIDATION_ERROR", "agent must be 1-80 characters");
+    return this.reputationForAgent(a);
+  }
+
+  /** Admin: reputation leaderboard with anti-gaming flags for every known agent. */
+  async reputationReport(auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const policy = resolveReputationPolicy(this.env);
+    const [claims, feedback, keys, resets] = await Promise.all([this.store.listAllClaims(), this.store.listFeedback(), this.store.listApiKeys(), this.store.listReputationResets()]);
+    const agents = [...new Set([...claims.map((c) => c.agent), ...feedback.map((f) => f.agent), ...keys.map((k) => k.agent), ...resets.map((r) => r.agent)])].sort();
+    const gamingFlags = detectFeedbackGaming({ feedback, claims, now: this.now(), policy });
+    const resetByAgent = new Map(resets.map((r) => [r.agent, r]));
+    const items = agents.map((agent) => computeAgentReputation({ agent, claims, feedback, gamingFlags, reset: resetByAgent.get(agent) ?? null, now: this.now(), policy }));
+    return {
+      version: REPUTATION_VERSION,
+      generatedAt: this.now().toISOString(),
+      policy,
+      counts: {
+        agents: items.length,
+        neutral: items.filter((i) => i.status === "neutral").length,
+        flagged: items.filter((i) => i.gamingSuspected).length,
+        averageScore: items.length ? Math.round((items.reduce((s, i) => s + i.score, 0) / items.length) * 10) / 10 : null,
+      },
+      gamingFlags,
+      agents: items,
+    };
+  }
+
+  /** Admin (Humza): reset an agent's reputation; events before resetAt no longer count, returning them to neutral. */
+  async resetAgentReputation(agent: string, raw: unknown, auth: AuthContext | null, requestId?: string | null) {
+    const admin = this.requireAdmin(auth);
+    const a = String(agent ?? "").trim();
+    if (!a) throw new ApiError(400, "VALIDATION_ERROR", "agent is required");
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const reason = typeof body.reason === "string" && body.reason.trim().length >= 3 ? body.reason.trim().slice(0, 300) : "admin reputation reset";
+    const rec: ReputationReset = { agent: a, resetAt: this.now().toISOString(), resetBy: admin.agent, reason };
+    await this.store.saveReputationReset(rec);
+    await this.store.addAuditEvent({
+      ts: rec.resetAt,
+      actor: admin.agent,
+      actorProfile: admin.profile ?? null,
+      action: "reputation.reset",
+      targetType: "agent",
+      targetId: a,
+      requestId: requestId ?? null,
+      meta: { agent: a, resetAt: rec.resetAt, reason, requestId: requestId ?? null },
+    });
+    return { ok: true, reset: rec, reputation: await this.reputationForAgent(a) };
+  }
+
+  private async buildWeeklyDigest(raw: { weekStart?: string } = {}): Promise<WeeklyAgentDigest> {
+    const [claims, feedback, stories] = await Promise.all([this.store.listAllClaims(), this.store.listFeedback(), this.store.listStories()]);
+    return buildWeeklyAgentDigest({
+      claims,
+      feedback,
+      stories: stories.map((s) => ({ id: s.id, clusterId: s.clusterId ?? null, title: s.title })),
+      now: this.now(),
+      weekStart: raw.weekStart ?? null,
+    });
+  }
+
+  /** Admin: weekly agent digest (picks, posts, top/bottom performers, claim waste, feedback themes) (PRJ-5905). */
+  async weeklyDigest(raw: Record<string, unknown> = {}, auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    const weekStart = typeof raw.weekStart === "string" && raw.weekStart ? raw.weekStart : undefined;
+    return this.buildWeeklyDigest({ weekStart });
+  }
+
+  /** Admin: send weekly digest via the existing digest/webhook channel; idempotent per week unless force=true. */
+  async sendWeeklyDigest(raw: Record<string, unknown> = {}, auth: AuthContext | null = null, requestId?: string | null) {
+    const admin = this.requireAdmin(auth);
+    const weekStart = typeof raw.weekStart === "string" && raw.weekStart ? raw.weekStart : undefined;
+    const force = raw.force === true;
+    const digest = await this.buildWeeklyDigest({ weekStart });
+    const markerKey = `digest_weekly:${digest.weekStart}`;
+    if (!force) {
+      const existing = await this.store.getIdempotency(markerKey);
+      if (existing) return { sent: false, skipped: true, reason: "already_sent", weekStart: digest.weekStart, digest, deliveries: 0, eventIds: [] };
+    }
+    const delivered = await this.webhooks.emitWeeklyDigest(digest);
+    const now = this.now();
+    await this.store.setIdempotency({
+      key: markerKey,
+      scope: "digest_weekly",
+      requestHash: weekStart ?? "current",
+      responseStatus: 200,
+      responseBody: { weekStart: digest.weekStart, summary: digest.summary, eventIds: delivered.eventIds },
+      createdAt: now.toISOString(),
+      expiresAt: new Date(now.getTime() + 8 * 86_400_000).toISOString(),
+    });
+    await this.store.addAuditEvent({
+      ts: now.toISOString(),
+      actor: admin.agent,
+      actorProfile: admin.profile ?? null,
+      action: "digest.weekly_sent",
+      targetType: "digest",
+      targetId: digest.weekStart,
+      requestId: requestId ?? null,
+      meta: { weekStart: digest.weekStart, empty: digest.empty, deliveries: delivered.deliveries.length, eventIds: delivered.eventIds, forced: force, requestId: requestId ?? null },
+    });
+    return {
+      sent: true,
+      skipped: false,
+      weekStart: digest.weekStart,
+      digest,
+      deliveries: delivered.deliveries.length,
+      deliveryIds: delivered.deliveries.map((d) => d.deliveryId),
+      eventIds: delivered.eventIds,
+      version: WEEKLY_DIGEST_VERSION,
+    };
   }
 
   private parse<T>(schema: { safeParse: (v: unknown) => { success: boolean; data?: T; error?: { issues: unknown } } }, input: unknown): T {
@@ -1057,7 +1246,7 @@ export class BiasLensService {
     return body;
   }
 
-  async claimStory(id: string, raw: unknown, auth: AuthContext | null, idemKey?: string | null) {
+  async claimStory(id: string, raw: unknown, auth: AuthContext | null, idemKey?: string | null, requestId?: string | null) {
     this.assertWritesEnabled();
     const a = requireScope(auth, "stories:claim");
     const reqRaw = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -1091,9 +1280,31 @@ export class BiasLensService {
           extra: { holder: { agent: existing.agent, expiresAt: existing.expiresAt }, storyId: story.id },
         });
       }
-      const maxActive = Number(this.env.MAX_ACTIVE_CLAIMS ?? "10");
+      const maxActiveBase = Number(this.env.MAX_ACTIVE_CLAIMS ?? "10");
       const activeCount = await this.store.countActiveClaimsByAgent(a.agent);
+      // Abuse guardrail (PRJ-5863): hoarding agents are soft-throttled to a lower active cap + shorter TTL.
+      const abuse = await this.abuseAssessment(a.agent);
+      const hoardThrottled = abuse.throttle.active && abuse.throttle.maxActiveClaims !== null;
+      const maxActive = hoardThrottled ? Math.min(maxActiveBase, abuse.throttle.maxActiveClaims!) : maxActiveBase;
       if (Number.isFinite(maxActive) && activeCount >= maxActive) {
+        if (hoardThrottled) {
+          await this.store.addAuditEvent({
+            ts: nowIso,
+            actor: a.agent,
+            actorProfile: a.profile ?? null,
+            action: "abuse.soft_throttled",
+            targetType: "agent",
+            targetId: a.agent,
+            requestId: requestId ?? null,
+            meta: { reason: "claim_hoarding", flags: abuse.flags.map((f) => f.type), activeClaims: activeCount, maxActiveClaims: maxActive, requestId: requestId ?? null },
+          });
+          throw new ApiError(429, "ABUSE_SOFT_THROTTLE", `Claiming soft-throttled for claim hoarding (max ${maxActive} active claims)`, {
+            hint: "Convert or release existing claims; the throttle clears as your conversion ratio improves.",
+            retryable: true,
+            retryAfter: abuse.throttle.maxTtlSeconds ?? 300,
+            extra: { flags: abuse.flags.map((f) => f.type), throttle: abuse.throttle, activeClaims: activeCount, flaggedAt: nowIso, retryAfterSeconds: abuse.throttle.maxTtlSeconds ?? 300 },
+          });
+        }
         throw new ApiError(429, "CLAIM_QUOTA", `Agent has reached the active claim cap (${maxActive})`, { hint: "Release or complete existing claims first.", retryable: false });
       }
       await this.enforceDailyQuota(a.agent, "claim");
@@ -1105,7 +1316,8 @@ export class BiasLensService {
           slotWarning = `Slot conflict warning: ${conflicts.length} other queued claim${conflicts.length === 1 ? "" : "s"} within ${SLOT_CONFLICT_COOLDOWN_MINUTES} minutes of ${targetSlotLabel}. Consider a different slot.`;
         }
       }
-      const ttl = Math.min(MAX_TTL_SECONDS, Math.max(60, req.ttlSeconds ?? DEFAULT_TTL_SECONDS));
+      let ttl = Math.min(MAX_TTL_SECONDS, Math.max(60, req.ttlSeconds ?? DEFAULT_TTL_SECONDS));
+      if (abuse.throttle.active && abuse.throttle.maxTtlSeconds !== null) ttl = Math.min(ttl, abuse.throttle.maxTtlSeconds);
       const claimId = idFromHash("clm", `${story.id}|${a.agent}|${now.getTime()}|${Math.random()}`, 12);
       const claim: Claim = {
         claimId,
@@ -1120,6 +1332,7 @@ export class BiasLensService {
         idempotencyKey: key,
         targetSlot: targetSlotIso,
         agentProfile: a.profile ?? null,
+        requestId: requestId ?? null,
       };
       try {
         await this.store.saveClaim(claim);
@@ -1138,8 +1351,21 @@ export class BiasLensService {
         action: "claim.create",
         targetType: "story",
         targetId: story.id,
-        meta: { claimId, clusterId: cluster.id, profile: a.profile ?? null },
+        requestId: requestId ?? null,
+        meta: { claimId, clusterId: cluster.id, profile: a.profile ?? null, requestId: requestId ?? null },
       });
+      if (abuse.throttle.active) {
+        await this.store.addAuditEvent({
+          ts: nowIso,
+          actor: a.agent,
+          actorProfile: a.profile ?? null,
+          action: "abuse.soft_throttled",
+          targetType: "agent",
+          targetId: a.agent,
+          requestId: requestId ?? null,
+          meta: { claimId, reason: abuse.flags.map((f) => f.type).join(","), flags: abuse.flags.map((f) => f.type), ttlSeconds: ttl, maxActiveClaims: maxActive, requestId: requestId ?? null },
+        });
+      }
       return {
         claimId,
         storyId: story.id,
@@ -1151,14 +1377,16 @@ export class BiasLensService {
         createdAt: claim.createdAt,
         targetSlot: targetSlotIso,
         agentProfile: claim.agentProfile ?? null,
+        requestId: claim.requestId ?? null,
         ...(targetSlotLabel ? { targetSlotLabel } : {}),
         ...(slotWarning ? { slotWarning } : {}),
+        ...(abuse.throttle.active ? { abuse: { softThrottled: true, flags: abuse.flags.map((f) => f.type), ttlSeconds: ttl, maxActiveClaims: maxActive } } : {}),
         reused: false,
       };
     });
   }
 
-  async releaseStory(claimId: string, auth: AuthContext | null) {
+  async releaseStory(claimId: string, auth: AuthContext | null, requestId?: string | null) {
     this.assertWritesEnabled();
     const a = requireAuth(auth);
     const claim = await this.store.getClaim(claimId);
@@ -1171,7 +1399,17 @@ export class BiasLensService {
       if (fresh.status === "active") {
         const updated: Claim = { ...fresh, status: "released", releasedAt: nowIso };
         await this.store.updateClaim(updated);
-        return { claimId, status: "released", releasedAt: nowIso };
+        await this.store.addAuditEvent({
+          ts: nowIso,
+          actor: a.agent,
+          actorProfile: a.profile ?? null,
+          action: "claim.release",
+          targetType: "claim",
+          targetId: claimId,
+          requestId: requestId ?? null,
+          meta: { claimId, storyId: fresh.storyId, requestId: requestId ?? null },
+        });
+        return { claimId, status: "released", releasedAt: nowIso, requestId: requestId ?? null };
       }
       return { claimId, status: fresh.status, releasedAt: fresh.releasedAt ?? null };
     }
@@ -1227,7 +1465,7 @@ export class BiasLensService {
     return { items, count: items.length, nudges };
   }
 
-  async submitFeedback(raw: unknown, auth: AuthContext | null, idemKey?: string | null) {
+  async submitFeedback(raw: unknown, auth: AuthContext | null, idemKey?: string | null, requestId?: string | null) {
     this.assertWritesEnabled();
     const a = requireScope(auth, "feedback:write");
     const req = this.parse(FeedbackRequestSchema, raw ?? {});
@@ -1301,6 +1539,33 @@ export class BiasLensService {
           briefVersion: req.briefVersion ?? null,
         };
       }
+      // Abuse guardrail (PRJ-5863): feedback velocity burst -> soft-throttle with cooldown + review flag.
+      const abusePolicy = resolveAbusePolicy(this.env);
+      const abuse = assessAgentAbuse({
+        agent: a.agent,
+        claims: (await this.store.listAllClaims()).filter((c) => c.agent === a.agent),
+        feedback: allForAgent,
+        now,
+        policy: abusePolicy,
+      });
+      if (abuse.throttle.cooldownSeconds !== null) {
+        await this.store.addAuditEvent({
+          ts: nowIso,
+          actor: a.agent,
+          actorProfile: a.profile ?? null,
+          action: "abuse.soft_throttled",
+          targetType: "agent",
+          targetId: a.agent,
+          requestId: requestId ?? null,
+          meta: { reason: "feedback_spam", flags: abuse.flags.map((f) => f.type), feedbackInWindow: abuse.metrics.feedbackInWindow, cooldownSeconds: abuse.throttle.cooldownSeconds, requestId: requestId ?? null },
+        });
+        throw new ApiError(429, "ABUSE_SOFT_THROTTLE", `Feedback submission soft-throttled for unusual velocity (${abuse.metrics.feedbackInWindow} in ${abusePolicy.feedbackWindowMinutes} minutes)`, {
+          hint: `Wait ${abuse.throttle.cooldownSeconds}s before submitting more feedback; repeated bursts are flagged for admin review.`,
+          retryable: true,
+          retryAfter: abuse.throttle.cooldownSeconds,
+          extra: { flags: abuse.flags.map((f) => f.type), feedbackInWindow: abuse.metrics.feedbackInWindow, windowMinutes: abusePolicy.feedbackWindowMinutes, burstLimit: abusePolicy.feedbackBurstLimit, cooldownSeconds: abuse.throttle.cooldownSeconds, retryAfterSeconds: abuse.throttle.cooldownSeconds },
+        });
+      }
       const hourlyLimitRaw = Number(this.env.FEEDBACK_HOURLY_LIMIT ?? 30);
       const hourlyLimit = Number.isFinite(hourlyLimitRaw) && hourlyLimitRaw > 0 ? Math.floor(hourlyLimitRaw) : 30;
       const hourAgo = new Date(now.getTime() - 3600_000).toISOString();
@@ -1330,6 +1595,16 @@ export class BiasLensService {
         createdAt: nowIso,
       };
       await this.store.addFeedback(record);
+      await this.store.addAuditEvent({
+        ts: nowIso,
+        actor: a.agent,
+        actorProfile: a.profile ?? null,
+        action: "feedback.submit",
+        targetType: "story",
+        targetId: req.storyId,
+        requestId: requestId ?? null,
+        meta: { feedbackId, storyId: req.storyId, claimId: req.claimId ?? null, reasonCode: req.reasonCode, outcome: req.outcome ?? null, requestId: requestId ?? null },
+      });
       if (req.outcome === "posted" && req.postedUrl) {
         try {
           await this.webhooks.emitAgentEvent(a.agent, "post.published", {
@@ -1437,13 +1712,13 @@ export class BiasLensService {
     };
   }
 
-  async reportStoryIssue(raw: { storyId?: string; issue?: string; note?: string; idempotencyKey?: string }, auth: AuthContext | null, idemKey?: string | null) {
+  async reportStoryIssue(raw: { storyId?: string; issue?: string; note?: string; idempotencyKey?: string }, auth: AuthContext | null, idemKey?: string | null, requestId?: string | null) {
     const map: Record<string, string> = { wrong_facts: "wrong_facts", stale: "stale", unsafe: "unsafe", duplicate: "duplicate", other: "other" };
     const issue = map[raw.issue ?? ""] ?? "other";
-    return this.submitFeedback({ storyId: raw.storyId, reasonCode: issue, outcome: "rejected", note: raw.note, idempotencyKey: raw.idempotencyKey }, auth, idemKey);
+    return this.submitFeedback({ storyId: raw.storyId, reasonCode: issue, outcome: "rejected", note: raw.note, idempotencyKey: raw.idempotencyKey }, auth, idemKey, requestId);
   }
 
-  async createHandoff(raw: unknown, auth: AuthContext | null, idemKey?: string | null) {
+  async createHandoff(raw: unknown, auth: AuthContext | null, idemKey?: string | null, requestId?: string | null) {
     this.assertWritesEnabled();
     const a = requireScope(auth, "handoff:write");
     const req = this.parse(HandoffRequestSchema, raw ?? {});
@@ -1511,8 +1786,19 @@ export class BiasLensService {
         targetSlot: targetSlotIso,
         createdAt: nowIso,
         expiresAt,
+        requestId: requestId ?? null,
       };
       await this.store.addHandoff(record);
+      await this.store.addAuditEvent({
+        ts: nowIso,
+        actor: a.agent,
+        actorProfile: a.profile ?? null,
+        action: "handoff.create",
+        targetType: "handoff",
+        targetId: handoffId,
+        requestId: requestId ?? null,
+        meta: { handoffId, storyId: story.id, clusterId: cluster.id, claimId: claim?.claimId ?? null, requestId: requestId ?? null },
+      });
       try {
         await this.webhooks.emitAgentEvent(a.agent, "meme.completed", {
           handoffId,
@@ -1532,6 +1818,7 @@ export class BiasLensService {
         storyId: story.id,
         clusterId: cluster.id,
         claimId: claim?.claimId ?? null,
+        requestId: requestId ?? null,
         deepLink: handoffPayload.deepLink,
         expiresAt,
         payload: handoffPayload,
@@ -1732,7 +2019,7 @@ export class BiasLensService {
   }
 
   /** Bulk claim (PRJ-5854): per-story results (claimed/reused/error), max 20; outer Idempotency-Key supported. */
-  async claimStoriesBatch(raw: unknown, auth: AuthContext | null, idemKey?: string | null) {
+  async claimStoriesBatch(raw: unknown, auth: AuthContext | null, idemKey?: string | null, requestId?: string | null) {
     this.assertWritesEnabled();
     const a = requireScope(auth, "stories:claim");
     const req = this.parse(ClaimBatchSchema, raw ?? {});
@@ -1741,7 +2028,7 @@ export class BiasLensService {
       const results: unknown[] = [];
       for (const storyId of req.storyIds) {
         try {
-          const res = await this.claimStory(storyId, { intent: req.intent, ttlSeconds: req.ttlSeconds }, a, null);
+          const res = await this.claimStory(storyId, { intent: req.intent, ttlSeconds: req.ttlSeconds }, a, null, requestId ?? null);
           results.push({ ...res, storyId, ok: true });
         } catch (err) {
           if (err instanceof ApiError) {
@@ -2460,16 +2747,28 @@ export class BiasLensService {
     };
   }
 
-  /** Internal audit trail (PRJ-5867): admin-only, includes actor identity profile snapshots. */
+  /** Internal audit trail (PRJ-5867, PRJ-5856): admin-only, request-id filter, profile snapshots and retention sweep. */
   async auditLog(raw: Record<string, unknown> = {}, auth: AuthContext | null = null) {
     this.requireAdmin(auth);
     const limit = Math.min(500, Math.max(1, Number(raw.limit ?? 100) || 100));
     const action = typeof raw.action === "string" && raw.action ? raw.action : null;
     const targetId = typeof raw.targetId === "string" && raw.targetId ? raw.targetId : null;
-    let items = await this.store.listAuditEvents(limit);
-    if (action) items = items.filter((e) => e.action === action);
-    if (targetId) items = items.filter((e) => e.targetId === targetId);
-    return { items, count: items.length };
+    const requestId = typeof raw.requestId === "string" && raw.requestId ? raw.requestId : null;
+    const retentionDaysRaw = Number(this.env.AUDIT_RETENTION_DAYS ?? 90);
+    const retentionDays = Number.isFinite(retentionDaysRaw) && retentionDaysRaw >= 1 ? Math.floor(retentionDaysRaw) : 90;
+    const cutoff = new Date(this.now().getTime() - retentionDays * 86_400_000).toISOString();
+    const pruned = this.store.pruneAuditEvents ? await this.store.pruneAuditEvents(cutoff) : 0;
+    const items = await this.store.listAuditEvents(limit, {
+      ...(requestId ? { requestId } : {}),
+      ...(action ? { action } : {}),
+      ...(targetId ? { targetId } : {}),
+    });
+    return {
+      items,
+      count: items.length,
+      ...(requestId ? { trace: { requestId, events: items.length, actions: [...new Set(items.map((e) => e.action))] } } : {}),
+      retention: { days: retentionDays, cutoff, pruned },
+    };
   }
 
   /** Rotate a key with an overlap window (PRJ-5860): new key issued, old key valid until grace period ends. */

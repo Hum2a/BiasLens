@@ -19,6 +19,7 @@ import type {
   AgentJobKillRecord,
   IncidentRecord,
   IncidentUpdateRecord,
+  ReputationReset,
 } from "@biaslens/shared";
 
 export interface AuditEventRecord {
@@ -29,6 +30,8 @@ export interface AuditEventRecord {
   targetType: string;
   targetId: string;
   meta: Record<string, unknown>;
+  /** End-to-end request correlation id (PRJ-5856). */
+  requestId?: string | null;
 }
 import type { FeedFetchResult, FeedSyncState } from "@biaslens/ingestion";
 import type { ApiKeyRecord } from "./auth";
@@ -46,6 +49,8 @@ export interface HandoffRecord {
   targetSlot?: string | null;
   createdAt: string;
   expiresAt: string;
+  /** X-Request-Id of the call that created this handoff (PRJ-5856). */
+  requestId?: string | null;
 }
 
 export interface IdempotencyRecord {
@@ -72,6 +77,8 @@ export interface Store {
   updateClaim(claim: Claim): Promise<void>;
   listClaimsByAgent(agent: string, includeInactive: boolean): Promise<Claim[]>;
   listActiveClaims(): Promise<Claim[]>;
+  /** All claims (bounded) for abuse, reputation and weekly digest aggregation. */
+  listAllClaims(): Promise<Claim[]>;
   expireClaims(nowIso: string): Promise<void>;
   countActiveClaimsByAgent(agent: string): Promise<number>;
 
@@ -106,7 +113,14 @@ export interface Store {
 
   // Internal audit trail (PRJ-5867)
   addAuditEvent(ev: AuditEventRecord): Promise<void>;
-  listAuditEvents(limit?: number): Promise<AuditEventRecord[]>;
+  listAuditEvents(limit?: number, filter?: { requestId?: string; action?: string; targetId?: string }): Promise<AuditEventRecord[]>;
+  /** Delete audit events older than the cutoff (retention policy, PRJ-5856). */
+  pruneAuditEvents?(cutoffIso: string): Promise<number>;
+
+  // Reputation resets (PRJ-5901)
+  saveReputationReset(rec: ReputationReset): Promise<void>;
+  getReputationReset(agent: string): Promise<ReputationReset | undefined>;
+  listReputationResets(): Promise<ReputationReset[]>;
 
   // Publisher corrections / retractions (PRJ-5980)
   saveCorrection(rec: CorrectionRecord): Promise<void>;
@@ -216,6 +230,7 @@ export class MemoryStore implements Store {
   private jobKills = new Map<string, AgentJobKillRecord>();
   private incidents = new Map<string, IncidentRecord>();
   private incidentUpdates = new Map<string, IncidentUpdateRecord>();
+  private reputationResets = new Map<string, ReputationReset>();
 
   constructor(init?: { stories?: Story[]; clusters?: StoryCluster[]; apiKeys?: ApiKeyRecord[] }) {
     if (init?.stories) for (const s of init.stories) this.stories.set(s.id, { ...s });
@@ -323,6 +338,10 @@ export class MemoryStore implements Store {
 
   async listActiveClaims() {
     return [...this.claims.values()].filter((c) => c.status === "active").map((c) => ({ ...c }));
+  }
+
+  async listAllClaims() {
+    return [...this.claims.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.claimId.localeCompare(b.claimId)).map((c) => ({ ...c }));
   }
 
   async expireClaims(nowIso: string) {
@@ -471,8 +490,31 @@ export class MemoryStore implements Store {
     if (this.auditEvents.length > 1000) this.auditEvents.splice(0, this.auditEvents.length - 1000);
   }
 
-  async listAuditEvents(limit = 100) {
-    return this.auditEvents.slice(-Math.min(Math.max(limit, 1), 500)).map((e) => JSON.parse(JSON.stringify(e)));
+  async listAuditEvents(limit = 100, filter: { requestId?: string; action?: string; targetId?: string } = {}) {
+    let items = this.auditEvents;
+    if (filter.requestId) items = items.filter((e) => e.requestId === filter.requestId || e.meta?.requestId === filter.requestId);
+    if (filter.action) items = items.filter((e) => e.action === filter.action);
+    if (filter.targetId) items = items.filter((e) => e.targetId === filter.targetId);
+    return items.slice(-Math.min(Math.max(limit, 1), 500)).map((e) => JSON.parse(JSON.stringify(e)));
+  }
+
+  async pruneAuditEvents(cutoffIso: string): Promise<number> {
+    const before = this.auditEvents.length;
+    this.auditEvents = this.auditEvents.filter((e) => e.ts >= cutoffIso);
+    return before - this.auditEvents.length;
+  }
+
+  async saveReputationReset(rec: ReputationReset): Promise<void> {
+    this.reputationResets.set(rec.agent, { ...rec });
+  }
+
+  async getReputationReset(agent: string): Promise<ReputationReset | undefined> {
+    const r = this.reputationResets.get(agent);
+    return r ? { ...r } : undefined;
+  }
+
+  async listReputationResets(): Promise<ReputationReset[]> {
+    return [...this.reputationResets.values()].sort((a, b) => a.agent.localeCompare(b.agent)).map((r) => ({ ...r }));
   }
 
   async saveCorrection(rec: CorrectionRecord) {

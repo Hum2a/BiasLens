@@ -22,6 +22,7 @@ import type {
   IncidentSeverity,
   IncidentStatus,
   IncidentApproval,
+  ReputationReset,
 } from "@biaslens/shared";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
@@ -213,6 +214,7 @@ function rowToClaim(r: any): Claim {
     lastHeartbeatAt: r.last_heartbeat_at ?? null,
     targetSlot: r.target_slot ?? null,
     agentProfile: r.agent_profile_json ? JSON.parse(r.agent_profile_json) : null,
+    ...(r.request_id ? { requestId: r.request_id } : {}),
   };
 }
 
@@ -562,7 +564,7 @@ export class D1Store implements Store {
   async saveClaim(claim: Claim) {
     try {
       await this.db
-        .prepare(`INSERT INTO claims (claim_id,story_id,cluster_id,agent,intent,status,created_at,expires_at,released_at,idempotency_key,nudged_at,last_heartbeat_at,target_slot,agent_profile_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .prepare(`INSERT INTO claims (claim_id,story_id,cluster_id,agent,intent,status,created_at,expires_at,released_at,idempotency_key,nudged_at,last_heartbeat_at,target_slot,agent_profile_json,request_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
         .bind(
           claim.claimId,
           claim.storyId,
@@ -578,6 +580,7 @@ export class D1Store implements Store {
           claim.lastHeartbeatAt ?? null,
           claim.targetSlot ?? null,
           claim.agentProfile ? JSON.stringify(claim.agentProfile) : null,
+          claim.requestId ?? null,
         )
         .run();
     } catch (err) {
@@ -610,6 +613,11 @@ export class D1Store implements Store {
 
   async listActiveClaims() {
     const { results } = await this.db.prepare(`SELECT * FROM claims WHERE status = 'active' ORDER BY expires_at ASC LIMIT 500`).all<any>();
+    return results.map(rowToClaim);
+  }
+
+  async listAllClaims() {
+    const { results } = await this.db.prepare(`SELECT * FROM claims ORDER BY created_at ASC, claim_id ASC LIMIT 5000`).all<any>();
     return results.map(rowToClaim);
   }
 
@@ -657,8 +665,8 @@ export class D1Store implements Store {
 
   async addHandoff(h: HandoffRecord) {
     await this.db
-      .prepare(`INSERT INTO handoffs (handoff_id,brief_id,story_id,cluster_id,claim_id,agent,preset,payload_json,created_at,expires_at,target_slot) VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
-      .bind(h.handoffId, h.briefId, h.storyId, h.clusterId, h.claimId, h.agent, h.preset, JSON.stringify(h.payload), h.createdAt, h.expiresAt, h.targetSlot ?? null)
+      .prepare(`INSERT INTO handoffs (handoff_id,brief_id,story_id,cluster_id,claim_id,agent,preset,payload_json,created_at,expires_at,target_slot,request_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(h.handoffId, h.briefId, h.storyId, h.clusterId, h.claimId, h.agent, h.preset, JSON.stringify(h.payload), h.createdAt, h.expiresAt, h.targetSlot ?? null, h.requestId ?? null)
       .run();
   }
 
@@ -668,6 +676,7 @@ export class D1Store implements Store {
     return {
       handoffId: r.handoff_id, briefId: r.brief_id, storyId: r.story_id, clusterId: r.cluster_id, claimId: r.claim_id ?? null, agent: r.agent,
       preset: r.preset, payload: JSON.parse(r.payload_json), targetSlot: r.target_slot ?? null, createdAt: r.created_at, expiresAt: r.expires_at,
+      ...(r.request_id ? { requestId: r.request_id } : {}),
     } as HandoffRecord;
   }
 
@@ -993,8 +1002,8 @@ export class D1Store implements Store {
 
   async addAuditEvent(ev: AuditEventRecord) {
     await this.db
-      .prepare(`INSERT INTO audit_events (ts, actor, action, target_type, target_id, meta_json, actor_profile_json) VALUES (?,?,?,?,?,?,?)`)
-      .bind(ev.ts, ev.actor, ev.action, ev.targetType, ev.targetId, JSON.stringify(ev.meta ?? {}), ev.actorProfile ? JSON.stringify(ev.actorProfile) : null)
+      .prepare(`INSERT INTO audit_events (ts, actor, action, target_type, target_id, meta_json, actor_profile_json, request_id) VALUES (?,?,?,?,?,?,?,?)`)
+      .bind(ev.ts, ev.actor, ev.action, ev.targetType, ev.targetId, JSON.stringify(ev.meta ?? {}), ev.actorProfile ? JSON.stringify(ev.actorProfile) : null, ev.requestId ?? null)
       .run();
   }
 
@@ -1055,11 +1064,26 @@ export class D1Store implements Store {
     return results.map(rowToCorrection);
   }
 
-  async listAuditEvents(limit = 100) {
+  async listAuditEvents(limit = 100, filter: { requestId?: string; action?: string; targetId?: string } = {}) {
     const lim = Math.min(Math.max(limit, 1), 500);
+    const clauses: string[] = [];
+    const binds: unknown[] = [];
+    if (filter.requestId) {
+      clauses.push("request_id = ?");
+      binds.push(filter.requestId);
+    }
+    if (filter.action) {
+      clauses.push("action = ?");
+      binds.push(filter.action);
+    }
+    if (filter.targetId) {
+      clauses.push("target_id = ?");
+      binds.push(filter.targetId);
+    }
+    const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
     const { results } = await this.db
-      .prepare(`SELECT * FROM (SELECT * FROM audit_events ORDER BY id DESC LIMIT ?) ORDER BY id ASC`)
-      .bind(lim)
+      .prepare(`SELECT * FROM (SELECT * FROM audit_events ${where} ORDER BY id DESC LIMIT ?) ORDER BY id ASC`)
+      .bind(...binds, lim)
       .all<any>();
     return results.map((r: any) => ({
       ts: r.ts,
@@ -1069,7 +1093,33 @@ export class D1Store implements Store {
       targetType: r.target_type,
       targetId: r.target_id,
       meta: r.meta_json ? JSON.parse(r.meta_json) : {},
+      ...(r.request_id ? { requestId: r.request_id } : {}),
     })) as AuditEventRecord[];
+  }
+
+  async pruneAuditEvents(cutoffIso: string): Promise<number> {
+    const res: any = await this.db.prepare(`DELETE FROM audit_events WHERE ts < ?`).bind(cutoffIso).run();
+    return Number(res?.meta?.changes ?? res?.changes ?? 0);
+  }
+
+  async saveReputationReset(rec: ReputationReset) {
+    await this.db
+      .prepare(
+        `INSERT INTO reputation_resets (agent, reset_at, reset_by, reason) VALUES (?,?,?,?)
+         ON CONFLICT(agent) DO UPDATE SET reset_at=excluded.reset_at, reset_by=excluded.reset_by, reason=excluded.reason`,
+      )
+      .bind(rec.agent, rec.resetAt, rec.resetBy, rec.reason)
+      .run();
+  }
+
+  async getReputationReset(agent: string) {
+    const r = await this.db.prepare(`SELECT * FROM reputation_resets WHERE agent = ?`).bind(agent).first<any>();
+    return r ? ({ agent: r.agent, resetAt: r.reset_at, resetBy: r.reset_by, reason: r.reason } as ReputationReset) : undefined;
+  }
+
+  async listReputationResets() {
+    const { results } = await this.db.prepare(`SELECT * FROM reputation_resets ORDER BY agent ASC`).all<any>();
+    return results.map((r: any) => ({ agent: r.agent, resetAt: r.reset_at, resetBy: r.reset_by, reason: r.reason })) as ReputationReset[];
   }
 
   // ---- Raw payload archive metadata (PRJ-6089) ----

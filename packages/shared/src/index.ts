@@ -22,4 +22,7 @@ export * from "./ownership";
 export * from "./archive";
 export * from "./agentCost";
 export * from "./incidents";
+export * from "./abuse";
+export * from "./reputation";
+export * from "./weeklyDigest";
 export * from "./verdictTaxonomy";

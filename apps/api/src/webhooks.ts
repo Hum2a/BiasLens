@@ -451,6 +451,45 @@ export class WebhookService {
     return { event: record, delivery };
   }
 
+  /**
+   * Deliver the weekly agent digest through the existing digest/webhook delivery channel (PRJ-5905).
+   * Recipient agent defaults to env.WEEKLY_DIGEST_RECIPIENT or "operator"; only enabled+verified
+   * subscriptions for that agent receive the `subscription.digest` event (mode "weekly").
+   */
+  async emitWeeklyDigest(digest: {
+    weekStart: string;
+    weekEnd: string;
+    generatedAt: string;
+    summary: string;
+    empty: boolean;
+    posts: { postedFeedback: number };
+  }): Promise<{ eventIds: string[]; deliveries: WebhookDeliveryRecord[] }> {
+    const recipient = this.env.WEEKLY_DIGEST_RECIPIENT || "operator";
+    const subs = (await this.store.listSubscriptions(recipient)).filter((s) => s.enabled && s.verified);
+    const eventIds: string[] = [];
+    const deliveries: WebhookDeliveryRecord[] = [];
+    for (const sub of subs) {
+      const { event, delivery } = await this.emitToSubscription(sub, "subscription.digest", {
+        subscriptionId: sub.subId,
+        mode: "weekly",
+        generatedAt: digest.generatedAt,
+        items: [],
+        totalMatched: digest.posts.postedFeedback,
+        truncated: false,
+        weeklyDigest: {
+          weekStart: digest.weekStart,
+          weekEnd: digest.weekEnd,
+          summary: digest.summary,
+          empty: digest.empty,
+          digest: digest as unknown as Record<string, unknown>,
+        },
+      });
+      eventIds.push(event.eventId);
+      deliveries.push(delivery);
+    }
+    return { eventIds, deliveries };
+  }
+
   /** Emit an event targeted at an agent (claim.expiring, meme.completed, post.published, ...). */
   async emitAgentEvent(agent: string, type: "claim.expiring" | "meme.completed" | "post.published", data: unknown): Promise<{ eventId: string; deliveries: WebhookDeliveryRecord[] }> {
     const at = this.now();

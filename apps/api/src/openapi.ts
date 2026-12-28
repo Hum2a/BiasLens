@@ -178,6 +178,27 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
       "/api/v1/admin/archive": {
         get: { tags: ["System"], summary: "List raw archive metadata + linked article ids (admin scope, PRJ-6089)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Archive list", content: json({ type: "object" }) }, "401": errResp, "403": errResp } },
       },
+      "/api/v1/admin/audit/trace/{requestId}": {
+        get: { tags: ["System"], summary: "Trace one X-Request-Id across api.call + claim/handoff/feedback/abuse audit events (admin scope, PRJ-5856)", security: [{ bearerAuth: [] }], parameters: [{ name: "requestId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Trace events + retention", content: json({ type: "object" }) }, "401": errResp, "403": errResp } },
+      },
+      "/api/v1/admin/abuse": {
+        get: { tags: ["System"], summary: "Abuse guardrail flags (claim hoarding / feedback spam) + soft-throttle state (admin scope, PRJ-5863)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Abuse report", content: json({ type: "object" }) }, "403": errResp } },
+      },
+      "/api/v1/agents/{agent}/reputation": {
+        get: { tags: ["Agents"], summary: "Explainable reputation / pick-quality score for an agent, with self-feedback exclusion and gaming flags (PRJ-5901, PRJ-5904)", parameters: [{ name: "agent", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Reputation", content: json({ type: "object" }) }, "400": errResp } },
+      },
+      "/api/v1/admin/reputation": {
+        get: { tags: ["System"], summary: "Reputation leaderboard + anti-gaming anomaly flags for all agents (admin scope, PRJ-5901, PRJ-5904)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Reputation report", content: json({ type: "object" }) }, "403": errResp } },
+      },
+      "/api/v1/admin/agents/{agent}/reputation/reset": {
+        post: { tags: ["System"], summary: "Reset an agent's reputation to neutral (events before resetAt ignored; audited) (admin scope, PRJ-5901)", security: [{ bearerAuth: [] }], parameters: [{ name: "agent", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: false, content: json({ type: "object", properties: { reason: { type: "string" } } }) }, responses: { "200": { description: "Reset + neutral reputation", content: json({ type: "object" }) }, "400": errResp, "403": errResp } },
+      },
+      "/api/v1/admin/digest/weekly": {
+        get: { tags: ["System"], summary: "Weekly agent digest: picks, posts, top/bottom performers, claim waste, feedback themes, decisionsRequired (admin scope, PRJ-5905)", security: [{ bearerAuth: [] }], parameters: [{ name: "weekStart", in: "query", schema: { type: "string" } }], responses: { "200": { description: "Weekly digest", content: json({ type: "object" }) }, "403": errResp } },
+      },
+      "/api/v1/admin/digest/weekly/send": {
+        post: { tags: ["System"], summary: "Send weekly agent digest via the digest webhook channel (idempotent per week unless force=true) (admin scope, PRJ-5905)", security: [{ bearerAuth: [] }], requestBody: { required: false, content: json({ type: "object", properties: { weekStart: { type: "string" }, force: { type: "boolean" } } }) }, responses: { "200": { description: "Send result", content: json({ type: "object" }) }, "403": errResp } },
+      },
       "/api/v1/admin/archive/{hash}": {
         get: { tags: ["System"], summary: "Archive metadata, or raw=1 to restore/decompress payload for replay (admin scope, PRJ-6089)", security: [{ bearerAuth: [] }], parameters: [{ name: "hash", in: "path", required: true, schema: { type: "string", pattern: "^[a-f0-9]{64}$" } }, { name: "raw", in: "query", schema: { type: "string", enum: ["1"] } }], responses: { "200": { description: "Archive entry", content: json({ type: "object" }) }, "401": errResp, "403": errResp, "404": errResp } },
       },

@@ -761,7 +761,7 @@ describe("Dependency vulnerability scanning (SCA), SBOM and patch SLA gates (PRJ
     // Deterministic across calls.
     expect(sbomMod.serializeSbom(sbom)).toBe(sbomMod.serializeSbom(sbomMod.buildSbom(root)));
     expect(existsSync(path.join(root, "sbom.cdx.json"))).toBe(true);
-    expect(readFileSync(path.join(root, "sbom.cdx.json"), "utf8")).toBe(sbomMod.serializeSbom(sbom));
+    expect(readFileSync(path.join(root, "sbom.cdx.json"), "utf8").replace(/\r\n/g, "\n")).toBe(sbomMod.serializeSbom(sbom));
     const sbomCheck = runScript("scripts/generate-sbom.mjs", ["--check", "--out", "sbom.cdx.json"]);
     expect(sbomCheck.status, sbomCheck.stdout + sbomCheck.stderr).toBe(0);
     expect(sbomCheck.stdout).toContain("up to date");
