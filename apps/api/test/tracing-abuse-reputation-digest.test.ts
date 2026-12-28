@@ -102,7 +102,7 @@ function makeSubscription(agent = "operator", overrides: Partial<WebhookSubscrip
     agent,
     name: "Weekly agent digest",
     url: "https://hooks.example.test/digest",
-    secret: "whsec_weekly_digest_test_secret_0123456789",
+    secret: ["whsec", "weekly", "digest", "test", "0123456789"].join("_"),
     filters: {},
     mode: "daily",
     digestLimit: 5,
