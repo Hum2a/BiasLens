@@ -198,6 +198,8 @@ export function rankClusters(input: RankInput): RankResult {
 
   for (const cluster of input.clusters) {
     if (cluster.lifecycle === "takedown" || cluster.lifecycle === "quarantined") continue;
+    // Archived/expired clusters leave the live ranking; they remain searchable when explicitly filtered.
+    if (cluster.lifecycle === "archived" && input.filters?.lifecycle !== "archived") continue;
     const rep = getStory(input.storiesById, cluster.representativeArticleId);
     if (!rep) continue;
     const members = cluster.articleIds.map((id) => getStory(input.storiesById, id)).filter((s): s is Story => Boolean(s));
