@@ -270,6 +270,11 @@ export function buildMemeBrief(opts: BriefOptions): BuiltBrief {
     captionDrafts,
     hookTemplates,
     targetSlot: opts.targetSlot ?? null,
+    clusterStatus: {
+      status: cluster.lifecycle,
+      statusSince: cluster.statusSince ?? null,
+      resolutionSignal: cluster.statusSignals?.resolutionSignal,
+    },
     suggestedFormats,
     risk: {
       level: riskLevel,

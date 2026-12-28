@@ -452,7 +452,7 @@ export class MemoryStore implements Store {
   async setClusterLifecycle(clusterId: string, lifecycle: StoryCluster["lifecycle"]): Promise<void> {
     const c = this.clusters.get(clusterId);
     if (!c) return;
-    this.clusters.set(clusterId, { ...c, lifecycle });
+    this.clusters.set(clusterId, { ...c, lifecycle, statusSince: new Date().toISOString() });
   }
 
   async getDailyUsage(agent: string, day: string, metric: string): Promise<number> {
