@@ -7,9 +7,19 @@ import {
   PRESETS,
   SLIDER_FACTORS,
   TEXT_SIZE_LABELS,
+  ALERT_FREQUENCIES,
   buildFeedQuery,
+  createSavedSearch,
+  describeSavedSearch,
+  dueSavedSearchAlerts,
   findBeat,
   isTextSize,
+  markSavedSearchAlertRun,
+  normalizeReadingQueue,
+  removeSavedSearch,
+  restoreSavedSearch,
+  savedSearchAlertPreview,
+  setSavedSearchAlert,
   textSizeStep,
   chronologicalSort,
   diffFeedItems,
@@ -27,6 +37,9 @@ import {
   type GroupByMode,
   type HealthResponse,
   type RiverDensity,
+  type AlertFrequency,
+  type DeletedSearchRecord,
+  type SavedSearch,
   type TextSize,
 } from "./lib";
 import { BriefDrawer, ClusterCompare, Methodology, Onboarding, RiverCard, SavedLibrary, SourceHealth } from "./components";
@@ -115,6 +128,35 @@ export default function App() {
       return [];
     }
   });
+  const [readingOrder, setReadingOrder] = useState<string[]>(() => {
+    try {
+      const parsed = JSON.parse(readStored("biaslens_reading_order") ?? "[]");
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  });
+  const [readIds, setReadIds] = useState<string[]>(() => {
+    try {
+      const parsed = JSON.parse(readStored("biaslens_read_ids") ?? "[]");
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  });
+  const [savedSearches, setSavedSearches] = useState<SavedSearch[]>(() => {
+    try {
+      const parsed = JSON.parse(readStored("biaslens_saved_searches") ?? "[]");
+      return Array.isArray(parsed) ? (parsed as SavedSearch[]).filter((s) => s && typeof s.id === "string" && typeof s.name === "string") : [];
+    } catch {
+      return [];
+    }
+  });
+  const [savingSearchName, setSavingSearchName] = useState<string | null>(null);
+  const [deletedSearch, setDeletedSearch] = useState<DeletedSearchRecord | null>(null);
+  const [alertPreviewId, setAlertPreviewId] = useState<string | null>(null);
+  const [alertBanner, setAlertBanner] = useState<{ search: SavedSearch; preview: ReturnType<typeof savedSearchAlertPreview> } | null>(null);
+  const [weightOverride, setWeightOverride] = useState<Record<string, number> | null>(null);
   const [savedOnly, setSavedOnly] = useState(false);
   const [hiddenSources, setHiddenSources] = useState<string[]>(() => {
     try {
@@ -155,7 +197,31 @@ export default function App() {
 
   useEffect(() => {
     store("biaslens_saved", JSON.stringify(savedIds));
+    setReadingOrder((prev) => normalizeReadingQueue(savedIds, prev));
+    setReadIds((prev) => prev.filter((id) => savedIds.includes(id)));
   }, [savedIds]);
+
+  useEffect(() => {
+    store("biaslens_reading_order", JSON.stringify(readingOrder));
+  }, [readingOrder]);
+
+  useEffect(() => {
+    store("biaslens_read_ids", JSON.stringify(readIds));
+  }, [readIds]);
+
+  useEffect(() => {
+    store("biaslens_saved_searches", JSON.stringify(savedSearches));
+  }, [savedSearches]);
+
+  // Saved-search in-app alert digest: when an enabled search interval elapses, show one batched preview (PRJ-5985).
+  useEffect(() => {
+    if (!feed) return;
+    const due = dueSavedSearchAlerts(savedSearches, new Date());
+    if (due.length === 0) return;
+    const first = due[0];
+    setAlertBanner({ search: first, preview: savedSearchAlertPreview(first, feed.items) });
+    setSavedSearches((prev) => prev.map((s) => (due.some((d) => d.id === s.id) ? markSavedSearchAlertRun(s) : s)));
+  }, [feed, savedSearches]);
 
   useEffect(() => {
     store("biaslens_hidden_sources", JSON.stringify(hiddenSources));
@@ -239,7 +305,7 @@ export default function App() {
   const presetWeights = (SHARED_PRESETS[preset as keyof typeof SHARED_PRESETS]?.weights ?? {}) as Record<string, number>;
   const sliderState = sliders ?? sliderDefaults(presetWeights);
   const legacyWeights = legacyProfile ? previousProfileWeights(preset) : null;
-  const customWeights = sliders ? slidersToWeights(presetWeights, sliders) : legacyWeights;
+  const customWeights = sliders ? slidersToWeights(presetWeights, sliders) : weightOverride ?? legacyWeights;
 
   const query = useMemo(
     () => buildFeedQuery({ preset, q, topic: topic || undefined, sourceId: sourceId || undefined, minMeme, hideRisky, weights: customWeights, sort: sort || undefined }),
@@ -354,9 +420,58 @@ export default function App() {
     setMinMeme(0);
     setHideRisky(false);
     setSliders(null);
+    setWeightOverride(null);
     setSort("");
     setBeatId(null);
   }, []);
+
+  const applySavedSearch = (s: SavedSearch) => {
+    setPreset(s.preset);
+    setQInput(s.q);
+    setQ(s.q);
+    setTopic(s.topic);
+    setSourceId(s.sourceId);
+    setMinMeme(s.minMeme);
+    setHideRisky(s.hideRisky);
+    setSort(s.sort);
+    setGroupBy(s.groupBy);
+    setChronological(s.chronological);
+    setSliders(null);
+    setWeightOverride(s.weights);
+    setLegacyProfile(false);
+    setBeatId(null);
+  };
+
+  const saveCurrentSearch = () => {
+    const name = (savingSearchName ?? "").trim();
+    if (!name) return;
+    const created = createSavedSearch(name, {
+      preset,
+      q,
+      topic,
+      sourceId,
+      minMeme,
+      hideRisky,
+      sort,
+      groupBy,
+      chronological,
+      weights: customWeights,
+    });
+    setSavedSearches((prev) => [...prev, created]);
+    setSavingSearchName(null);
+  };
+
+  const deleteSavedSearch = (id: string) => {
+    const res = removeSavedSearch(savedSearches, id);
+    if (!res.removed) return;
+    setSavedSearches(res.list);
+    setDeletedSearch(res.removed);
+    setAlertPreviewId((cur) => (cur === id ? null : cur));
+  };
+
+  const toggleSavedRead = (id: string) => {
+    setReadIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
 
   const markCustom = () => {
     if (beatId) setBeatId(null);
@@ -373,6 +488,7 @@ export default function App() {
     setHideRisky(Boolean(beat.hideRisky));
     setSliders(null);
     setLegacyProfile(false);
+    setWeightOverride(null);
   };
 
   const hasFilters = Boolean(q || topic || sourceId || minMeme > 0 || hideRisky || sliders);
@@ -573,6 +689,10 @@ export default function App() {
             savedIds={savedIds}
             searchHistory={searchHistory}
             hiddenSources={hiddenSources}
+            readingOrder={readingOrder}
+            readIds={readIds}
+            onReadingOrder={setReadingOrder}
+            onToggleRead={toggleSavedRead}
             onRemove={removeSavedId}
             onClear={() => setSavedIds([])}
             onImportBundle={(next) => {
@@ -593,6 +713,47 @@ export default function App() {
               />
             )}
             <section className="controls" aria-label="Feed controls">
+              {alertBanner && (
+                <div className="banner banner--alert" role="status">
+                  <strong>Saved search alert — {alertBanner.search.name} ({alertBanner.search.alerts.frequency}):</strong> {alertBanner.preview.summary}
+                  <ul className="saved-search-alert-list">
+                    {alertBanner.preview.topMatches.map((m) => (
+                      <li key={m.clusterId}>
+                        <a href={m.url} target="_blank" rel="noopener noreferrer">
+                          {m.headline}
+                        </a>{" "}
+                        <small>({m.sourceName})</small>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="card__actions">
+                    <button type="button" className="btn btn--ghost" onClick={() => { applySavedSearch(alertBanner.search); setAlertBanner(null); }}>
+                      Apply view
+                    </button>
+                    <button type="button" className="btn btn--ghost" onClick={() => setAlertBanner(null)}>
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              )}
+              {deletedSearch && (
+                <div className="banner" role="status">
+                  Deleted saved view “{deletedSearch.search.name}”.{" "}
+                  <button
+                    type="button"
+                    className="btn btn--ghost"
+                    onClick={() => {
+                      setSavedSearches((prev) => restoreSavedSearch(deletedSearch, prev));
+                      setDeletedSearch(null);
+                    }}
+                  >
+                    Undo delete
+                  </button>
+                  <button type="button" className="btn btn--ghost" onClick={() => setDeletedSearch(null)}>
+                    Dismiss
+                  </button>
+                </div>
+              )}
               <div className="beat-row" role="group" aria-label="Beat presets">
                 <span className="density-row__label">Beats:</span>
                 {BEATS.map((b) => (
@@ -748,6 +909,104 @@ export default function App() {
                   </button>
                 </div>
               </form>
+              <div className="saved-searches" aria-label="Saved views">
+                <div className="saved-searches__row">
+                  <span className="density-row__label">Saved views:</span>
+                  {savedSearches.length === 0 && <span className="panel__meta">None yet — set filters and save the view.</span>}
+                  {savedSearches.map((s) => (
+                    <span key={s.id} className={`saved-search-chip ${alertPreviewId === s.id ? "is-open" : ""}`}>
+                      <button type="button" className="btn btn--ghost" onClick={() => applySavedSearch(s)} title={describeSavedSearch(s)}>
+                        {s.name} {s.alerts.enabled ? `· alert ${s.alerts.frequency}` : ""}
+                      </button>
+                      <button type="button" className="btn btn--ghost" onClick={() => setAlertPreviewId(alertPreviewId === s.id ? null : s.id)} aria-label={`Alert preview for ${s.name}`}>
+                        Alert
+                      </button>
+                      <button type="button" className="btn btn--ghost" onClick={() => deleteSavedSearch(s.id)} aria-label={`Delete saved view ${s.name}`}>
+                        <Icon name="trash" size={14} /> Delete
+                      </button>
+                    </span>
+                  ))}
+                  {savingSearchName === null ? (
+                    <button type="button" className="btn btn--ghost" onClick={() => setSavingSearchName("")}>
+                      <Icon name="plus" size={14} /> Save current view
+                    </button>
+                  ) : (
+                    <span className="saved-search-save">
+                      <input
+                        type="text"
+                        value={savingSearchName}
+                        onChange={(e) => setSavingSearchName(e.target.value)}
+                        placeholder="View name (e.g. UK politics)"
+                        aria-label="Saved view name"
+                        maxLength={60}
+                      />
+                      <button type="button" className="btn btn--primary" onClick={saveCurrentSearch} disabled={!savingSearchName.trim()}>
+                        Save
+                      </button>
+                      <button type="button" className="btn btn--ghost" onClick={() => setSavingSearchName(null)}>
+                        Cancel
+                      </button>
+                    </span>
+                  )}
+                </div>
+                {savedSearches.map((s) => {
+                  if (alertPreviewId !== s.id) return null;
+                  const preview = savedSearchAlertPreview(s, feed?.items ?? []);
+                  return (
+                    <div className="saved-search-preview" key={`preview-${s.id}`} role="region" aria-label={`Alert preview for ${s.name}`}>
+                      <p className="panel__meta">
+                        <strong>{s.name}</strong> · filters: {describeSavedSearch(s)}
+                      </p>
+                      <p>
+                        {preview.summary} Alerts are off by default and stay in this browser (no email/tracking). Alerts appear as a batched in-app reminder when you open BiasLens.
+                      </p>
+                      {preview.topMatches.length > 0 && (
+                        <ul className="saved-search-alert-list">
+                          {preview.topMatches.map((m) => (
+                            <li key={m.clusterId}>{m.headline} <small>({m.sourceName})</small></li>
+                          ))}
+                        </ul>
+                      )}
+                      <div className="card__actions">
+                        <label className="field">
+                          <span>Alert frequency</span>
+                          <select
+                            value={s.alerts.frequency}
+                            onChange={(e) => {
+                              const frequency = e.target.value as AlertFrequency;
+                              setSavedSearches((prev) => prev.map((x) => (x.id === s.id ? setSavedSearchAlert(x, x.alerts.enabled, frequency) : x)));
+                            }}
+                          >
+                            {ALERT_FREQUENCIES.map((f) => (
+                              <option key={f} value={f}>{f === "daily" ? "Daily" : "Weekly"}</option>
+                            ))}
+                          </select>
+                        </label>
+                        {s.alerts.enabled ? (
+                          <button
+                            type="button"
+                            className="btn btn--ghost"
+                            onClick={() => setSavedSearches((prev) => prev.map((x) => (x.id === s.id ? setSavedSearchAlert(x, false) : x)))}
+                          >
+                            <Icon name="close" size={14} /> Turn alert off
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn--primary"
+                            onClick={() => setSavedSearches((prev) => prev.map((x) => (x.id === s.id ? setSavedSearchAlert(x, true) : x)))}
+                          >
+                            <Icon name="check" size={14} /> Enable {s.alerts.frequency} alert
+                          </button>
+                        )}
+                        <button type="button" className="btn btn--ghost" onClick={() => setAlertPreviewId(null)}>
+                          Close preview
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
               <p className="panel__note">
                 Search syntax: <code>source:bbc-news</code> · <code>before:2026-12-28</code> · <code>after:2026-12-28</code> · <code>spectrum:left|centre|right</code>. Search history stays in this browser only (no analytics/tracking).
               </p>
@@ -879,6 +1138,7 @@ export default function App() {
                         value={sliderState[f.id] ?? 0}
                         onChange={(e) => {
                           setSliders({ ...sliderState, [f.id]: Number(e.target.value) });
+                          setWeightOverride(null);
                           markCustom();
                         }}
                       />
@@ -891,6 +1151,7 @@ export default function App() {
                   className="btn btn--ghost"
                   onClick={() => {
                     setSliders(null);
+                    setWeightOverride(null);
                     markCustom();
                   }}
                   disabled={!sliders}

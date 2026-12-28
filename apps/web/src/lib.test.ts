@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PRESETS, PREVIOUS_RANKING_PROFILE, RANKING_CHANGELOG } from "@biaslens/shared";
-import { BEATS, TEXT_SIZE_LABELS, applyPortableImport, biasPlainLabel, biasSpectrumAria, biasToPercent, buildFeedQuery, buildPortableBundle, chronologicalSort, confidenceLabel, diffFeedItems, diversityWarning, findBeat, formatNumber, formatRelativeTime, groupFeedItems, highlightParts, isTextSize, lifecycleLabel, localeDirection, maskOutletName, nextFocusIndex, previousProfileWeights, previewPortableImport, riskTier, slidersToWeights, textSizeStep, type FeedItem } from "./lib";
+import { ALERT_INTERVALS_MS, SAVED_ALERT_THRESHOLDS, applyPortableImport, biasPlainLabel, biasSpectrumAria, biasToPercent, buildFeedQuery, buildPortableBundle, buildSavedChangeDigest, chronologicalSort, confidenceLabel, createSavedSearch, describeSavedSearch, detectSavedItemChanges, diffFeedItems, diversityWarning, dueSavedSearchAlerts, findBeat, formatNumber, formatRelativeTime, groupFeedItems, highlightParts, isTextSize, lifecycleLabel, localeDirection, maskOutletName, markSavedSearchAlertRun, nextFocusIndex, normalizeReadingQueue, previousProfileWeights, previewPortableImport, readingQueueStats, removeSavedSearch, reorderReadingQueue, restoreSavedSearch, riskTier, savedSearchAlertPreview, savedSearchMatchesItems, savedSearchQuery, setSavedSearchAlert, slidersToWeights, snapshotSavedItem, textSizeStep, BEATS, TEXT_SIZE_LABELS, type FeedItem } from "./lib";
 
 describe("reader UI helpers", () => {
   it("maps signed bias to spectrum percent", () => {
@@ -190,6 +190,120 @@ describe("reader UI helpers", () => {
     expect(previousProfileWeights("balanced")!.memeability).toBe(0.15);
     expect(previousProfileWeights("breaking")).toBeNull();
     expect(previousProfileWeights("does-not-exist")).toBeNull();
+  });
+
+  it("maintains reading queue order, reorder and progress stats (PRJ-5993)", () => {
+    expect(normalizeReadingQueue(["a", "b", "c"], ["c", "z", "a", "a"])).toEqual(["c", "a", "b"]);
+    expect(normalizeReadingQueue([], ["a"])).toEqual([]);
+    expect(reorderReadingQueue(["a", "b", "c"], "b", -1)).toEqual(["b", "a", "c"]);
+    expect(reorderReadingQueue(["a", "b", "c"], "b", 1)).toEqual(["a", "c", "b"]);
+    expect(reorderReadingQueue(["a", "b"], "a", -1)).toEqual(["a", "b"]);
+    expect(reorderReadingQueue(["a", "b"], "c", 1)).toEqual(["a", "b"]);
+    const s = readingQueueStats(["a", "b", "c", "d"], ["a", "c"]);
+    expect(s).toEqual({ total: 4, read: 2, unread: 2, percent: 50, estimatedMinutes: 3, resumeId: "b" });
+    expect(readingQueueStats([], [])).toEqual({ total: 0, read: 0, unread: 0, percent: 0, estimatedMinutes: 0, resumeId: null });
+    expect(readingQueueStats(["a"], ["a"]).resumeId).toBeNull();
+  });
+
+  it("saves searches as named views with exact query reproduction and undo (PRJ-5985)", () => {
+    const now = new Date("2026-12-28T12:00:00Z");
+    const input = { preset: "deep-dive", q: "budget", topic: "politics", sourceId: "bbc-news,the-guardian", minMeme: 30, hideRisky: true, sort: "recency", groupBy: "time" as const, chronological: false, weights: { diversity: 0.4 } };
+    const s = createSavedSearch("  UK budget  ", input, now, "ss_test");
+    expect(s.name).toBe("UK budget");
+    expect(s.id).toBe("ss_test");
+    expect(s.alerts).toEqual({ enabled: false, frequency: "daily", lastRunAt: null });
+    const q = savedSearchQuery(s);
+    expect(q).toContain("preset=deep-dive");
+    expect(q).toContain("q=budget");
+    expect(q).toContain("topic=politics");
+    expect(q).toContain("sourceId=bbc-news%2Cthe-guardian");
+    expect(q).toContain("minMeme=30");
+    expect(q).toContain("maxRisk=59");
+    expect(q).toContain("sort=recency");
+    expect(q).toContain("weights=");
+    expect(describeSavedSearch(s)).toContain("UK budget".replace("UK budget", "budget"));
+    expect(describeSavedSearch(s)).toContain("group time");
+    // remove + restore undo
+    const { list, removed } = removeSavedSearch([s], "ss_test");
+    expect(list).toEqual([]);
+    expect(removed!.index).toBe(0);
+    expect(restoreSavedSearch(removed!, list)).toEqual([s]);
+    expect(restoreSavedSearch(removed!, [s])).toEqual([s]); // no duplicate
+    // alert opt-in: off by default; preview before enabling; due after interval
+    expect(dueSavedSearchAlerts([s], new Date(now.getTime() + 2 * ALERT_INTERVALS_MS.daily))).toEqual([]);
+    const enabled = setSavedSearchAlert(s, true, "daily", now);
+    expect(enabled.alerts.enabled).toBe(true);
+    expect(enabled.alerts.lastRunAt).toBe(now.toISOString());
+    expect(dueSavedSearchAlerts([enabled], new Date(now.getTime() + 23 * 3600_000))).toEqual([]);
+    const dueAt = new Date(now.getTime() + 24 * 3600_000);
+    expect(dueSavedSearchAlerts([enabled], dueAt).length).toBe(1);
+    const ran = markSavedSearchAlertRun(enabled, dueAt);
+    expect(dueSavedSearchAlerts([ran], new Date(dueAt.getTime() + 1000))).toEqual([]);
+    expect(setSavedSearchAlert(enabled, false).alerts.enabled).toBe(false);
+  });
+
+  it("previews saved-search alert matches from current feed items (PRJ-5985)", () => {
+    const make = (id: string, headline: string, topic: string, m: number, risk: number, source = "BBC News"): FeedItem => ({
+      rank: 1, clusterId: `cl_${id}`, storyId: `st_${id}`, headline, sourceName: source, url: `https://x.test/${id}`, publishedAt: null,
+      preset: "balanced", composite: 50, scores: { bias: 0, biasConfidence: 0.3, biasSpread: 0, virality: 30, memeability: m, freshness: 80, risk, diversity: 0 },
+      explanation: "", contributions: [], riskAdjustment: { included: true, multiplier: 1 }, computedAt: "", presetVersion: "", weights: {}, memberCount: 1, lifecycle: "developing", topics: [topic],
+      summary: "", confidence: 0.5, bias: { median: 0, min: 0, max: 0, spread: 0, bySource: {} }, otherHeadlines: [], storyScores: null, rights: null, attribution: source,
+    });
+    const items = [make("1", "Budget deal reached", "politics", 80, 10), make("2", "Budget row continues", "politics", 40, 10), make("3", "Budget risk story", "politics", 90, 70), make("4", "Cricket result", "sport", 90, 10)];
+    const now = new Date("2026-12-28T12:00:00Z");
+    const s = setSavedSearchAlert(createSavedSearch("Budget", { preset: "balanced", q: "budget", topic: "politics", sourceId: "", minMeme: 50, hideRisky: true, sort: "", groupBy: "none", chronological: false }, now, "ss_a"), false);
+    expect(savedSearchMatchesItems(s, items).map((i) => i.clusterId)).toEqual(["cl_1"]);
+    const preview = savedSearchAlertPreview(s, items);
+    expect(preview.matchCount).toBe(1);
+    expect(preview.topMatches[0].headline).toBe("Budget deal reached");
+    expect(preview.summary).toContain("1 matching story");
+    const noTopic = { ...s, topic: "" };
+    expect(savedSearchMatchesItems(noTopic, items).map((i) => i.clusterId)).toEqual(["cl_1"]); // item 2 below minMeme, item 3 hidden risk, item 4 no "budget"
+    expect(savedSearchMatchesItems({ ...noTopic, minMeme: 30 }, items).map((i) => i.clusterId)).toEqual(["cl_1", "cl_2"]); // hideRisky still excludes item 3
+  });
+
+  it("detects saved-item changes with explained thresholds and batches digest (PRJ-5997)", () => {
+    const now = new Date("2026-12-28T12:00:00Z");
+    const make = (opts: { headline?: string; sources?: number; memberCount?: number; median?: number; spread?: number } = {}): FeedItem => {
+      const { headline = "Cat mayor", sources = 2, memberCount = 2, median = 0, spread = 10 } = opts;
+      return {
+        rank: 1, clusterId: "cl_cat", storyId: "st_cat", headline, sourceName: "BBC News", url: "https://x.test/cat", publishedAt: null,
+        preset: "balanced", composite: 50, scores: { bias: median, biasConfidence: 0.5, biasSpread: spread, virality: 30, memeability: 70, freshness: 80, risk: 20, diversity: 0 },
+        explanation: "", contributions: [], riskAdjustment: { included: true, multiplier: 1 }, computedAt: "", presetVersion: "", weights: {}, memberCount, lifecycle: "developing", topics: ["weird"],
+        summary: "", confidence: 0.5, bias: { median, min: median, max: median, spread, bySource: {} },
+        otherHeadlines: Array.from({ length: Math.max(0, sources - 1) }, (_, i) => ({ storyId: `st_${i}`, sourceId: `s${i}`, sourceName: `Src ${i}`, headline: "", url: "", publishedAt: null, bias: null })),
+        storyScores: null, rights: null, attribution: "BBC News",
+      };
+    };
+    const base = snapshotSavedItem(make(), now.toISOString());
+    expect(detectSavedItemChanges(undefined, make())).toBeNull();
+    expect(detectSavedItemChanges(base, make(), now.toISOString())).toBeNull();
+    // new outlet
+    const grew = detectSavedItemChanges(base, make({ sources: 3, memberCount: 3 }), now.toISOString())!;
+    expect(grew.changes.map((c) => c.type)).toEqual(["new_source"]);
+    expect(grew.changes[0].summary).toContain("2 → 3");
+    // correction
+    const corrected = detectSavedItemChanges(base, make({ headline: "Cat mayor resigns" }), now.toISOString())!;
+    expect(corrected.changes[0].type).toBe("correction");
+    expect(corrected.changes[0].before).toBe("Cat mayor");
+    expect(corrected.changes[0].after).toBe("Cat mayor resigns");
+    // spectrum shift threshold: 7 below, 8 at/above
+    expect(detectSavedItemChanges(base, make({ median: 7 }))).toBeNull();
+    const shift = detectSavedItemChanges(base, make({ median: -8 }), now.toISOString())!;
+    expect(shift.changes[0].type).toBe("spectrum_shift");
+    expect(shift.changes[0].summary).toContain(String(SAVED_ALERT_THRESHOLDS.spectrumMedianShift));
+    expect(detectSavedItemChanges(base, make({ spread: 24 }))).toBeNull();
+    const spreadShift = detectSavedItemChanges(base, make({ spread: 25 }), now.toISOString())!;
+    expect(spreadShift.changes[0].type).toBe("spectrum_shift");
+    expect(spreadShift.changes[0].summary).toContain("spread");
+    // digest batching + opt-in filter
+    const other = { ...grew, clusterId: "cl_other" };
+    expect(buildSavedChangeDigest([grew, other], [], true).count).toBe(0);
+    const d = buildSavedChangeDigest([grew, other], ["cl_cat"], true);
+    expect(d.count).toBe(1);
+    expect(d.mode).toBe("digest");
+    expect(d.summary).toContain("batched digest");
+    expect(buildSavedChangeDigest([grew, other], ["cl_cat", "cl_other"], false).mode).toBe("individual");
   });
 
   it("normalises custom slider weights", () => {

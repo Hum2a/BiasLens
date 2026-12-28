@@ -1,6 +1,6 @@
 # Reader web polish: SEO, social cards, localisation, keyboard and live river controls
 
-- **Tickets:** PRJ-6230, PRJ-6231, PRJ-6232, PRJ-5941, PRJ-5937, PRJ-5938, PRJ-5940, PRJ-5944, PRJ-5955, PRJ-5971, PRJ-5942, PRJ-5965, PRJ-5962, PRJ-6015, PRJ-6020, PRJ-6229, PRJ-5989, PRJ-5992, PRJ-6021, PRJ-5986, PRJ-5988, PRJ-5998, PRJ-5966, PRJ-6005, PRJ-6011, PRJ-6019
+- **Tickets:** PRJ-6230, PRJ-6231, PRJ-6232, PRJ-5941, PRJ-5937, PRJ-5938, PRJ-5940, PRJ-5944, PRJ-5955, PRJ-5971, PRJ-5942, PRJ-5965, PRJ-5962, PRJ-6015, PRJ-6020, PRJ-6229, PRJ-5989, PRJ-5992, PRJ-6021, PRJ-5986, PRJ-5988, PRJ-5998, PRJ-5966, PRJ-6005, PRJ-6011, PRJ-6019, PRJ-5993, PRJ-5985, PRJ-5997
 - **Status:** v1, 2026-12-28
 
 ## River grouping, chronological purity, anti-bubble warning (PRJ-5942, PRJ-5965, PRJ-5962)
@@ -22,6 +22,9 @@
 - **Attribution badges** (PRJ-6005): distinct shape + text label + border style badges (Agent diamond dashed, Human circle solid, Human-verified shield thick, Imported square dotted); shown on river cards, brief, saved library; legend in onboarding/footer/methodology; test asserts unique shapes/labels.
 - **Iconography** (PRJ-6011): inline 24px/1.75-stroke SVG icon set `icons.tsx` with custom spectrum/cluster/meme glyphs; save/opportunity/risk emoji replaced with icons + text labels; Methodology renders grouped IconGallery; test checks paths/labels/no emoji.
 - **Touch targets & thumb zone** (PRJ-6019): coarse-pointer 44px min targets, no hover-only actions, sticky mobile thumb-bar (River/Saved/Insights/Method) with safe-area padding, gesture alternatives via visible buttons/list views; audit in `docs/design/ICONS_AND_TOUCH.md`.
+- **Reading queue** (PRJ-5993): Saved view shows a prominent Reading queue with progress ring (% read), read/unread counts, estimated minutes (~1.5 min/unread), Resume next unread (opens story + marks read), Up/Down keyboard buttons (persisted `biaslens_reading_order`), Mark read/unread (`biaslens_read_ids`), unread list plus collapsible "Read items" section; queue order and progress survive reload; pure helpers tested (`normalizeReadingQueue`, `reorderReadingQueue`, `readingQueueStats`).
+- **Saved searches with alert opt-in** (PRJ-5985): save current filters/ranking/sort/group/chronology/custom weights as named views (`biaslens_saved_searches`); chips apply exact view (including weights override); saved view query reproduces filters (`savedSearchQuery`, unit tested); Alert preview shows match count + top matches and filters before enabling; alerts off by default, frequency daily/weekly, in-app batched reminder banner when due (persisted `lastRunAt`); delete has Undo.
+- **Saved-item change alerts** (PRJ-5997): local snapshots per saved cluster (`biaslens_saved_snapshots`); opt-in "Alert me" per item (`biaslens_saved_alert_opts`) and batch-digest toggle; triggers new outlet(s), representative headline correction, or lean shift ≥ 8 pts / spread shift ≥ 15 pts; batched digest banner lists changed items with expandable before→after diff and links to story; thresholds explained in UI + helpers tested.
 - **Screen-reader model** (PRJ-6017): cluster compare exposes an `sr-only` narrative summary (outlet/headline/lean or blind-mode state) + accessible caption/header table + spectrum `role=img` descriptions; `aria-describedby` links the summary to the panel.
 
 ## Live river updates, pause and catch-up digest (PRJ-5937, PRJ-5940)
