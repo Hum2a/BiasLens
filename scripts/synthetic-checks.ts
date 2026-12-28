@@ -1,9 +1,10 @@
-/**
+﻿/**
  * Synthetic checks for a deployed BiasLens instance (PRJ-6121):
  * homepage, API health, OpenAPI, feed, search, MCP initialize+tools/list, security.txt, domain/TLS expiry.
  * Usage: npm run synthetic:checks -- --base https://biaslens.humza.website [--json]
  */
-import { DEFAULT_BASE_URL, runSyntheticChecks } from "../packages/cli/src/synthetic";
+import { DEFAULT_BASE_URL } from "../packages/cli/src/cli";
+import { runSyntheticChecks } from "../packages/cli/src/synthetic";
 
 const args = process.argv.slice(2);
 const json = args.includes("--json");
@@ -18,3 +19,4 @@ if (json) {
   console.log(`${result.ok ? "ALL CHECKS PASSED" : "SYNTHETIC CHECKS FAILED"}  base=${result.baseUrl}`);
 }
 process.exit(result.ok ? 0 : 1);
+

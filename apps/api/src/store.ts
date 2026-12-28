@@ -60,6 +60,7 @@ export interface Store {
   saveFeedResult?(feedId: string, result: FeedFetchResult): Promise<void>;
   saveIngestionRun?(run: IngestionRunSummary): Promise<void>;
   listIngestionRuns?(): Promise<IngestionRunSummary[]>;
+  countActiveClaims?(): Promise<number>;
 }
 
 export class MemoryStore implements Store {
@@ -219,5 +220,11 @@ export class MemoryStore implements Store {
 
   async listIngestionRuns(): Promise<IngestionRunSummary[]> {
     return this.ingestionRuns.map((r) => ({ ...r }));
+  }
+
+  async countActiveClaims(): Promise<number> {
+    let n = 0;
+    for (const c of this.claims.values()) if (c.status === "active") n++;
+    return n;
   }
 }

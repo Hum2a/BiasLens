@@ -153,13 +153,12 @@ export class D1Store implements Store {
     return results.map(rowToStory);
   }
 
-  private async clusterFromRow(r: any): Promise<StoryCluster> {
-    const { results } = await this.db.prepare(`SELECT article_id FROM cluster_articles WHERE cluster_id = ? ORDER BY added_at`).bind(r.id).all<{ article_id: string }>();
+  private clusterFromRow(r: any, articleIds: string[]): StoryCluster {
     return {
       id: r.id,
       representativeHeadline: r.representative_headline,
       representativeArticleId: r.representative_article_id,
-      articleIds: results.map((x) => x.article_id),
+      articleIds,
       sourceIds: JSON.parse(r.source_ids_json ?? "[]"),
       firstSeenAt: r.first_seen_at,
       lastSeenAt: r.last_seen_at,
@@ -174,12 +173,27 @@ export class D1Store implements Store {
 
   async getCluster(id: string) {
     const r = await this.db.prepare(`SELECT * FROM story_clusters WHERE id = ?`).bind(id).first<any>();
-    return r ? this.clusterFromRow(r) : undefined;
+    if (!r) return undefined;
+    const { results } = await this.db.prepare(`SELECT article_id FROM cluster_articles WHERE cluster_id = ? ORDER BY added_at`).bind(id).all<{ article_id: string }>();
+    return this.clusterFromRow(r, results.map((x) => x.article_id));
   }
 
   async listClusters() {
+    // Bulk-load cluster members in 2 queries total (avoids N+1 reads on the hot feed path, PRJ-6102).
     const { results } = await this.db.prepare(`SELECT * FROM story_clusters`).all<any>();
-    return Promise.all(results.map((r) => this.clusterFromRow(r)));
+    const { results: links } = await this.db.prepare(`SELECT cluster_id, article_id FROM cluster_articles ORDER BY added_at`).all<{ cluster_id: string; article_id: string }>();
+    const byCluster = new Map<string, string[]>();
+    for (const l of links) {
+      const arr = byCluster.get(l.cluster_id) ?? [];
+      arr.push(l.article_id);
+      byCluster.set(l.cluster_id, arr);
+    }
+    return results.map((r) => this.clusterFromRow(r, byCluster.get(r.id) ?? []));
+  }
+
+  async countActiveClaims() {
+    const r = await this.db.prepare(`SELECT COUNT(*) AS n FROM claims WHERE status = 'active'`).first<{ n: number }>();
+    return Number(r?.n ?? 0);
   }
 
   async getClaim(claimId: string) {
