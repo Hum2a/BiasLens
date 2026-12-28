@@ -142,6 +142,9 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
       "/api/v1/admin/keys/{id}": {
         delete: { tags: ["System"], summary: "Revoke API key by id or prefix (admin scope)", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Revoked", content: json({ type: "object" }) }, "404": errResp } },
       },
+      "/api/v1/admin/keys/{id}/rotate": {
+        post: { tags: ["System"], summary: "Rotate API key with overlap grace window (admin scope; new plaintext returned once)", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: false, content: json({ type: "object", properties: { graceSeconds: { type: "integer", minimum: 0, maximum: 86400, default: 3600 }, expiresInDays: { type: "integer", minimum: 1, maximum: 3650, default: 90 } } }) }, responses: { "201": { description: "Rotated key pair", content: json({ type: "object" }) }, "404": errResp, "409": errResp } },
+      },
       "/api/v1/admin/review": {
         get: { tags: ["System"], summary: "Human review queue: flagged clusters (risk>=60/quarantined/takedown) + unsafe/rejected feedback (admin scope)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Review queue", content: json({ type: "object" }) }, "403": errResp } },
       },

@@ -62,6 +62,8 @@ export interface Store {
   listIngestionRuns?(): Promise<IngestionRunSummary[]>;
   countActiveClaims?(): Promise<number>;
   setClusterLifecycle?(clusterId: string, lifecycle: StoryCluster["lifecycle"]): Promise<void>;
+  getDailyUsage?(agent: string, day: string, metric: string): Promise<number>;
+  incrementDailyUsage?(agent: string, day: string, metric: string): Promise<number>;
 }
 
 export class MemoryStore implements Store {
@@ -74,6 +76,7 @@ export class MemoryStore implements Store {
   private apiKeys = new Map<string, ApiKeyRecord>();
   private feedStates = new Map<string, FeedSyncState>();
   private ingestionRuns: IngestionRunSummary[] = [];
+  private dailyUsage = new Map<string, number>();
 
   constructor(init?: { stories?: Story[]; clusters?: StoryCluster[]; apiKeys?: ApiKeyRecord[] }) {
     if (init?.stories) for (const s of init.stories) this.stories.set(s.id, { ...s });
@@ -233,5 +236,16 @@ export class MemoryStore implements Store {
     const c = this.clusters.get(clusterId);
     if (!c) return;
     this.clusters.set(clusterId, { ...c, lifecycle });
+  }
+
+  async getDailyUsage(agent: string, day: string, metric: string): Promise<number> {
+    return this.dailyUsage.get(`${agent}|${day}|${metric}`) ?? 0;
+  }
+
+  async incrementDailyUsage(agent: string, day: string, metric: string): Promise<number> {
+    const key = `${agent}|${day}|${metric}`;
+    const next = (this.dailyUsage.get(key) ?? 0) + 1;
+    this.dailyUsage.set(key, next);
+    return next;
   }
 }

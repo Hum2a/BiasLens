@@ -1,4 +1,4 @@
-import { Hono, type Context } from "hono";
+﻿import { Hono, type Context } from "hono";
 import { SOURCE_REGISTRY_SEED, corsHeaders, securityHeaders, type SourceRegistry } from "@biaslens/shared";
 import { ApiError, validationError } from "./errors";
 import { authenticateRequest, loadApiKeysFromEnv, type ApiKeyRecord, type AuthContext } from "./auth";
@@ -8,6 +8,7 @@ import { BiasLensService } from "./service";
 import { runIngestion } from "./ingest";
 import { MCP_SERVER_INFO, MCP_TOOLS, handleMcpRequest } from "./mcp";
 import { buildOpenApi } from "./openapi";
+import { TokenBucketLimiter } from "./rate-limit";
 import type { Store } from "./store";
 
 export interface CreateAppOptions {
@@ -19,25 +20,6 @@ export interface CreateAppOptions {
   deepLinkBase?: string;
   /** Optional fetcher override for tests (mock network). */
   ingestionFetcher?: SafeFetcher;
-}
-
-const rateBuckets = new Map<string, { count: number; resetAt: number }>();
-
-function checkRate(c: Context, auth: AuthContext | null, bucket: string, limit: number) {
-  if (c.env && (c.env as Record<string, string>).RATE_LIMIT_DISABLED === "1") return;
-  const who = auth?.agent ?? c.req.header("x-forwarded-for") ?? "anon";
-  const key = `${bucket}:${who}`;
-  const now = Date.now();
-  const cur = rateBuckets.get(key);
-  if (!cur || cur.resetAt <= now) {
-    rateBuckets.set(key, { count: 1, resetAt: now + 60_000 });
-    return;
-  }
-  cur.count++;
-  if (cur.count > limit) {
-    const retryAfter = Math.max(1, Math.ceil((cur.resetAt - now) / 1000));
-    throw new ApiError(429, "RATE_LIMITED", `Rate limit exceeded for ${bucket}`, { hint: `Retry after ${retryAfter}s`, retryable: true, retryAfter });
-  }
 }
 
 /** ETag + Cache-Control responder for public GET reads (PRJ-5853). Supports If-None-Match -> 304. */
@@ -137,6 +119,24 @@ export function createApp(opts: CreateAppOptions) {
     return authenticateRequest(c, lookup, service.now());
   }
 
+  // Per-agent/IP token-bucket rate limits (PRJ-5861). Capacities are requests/minute; configurable via env for ops/tests.
+  const limiter = new TokenBucketLimiter();
+  function rateLimit(c: Context, auth: AuthContext | null, bucket: string, defaultPerMinute: number) {
+    if (env.RATE_LIMIT_DISABLED === "1") return;
+    const envName = `RATE_LIMIT_${bucket.toUpperCase()}_PER_MIN`;
+    const override = Number(env[envName] ?? "");
+    const limit = Number.isFinite(override) && override > 0 ? override : defaultPerMinute;
+    const who = auth?.agent ?? c.req.header("x-forwarded-for") ?? "anon";
+    const decision = limiter.consume(bucket, who, { capacity: limit, refillPerSecond: limit / 60 });
+    if (!decision.allowed) {
+      throw new ApiError(429, "RATE_LIMITED", `Rate limit exceeded for ${bucket} (${limit}/min)`, {
+        hint: `Retry after ${decision.retryAfterSeconds}s`,
+        retryable: true,
+        retryAfter: decision.retryAfterSeconds,
+      });
+    }
+  }
+
   // ---------- System ----------
   app.get("/api/v1/health", async (c) => sendCached(c, await service.health(), { maxAge: 10, swr: 30 }));
   app.get("/api/v1/status", async (c) => sendCached(c, await service.health(), { maxAge: 10, swr: 30 }));
@@ -153,7 +153,7 @@ export function createApp(opts: CreateAppOptions) {
   const legalContact = env.LEGAL_CONTACT ?? "biaslens@humza.website";
   const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] as string);
   app.get("/bot", (c) =>
-    c.html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BiasLensBot — crawler information</title></head><body style="font-family:system-ui;max-width:44rem;margin:3rem auto;padding:0 1rem;line-height:1.5"><h1>BiasLensBot</h1><p><strong>User-Agent:</strong> BiasLensBot/1.0 (+https://biaslens.humza.website/bot)</p><p>BiasLensBot fetches only public RSS/Atom feeds and official news APIs listed in the BiasLens source registry. It respects robots.txt, rate limits, and conditional GET. It never fetches article pages, paywalled content, login walls, or publisher images.</p><p>Contact: <a href="mailto:${escapeHtml(legalContact)}">${escapeHtml(legalContact)}</a> (see docs/ops/BOT_CONTACT.md).</p></body></html>`),
+    c.html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BiasLensBot â€” crawler information</title></head><body style="font-family:system-ui;max-width:44rem;margin:3rem auto;padding:0 1rem;line-height:1.5"><h1>BiasLensBot</h1><p><strong>User-Agent:</strong> BiasLensBot/1.0 (+https://biaslens.humza.website/bot)</p><p>BiasLensBot fetches only public RSS/Atom feeds and official news APIs listed in the BiasLens source registry. It respects robots.txt, rate limits, and conditional GET. It never fetches article pages, paywalled content, login walls, or publisher images.</p><p>Contact: <a href="mailto:${escapeHtml(legalContact)}">${escapeHtml(legalContact)}</a> (see docs/ops/BOT_CONTACT.md).</p></body></html>`),
   );
   app.get("/security.txt", (c) => c.text(`Contact: mailto:${legalContact}\nPreferred-Languages: en\nCanonical: https://biaslens.humza.website/.well-known/security.txt\nPolicy: https://github.com/Hum2a/BiasLens/blob/master/SECURITY.md\n`, 200, { "Content-Type": "text/plain; charset=utf-8" }));
   app.get("/.well-known/security.txt", (c) => c.redirect("/security.txt", 301));
@@ -202,7 +202,7 @@ export function createApp(opts: CreateAppOptions) {
   });
 
   app.post("/api/v1/captions/validate", async (c) => {
-    checkRate(c, null, "captions", 120);
+    rateLimit(c, null, "captions", 120);
     return c.json(await service.validateCaption(await readJson(c)));
   });
 
@@ -210,7 +210,7 @@ export function createApp(opts: CreateAppOptions) {
   async function claimHandler(c: Context, id: string) {
     const auth = await authOf(c);
     if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Claiming requires an API key");
-    checkRate(c, auth, "claim", 30);
+    rateLimit(c, auth, "claim", 30);
     const body = await readJson(c);
     const idem = c.req.header("idempotency-key") ?? null;
     return c.json(await service.claimStory(id, body, auth, idem));
@@ -222,7 +222,7 @@ export function createApp(opts: CreateAppOptions) {
   app.post("/api/v1/claims/batch", async (c) => {
     const auth = await authOf(c);
     if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Batch claiming requires an API key");
-    checkRate(c, auth, "claim", 30);
+    rateLimit(c, auth, "claim", 30);
     const body = await readJson(c);
     return c.json(await service.claimStoriesBatch(body, auth, c.req.header("idempotency-key") ?? null));
   });
@@ -247,7 +247,7 @@ export function createApp(opts: CreateAppOptions) {
   app.post("/api/v1/feedback", async (c) => {
     const auth = await authOf(c);
     if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Feedback requires an API key");
-    checkRate(c, auth, "feedback", 60);
+    rateLimit(c, auth, "feedback", 60);
     const body = await readJson(c);
     return c.json(await service.submitFeedback(body, auth, c.req.header("idempotency-key") ?? null));
   });
@@ -255,7 +255,7 @@ export function createApp(opts: CreateAppOptions) {
   app.post("/api/v1/stories/:id/report", async (c) => {
     const auth = await authOf(c);
     if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Reporting requires an API key");
-    checkRate(c, auth, "feedback", 60);
+    rateLimit(c, auth, "feedback", 60);
     const body = (await readJson(c)) as Record<string, unknown>;
     return c.json(await service.reportStoryIssue({ storyId: c.req.param("id"), issue: typeof body.issue === "string" ? body.issue : undefined, note: typeof body.note === "string" ? body.note : undefined }, auth, c.req.header("idempotency-key") ?? null));
   });
@@ -264,7 +264,7 @@ export function createApp(opts: CreateAppOptions) {
   app.post("/api/v1/handoff", async (c) => {
     const auth = await authOf(c);
     if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Handoff requires an API key");
-    checkRate(c, auth, "handoff", 30);
+    rateLimit(c, auth, "handoff", 30);
     const body = await readJson(c);
     return c.json(await service.createHandoff(body, auth, c.req.header("idempotency-key") ?? null));
   });
@@ -301,6 +301,11 @@ export function createApp(opts: CreateAppOptions) {
   app.delete("/api/v1/admin/keys/:id", async (c) => {
     const auth = await authOf(c);
     return c.json(await service.revokeApiKey(c.req.param("id"), auth));
+  });
+  app.post("/api/v1/admin/keys/:id/rotate", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(await service.rotateApiKey(c.req.param("id"), body, auth), 201);
   });
 
   app.get("/api/v1/admin/review", async (c) => {
@@ -390,3 +395,4 @@ pick_for_meme, search_stories, get_story, rank_stories, meme_brief, claim_story 
 - Errors are structured: \`{ "error": { "code", "detail", "hint", "retryable" } }\`.
 `;
 }
+

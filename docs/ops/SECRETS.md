@@ -26,10 +26,12 @@
 
 ## Rotation runbook
 
-1. Issue new key record (same agent, new prefix/hash) and store alongside old in `API_KEYS_JSON`/`api_keys` (overlap window).
-2. Share new plaintext via secure channel/secret manager; update agent env.
-3. Verify new key works (`GET /api/v1/claims/mine` etc.).
-4. Revoke old key (`revokedAt` or remove record); confirm 401.
+**Overlap rotation API (PRJ-5860):** `POST /api/v1/admin/keys/:id/rotate` with `{ "graceSeconds": 3600, "expiresInDays": 90 }` (admin scope) creates a new key for the same agent/scopes, returns the new plaintext once, and keeps the old key valid only until `validUntil` (`now + graceSeconds`, capped at its existing expiry). `graceSeconds: 0` revokes the old key immediately. Rotating a revoked key returns 409; unknown key 404.
+
+1. Issue/rotate key: store new plaintext via secure channel/secret manager only; record returned `new.id`/`prefix`.
+2. Verify new key works (`GET /api/v1/claims/mine`); old key still works during grace window.
+3. After grace ends old key returns 401 automatically; confirm with a test call.
+4. Emergency revocation: `DELETE /api/v1/admin/keys/:id` (or `graceSeconds: 0` rotation) → 401 immediately; audit/rotate co-located secrets.
 5. Revoke a leaked key immediately: set `revokedAt` (or delete row) → 401; rotate any co-located secrets; audit `fetch_attempts`/logs for misuse; record incident.
 
 ## Compromise steps

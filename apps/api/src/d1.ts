@@ -200,6 +200,18 @@ export class D1Store implements Store {
     await this.db.prepare(`UPDATE story_clusters SET lifecycle = ?, updated_at = ? WHERE id = ?`).bind(lifecycle, new Date().toISOString(), clusterId).run();
   }
 
+  async getDailyUsage(agent: string, day: string, metric: string) {
+    const r = await this.db.prepare(`SELECT count FROM daily_usage WHERE agent = ? AND day = ? AND metric = ?`).bind(agent, day, metric).first<{ count: number }>();
+    return Number(r?.count ?? 0);
+  }
+
+  async incrementDailyUsage(agent: string, day: string, metric: string) {
+    const now = new Date().toISOString();
+    await this.db.prepare(`INSERT OR IGNORE INTO daily_usage (agent, day, metric, count, updated_at) VALUES (?,?,?,0,?)`).bind(agent, day, metric, now).run();
+    await this.db.prepare(`UPDATE daily_usage SET count = count + 1, updated_at = ? WHERE agent = ? AND day = ? AND metric = ?`).bind(now, agent, day, metric).run();
+    return this.getDailyUsage(agent, day, metric);
+  }
+
   async getClaim(claimId: string) {
     const r = await this.db.prepare(`SELECT * FROM claims WHERE claim_id = ?`).bind(claimId).first<any>();
     return r ? rowToClaim(r) : undefined;
