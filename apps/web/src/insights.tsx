@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { FeedItem } from "./lib";
+import { Icon } from "./icons";
 import {
   CHART_META,
   OPPORTUNITY_THRESHOLDS,
@@ -504,7 +505,18 @@ export function Insights({ items, generatedAt, onQueue, onBack }: { items: FeedI
               return (
                 <li key={p.clusterId}>
                   <span>
-                    {p.opportunity ? "★ Opportunity" : p.flagged ? "⚠ Risk-flagged" : "·"} <strong>{p.headline}</strong> — spread {p.spread}, meme {p.memeability}, risk {p.risk}
+                    {p.opportunity ? (
+                      <span className="viz-opp-tag viz-opp-tag--go">
+                        <Icon name="sparkles" size={14} /> Opportunity
+                      </span>
+                    ) : p.flagged ? (
+                      <span className="viz-opp-tag viz-opp-tag--risk">
+                        <Icon name="alert" size={14} /> Risk-flagged
+                      </span>
+                    ) : (
+                      <span className="viz-opp-tag">Candidate</span>
+                    )}{" "}
+                    <strong>{p.headline}</strong> — spread {p.spread}, meme {p.memeability}, risk {p.risk}
                   </span>
                   {item && (
                     <button type="button" className="btn btn--ghost" onClick={() => onQueue(item)}>

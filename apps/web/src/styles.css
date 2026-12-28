@@ -467,6 +467,194 @@ select {
   font-family: var(--font-mono);
   font-size: 0.78rem;
 }
+/* Icon system (PRJ-6011) */
+.icon {
+  display: inline-block;
+  vertical-align: -0.18em;
+  flex: none;
+}
+.icon-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0.5rem 0 1rem;
+}
+.icon-gallery__group h4 {
+  margin: 0.3rem 0;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+.icon-gallery__group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.icon-gallery__group li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 0.3rem 0.55rem;
+  background: var(--paper);
+  font-size: 0.8rem;
+}
+.icon-gallery__tile {
+  display: inline-flex;
+  width: 2rem;
+  height: 2rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: var(--paper-sunken);
+  color: var(--ink);
+}
+.icon-gallery__group code {
+  font-size: 0.7rem;
+  color: var(--ink-faint);
+}
+/* Attribution badges (PRJ-6005): shape + text label, works in greyscale */
+.attr-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  padding: 0.1rem 0.5rem 0.1rem 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+  background: var(--paper-raised);
+  white-space: nowrap;
+}
+.attr-badge__shape {
+  color: var(--ink-soft);
+}
+.attr-badge--agent {
+  border-style: dashed;
+}
+.attr-badge--human-verified {
+  border-width: 2px;
+}
+.attr-badge--imported {
+  border-style: dotted;
+}
+.attr-badge--human {
+  border-style: solid;
+}
+.attr-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.8rem;
+  align-items: center;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+  margin: 0.5rem 0;
+}
+.attr-legend--compact {
+  font-size: 0.75rem;
+  gap: 0.3rem 0.55rem;
+}
+.attr-legend__title {
+  font-weight: 600;
+}
+.attr-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.attr-legend__desc {
+  color: var(--ink-faint);
+  font-size: 0.75rem;
+}
+.viz-opp-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+.viz-opp-tag--risk {
+  color: var(--warn);
+}
+.viz-opp-tag--go {
+  color: var(--accent);
+}
+/* Touch targets + thumb-zone bar (PRJ-6019) */
+.thumb-bar {
+  display: none;
+}
+@media (pointer: coarse) {
+  .btn,
+  .beat-btn,
+  .nav-btn,
+  .seg-btn,
+  .link-btn,
+  input[type="search"],
+  input[type="text"],
+  select,
+  button,
+  a.btn,
+  summary {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .btn,
+  .beat-btn,
+  .nav-btn,
+  .seg-btn {
+    padding: 0.5rem 0.85rem;
+  }
+  input[type="range"] {
+    min-height: 44px;
+  }
+  .card__actions {
+    gap: 0.5rem;
+  }
+  .site-nav {
+    gap: 0.35rem;
+  }
+}
+@media (max-width: 640px) {
+  /* Primary actions stay in the thumb zone on tall phones; labelled icons, not hover-only. */
+  .thumb-bar {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.25rem;
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    background: var(--paper-raised);
+    border-top: 1px solid var(--line);
+    padding: 0.3rem 0.35rem calc(0.3rem + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -4px 14px rgba(20, 20, 25, 0.08);
+  }
+  .thumb-bar button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
+    min-height: 48px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink-soft);
+    font-size: 0.72rem;
+    font-weight: 600;
+  }
+  .thumb-bar button.is-active {
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  }
+  .site-footer {
+    padding-bottom: 4.5rem;
+  }
+}
 .search-hit {
   background: var(--accent-soft);
   color: var(--ink);

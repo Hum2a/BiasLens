@@ -31,6 +31,8 @@ import {
 } from "./lib";
 import { BriefDrawer, ClusterCompare, Methodology, Onboarding, RiverCard, SavedLibrary, SourceHealth } from "./components";
 import { Insights } from "./insights";
+import { AttributionLegend } from "./badges";
+import { Icon } from "./icons";
 
 const TOPICS = ["politics", "world", "business", "tech", "science", "sport", "culture", "weird", "general"];
 const ONBOARD_KEY = "biaslens_onboarding_seen";
@@ -1130,7 +1132,23 @@ export default function App() {
         )}
       </main>
 
+      <nav className="thumb-bar" aria-label="Quick navigation (thumb zone)">
+        <button type="button" className={view === "river" ? "is-active" : ""} onClick={() => setView("river")} aria-current={view === "river" ? "page" : undefined}>
+          <Icon name="pulse" size={18} /> River
+        </button>
+        <button type="button" className={view === "saved" ? "is-active" : ""} onClick={() => setView("saved")} aria-current={view === "saved" ? "page" : undefined}>
+          <Icon name="bookmark" size={18} /> Saved
+        </button>
+        <button type="button" className={view === "insights" ? "is-active" : ""} onClick={() => setView("insights")} aria-current={view === "insights" ? "page" : undefined}>
+          <Icon name="grid" size={18} /> Insights
+        </button>
+        <button type="button" className={view === "methodology" ? "is-active" : ""} onClick={() => setView("methodology")} aria-current={view === "methodology" ? "page" : undefined}>
+          <Icon name="info" size={18} /> Method
+        </button>
+      </nav>
+
       <footer className="site-footer">
+        <AttributionLegend compact />
         <p>
           BiasLens v1 · metadata-only headlines + links · scores are explainable estimates, not verdicts ·{" "}
           <button type="button" className="link-btn" onClick={() => setView("methodology")}>
