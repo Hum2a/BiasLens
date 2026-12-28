@@ -42,6 +42,18 @@ export interface FeedItem {
   attribution: string;
 }
 
+export interface RecoverySuggestion {
+  clusterId: string | null;
+  storyId: string;
+  headline: string;
+  sourceName: string;
+}
+
+export interface FeedRecovery {
+  suggestions: RecoverySuggestion[];
+  fallbackRecent?: boolean;
+}
+
 export interface FeedResponse {
   preset: string;
   weights: Record<string, number>;
@@ -49,6 +61,7 @@ export interface FeedResponse {
   generatedAt: string;
   excludedCount: number;
   items: FeedItem[];
+  recovery?: FeedRecovery;
 }
 
 export interface HealthResponse {
@@ -243,6 +256,26 @@ export function diffFeedItems(current: FeedItem[], next: FeedItem[]): FeedDiff {
 /** Blind comparison label for an outlet in the compare table (PRJ-5955). */
 export function maskOutletName(index: number): string {
   return `Outlet ${String.fromCharCode(65 + (index % 26))}`;
+}
+
+/** Text size preference steps (PRJ-6021); root font-size scales in CSS, rem layout reflows. */
+export const TEXT_SIZES = ["normal", "large", "xlarge", "xxlarge"] as const;
+export type TextSize = (typeof TEXT_SIZES)[number];
+export const TEXT_SIZE_LABELS: Record<TextSize, string> = {
+  normal: "100%",
+  large: "112.5%",
+  xlarge: "125%",
+  xxlarge: "150%",
+};
+
+export function isTextSize(v: string | null | undefined): v is TextSize {
+  return typeof v === "string" && (TEXT_SIZES as readonly string[]).includes(v);
+}
+
+/** Step text size up (+1) or down (-1), clamped to the allowed steps. */
+export function textSizeStep(current: TextSize, dir: 1 | -1): TextSize {
+  const i = TEXT_SIZES.indexOf(current);
+  return TEXT_SIZES[Math.max(0, Math.min(TEXT_SIZES.length - 1, i + dir))];
 }
 
 export const GROUP_BY_MODES = ["none", "time", "cluster", "source", "topic"] as const;

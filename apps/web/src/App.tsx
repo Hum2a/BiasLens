@@ -5,7 +5,10 @@ import {
   GROUP_BY_MODES,
   PRESETS,
   SLIDER_FACTORS,
+  TEXT_SIZE_LABELS,
   buildFeedQuery,
+  isTextSize,
+  textSizeStep,
   chronologicalSort,
   diffFeedItems,
   diversityWarning,
@@ -20,8 +23,9 @@ import {
   type GroupByMode,
   type HealthResponse,
   type RiverDensity,
+  type TextSize,
 } from "./lib";
-import { BriefDrawer, ClusterCompare, Methodology, Onboarding, RiverCard, SourceHealth } from "./components";
+import { BriefDrawer, ClusterCompare, Methodology, Onboarding, RiverCard, SavedLibrary, SourceHealth } from "./components";
 
 const TOPICS = ["politics", "world", "business", "tech", "science", "sport", "culture", "weird", "general"];
 const ONBOARD_KEY = "biaslens_onboarding_seen";
@@ -46,10 +50,14 @@ function store(key: string, value: string) {
 }
 
 export default function App() {
-  const [view, setView] = useState<"river" | "methodology" | "sources">("river");
+  const [view, setView] = useState<"river" | "methodology" | "sources" | "saved">("river");
   const [theme, setTheme] = useState<Theme>(() => {
     const t = readStored(THEME_KEY);
     return t === "light" || t === "dark" ? t : "auto";
+  });
+  const [textSize, setTextSize] = useState<TextSize>(() => {
+    const t = readStored("biaslens_text_size");
+    return isTextSize(t) ? t : "normal";
   });
   const [showOnboarding, setShowOnboarding] = useState<boolean>(() => readStored(ONBOARD_KEY) !== "1");
 
@@ -153,6 +161,11 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
     store(THEME_KEY, theme);
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.dataset.textSize = textSize;
+    store("biaslens_text_size", textSize);
+  }, [textSize]);
 
   useEffect(() => {
     const lang = typeof navigator !== "undefined" && navigator.language ? navigator.language : "en";
@@ -380,6 +393,10 @@ export default function App() {
       /* user cancelled share or clipboard unavailable */
     }
   };
+  const removeSavedId = (id: string) => {
+    setSavedIds((prev) => prev.filter((x) => x !== id));
+  };
+
   const hideSource = (item: FeedItem) => {
     setHiddenSources((prev) => (prev.includes(item.sourceName) ? prev : [...prev, item.sourceName]));
   };
@@ -423,9 +440,35 @@ export default function App() {
             <button type="button" className={`nav-btn ${view === "methodology" ? "is-active" : ""}`} onClick={() => setView("methodology")} aria-current={view === "methodology" ? "page" : undefined}>
               Methodology
             </button>
+            <button type="button" className={`nav-btn ${view === "saved" ? "is-active" : ""}`} onClick={() => setView("saved")} aria-current={view === "saved" ? "page" : undefined}>
+              Saved{savedIds.length > 0 ? ` (${savedIds.length})` : ""}
+            </button>
             <button type="button" className={`nav-btn ${view === "sources" ? "is-active" : ""}`} onClick={() => setView("sources")} aria-current={view === "sources" ? "page" : undefined}>
               Source health
             </button>
+            <span className="text-size-control" role="group" aria-label="Text size">
+              <button
+                type="button"
+                className="btn btn--ghost btn--icon"
+                onClick={() => setTextSize((s) => textSizeStep(s, -1))}
+                disabled={textSize === "normal"}
+                aria-label="Decrease text size"
+              >
+                A−
+              </button>
+              <span className="text-size-label" aria-live="polite" aria-label={`Text size ${TEXT_SIZE_LABELS[textSize]}`}>
+                {TEXT_SIZE_LABELS[textSize]}
+              </span>
+              <button
+                type="button"
+                className="btn btn--ghost btn--icon"
+                onClick={() => setTextSize((s) => textSizeStep(s, 1))}
+                disabled={textSize === "xxlarge"}
+                aria-label="Increase text size"
+              >
+                A+
+              </button>
+            </span>
             <button
               type="button"
               className="btn btn--ghost"
@@ -462,6 +505,14 @@ export default function App() {
           <Methodology onBack={() => setView("river")} />
         ) : view === "sources" ? (
           <SourceHealth onBack={() => setView("river")} />
+        ) : view === "saved" ? (
+          <SavedLibrary
+            savedIds={savedIds}
+            onRemove={removeSavedId}
+            onClear={() => setSavedIds([])}
+            onImport={(ids) => setSavedIds((prev) => [...new Set([...prev, ...ids])])}
+            onBack={() => setView("river")}
+          />
         ) : (
           <>
             {showOnboarding && (
@@ -767,6 +818,39 @@ export default function App() {
                           ? "Try a broader search, another preset, or clear the filters."
                           : "No active stories are available right now. Fresh headlines appear after the next ingestion run."}
                     </p>
+                    {feed.recovery && feed.recovery.suggestions.length > 0 && (
+                      <div className="recovery-box" role="region" aria-label="Suggested searches">
+                        <p className="panel__meta">
+                          {hasFilters
+                            ? feed.recovery.fallbackRecent
+                              ? "No close matches — try one of these recent stories:"
+                              : "Did you mean one of these?"
+                            : "Recent stories:"}
+                        </p>
+                        <div className="recovery-box__actions">
+                          {feed.recovery.suggestions.map((s) => (
+                            <button
+                              key={s.storyId}
+                              type="button"
+                              className="btn btn--ghost"
+                              onClick={() => {
+                                const word = s.headline.split(/\s+/)[0]?.replace(/[^A-Za-z0-9]/g, "") ?? "";
+                                if (word.length >= 2) {
+                                  setQInput(word);
+                                  setQ(word);
+                                  rememberSearch(word);
+                                }
+                              }}
+                            >
+                              {s.headline}{" "}
+                              <small>
+                                ({s.sourceName})
+                              </small>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <div className="card__actions">
                       {feed.items.length > 0 && (savedOnly || hiddenSources.length > 0) && (
                         <button

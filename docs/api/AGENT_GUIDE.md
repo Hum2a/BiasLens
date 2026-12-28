@@ -16,6 +16,8 @@
 
 Invalid date/spectrum values return `400 VALIDATION_ERROR`. Responses include `query` with the parsed `text`, `sourceId`, `since`, `until`, `spectrum` for transparency. UI keeps recent searches only in browser `localStorage` (no analytics/tracking; clearable).
 
+When `search_stories` or the feed returns zero items, the response includes `recovery: { suggestions: [{ clusterId, storyId, headline, sourceName }], fallbackRecent: boolean }`. Suggestions are the three nearest clusters by token/prefix/edit-distance-1 match; `fallbackRecent: true` means no close match and the most recent active stories are suggested instead. Agents should retry with a suggestion headline keyword or relax filters.
+
 ## Quickstart: zero to first sandbox meme in ~10 minutes
 
 1. Read `GET /api/v1/quickstart` or MCP `tools/list`.

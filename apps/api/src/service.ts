@@ -257,6 +257,70 @@ export class BiasLensService {
     return { filters, parsed };
   }
 
+  /** Simple zero-results recovery (PRJ-5989): nearest clusters by prefix/token/typo similarity, fallback recent. */
+  private computeRecovery(qText: string, clusters: StoryCluster[], stories: Story[]) {
+    const storyById = new Map(stories.map((s) => [s.id, s]));
+    const words = [...new Set((qText || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length >= 2))];
+    const editLe1 = (a: string, b: string): boolean => {
+      if (Math.abs(a.length - b.length) > 1) return false;
+      let i = 0;
+      let j = 0;
+      let edits = 0;
+      while (i < a.length && j < b.length) {
+        if (a[i] === b[j]) {
+          i++;
+          j++;
+        } else {
+          edits++;
+          if (edits > 1) return false;
+          if (a.length > b.length) i++;
+          else if (b.length > a.length) j++;
+          else {
+            i++;
+            j++;
+          }
+        }
+      }
+      return edits + (a.length - i) + (b.length - j) <= 1;
+    };
+    const active = clusters.filter((c) => c.lifecycle !== "takedown" && c.lifecycle !== "quarantined" && c.lifecycle !== "archived");
+    const scored = active
+      .map((c) => {
+        const rep = storyById.get(c.representativeArticleId);
+        if (!rep) return null;
+        const hayWords = [...new Set(`${rep.title} ${rep.excerpt ?? ""} ${c.topics.join(" ")}`.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean))];
+        let score = 0;
+        for (const qw of words) {
+          let best = 0;
+          for (const hw of hayWords) {
+            if (hw === qw) best = Math.max(best, 3);
+            else if (hw.startsWith(qw) || qw.startsWith(hw)) best = Math.max(best, 2);
+            else if (qw.length >= 4 && hw.length >= 4 && editLe1(qw, hw)) best = Math.max(best, 1);
+          }
+          score += best;
+        }
+        return { c, rep, score };
+      })
+      .filter((x): x is { c: StoryCluster; rep: Story; score: number } => Boolean(x) && (x as { score: number }).score > 0)
+      .sort((a, b) => b.score - a.score || b.c.lastSeenAt.localeCompare(a.c.lastSeenAt) || a.c.id.localeCompare(b.c.id))
+      .slice(0, 3);
+    const chosen =
+      scored.length > 0
+        ? scored.map((x) => x.rep)
+        : [...active]
+            .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt) || a.id.localeCompare(b.id))
+            .slice(0, 3)
+            .map((c) => storyById.get(c.representativeArticleId))
+            .filter((s): s is Story => Boolean(s));
+    return {
+      suggestions: chosen.map((rep) => {
+        const c = active.find((x) => x.representativeArticleId === rep.id);
+        return { clusterId: c?.id ?? rep.clusterId ?? null, storyId: rep.id, headline: rep.title, sourceName: this.sourceName(rep.sourceId) };
+      }),
+      fallbackRecent: scored.length === 0,
+    };
+  }
+
   async searchStories(raw: unknown, _auth: AuthContext | null = null) {
     const q = this.parse(SearchQuerySchema, raw);
     const mode: Mode = q.mode ?? "compact";
@@ -312,13 +376,15 @@ export class BiasLensService {
       });
     }
     const nextOffset = offset + pageIds.length;
-    return {
+    const response: Record<string, unknown> = {
       items,
       total,
       limit,
       nextCursor: nextOffset < total ? this.encodeCursor(nextOffset) : null,
       query: { text: parsedQuery.text, ...(parsedQuery.sourceId ? { sourceId: parsedQuery.sourceId } : {}), ...(parsedQuery.since ? { since: parsedQuery.since } : {}), ...(parsedQuery.until ? { until: parsedQuery.until } : {}), ...(parsedQuery.spectrum ? { spectrum: parsedQuery.spectrum } : {}), ...(parsedQuery.minBias !== undefined ? { minBias: parsedQuery.minBias } : {}), ...(parsedQuery.maxBias !== undefined ? { maxBias: parsedQuery.maxBias } : {}) },
     };
+    if (items.length === 0) response.recovery = this.computeRecovery(parsedQuery.text, clusters, allStories);
+    return response;
   }
 
   async getStory(id: string, raw: { mode?: Mode } = {}) {
@@ -787,7 +853,7 @@ export class BiasLensService {
         attribution: story?.rights.attributionText ?? this.sourceName(story?.sourceId ?? ""),
       });
     }
-    return {
+    const response: Record<string, unknown> = {
       preset,
       weights: ranked.ranked.weights,
       presetVersion: ranked.ranked.presetVersion,
@@ -796,6 +862,8 @@ export class BiasLensService {
       query: { text: parsedQuery.text, ...(parsedQuery.sourceId ? { sourceId: parsedQuery.sourceId } : {}), ...(parsedQuery.since ? { since: parsedQuery.since } : {}), ...(parsedQuery.until ? { until: parsedQuery.until } : {}), ...(parsedQuery.spectrum ? { spectrum: parsedQuery.spectrum } : {}) },
       items,
     };
+    if (items.length === 0) response.recovery = this.computeRecovery(parsedQuery.text, ranked.clusters, ranked.stories); // ranked = rankInternal result (has clusters/stories)
+    return response;
   }
 
   /** Bulk get_stories (PRJ-5854): returns per-id dossiers, errors isolated per id (max 50). */

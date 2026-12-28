@@ -497,6 +497,170 @@ export function Onboarding({ onDismiss }: { onDismiss: () => void }) {
   );
 }
 
+export function SavedLibrary({
+  savedIds,
+  onRemove,
+  onClear,
+  onImport,
+  onBack,
+}: {
+  savedIds: string[];
+  onRemove: (id: string) => void;
+  onClear: () => void;
+  onImport: (ids: string[]) => void;
+  onBack: () => void;
+}) {
+  const [items, setItems] = useState<any[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (savedIds.length === 0) {
+      setItems([]);
+      setError(null);
+      return;
+    }
+    let cancelled = false;
+    setError(null);
+    fetch("/api/v1/stories/batch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: savedIds, mode: "compact" }) })
+      .then(async (r) => {
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.detail ?? `Request failed (${r.status})`);
+        return j;
+      })
+      .then((j) => {
+        if (!cancelled) setItems(j.items ?? []);
+      })
+      .catch((e) => {
+        if (!cancelled) setError((e as Error).message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [savedIds]);
+
+  const download = (name: string, text: string, type: string) => {
+    const blob = new Blob([text], { type });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  const exportJson = () => download("biaslens-saved.json", JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), savedClusterIds: savedIds }, null, 2), "application/json");
+  const exportMarkdown = () => {
+    const lines = ["# BiasLens saved headlines", "", ...(items ?? []).filter((x) => x.ok && x.story).map((x) => `- [${x.story.title}](${x.story.url}) — ${x.story.sourceName ?? x.story.sourceId} (\`${x.story.id}\`)`)];
+    download("biaslens-saved.md", lines.join("\n") + "\n", "text/markdown");
+  };
+  const importFile = async (file: File | null) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const raw = Array.isArray(parsed) ? parsed : parsed.savedClusterIds ?? parsed.ids;
+      if (!Array.isArray(raw)) throw new Error("File must contain savedClusterIds array");
+      const ids = raw.filter((x: unknown): x is string => typeof x === "string").slice(0, 500);
+      onImport(ids);
+      setStatus(`Imported ${ids.length} saved item${ids.length === 1 ? "" : "s"}.`);
+    } catch (e) {
+      setStatus(`Import failed: ${(e as Error).message}`);
+    }
+  };
+
+  return (
+    <section className="panel" aria-labelledby="saved-library-title">
+      <div className="panel__head">
+        <div>
+          <p className="eyebrow">Your library · stored in this browser only</p>
+          <h2 id="saved-library-title">Saved headlines &amp; clusters ({savedIds.length})</h2>
+        </div>
+        <div className="card__actions">
+          <button type="button" className="btn btn--ghost" onClick={onBack}>
+            Back to river
+          </button>
+        </div>
+      </div>
+      <div className="card__actions">
+        <button type="button" className="btn btn--ghost" onClick={exportJson} disabled={savedIds.length === 0}>
+          Export JSON
+        </button>
+        <button type="button" className="btn btn--ghost" onClick={exportMarkdown} disabled={!items || items.length === 0}>
+          Export markdown
+        </button>
+        <label className="btn btn--ghost">
+          Import JSON
+          <input type="file" accept="application/json,.json" hidden onChange={(e) => void importFile(e.target.files?.[0] ?? null)} />
+        </label>
+        <button
+          type="button"
+          className="btn btn--ghost"
+          onClick={() => {
+            onClear();
+            setStatus("Saved library cleared.");
+          }}
+          disabled={savedIds.length === 0}
+        >
+          Clear library
+        </button>
+      </div>
+      {status && (
+        <p className="panel__meta" role="status">
+          {status}
+        </p>
+      )}
+      {error && (
+        <div className="state state--error" role="alert">
+          Could not load saved stories: {error}
+        </div>
+      )}
+      {!error && items === null && <div className="skeleton skeleton--line" />}
+      {!error && items && items.length === 0 && (
+        <div className="state state--empty">
+          <h2>Nothing saved yet</h2>
+          <p>Use the ☆ Save button on any river card (or import a BiasLens saved JSON file) to build your library.</p>
+        </div>
+      )}
+      {!error && items && items.length > 0 && (
+        <ul className="saved-list">
+          {items.map((it, i) => {
+            const id = savedIds[i] ?? it.id;
+            if (!it.ok || !it.story) {
+              return (
+                <li key={id} className="saved-item saved-item--missing">
+                  <span>
+                    <code>{id}</code> — unavailable ({it.error?.code ?? "NOT_FOUND"})
+                  </span>
+                  <button type="button" className="btn btn--ghost" onClick={() => onRemove(id)}>
+                    Remove
+                  </button>
+                </li>
+              );
+            }
+            const st = it.story;
+            const sc = st.scores ?? {};
+            return (
+              <li key={id} className="saved-item">
+                <div>
+                  <a href={st.url} target="_blank" rel="noopener noreferrer" className="saved-item__headline">
+                    {st.title}
+                  </a>
+                  <div className="health-card__meta">
+                    {st.sourceName ?? st.sourceId} · {st.topics?.join(", ") ?? ""} · meme {sc.memeability ?? "?"} · risk {sc.risk ?? "?"} · lean {sc.bias ?? "?"}
+                  </div>
+                </div>
+                <button type="button" className="btn btn--ghost" onClick={() => onRemove(id)} aria-label={`Remove ${st.title} from saved`}>
+                  Remove
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function SourceHealth({ onBack }: { onBack: () => void }) {
   const [data, setData] = useState<any>(null);
   const [pipeline, setPipeline] = useState<any>(null);

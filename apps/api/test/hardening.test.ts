@@ -161,6 +161,36 @@ describe("inline search query syntax (PRJ-5990)", () => {
     const badSpectrum = await req("GET", "/api/v1/stories?q=" + encodeURIComponent("spectrum:diagonal"));
     expect(badSpectrum.status).toBe(400);
   });
+
+  it("returns recovery suggestions on zero results, including prefix/typo matches (PRJ-5989)", async () => {
+    const { req } = await setup();
+    const typo = await req("GET", "/api/v1/stories?q=" + encodeURIComponent("catz"));
+    expect(typo.status).toBe(200);
+    expect(typo.json.items.length).toBe(0);
+    expect(typo.json.recovery).toBeTruthy();
+    expect(typo.json.recovery.suggestions.length).toBeGreaterThan(0);
+    expect(typo.json.recovery.fallbackRecent).toBe(false);
+    const title = String(typo.json.recovery.suggestions[0].headline);
+    expect(title.toLowerCase()).toContain("cat");
+    expect(typeof typo.json.recovery.suggestions[0].clusterId).toBe("string");
+
+    // unrelated gibberish falls back to recent stories
+    const gib = await req("GET", "/api/v1/stories?q=" + encodeURIComponent("zzzqqqxy"));
+    expect(gib.status).toBe(200);
+    expect(gib.json.recovery.fallbackRecent).toBe(true);
+    expect(gib.json.recovery.suggestions.length).toBeGreaterThan(0);
+
+    // feed endpoint too (unmatched filter with no matches)
+    const feed = await req("GET", "/api/v1/feed?q=" + encodeURIComponent("catz"));
+    expect(feed.status).toBe(200);
+    expect(feed.json.items.length).toBe(0);
+    expect(feed.json.recovery.suggestions.length).toBeGreaterThan(0);
+
+    // normal search has no recovery block
+    const ok = await req("GET", "/api/v1/stories?q=cat");
+    expect(ok.json.items.length).toBeGreaterThan(0);
+    expect(ok.json.recovery).toBeUndefined();
+  });
 });
 
 describe("API key admin management (PRJ-6108)", () => {

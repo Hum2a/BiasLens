@@ -1,6 +1,6 @@
 # Reader web polish: SEO, social cards, localisation, keyboard and live river controls
 
-- **Tickets:** PRJ-6230, PRJ-6231, PRJ-6232, PRJ-5941, PRJ-5937, PRJ-5938, PRJ-5940, PRJ-5944, PRJ-5955, PRJ-5971, PRJ-5942, PRJ-5965, PRJ-5962, PRJ-6015, PRJ-6020, PRJ-6229
+- **Tickets:** PRJ-6230, PRJ-6231, PRJ-6232, PRJ-5941, PRJ-5937, PRJ-5938, PRJ-5940, PRJ-5944, PRJ-5955, PRJ-5971, PRJ-5942, PRJ-5965, PRJ-5962, PRJ-6015, PRJ-6020, PRJ-6229, PRJ-5989, PRJ-5992, PRJ-6021
 - **Status:** v1, 2026-12-28
 
 ## River grouping, chronological purity, anti-bubble warning (PRJ-5942, PRJ-5965, PRJ-5962)
@@ -12,6 +12,9 @@
 - **Reduced data / save-data** (PRJ-6020): CSS `prefers-reduced-data` removes gradients/shadows/skeleton animation; JS respects `navigator.connection.saveData` (defaults to Scan density and paused live updates).
 - **Performance budget** (PRJ-6229): `scripts/check-bundle-size.mjs` + `npm run check:bundle` enforced in CI after Build; budgets in `docs/ops/PERFORMANCE_BUDGET.md` (JS ≤180 KB gzip, CSS ≤30 KB, HTML ≤10 KB, total ≤220 KB).
 - **Search privacy + syntax** (PRJ-5991, PRJ-5990): recent searches (max 8) kept only in browser `localStorage` (`biaslens_search_history`) with clear button; no analytics/tracking; search box supports `source:`, `before:`, `after:`, `spectrum:` syntax with inline hint; backend parses/returns `query`.
+- **Zero-results recovery** (PRJ-5989): `searchStories` and `feed` include `recovery.suggestions` (top 3 nearest clusters via prefix/token/edit-distance-1 match on title/excerpt/topics; falls back to recent stories with `fallbackRecent: true`) when results are empty; UI empty state shows suggestion chips that retry search.
+- **Saved library** (PRJ-5992): dedicated Saved view (`Saved (n)` nav) loads saved cluster ids via `POST /api/v1/stories/batch`, shows compact card metadata, removes/missing states, export JSON + markdown, import saved JSON (max 500), clear; stored in browser localStorage only.
+- **Text scaling & 400% reflow** (PRJ-6021): A−/A+ text-size control (100/112.5/125/150% root rem scale, persisted `biaslens_text_size`), `text-size-adjust: 100%`, and a `max-width: 24em` reflow block (stacked controls, single-column grids, wrapped tables/long words, no horizontal scroll) that triggers at ~320 CSS px (400% desktop zoom).
 - **Screen-reader model** (PRJ-6017): cluster compare exposes an `sr-only` narrative summary (outlet/headline/lean or blind-mode state) + accessible caption/header table + spectrum `role=img` descriptions; `aria-describedby` links the summary to the panel.
 
 ## Live river updates, pause and catch-up digest (PRJ-5937, PRJ-5940)
