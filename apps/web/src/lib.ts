@@ -209,6 +209,42 @@ export function nextFocusIndex(current: number, delta: number, count: number): n
   return (current + delta + count) % count;
 }
 
+export const DENSITY_MODES = ["scan", "standard", "deep-read"] as const;
+export type RiverDensity = (typeof DENSITY_MODES)[number];
+
+export interface FeedDiff {
+  newItems: FeedItem[];
+  updatedItems: FeedItem[];
+  totalChanged: number;
+}
+
+/** Diff feeds for live updates/catch-up digest (PRJ-5937, PRJ-5940) without touching the reader's scroll. */
+export function diffFeedItems(current: FeedItem[], next: FeedItem[]): FeedDiff {
+  const prev = new Map(current.map((i) => [i.clusterId, i]));
+  const newItems: FeedItem[] = [];
+  const updatedItems: FeedItem[] = [];
+  for (const item of next) {
+    const old = prev.get(item.clusterId);
+    if (!old) {
+      newItems.push(item);
+      continue;
+    }
+    const changed =
+      old.composite !== item.composite ||
+      old.headline !== item.headline ||
+      old.otherHeadlines.length !== item.otherHeadlines.length ||
+      JSON.stringify(old.scores) !== JSON.stringify(item.scores) ||
+      old.lifecycle !== item.lifecycle;
+    if (changed) updatedItems.push(item);
+  }
+  return { newItems, updatedItems, totalChanged: newItems.length + updatedItems.length };
+}
+
+/** Blind comparison label for an outlet in the compare table (PRJ-5955). */
+export function maskOutletName(index: number): string {
+  return `Outlet ${String.fromCharCode(65 + (index % 26))}`;
+}
+
 export function uniqueFrom<T>(items: T[], key: (x: T) => string | undefined | null): string[] {
   const set = new Set<string>();
   for (const it of items) {

@@ -7,6 +7,7 @@ import {
   formatClock,
   formatRelativeTime,
   lifecycleLabel,
+  maskOutletName,
   riskTier,
   type FeedItem,
 } from "./lib";
@@ -94,12 +95,22 @@ export function RiverCard({
   onSendToMeme,
   activeBrief,
   focused,
+  saved,
+  copied,
+  onToggleSave,
+  onShare,
+  onHideSource,
 }: {
   item: FeedItem;
   onCompare: (item: FeedItem) => void;
   onSendToMeme: (item: FeedItem) => void;
   activeBrief: boolean;
   focused?: boolean;
+  saved?: boolean;
+  copied?: boolean;
+  onToggleSave?: (item: FeedItem) => void;
+  onShare?: (item: FeedItem) => void;
+  onHideSource?: (item: FeedItem) => void;
 }) {
   const risk = riskTier(item.scores.risk);
   const spread = item.otherHeadlines.length > 0;
@@ -167,6 +178,21 @@ export function RiverCard({
         <button type="button" className="btn btn--primary" onClick={() => onSendToMeme(item)} aria-pressed={activeBrief}>
           {activeBrief ? "Brief open" : "Send to meme queue"}
         </button>
+        {onToggleSave && (
+          <button type="button" className="btn btn--ghost" onClick={() => onToggleSave(item)} aria-pressed={Boolean(saved)} aria-label={`${saved ? "Remove from" : "Save"} ${item.headline}`}>
+            {saved ? "★ Saved" : "☆ Save"}
+          </button>
+        )}
+        {onShare && (
+          <button type="button" className="btn btn--ghost" onClick={() => onShare(item)} aria-label={`Share ${item.headline}`}>
+            {copied ? "Link copied" : "Share"}
+          </button>
+        )}
+        {onHideSource && (
+          <button type="button" className="btn btn--ghost" onClick={() => onHideSource(item)} aria-label={`Hide all stories from ${item.sourceName}`}>
+            Hide {item.sourceName}
+          </button>
+        )}
       </div>
       <WhyOrder item={item} />
     </article>
@@ -174,10 +200,11 @@ export function RiverCard({
 }
 
 export function ClusterCompare({ item, onClose }: { item: FeedItem; onClose: () => void }) {
-  const all = [
+  const [blind, setBlind] = useState(false);
+  const rows = [
     { sourceName: item.sourceName, headline: item.headline, url: item.url, bias: item.scores.bias, confidence: item.scores.biasConfidence, publishedAt: item.publishedAt, representative: true },
     ...item.otherHeadlines.map((h) => ({ sourceName: h.sourceName, headline: h.headline, url: h.url, bias: h.bias ?? 0, confidence: null as number | null, publishedAt: h.publishedAt, representative: false })),
-  ];
+  ].sort((a, b) => a.bias - b.bias);
   const spread = item.bias.spread;
   const disagreement = spread >= 45 ? "High framing disagreement" : spread >= 20 ? "Moderate framing disagreement" : "Broadly similar framing";
   return (
@@ -187,14 +214,20 @@ export function ClusterCompare({ item, onClose }: { item: FeedItem; onClose: () 
           <p className="eyebrow">One story, every framing</p>
           <h2 id="cluster-panel-title">{item.headline}</h2>
         </div>
-        <button type="button" className="btn btn--ghost" onClick={onClose} aria-label="Close coverage comparison">
-          Close
-        </button>
+        <div className="card__actions">
+          <button type="button" className="btn btn--ghost" onClick={() => setBlind((b) => !b)} aria-pressed={blind}>
+            {blind ? "Reveal outlets & leans" : "Blind comparison mode"}
+          </button>
+          <button type="button" className="btn btn--ghost" onClick={onClose} aria-label="Close coverage comparison">
+            Close
+          </button>
+        </div>
       </div>
       <p className="panel__meta">
-        {all.length} outlets · cluster confidence {(item.confidence * 100).toFixed(0)}% · {disagreement} (spread {spread}/100) · cluster {item.clusterId}
+        {rows.length} outlets · cluster confidence {(item.confidence * 100).toFixed(0)}% · {disagreement} (spread {spread}/100) · cluster {item.clusterId}
+        {blind ? " · Blind mode: outlet names and lean estimates hidden — guess the framing, then reveal." : ""}
       </p>
-      <Spectrum bias={item.bias.median} spread={spread} confidence={item.scores.biasConfidence} ariaLabel={`Framing spectrum for this cluster: median lean estimate ${item.bias.median}, spread ${spread} out of 100 across ${all.length} outlets.`} />
+      <Spectrum bias={item.bias.median} spread={spread} confidence={item.scores.biasConfidence} ariaLabel={`Framing spectrum for this cluster: median lean estimate ${item.bias.median}, spread ${spread} out of 100 across ${rows.length} outlets.`} />
       <div className="compare-wrap">
         <table className="compare">
           <caption className="sr-only">Headlines covering the same story, side by side</caption>
@@ -207,24 +240,27 @@ export function ClusterCompare({ item, onClose }: { item: FeedItem; onClose: () 
             </tr>
           </thead>
           <tbody>
-            {all
-              .slice()
-              .sort((a, b) => a.bias - b.bias)
-              .map((h, i) => (
-                <tr key={`${h.url}-${i}`}>
-                  <th scope="row">{h.sourceName}</th>
-                  <td>
-                    <a href={h.url} target="_blank" rel="noopener noreferrer">
-                      {h.headline}
-                    </a>
-                    {h.representative && <span className="tag">representative</span>}
-                  </td>
-                  <td>
-                    <span className="lean-pill">{h.bias > 0 ? `+${h.bias}` : h.bias}</span> <small>{biasPlainLabel(h.bias)}</small>
-                  </td>
-                  <td>{h.publishedAt ? formatRelativeTime(h.publishedAt) : "unknown"}</td>
-                </tr>
-              ))}
+            {rows.map((h, i) => (
+              <tr key={`${h.url}-${i}`}>
+                <th scope="row">{blind ? maskOutletName(i) : h.sourceName}</th>
+                <td>
+                  <a href={h.url} target="_blank" rel="noopener noreferrer">
+                    {h.headline}
+                  </a>
+                  {!blind && h.representative && <span className="tag">representative</span>}
+                </td>
+                <td>
+                  {blind ? (
+                    <span className="lean-pill" aria-label="Lean estimate hidden in blind mode">? ? ?</span>
+                  ) : (
+                    <>
+                      <span className="lean-pill">{h.bias > 0 ? `+${h.bias}` : h.bias}</span> <small>{biasPlainLabel(h.bias)}</small>
+                    </>
+                  )}
+                </td>
+                <td>{h.publishedAt ? formatRelativeTime(h.publishedAt) : "unknown"}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -261,6 +297,8 @@ export function BriefDrawer({ item, onClose }: { item: FeedItem; onClose: () => 
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [overrideReason, setOverrideReason] = useState("");
+  const [selectedAngleId, setSelectedAngleId] = useState<string | null>(null);
+  const [selectedCaptionIdx, setSelectedCaptionIdx] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -341,16 +379,24 @@ export function BriefDrawer({ item, onClose }: { item: FeedItem; onClose: () => 
           )}
           <div className="brief-grid">
             <div>
-              <h3>Angles</h3>
-              <ul className="plain-list">
-                {data.brief.angles.map((a) => (
-                  <li key={a.id}>
-                    <strong>{a.label}</strong> <span className={`tag tag--${a.safety}`}>{a.safety}</span>
-                    <br />
-                    <small>{a.description}</small>
-                  </li>
-                ))}
+              <h3>Angles — pick one to draft with</h3>
+              <ul className="plain-list angle-list">
+                {data.brief.angles.map((a) => {
+                  const active = (selectedAngleId ?? data.brief.angles[0]?.id) === a.id;
+                  return (
+                    <li key={a.id}>
+                      <button type="button" className={`angle-btn ${active ? "angle-btn--active" : ""}`} aria-pressed={active} onClick={() => setSelectedAngleId(a.id)}>
+                        <strong>{a.label}</strong> <span className={`tag tag--${a.safety}`}>{a.safety}</span>
+                      </button>
+                      <br />
+                      <small>{a.description}</small>
+                    </li>
+                  );
+                })}
               </ul>
+              <p className="panel__note">
+                Selected angle: <strong>{data.brief.angles.find((a) => (selectedAngleId ?? data.brief.angles[0]?.id) === a.id)?.label ?? "—"}</strong> (agent drafts, human picks).
+              </p>
             </div>
             <div>
               <h3>Facts (cited)</h3>
@@ -374,11 +420,13 @@ export function BriefDrawer({ item, onClose }: { item: FeedItem; onClose: () => 
               </p>
             </div>
             <div>
-              <h3>Caption drafts (guardrail-checked)</h3>
+              <h3>Caption drafts (guardrail-checked) — pick one</h3>
               <ul className="plain-list">
                 {data.brief.captionDrafts.map((c, i) => (
                   <li key={i}>
-                    <span className="tag">{c.style}</span> {c.text}
+                    <label className="caption-option">
+                      <input type="radio" name="caption-draft" checked={selectedCaptionIdx === i} onChange={() => setSelectedCaptionIdx(i)} /> <span className="tag">{c.style}</span> {c.text}
+                    </label>
                   </li>
                 ))}
               </ul>
@@ -408,6 +456,13 @@ export function BriefDrawer({ item, onClose }: { item: FeedItem; onClose: () => 
             </button>
             <button type="button" className="btn btn--ghost" onClick={() => copy("credit", data.brief.attributionLine)}>
               {copied === "credit" ? "Credit copied" : "Copy attribution"}
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => copy("chosen", `${data.brief.captionDrafts[selectedCaptionIdx]?.text ?? ""}\n\n${data.brief.attributionLine}`)}
+            >
+              {copied === "chosen" ? "Caption + credit copied" : "Copy picked caption + credit"}
             </button>
           </div>
           {copied === "copy failed — select and copy manually" && <p role="status">Clipboard unavailable — select the packet text manually.</p>}

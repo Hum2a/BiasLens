@@ -222,6 +222,104 @@ select {
   background: var(--danger-soft);
   border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
 }
+.banner--update {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  max-width: none;
+  margin: 0 0 1rem;
+}
+.banner--update .card__actions {
+  margin-top: 0.45rem;
+}
+.banner--paused {
+  background: var(--paper-sunken);
+  border-color: var(--line-strong);
+  max-width: none;
+  margin: 0 0 0.75rem;
+}
+.digest-list {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+  font-size: 0.86rem;
+}
+
+.density-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.55rem 0 0.2rem;
+}
+.density-row__label {
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+.density-toggle {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.seg-btn {
+  background: transparent;
+  border: none;
+  padding: 0.32rem 0.65rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.seg-btn.is-active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* River density modes (PRJ-5938) */
+.river--scan .card {
+  padding: 0.7rem 0.9rem;
+}
+.river--scan .card__summary,
+.river--scan .why,
+.river--scan .card__spectrum-note,
+.river--scan .risk-note {
+  display: none;
+}
+.river--scan .card__headline {
+  font-size: clamp(1.1rem, 2vw, 1.3rem);
+}
+.river--deep-read .card {
+  padding: 1.35rem 1.5rem;
+}
+.river--deep-read .card__summary {
+  font-size: 1rem;
+  line-height: 1.6;
+}
+.river--deep-read .why {
+  font-size: 0.92rem;
+}
+
+.angle-btn {
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  padding: 0.35rem 0.55rem;
+  cursor: pointer;
+  text-align: left;
+  color: var(--ink);
+  width: 100%;
+}
+.angle-btn:hover {
+  border-color: var(--ink-soft);
+}
+.angle-btn--active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.caption-option {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  cursor: pointer;
+}
 
 .layout {
   max-width: 1120px;

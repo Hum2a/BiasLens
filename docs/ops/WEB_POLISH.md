@@ -1,7 +1,29 @@
-# Reader web polish: SEO, social cards, localisation and keyboard controls
+# Reader web polish: SEO, social cards, localisation, keyboard and live river controls
 
-- **Tickets:** PRJ-6230, PRJ-6231, PRJ-6232, PRJ-5941
+- **Tickets:** PRJ-6230, PRJ-6231, PRJ-6232, PRJ-5941, PRJ-5937, PRJ-5938, PRJ-5940, PRJ-5944, PRJ-5955, PRJ-5971
 - **Status:** v1, 2026-12-28
+
+## Live river updates, pause and catch-up digest (PRJ-5937, PRJ-5940)
+
+- Background poll every 45s using the same `/api/v1/feed` query. If the reader has scrolled (>250px) or paused live updates, new/changed items are buffered in a `pendingFeed` and a non-intrusive banner appears: "N new or updated stories available — Update feed / Dismiss". Scroll position is never moved automatically.
+- "Pause live updates" freezes the visible snapshot and keeps polling into a buffer. "Resume live updates" computes a **catch-up digest** via `diffFeedItems` (new vs updated by cluster id, composite/scores/headline/outlet-count/lifecycle), lists up to 5 headlines and the total count, and offers "Apply N updates" or "Dismiss".
+- At the top of the page with live updates running, new data refreshes in place without injecting above the fold while reading.
+
+## River density modes (PRJ-5938)
+
+- Segmented control: **Scan** (compact cards, hides summary/why/spectrum-note/risk-note), **Standard**, **Deep read** (larger summary/typography, expanded why section). Persisted in localStorage (`biaslens_density`); implemented via `river--scan|standard|deep-read` CSS classes.
+
+## River card quick actions (PRJ-5944)
+
+- **Save** (★ toggle persisted in `biaslens_saved`; "Saved only (N)" filter in controls + reset from empty state), **Send to meme queue** (brief drawer), **Compare coverage** (multi-outlet), **Share** (Web Share API when available, else copies `headline — via source` + `/?cluster=<id>` link with "Link copied" feedback), **Hide `<source>`** (persisted `biaslens_hidden_sources`, banner button "Show hidden sources (N)"). Keyboard actions operate on visible (filtered) items.
+
+## Blind comparison mode (PRJ-5955)
+
+- In Compare coverage, "Blind comparison mode" hides outlet names (replaced with `Outlet A/B/C…` via `maskOutletName`) and lean estimates ("? ? ?"), hides the representative tag, and provides "Reveal outlets & leans". Spectrum and headline links remain for comparison; spread/confidence meta remains visible (could be hidden in fast-follow).
+
+## Caption angle generator panel (PRJ-5971)
+
+- BriefDrawer: selectable angle buttons (`aria-pressed`) show the selected angle label/description ("agent drafts, human picks"); caption drafts are radio-selectable; "Copy picked caption + credit" copies the chosen caption plus `attributionLine` to clipboard. All drafts remain guardrail-checked from MemeBrief v1.
 
 ## SEO (PRJ-6230)
 
