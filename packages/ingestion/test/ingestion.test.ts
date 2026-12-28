@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import {
@@ -8,12 +9,22 @@ import {
   SafeFetcher,
   buildGdeltUrl,
   buildGuardianUrl,
+  buildOpml,
   checkSafeUrl,
+  decodeResponseBytes,
+  decodeTextBytes,
+  detectCharset,
   fetchAllFeeds,
   fetchFeed,
   isAllowed,
   isPrivateIp,
+  outlinesToRegistryFeeds,
   parseFeedXml,
+  parseJsonFeed,
+  parseNewsSitemap,
+  parseOpml,
+  parseSitemapIndex,
+  registryToOpml,
   parseGdeltResponse,
   parseGuardianResponse,
   parseRobotsTxt,
@@ -40,6 +51,30 @@ describe("RSS/Atom parsing", () => {
     expect(items[0].publishedAt).toBe("2026-12-28T10:00:00.000Z");
     expect(items[0].categories).toContain("Weird");
     expect(items[0].url).toContain("bbc.co.uk/news/world-cat-mayor");
+  });
+
+  it("parses RSS 1.0 / RDF fixture with dc namespaces (PRJ-5498)", () => {
+    expect(fixture("rss/rdf.xml")).toContain("<rdf:RDF");
+    const items = parseFeedXml(fixture("rss/rdf.xml"), "https://legacy.example.org/rss");
+    expect(items.length).toBe(2);
+    expect(items[0].title).toBe("RDF wire: cat council votes on fish tax & naps");
+    expect(items[0].url).toBe("https://legacy.example.org/story/cat-council");
+    expect(items[0].publishedAt).toBe("2026-12-28T09:30:00.000Z");
+    expect(items[0].author).toBe("Wire Reporter");
+    expect(items[0].categories).toEqual(["Politics", "Pets"]);
+    expect(items[1].excerpt).toBe("The council approved the harbour plan.");
+    // Bare <rdf:RDF> without <channel> is enough to be recognised as RDF.
+    const minimal = parseFeedXml(`<rdf:RDF><item><title>RDF minimal</title><link>https://x.test/rdf-1</link></item></rdf:RDF>`);
+    expect(minimal.length).toBe(1);
+    expect(() => parseFeedXml("<rss><channel></channel></rss>")).not.toThrow();
+  });
+
+  it("decodes named and numeric HTML entities in titles and summaries (PRJ-5591)", () => {
+    const xml = `<rss><channel><item><title>Budget &amp; councils &#8211; what it means &lt;b&gt;now&lt;/b&gt; &hellip; &pound;5 &rsquo;ok&rsquo;</title><link>https://x.test/e</link><description>&lt;p&gt;The &lt;b&gt;minister&lt;/b&gt; said &quot;no&quot; &mdash; really &amp;amp; truly.&lt;/p&gt;</description></item></channel></rss>`;
+    const items = parseFeedXml(xml);
+    expect(items[0].title).toBe("Budget & councils – what it means now … £5 ’ok’");
+    expect(items[0].excerpt).toBe("The minister said \"no\" — really & truly.");
+    expect(items[0].title).not.toMatch(/[<>]|&[a-z]+;/i);
   });
 
   it("parses Atom fixture", () => {
@@ -312,5 +347,157 @@ describe("registry and fixture pipeline", () => {
     const pub = SOURCE_REGISTRY_SEED.publishers.find((p) => p.id === "bbc-news");
     const r = await fetchFeed(feed, pub, fetcher, { state: { etag: '"e1"' }, now: () => NOW.getTime(), respectRobots: false });
     expect(r.status).toBe("not_modified");
+  });
+});
+
+describe("JSON Feed, news sitemaps and OPML bundles (PRJ-5499, PRJ-5500, PRJ-5504)", () => {
+  it("parses JSON Feed 1.1 with metadata-only excerpts and rejects bad documents", () => {
+    const items = parseJsonFeed(fixture("jsonfeed.json"), "https://jsonfeed.example.org/feed.json");
+    expect(items.length).toBe(2);
+    expect(items[0].title).toBe("JSON Feed: town installs solar benches & free Wi-Fi");
+    expect(items[0].url).toBe("https://jsonfeed.example.org/posts/1");
+    expect(items[0].excerpt).toBe("The town installed solar benches with free Wi-Fi in the market square.");
+    expect(items[0].publishedAt).toBe("2026-12-28T10:05:00.000Z");
+    expect(items[0].updatedAt).toBe("2026-12-28T10:45:00.000Z");
+    expect(items[0].author).toBe("JSON Reporter");
+    expect(items[0].categories).toEqual(["Local", "Tech"]);
+    expect(items[0].language).toBe("en");
+    expect(items[1].url).toBe("https://external.example.org/story/2");
+    expect(items[1].excerpt).toBe("Summary fallback when content_text is absent.");
+    expect(() => parseJsonFeed("not json")).toThrow(/Invalid JSON feed/);
+    expect(() => parseJsonFeed(JSON.stringify({ version: "https://jsonfeed.org/version/1.1" }))).toThrow(/items/);
+    expect(() => parseJsonFeed(JSON.stringify({ version: "https://example.com/custom", items: [] }))).toThrow(/Unsupported JSON Feed version/);
+  });
+
+  it("fetches a JSON Feed through fetchFeed kind=json", async () => {
+    const feed = { ...SOURCE_REGISTRY_SEED.feeds.find((f) => f.id === "bbc-news-top-rss")!, kind: "json" as const, url: "https://jsonfeed.example.org/feed.json" };
+    const fetcher = new SafeFetcher({ perHostMinIntervalMs: 0, fetchImpl: async () => mockResponse(200, fixture("jsonfeed.json"), { "content-type": "application/feed+json; charset=utf-8" }) });
+    const r = await fetchFeed(feed, undefined, fetcher, { now: () => NOW.getTime(), respectRobots: false });
+    expect(r.status).toBe("ok");
+    expect(r.items.length).toBe(2);
+    expect(r.items[0].excerpt!.length).toBeLessThanOrEqual(160);
+  });
+
+  it("parses Google News sitemaps and sitemap indexes", () => {
+    const items = parseNewsSitemap(fixture("news-sitemap.xml"), "https://news.example.org/sitemap.xml");
+    expect(items.length).toBe(2);
+    expect(items[0].title).toBe("Cat mayor marks one year in office with fish tax veto");
+    expect(items[0].url).toBe("https://news.example.org/2026/12/cat-mayor-anniversary");
+    expect(items[0].publishedAt).toBe("2026-12-28T11:00:00.000Z");
+    expect(items[0].categories).toEqual(["politics", "local", "weird"]);
+    expect(items[0].language).toBe("en");
+    expect(items[0].excerpt).toBeNull();
+    expect(items[1].title).toBe("Budget update & what it means for councils");
+    expect(parseNewsSitemap(fixture("news-sitemap.xml"), undefined, { fallbackSlugTitle: true }).length).toBe(3);
+    expect(parseNewsSitemap("<urlset><url><loc>javascript:alert(1)</loc></url></urlset>")).toEqual([]);
+    expect(() => parseNewsSitemap("<html></html>")).toThrow(/Not a sitemap/);
+    expect(() => parseNewsSitemap(`<!DOCTYPE x><urlset></urlset>`)).toThrow(/DTD|ENTITY/);
+    const index = parseSitemapIndex(`<sitemapindex><sitemap><loc>https://news.example.org/sitemap-news-1.xml</loc></sitemap><sitemap><loc>https://news.example.org/sitemap-news-1.xml</loc></sitemap><sitemap><loc>https://news.example.org/sitemap-news-2.xml</loc></sitemap></sitemapindex>`);
+    expect(index).toEqual(["https://news.example.org/sitemap-news-1.xml", "https://news.example.org/sitemap-news-2.xml"]);
+    expect(() => parseNewsSitemap("<sitemapindex><sitemap><loc>https://x.test/a.xml</loc></sitemap></sitemapindex>")).toThrow(/sitemap index/);
+  });
+
+  it("exports registry as OPML and imports outlines as disabled metadata-only drafts", () => {
+    const opml = registryToOpml(SOURCE_REGISTRY_SEED);
+    expect(opml).toContain("<opml version=\"2.0\">");
+    expect(opml).toContain("xmlUrl=\"https://feeds.bbci.co.uk/news/world/rss.xml\"");
+    expect(opml).not.toContain("un-news-all-rss");
+    expect(registryToOpml(SOURCE_REGISTRY_SEED, { includeDisabled: true })).toContain("un-news-all-rss");
+    const roundTrip = parseOpml(opml);
+    expect(roundTrip.outlines.length).toBe(SOURCE_REGISTRY_SEED.feeds.filter((f) => f.enabled).length);
+    expect(roundTrip.outlines[0].xmlUrl.startsWith("http")).toBe(true);
+    expect(roundTrip.outlines[0].category).toBeTruthy();
+
+    const imported = parseOpml(`<?xml version="1.0"?><opml version="2.0"><head><title>Bundle</title></head><body>
+      <outline text="Tech">
+        <outline text="Example Blog" title="Example Blog" type="rss" xmlUrl="https://blog.example.org/feed.xml" htmlUrl="https://blog.example.org/" />
+        <outline text="JSON News" type="json" xmlUrl="https://json.example.net/feed.json" />
+      </outline>
+      <outline text="Local" xmlUrl="http://localhost/feed.xml" />
+      <outline text="Known" xmlUrl="https://feeds.bbci.co.uk/news/world/rss.xml" />
+      <outline text="JS" xmlUrl="javascript:alert(1)" />
+    </body></opml>`);
+    expect(imported.title).toBe("Bundle");
+    expect(imported.folders).toContain("Tech");
+    expect(imported.outlines.length).toBe(5);
+    expect(imported.outlines[0].category).toBe("Tech");
+    const res = outlinesToRegistryFeeds(imported, SOURCE_REGISTRY_SEED);
+    expect(res.feeds.length).toBe(2);
+    expect(res.known.length).toBe(1);
+    expect(res.rejected.length).toBe(2);
+    expect(res.feeds[0].enabled).toBe(false);
+    expect(res.feeds[0].licenceStatus).toBe("metadata_only");
+    expect(res.feeds[0].excerptLimit).toBe(160);
+    expect(res.feeds[0].imageRights).toBe("none");
+    expect(res.feeds[0].robotsStatus).toBe("unchecked");
+    expect(res.feeds[1].kind).toBe("json");
+    expect(res.publishers.length).toBe(2);
+    expect(buildOpml("x", [{ text: "A & B", xmlUrl: "https://x.test/feed?x=1&y=2" }])).toContain("xmlUrl=\"https://x.test/feed?x=1&amp;y=2\"");
+    expect(() => parseOpml("<html></html>")).toThrow(/Not an OPML/);
+    expect(() => parseOpml(`<!DOCTYPE opml><opml></opml>`)).toThrow(/DTD|ENTITY/);
+  });
+});
+
+describe("Compression and charset normalisation (PRJ-5513)", () => {
+  // "Café – £5" encoded as windows-1252 (é = 0xE9, en dash = 0x96, £ = 0xA3)
+  const win1252 = new Uint8Array([0x43, 0x61, 0x66, 0xe9, 0x20, 0x96, 0x20, 0xa3, 0x35]);
+
+  it("detects charset from BOM, Content-Type, XML prolog and meta", () => {
+    expect(detectCharset("text/xml; charset=ISO-8859-1", new Uint8Array(0))).toBe("iso-8859-1");
+    expect(detectCharset("text/xml", new Uint8Array([0xef, 0xbb, 0xbf, 0x3c]))).toBe("utf-8");
+    expect(detectCharset("application/xml", new TextEncoder().encode(`<?xml version="1.0" encoding="windows-1252"?><rss/>`))).toBe("windows-1252");
+    expect(detectCharset("text/html", new TextEncoder().encode(`<html><head><meta charset="koi8-r"></head></html>`))).toBe("koi8-r");
+    expect(detectCharset(undefined, new TextEncoder().encode("plain"))).toBeNull();
+  });
+
+  it("decodes legacy charsets and strips UTF-8 BOM", () => {
+    expect(decodeTextBytes(win1252, "text/xml; charset=iso-8859-1")).toBe("Café – £5");
+    expect(decodeTextBytes(win1252, "text/xml; charset=windows-1252")).toBe("Café – £5");
+    const withProlog = Buffer.concat([Buffer.from(`<?xml version="1.0" encoding="windows-1252"?>`), Buffer.from(win1252)]);
+    expect(decodeTextBytes(new Uint8Array(withProlog), undefined)).toBe(`<?xml version="1.0" encoding="windows-1252"?>Café – £5`);
+    expect(detectCharset(undefined, win1252)).toBeNull(); // no declaration -> caller defaults to UTF-8
+    const bom = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode("hello")]);
+    expect(decodeTextBytes(bom, "application/xml")).toBe("hello");
+  });
+
+  it("decompresses gzip/deflate bodies and tolerates already-decoded bodies", async () => {
+    const text = "Café – gzip body";
+    const gz = new Uint8Array(gzipSync(Buffer.from(text, "utf8")));
+    expect(await decodeResponseBytes(gz, { encoding: "gzip", contentType: "text/plain; charset=utf-8" })).toBe(text);
+    expect(await decodeResponseBytes(gz, { encoding: "x-gzip" })).toBe(text);
+    const already = new TextEncoder().encode(text);
+    expect(await decodeResponseBytes(already, { encoding: "gzip" })).toBe(text);
+    const deflated = await new Response(new Blob([new TextEncoder().encode(text)]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer();
+    expect(await decodeResponseBytes(new Uint8Array(deflated), { encoding: "deflate" })).toBe(text);
+  });
+
+  it("requests gzip/deflate/brotli and accepts runtime-decoded brotli responses", async () => {
+    const text = "Café – brotli body";
+    let seenAcceptEncoding = "";
+    const fetcher = new SafeFetcher({
+      perHostMinIntervalMs: 0,
+      fetchImpl: async (_u, init) => {
+        seenAcceptEncoding = new Headers(init?.headers).get("accept-encoding") ?? "";
+        // Real fetch (Workers/undici) transparently decodes br/gzip bodies while leaving the header set.
+        return new Response(text, { status: 200, headers: { "content-type": "text/plain; charset=utf-8", "content-encoding": "br" } });
+      },
+    });
+    const res = await fetcher.fetchText("https://x.test/feed.xml", { allowedContentTypes: ["text/plain"] });
+    expect(seenAcceptEncoding).toBe("gzip, deflate, br");
+    expect(res.body).toBe(text);
+    // decodeResponseBytes must not corrupt a body that is already decoded (br decoding is left to fetch/runtime).
+    expect(await decodeResponseBytes(new TextEncoder().encode(text), { encoding: "br" })).toBe(text);
+  });
+
+  it("SafeFetcher decodes a windows-1252 feed response end-to-end", async () => {
+    const body = Buffer.concat([
+      Buffer.from('<?xml version="1.0" encoding="windows-1252"?><rss><channel><item><title>Caf', "ascii"),
+      Buffer.from([0xe9, 0x20, 0x96, 0x20, 0xa3, 0x35]),
+      Buffer.from("</title><link>https://x.test/win</link></item></channel></rss>", "ascii"),
+    ]);
+    const fetcher = new SafeFetcher({ perHostMinIntervalMs: 0, fetchImpl: async () => new Response(body, { status: 200, headers: { "content-type": "application/rss+xml" } }) });
+    const res = await fetcher.fetchText("https://x.test/feed.xml", { allowedContentTypes: ["application/rss+xml"] });
+    const items = parseFeedXml(res.body);
+    expect(items[0].title).toBe("Café – £5");
   });
 });

@@ -150,9 +150,9 @@ export function parseFeedXml(xml: string, baseUrl?: string): FeedItem[] {
         author = (nameTag ? cleanXmlText(nameTag[1], 120) : cleanedAuthor) || null;
       }
       const categories: string[] = [];
-      for (const m of block.matchAll(/<category(?:\s([^>]*))?(?:>([\s\S]*?)<\/category>)?/gi)) {
-        const attrTerm = m[1] ? getAttr(m[1], "term") : undefined;
-        const text = m[2] ? cleanXmlText(m[2], 60) : "";
+      for (const m of block.matchAll(/<(category|dc:subject|subject)(?:\s([^>]*))?(?:>([\s\S]*?)<\/\1>)?/gi)) {
+        const attrTerm = m[2] ? getAttr(m[2], "term") : undefined;
+        const text = m[3] ? cleanXmlText(m[3], 60) : "";
         const val = (attrTerm || text).trim();
         if (val && categories.length < 12) categories.push(val);
       }

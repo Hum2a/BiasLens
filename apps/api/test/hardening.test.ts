@@ -193,6 +193,24 @@ describe("inline search query syntax (PRJ-5990)", () => {
   });
 });
 
+describe("OPML source bundle export (PRJ-5504)", () => {
+  it("serves an OPML 2.0 bundle of enabled feeds, with optional includeDisabled", async () => {
+    const { req } = await setup();
+    const res = await req("GET", "/api/v1/sources/opml");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/xml");
+    expect(res.text).toContain('<opml version="2.0">');
+    expect(res.text).toContain("xmlUrl=");
+    expect(res.text).toContain("feeds.bbci.co.uk/news/world/rss.xml");
+    const enabledCount = SOURCE_REGISTRY_SEED.feeds.filter((f) => f.enabled).length;
+    expect((res.text.match(/<outline /g) ?? []).length).toBe(enabledCount);
+    const all = await req("GET", "/api/v1/sources/opml?includeDisabled=1");
+    expect(all.status).toBe(200);
+    expect((all.text.match(/<outline /g) ?? []).length).toBe(SOURCE_REGISTRY_SEED.feeds.length);
+    expect(all.text).toContain("un-news-all-rss");
+  });
+});
+
 describe("API key admin management (PRJ-6108)", () => {
   it("issues scoped expiring keys, lists without secrets, and revokes", async () => {
     const { req, keys } = await setup();

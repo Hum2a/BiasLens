@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">
+  <url>
+    <loc>https://news.example.org/2026/12/cat-mayor-anniversary</loc>
+    <news:news>
+      <news:publication>
+        <news:name>Example News</news:name>
+        <news:language>en</news:language>
+      </news:publication>
+      <news:publication_date>2026-12-28T11:00:00Z</news:publication_date>
+      <news:title>Cat mayor marks one year in office with fish tax veto</news:title>
+      <news:keywords>politics, local, weird</news:keywords>
+    </news:news>
+  </url>
+  <url>
+    <loc>https://news.example.org/2026/12/budget-update</loc>
+    <news:news>
+      <news:publication_date>2026-12-28T10:00:00Z</news:publication_date>
+      <news:title>Budget update &amp; what it means for councils</news:title>
+    </news:news>
+  </url>
+  <url>
+    <loc>https://news.example.org/2026/12/no-news-title</loc>
+    <lastmod>2026-12-27</lastmod>
+  </url>
+</urlset>

@@ -17,6 +17,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 - CLI `@biaslens/cli` 1.0.0 (search/pick/rank/get/brief/claim/feedback/handoff/caption validate/completions; retry/backoff policy).
 - TypeScript SDK `@biaslens/sdk` 1.0.0 (`BiasLensClient` with all REST methods, typed errors, retries/idempotency, `pickClaimAndBrief` helper) + `docs/api/SDK.md`, `docs/api/VERSIONING.md`.
 - Source health dashboard (`/api/v1/sources/health`, UI view), pipeline metrics (`/api/v1/health/pipeline`), synthetic checks (`npm run synthetic:checks`).
+- Ingestion formats & OPML (PRJ-5499, PRJ-5498, PRJ-5500, PRJ-5591, PRJ-5513, PRJ-5504): JSON Feed 1.0/1.1 parser (`kind: json`), RSS 1.0/RDF `dc:subject` support, Google News sitemap parser (`kind: sitemap`) + sitemap index helper, expanded HTML entity/markup cleaning before+after entity decode, gzip/deflate defensive decompression + charset detection (BOM/Content-Type/XML prolog/meta, windows-1252/iso-8859-1), OPML import/export library + `GET /api/v1/sources/opml` + `npm run opml` CLI helper.
 - Expanded sources (Al Jazeera English, NPR, Sky News, BBC nations/regions) — 16 enabled feeds.
 - ETag/304 caching, bulk `get_stories`/`claim_batch` endpoints, admin API key management endpoints.
 - Reader live updates/pause/catch-up digest, density modes, quick actions, blind compare, caption angle picker, SEO/OG/RTL/keyboard nav.

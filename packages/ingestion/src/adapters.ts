@@ -2,6 +2,8 @@ import type { Feed, FeedItem, Publisher, SourceRegistry } from "@biaslens/shared
 import { FetchError, SafeFetcher, type FetchedText } from "./http";
 import { RobotsManager } from "./robots";
 import { parseFeedXml } from "./rss";
+import { parseJsonFeed } from "./jsonfeed";
+import { parseNewsSitemap } from "./sitemap";
 import { buildGdeltUrl, parseGdeltResponse } from "./gdelt";
 import { buildGuardianUrl, parseGuardianResponse } from "./guardian";
 
@@ -34,7 +36,7 @@ export interface FetchFeedOptions {
 }
 
 const XML_TYPES = ["application/rss+xml", "application/atom+xml", "application/xml", "text/xml", "application/rdf+xml", "text/plain"];
-const JSON_TYPES = ["application/json", "text/json", "text/plain"];
+const JSON_TYPES = ["application/json", "application/feed+json", "text/json", "text/plain"];
 
 /** Fetch and parse one feed via its registered kind (PRJ-6070, 5516, 5519). */
 export async function fetchFeed(
@@ -54,7 +56,7 @@ export async function fetchFeed(
     return { ...base, status: "skipped_no_key" };
   }
   const robots = opts.robots ?? new RobotsManager(fetcher, { now });
-  const respectRobots = opts.respectRobots ?? (feed.kind === "rss" || feed.kind === "atom");
+  const respectRobots = opts.respectRobots ?? (feed.kind === "rss" || feed.kind === "atom" || feed.kind === "json" || feed.kind === "sitemap");
 
   try {
     if (respectRobots) {
@@ -78,6 +80,28 @@ export async function fetchFeed(
         return { ...base, status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
       }
       items = parseFeedXml(res.body, res.url || feed.url);
+    } else if (feed.kind === "json") {
+      res = await fetcher.fetchText(feed.url, {
+        etag: cond.etag,
+        lastModified: cond.lastModified,
+        accept: "application/feed+json, application/json;q=0.9, */*;q=0.1",
+        allowedContentTypes: JSON_TYPES,
+      });
+      if (res.notModified) {
+        return { ...base, status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
+      }
+      items = parseJsonFeed(res.body, res.url || feed.url);
+    } else if (feed.kind === "sitemap") {
+      res = await fetcher.fetchText(feed.url, {
+        etag: cond.etag,
+        lastModified: cond.lastModified,
+        accept: "application/xml, text/xml;q=0.9, */*;q=0.1",
+        allowedContentTypes: XML_TYPES,
+      });
+      if (res.notModified) {
+        return { ...base, status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
+      }
+      items = parseNewsSitemap(res.body, res.url || feed.url);
     } else if (feed.kind === "gdelt") {
       const url = buildGdeltUrl(feed.url, { query: feed.query ?? "politics OR business OR technology OR sport", maxRecords: 50, timespan: "1d" });
       res = await fetcher.fetchText(url, {
