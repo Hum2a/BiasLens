@@ -25,6 +25,17 @@ Before a feed can be `enabled: true`, the registry must record:
 | Al Jazeera English (`al-jazeera-english`) | state-funded | **Enabled** (RSS all.xml) | open_feed | no | 280 | none | ToS checked 2026-12-28; robots checked (allows /xml) | Live-verified 2026-12-28 (25 items); metadata-only; no images/logos in memes |
 | NPR (`npr`) | nonprofit | **Enabled** (`feeds.npr.org/1001/rss.xml`) | open_feed | no | 280 | none | ToS checked 2026-12-28; feed-host robots 404 allow | Live-verified 2026-12-28 (10 items); metadata-only; no NPR images |
 | Sky News (`sky-news`) | commercial | **Enabled** (`feeds.skynews.com/feeds/rss/home.xml`) | open_feed | no | 280 | none | ToS checked 2026-12-28; robots 200 allows /feed | Live-verified 2026-12-28 (10 items); metadata-only; no Sky images |
+| The Independent (`the-independent`) | commercial | **Enabled** (RSS) | open_feed | no | 280 | none | ToS/robots checked 2026-12-28 | Live-verified 2026-12-28 (100 items); metadata-only; no images |
+| Evening Standard (`evening-standard`) | commercial | **Enabled** (RSS) | open_feed | no | 280 | none | ToS/robots checked 2026-12-28 | Live-verified 2026-12-28 (100 items); metadata-only |
+| Metro (`metro`) | commercial | **Enabled** (RSS) | open_feed | no | 280 | none | ToS/robots checked 2026-12-28 | Live-verified 2026-12-28 (30 items); metadata-only |
+| Guardian Australia (`the-guardian`) | commercial | **Enabled** (`theguardian.com/au/rss`) | open_feed | no | 280 | none | ToS/robots checked 2026-12-28 | Live-verified 2026-12-28 (126 items) |
+| ABC Australia (`abc-australia`) | public | **Enabled** (RSS) | open_feed | no | 280 | none | ToS/robots checked 2026-12-28 | Live-verified 2026-12-28 (25 items); no images |
+| RNZ (`rnz`) | public | **Enabled** (RSS) | open_feed | no | 280 | none | ToS/robots checked 2026-12-28 | Live-verified 2026-12-28 (40 items) |
+| Times of India (`times-of-india`) | commercial | **Enabled** (RSS) | open_feed | no | 280 | none | ToS/robots checked 2026-12-28 | Live-verified 2026-12-28 (20 items) |
+| The Hindu (`the-hindu`) | commercial | **Enabled** (RSS) | open_feed | no | 280 | none | ToS/robots checked 2026-12-28 | Live-verified 2026-12-28 (60 items) |
+| The Indian Express (`indian-express`) | commercial | **Enabled** (RSS) | open_feed | no | 280 | none | ToS/robots checked 2026-12-28 | Live-verified 2026-12-28 (200 items) |
+| WHO (`who`) | international org | **Enabled** (RSS) | open_feed | no | 280 | none | ToS/robots checked 2026-12-28 | Live-verified 2026-12-28 (83 items); health content source-attributed |
+| UN News (`un-news`) | international org | Disabled (robots disallowed) | open_feed | no | 280 | none | robots.txt disallows feed path 2026-12-28 | Live smoke returned robots_disallowed; disabled pending review |
 | CNN (`cnn`) | commercial | Disabled seed | unknown | no | 160 | none | robots pending | Legacy `rss.cnn.com` stale since Jan 2025; verify current feed |
 | NewsAPI.org | aggregator | Disabled seed | unknown | no | 160 | none | API | Free dev tier non-production/24h delayed; no API key stored |
 | The New York Times | commercial | Disabled seed | unknown | yes | 160 | none | API | API terms restrict caching/storage; metadata-only if ever enabled |
@@ -59,6 +70,7 @@ Additional plan-ticket candidates (PRJ-5529–5560: AP/Reuters/AFP/PA/dpa, UK re
 
 - **2026-12-28 (first run):** 7 enabled feeds ok (BBC top/world/tech/sport, Guardian world/uk/politics; 271 raw items → 221 clusters); GDELT 429/timeout from shared egress; Guardian API skipped without key.
 - **2026-12-28 (expanded sources):** `npm run smoke:live` — **14 enabled feeds ok** (BBC 8 incl. Scotland/Wales/NI/England, Guardian 3 RSS, Al Jazeera English, NPR, Sky News; **432 raw items → 341 clusters, 287 ranked**); Guardian Content API skipped (no key in env); GDELT timed out after retries from this egress (fixture + contract tests pass). Contract tests now cover all 16 enabled feeds (20 tests).
+- **2026-12-28 (wave 3 sources):** `npm run smoke:live` ? **24 enabled feeds ok**, 1223 raw items ? 946 clusters/781 ranked; UN News returned robots_disallowed (disabled); GDELT HTTP 429 from egress; Guardian API skipped without key. Contract tests cover all enabled feeds (31 tests).
 
 ## Known gaps / follow-ups
 
