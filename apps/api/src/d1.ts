@@ -7,6 +7,8 @@ import type {
   WebhookDeliveryRecord,
   WebhookEventRecord,
   WebhookSubscription,
+  SharedQueueRecord,
+  SharedQueueEvent,
 } from "@biaslens/shared";
 import type { ApiKeyRecord } from "./auth";
 import type { HandoffRecord, IdempotencyRecord, Store } from "./store";
@@ -103,6 +105,35 @@ function rowToDelivery(r: any): WebhookDeliveryRecord {
     createdAt: r.created_at,
     deliveredAt: r.delivered_at ?? null,
     nextAttemptAt: r.next_attempt_at ?? null,
+  };
+}
+
+function rowToSharedQueue(r: any): SharedQueueRecord {
+  return {
+    shareId: r.share_id,
+    token: r.token,
+    ownerAgent: r.owner_agent,
+    title: r.title,
+    permission: r.permission,
+    board: typeof r.board_json === "string" ? JSON.parse(r.board_json) : (r.board_json ?? {}),
+    instructions: r.instructions ?? "",
+    revokedAt: r.revoked_at ?? null,
+    expiresAt: r.expires_at ?? null,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+    lastCompletionAt: r.last_completion_at ?? null,
+  };
+}
+
+function rowToSharedQueueEvent(r: any): SharedQueueEvent {
+  return {
+    id: r.id,
+    shareId: r.share_id,
+    type: r.type,
+    clusterId: r.cluster_id ?? null,
+    actor: r.actor ?? null,
+    payload: typeof r.payload_json === "string" ? JSON.parse(r.payload_json) : (r.payload_json ?? {}),
+    createdAt: r.created_at,
   };
 }
 
@@ -660,5 +691,52 @@ export class D1Store implements Store {
       .prepare(`INSERT OR IGNORE INTO breaking_alerts (subscription_id, cluster_id, alerted_at) VALUES (?,?,?)`)
       .bind(subscriptionId, clusterId, alertedAt)
       .run();
+  }
+
+  async saveSharedQueue(rec: SharedQueueRecord) {
+    await this.db
+      .prepare(
+        `INSERT INTO shared_queues (share_id,token,owner_agent,title,permission,board_json,instructions,revoked_at,expires_at,created_at,updated_at,last_completion_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+      )
+      .bind(rec.shareId, rec.token, rec.ownerAgent, rec.title, rec.permission, JSON.stringify(rec.board), rec.instructions, rec.revokedAt, rec.expiresAt, rec.createdAt, rec.updatedAt, rec.lastCompletionAt)
+      .run();
+  }
+
+  async getSharedQueue(shareId: string) {
+    const r = await this.db.prepare(`SELECT * FROM shared_queues WHERE share_id = ?`).bind(shareId).first<any>();
+    return r ? rowToSharedQueue(r) : undefined;
+  }
+
+  async getSharedQueueByToken(token: string) {
+    const r = await this.db.prepare(`SELECT * FROM shared_queues WHERE token = ?`).bind(token).first<any>();
+    return r ? rowToSharedQueue(r) : undefined;
+  }
+
+  async listSharedQueues(ownerAgent: string) {
+    const { results } = await this.db.prepare(`SELECT * FROM shared_queues WHERE owner_agent = ? ORDER BY created_at DESC LIMIT 200`).bind(ownerAgent).all<any>();
+    return results.map(rowToSharedQueue);
+  }
+
+  async updateSharedQueue(rec: SharedQueueRecord) {
+    await this.db
+      .prepare(`UPDATE shared_queues SET title = ?, permission = ?, board_json = ?, instructions = ?, revoked_at = ?, expires_at = ?, updated_at = ?, last_completion_at = ? WHERE share_id = ?`)
+      .bind(rec.title, rec.permission, JSON.stringify(rec.board), rec.instructions, rec.revokedAt, rec.expiresAt, rec.updatedAt, rec.lastCompletionAt, rec.shareId)
+      .run();
+  }
+
+  async addSharedQueueEvent(ev: SharedQueueEvent) {
+    await this.db
+      .prepare(`INSERT INTO shared_queue_events (id,share_id,type,cluster_id,actor,payload_json,created_at) VALUES (?,?,?,?,?,?,?)`)
+      .bind(ev.id, ev.shareId, ev.type, ev.clusterId, ev.actor, JSON.stringify(ev.payload), ev.createdAt)
+      .run();
+  }
+
+  async listSharedQueueEvents(shareId: string, limit = 100) {
+    const lim = Math.min(Math.max(limit, 1), 500);
+    const { results } = await this.db
+      .prepare(`SELECT * FROM (SELECT * FROM shared_queue_events WHERE share_id = ? ORDER BY created_at DESC, id DESC LIMIT ?) ORDER BY created_at ASC, id ASC`)
+      .bind(shareId, lim)
+      .all<any>();
+    return results.map(rowToSharedQueueEvent);
   }
 }

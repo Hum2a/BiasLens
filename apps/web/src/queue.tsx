@@ -82,6 +82,408 @@ function batchToFeedLike(it: any, id: string): FeedItem | null {
   } as unknown as FeedItem;
 }
 
+interface SharedQueueViewData {
+  shareId: string;
+  title: string;
+  permission: "read_only" | "assignable";
+  permissionsLabel: string;
+  instructions: string;
+  board: Record<string, any>;
+  status: string;
+  revokedAt: string | null;
+  expiresAt: string | null;
+  lastCompletionAt: string | null;
+  completionCount: number;
+  events: { id: string; type: string; clusterId: string | null; actor: string | null; payload: any; createdAt: string }[];
+  allowedActions: string[];
+}
+
+/** Owner share panel inside the queue board: create read-only/assignable links, list/revoke, sync completions (PRJ-5996). */
+function QueueSharePanel({
+  board,
+  noteDraft,
+  itemById,
+  onSync,
+}: {
+  board: QueueBoard;
+  noteDraft: Record<string, string>;
+  itemById: Map<string, any>;
+  onSync: (sharedBoard: Record<string, any>) => void;
+}) {
+  const [apiKey, setApiKey] = useState("");
+  const [title, setTitle] = useState("Meme queue handoff");
+  const [permission, setPermission] = useState<"read_only" | "assignable">("read_only");
+  const [instructions, setInstructions] = useState("Use the brief fields; captions must contain no personal names.");
+  const [shares, setShares] = useState<any[]>([]);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const authHeaders = () => ({ "Content-Type": "application/json", Authorization: `Bearer ${apiKey.trim()}` });
+  const loadShares = async () => {
+    if (!apiKey.trim()) return;
+    try {
+      const r = await fetch("/api/v1/queues/shares", { headers: { Authorization: `Bearer ${apiKey.trim()}` } });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.detail ?? `HTTP ${r.status}`);
+      setShares(j.items ?? []);
+    } catch (e) {
+      setMsg(`Could not load shares: ${(e as Error).message}`);
+    }
+  };
+  useEffect(() => {
+    if (!apiKey.trim() || shares.length === 0) return;
+    const t = setInterval(() => {
+      void loadShares();
+    }, 5000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiKey, shares.length]);
+
+  const createShare = async () => {
+    if (!apiKey.trim()) {
+      setMsg("Enter an agent API key (kept in memory only, not saved) to create a share link.");
+      return;
+    }
+    setBusy(true);
+    setMsg(null);
+    try {
+      const enriched: Record<string, any> = {};
+      for (const [id, card] of Object.entries(board)) {
+        const it = itemById.get(id);
+        enriched[id] = {
+          ...card,
+          title: it?.ok ? it.story.title : id,
+          sourceName: it?.ok ? it.story.sourceName ?? it.story.sourceId : undefined,
+          note: noteDraft[id] ?? "",
+        };
+      }
+      const r = await fetch("/api/v1/queues/share", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ title, permission, instructions, board: enriched }),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.detail ?? `HTTP ${r.status}`);
+      setMsg(`Created ${j.permission === "read_only" ? "read-only" : "assignable"} link: ${j.url}`);
+      await loadShares();
+    } catch (e) {
+      setMsg(`Share failed: ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const revoke = async (shareId: string) => {
+    try {
+      const r = await fetch(`/api/v1/queues/shares/${encodeURIComponent(shareId)}/revoke`, { method: "POST", headers: authHeaders(), body: "{}" });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.detail ?? `HTTP ${r.status}`);
+      setMsg(`Revoked share ${shareId}; link now returns 410 QUEUE_SHARE_REVOKED.`);
+      await loadShares();
+    } catch (e) {
+      setMsg(`Revoke failed: ${(e as Error).message}`);
+    }
+  };
+
+  const syncCompletions = async (shareId: string) => {
+    try {
+      const r = await fetch(`/api/v1/queues/shares/${encodeURIComponent(shareId)}`, { headers: { Authorization: `Bearer ${apiKey.trim()}` } });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.detail ?? `HTTP ${r.status}`);
+      onSync(j.board ?? {});
+      setMsg(`Synced completions from share ${shareId} (${j.completionCount} completion${j.completionCount === 1 ? "" : "s"}).`);
+    } catch (e) {
+      setMsg(`Sync failed: ${(e as Error).message}`);
+    }
+  };
+
+  return (
+    <section className="queue-share-panel" aria-labelledby="queue-share-title">
+      <h3 id="queue-share-title">Share queue &amp; agent handoff view</h3>
+      <p className="panel__meta">
+        Create a link for another agent/human: <strong>read-only</strong> (packet + completion state only) or <strong>assignable</strong> (they can mark drafting/posted/dropped). Links can be revoked; completion callbacks update the board.
+      </p>
+      <div className="queue-share-form">
+        <label className="field">
+          <span>Agent API key (memory only, never stored)</span>
+          <input type="password" autoComplete="off" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="bl_live_…" aria-label="Agent API key for sharing" />
+        </label>
+        <button type="button" className="btn btn--ghost" onClick={() => void loadShares()} disabled={!apiKey.trim()}>
+          Load my shares
+        </button>
+        <label className="field">
+          <span>Share title</span>
+          <input type="text" value={title} onChange={(e) => setTitle(e.target.value.slice(0, 100))} />
+        </label>
+        <label className="field">
+          <span>Permissions</span>
+          <select value={permission} onChange={(e) => setPermission(e.target.value as "read_only" | "assignable")}>
+            <option value="read_only">Read-only — view packet + completion state</option>
+            <option value="assignable">Assignable — can mark drafting/posted/dropped</option>
+          </select>
+        </label>
+        <label className="field field--grow">
+          <span>Instructions for the assigned agent/human</span>
+          <input type="text" value={instructions} onChange={(e) => setInstructions(e.target.value.slice(0, 1000))} />
+        </label>
+        <button type="button" className="btn btn--primary" onClick={() => void createShare()} disabled={busy || !title.trim()}>
+          <Icon name="share" size={14} /> Create share link
+        </button>
+      </div>
+      {msg && (
+        <p className="panel__meta" role="status">
+          {msg}
+        </p>
+      )}
+      {shares.length > 0 && (
+        <ul className="share-list">
+          {shares.map((s) => (
+            <li key={s.shareId} className={`share-item share-item--${s.status}`}>
+              <div>
+                <strong>{s.title}</strong>{" "}
+                <span className="assign-pill">{s.permission === "assignable" ? "Assignable" : "Read-only"}</span>{" "}
+                <span className={`share-status share-status--${s.status}`}>{s.status}</span>
+                <div className="health-card__meta">
+                  {s.permissionsLabel} · {s.completionCount} completion{s.completionCount === 1 ? "" : "s"}
+                  {s.lastCompletionAt ? ` · last ${new Date(s.lastCompletionAt).toLocaleString()}` : ""}
+                </div>
+                <input className="share-url" type="text" readOnly value={s.url} onFocus={(e) => e.currentTarget.select()} aria-label={`Share URL for ${s.title}`} />
+              </div>
+              <div className="card__actions">
+                <button type="button" className="btn btn--ghost" onClick={() => void syncCompletions(s.shareId)} disabled={s.status !== "active" || !apiKey.trim()}>
+                  <Icon name="refresh" size={14} /> Sync completions
+                </button>
+                <button type="button" className="btn btn--ghost" onClick={() => void revoke(s.shareId)} disabled={s.status !== "active" || !apiKey.trim()}>
+                  <Icon name="close" size={14} /> Revoke link
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** Public shared-queue / agent handoff view opened via ?queue=<token> (PRJ-5996). */
+export function SharedQueuePage({ token }: { token: string }) {
+  const [data, setData] = useState<SharedQueueViewData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [cardId, setCardId] = useState("");
+  const [completionStatus, setCompletionStatus] = useState<"drafting" | "posted" | "dropped">("drafting");
+  const [postedUrl, setPostedUrl] = useState("");
+  const [dropReason, setDropReason] = useState("");
+  const [actorName, setActorName] = useState("");
+  const [note, setNote] = useState("");
+
+  const load = async () => {
+    try {
+      const r = await fetch(`/api/v1/queues/share/${encodeURIComponent(token)}`);
+      const j = await r.json();
+      if (!r.ok) {
+        throw new Error(`${j.detail ?? `HTTP ${r.status}`}${j.code ? ` (${j.code})` : ""}`);
+      }
+      setData(j);
+      setError(null);
+      const cards = Object.keys(j.board ?? {});
+      setCardId((cur) => (cur && cards.includes(cur) ? cur : cards[0] ?? ""));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  useEffect(() => {
+    void load();
+    const t = setInterval(() => void load(), 5000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+
+  const submitCompletion = async () => {
+    setStatus(null);
+    try {
+      const r = await fetch(`/api/v1/queues/share/${encodeURIComponent(token)}/complete`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clusterId: cardId,
+          status: completionStatus,
+          ...(completionStatus === "posted" ? { postedUrl } : {}),
+          ...(completionStatus === "dropped" ? { dropReason } : {}),
+          actorName: actorName.trim() || undefined,
+          note: note.trim() || undefined,
+        }),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(`${j.detail ?? `HTTP ${r.status}`}${j.code ? ` (${j.code})` : ""}`);
+      setData(j);
+      setStatus("Completion saved — the owner board updates on next sync/poll.");
+      setPostedUrl("");
+      setDropReason("");
+      setNote("");
+    } catch (e) {
+      setStatus(`Completion failed: ${(e as Error).message}`);
+    }
+  };
+
+  if (error) {
+    return (
+      <section className="panel shared-queue-page" aria-labelledby="shared-queue-title">
+        <h2 id="shared-queue-title">Shared queue unavailable</h2>
+        <div className="state state--error" role="alert">
+          {error}
+        </div>
+        <p className="panel__meta">If the owner revoked or expired this link it cannot be reopened; ask them for a new link.</p>
+      </section>
+    );
+  }
+  if (!data) {
+    return (
+      <section className="panel shared-queue-page" aria-label="Loading shared queue">
+        <div className="skeleton skeleton--line" />
+        <div className="skeleton skeleton--title" />
+      </section>
+    );
+  }
+  const cards = Object.values(data.board ?? {});
+  const columns: { id: string; label: string }[] = [
+    { id: "candidate", label: "Candidate" },
+    { id: "drafting", label: "Drafting" },
+    { id: "posted", label: "Posted" },
+    { id: "dropped", label: "Dropped" },
+  ];
+  return (
+    <section className="panel shared-queue-page" aria-labelledby="shared-queue-title">
+      <p className="eyebrow">
+        Shared queue · agent handoff view · <AttributionBadge kind="agent" label={data.permission === "assignable" ? "Assignable link" : "Read-only link"} />
+      </p>
+      <h2 id="shared-queue-title">{data.title}</h2>
+      <p>
+        <strong>Permissions:</strong> {data.permissionsLabel}. Status: {data.status}.
+        {data.expiresAt ? ` Expires ${new Date(data.expiresAt).toLocaleString()}.` : ""}
+      </p>
+      {data.instructions && (
+        <p className="panel__meta">
+          <strong>Instructions:</strong> {data.instructions}
+        </p>
+      )}
+      <div className="queue-board">
+        {columns.map((col) => (
+          <section key={col.id} className={`queue-col queue-col--${col.id}`} aria-label={`${col.label} column`}>
+            <h4 className="queue-col__head">
+              {col.label} <span className="group-count">{cards.filter((c: any) => c.column === col.id).length}</span>
+            </h4>
+            <div className="queue-col__cards">
+              {cards
+                .filter((c: any) => c.column === col.id)
+                .map((c: any) => (
+                  <article key={c.clusterId} className="qcard">
+                    <h4 className="qcard__title">{c.title ?? c.clusterId}</h4>
+                    <p className="qcard__meta">
+                      {c.sourceName ?? "unknown source"} · meme {c.memeability ?? "?"} · risk {c.risk ?? "?"} · {c.assignee ?? "unassigned"}
+                    </p>
+                    {c.note && <p className="panel__meta">Note: {c.note}</p>}
+                    {c.column === "posted" && c.postedUrl && (
+                      <p className="qcard__posted">
+                        <a href={c.postedUrl} target="_blank" rel="noopener noreferrer">
+                          Posted link
+                        </a>
+                      </p>
+                    )}
+                    {c.column === "dropped" && c.dropReason && (
+                      <p className="qcard__dropped">
+                        <strong>Dropped:</strong> {c.dropReason}
+                      </p>
+                    )}
+                  </article>
+                ))}
+              {cards.filter((c: any) => c.column === col.id).length === 0 && <p className="queue-col__empty">Empty</p>}
+            </div>
+          </section>
+        ))}
+      </div>
+      {data.permission === "assignable" ? (
+        <section className="shared-completion" aria-labelledby="shared-completion-title">
+          <h3 id="shared-completion-title">Agent completion callback</h3>
+          <p className="panel__meta">Update a card on this assignable link. Posted requires a link; dropped requires a reason. Changes appear in the completion state below and on the owner board.</p>
+          <div className="queue-share-form">
+            <label className="field">
+              <span>Card</span>
+              <select value={cardId} onChange={(e) => setCardId(e.target.value)}>
+                {cards.map((c: any) => (
+                  <option key={c.clusterId} value={c.clusterId}>
+                    {c.title ?? c.clusterId} ({c.column})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Status</span>
+              <select value={completionStatus} onChange={(e) => setCompletionStatus(e.target.value as "drafting" | "posted" | "dropped")}>
+                <option value="drafting">Drafting</option>
+                <option value="posted">Posted (needs link)</option>
+                <option value="dropped">Dropped (needs reason)</option>
+              </select>
+            </label>
+            {completionStatus === "posted" && (
+              <label className="field">
+                <span>Posted link</span>
+                <input type="url" value={postedUrl} onChange={(e) => setPostedUrl(e.target.value)} placeholder="https://…" />
+              </label>
+            )}
+            {completionStatus === "dropped" && (
+              <label className="field">
+                <span>Drop reason</span>
+                <input type="text" value={dropReason} onChange={(e) => setDropReason(e.target.value)} placeholder="e.g. stale, duplicate, too sensitive" />
+              </label>
+            )}
+            <label className="field">
+              <span>Your name / agent id</span>
+              <input type="text" value={actorName} onChange={(e) => setActorName(e.target.value)} placeholder="e.g. meme-agent-2" />
+            </label>
+            <label className="field field--grow">
+              <span>Note (optional)</span>
+              <input type="text" value={note} onChange={(e) => setNote(e.target.value)} />
+            </label>
+            <button type="button" className="btn btn--primary" onClick={() => void submitCompletion()} disabled={!cardId}>
+              <Icon name="check" size={14} /> Submit completion
+            </button>
+          </div>
+          {status && (
+            <p className="panel__meta" role="status">
+              {status}
+            </p>
+          )}
+        </section>
+      ) : (
+        <p className="panel__meta">
+          <Icon name="eyeOff" size={14} /> Read-only link: view the packet and completion state only. Completion updates are disabled.
+        </p>
+      )}
+      <section className="shared-events" aria-labelledby="shared-events-title">
+        <h3 id="shared-events-title">Completion callback state ({data.completionCount})</h3>
+        {data.lastCompletionAt && <p className="panel__meta">Last completion: {new Date(data.lastCompletionAt).toLocaleString()}</p>}
+        {data.events.filter((e) => e.type === "completion").length === 0 ? (
+          <p className="panel__meta">No completions yet.</p>
+        ) : (
+          <ul className="shared-event-list">
+            {data.events
+              .filter((e) => e.type === "completion")
+              .map((e) => (
+                <li key={e.id}>
+                  <strong>{e.payload.status}</strong> {e.clusterId ? `· ${e.clusterId}` : ""} · by {e.actor ?? "unknown"} · {new Date(e.createdAt).toLocaleString()}
+                  {e.payload.postedUrl ? ` · ${e.payload.postedUrl}` : ""}
+                  {e.payload.dropReason ? ` · reason: ${e.payload.dropReason}` : ""}
+                  {e.payload.note ? ` · note: ${e.payload.note}` : ""}
+                </li>
+              ))}
+          </ul>
+        )}
+      </section>
+    </section>
+  );
+}
+
 /** Kanban board for saved clusters: candidate / drafting / posted / dropped (PRJ-5994). */
 export function MemeQueueBoard({ items, savedIds }: { items: any[]; savedIds: string[] }) {
   const scoreMap = useMemo(() => {
@@ -334,6 +736,28 @@ export function MemeQueueBoard({ items, savedIds }: { items: any[]; savedIds: st
           </section>
         ))}
       </div>
+      <QueueSharePanel
+        board={board}
+        noteDraft={noteDraft}
+        itemById={itemById}
+        onSync={(sharedBoard) => {
+          setBoard((prev) => {
+            const next = { ...prev };
+            for (const [id, card] of Object.entries(sharedBoard ?? {})) {
+              if (!next[id] || !card) continue;
+              next[id] = {
+                ...next[id],
+                column: card.column ?? next[id].column,
+                assignee: card.assignee ?? next[id].assignee,
+                postedUrl: card.postedUrl ?? next[id].postedUrl,
+                dropReason: card.dropReason ?? next[id].dropReason,
+                updatedAt: card.updatedAt ?? next[id].updatedAt,
+              };
+            }
+            return next;
+          });
+        }}
+      />
     </section>
   );
 }
