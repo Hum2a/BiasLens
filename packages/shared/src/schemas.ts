@@ -825,6 +825,8 @@ export const ClaimSchema = z.object({
   targetSlot: z.string().datetime().nullable().optional(),
   /** Internal identity snapshot of the claiming agent (returned only to owner/admin, never other agents, PRJ-5867). */
   agentProfile: AgentProfileSchema.nullable().optional(),
+  /** X-Request-Id of the API/MCP call that created this claim, for end-to-end tracing (PRJ-5856). */
+  requestId: z.string().nullable().optional(),
 });
 export type Claim = z.infer<typeof ClaimSchema>;
 

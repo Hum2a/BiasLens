@@ -5,6 +5,7 @@ import { runIngestion } from "./ingest";
 import { MemoryStore } from "./store";
 import { WebhookService } from "./webhooks";
 import type { RawArchiveBucket } from "./archive";
+import { runWeeklyDigest } from "./digest";
 
 export interface WorkerEnv {
   DB?: D1Like;
@@ -38,6 +39,14 @@ export default {
       });
       const webhookSummary = await webhooks.processDue();
       console.log(JSON.stringify({ event: "ingestion_run", ...summary, webhooks: webhookSummary }));
+      if (env.WEEKLY_DIGEST_ENABLED !== "false") {
+        try {
+          const digest = await runWeeklyDigest({ store, env: env as Record<string, string | undefined> });
+          if (!digest.skipped) console.log(JSON.stringify({ event: "weekly_digest", weekStart: digest.digest.weekStart, empty: digest.digest.empty, deliveries: digest.deliveries }));
+        } catch (err) {
+          console.error(JSON.stringify({ event: "weekly_digest_error", errorName: (err as Error)?.name ?? "Error" }));
+        }
+      }
     } catch (err) {
       console.error(JSON.stringify({ event: "ingestion_error", errorName: (err as Error)?.name ?? "Error" }));
     }

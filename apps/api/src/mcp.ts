@@ -168,7 +168,7 @@ function pickArgs(raw: unknown): Record<string, unknown> {
   return raw as Record<string, unknown>;
 }
 
-export async function handleMcpRequest(body: unknown, service: BiasLensService, auth: AuthContext | null, headerIdemKey?: string | null): Promise<{ status: number; body: unknown | null; headers?: Record<string, string> }> {
+export async function handleMcpRequest(body: unknown, service: BiasLensService, auth: AuthContext | null, headerIdemKey?: string | null, requestId?: string | null): Promise<{ status: number; body: unknown | null; headers?: Record<string, string> }> {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return { status: 400, body: { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid Request" } } };
   }
@@ -231,16 +231,16 @@ export async function handleMcpRequest(body: unknown, service: BiasLensService, 
       case "reserve_story": {
         const storyId = asString(args.id ?? args.storyId);
         const idem = headerIdemKey ?? (typeof args.idempotencyKey === "string" ? args.idempotencyKey : null);
-        result = await service.claimStory(storyId, args, auth, idem);
+        result = await service.claimStory(storyId, args, auth, idem, requestId ?? null);
         break;
       }
       case "claim_batch": {
         const idem = headerIdemKey ?? (typeof args.idempotencyKey === "string" ? args.idempotencyKey : null);
-        result = await service.claimStoriesBatch(args, auth, idem);
+        result = await service.claimStoriesBatch(args, auth, idem, requestId ?? null);
         break;
       }
       case "release_story":
-        result = await service.releaseStory(asString(args.claimId, "claimId"), auth);
+        result = await service.releaseStory(asString(args.claimId, "claimId"), auth, requestId ?? null);
         break;
       case "heartbeat_claim":
         result = await service.heartbeatClaim(asString(args.claimId, "claimId"), { ttlSeconds: typeof args.ttlSeconds === "number" ? args.ttlSeconds : undefined }, auth);
@@ -250,11 +250,11 @@ export async function handleMcpRequest(body: unknown, service: BiasLensService, 
         break;
       case "submit_feedback": {
         const idem = headerIdemKey ?? (typeof args.idempotencyKey === "string" ? args.idempotencyKey : null);
-        result = await service.submitFeedback(args, auth, idem);
+        result = await service.submitFeedback(args, auth, idem, requestId ?? null);
         break;
       }
       case "report_story_issue":
-        result = await service.reportStoryIssue(args as { storyId?: string; issue?: string; note?: string }, auth, headerIdemKey ?? null);
+        result = await service.reportStoryIssue(args as { storyId?: string; issue?: string; note?: string }, auth, headerIdemKey ?? null, requestId ?? null);
         break;
       case "compare_presets":
         result = await service.comparePresets(args);

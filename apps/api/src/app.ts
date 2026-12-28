@@ -94,7 +94,9 @@ export function createApp(opts: CreateAppOptions) {
   const app = new Hono();
 
   app.use("*", async (c, next) => {
-    const requestId = crypto.randomUUID();
+    // Incoming X-Request-Id is honoured when it is a safe correlation id, otherwise a new one is generated (PRJ-5856).
+    const inboundRequestId = c.req.header("x-request-id");
+    const requestId = inboundRequestId && /^[A-Za-z0-9_.:-]{6,80}$/.test(inboundRequestId) ? inboundRequestId : `req_${crypto.randomUUID()}`;
     c.set("requestId" as never, requestId as never);
     const origin = c.req.header("origin") ?? null;
     const cors = corsHeaders(origin, env.ALLOWED_ORIGINS);
@@ -108,6 +110,19 @@ export function createApp(opts: CreateAppOptions) {
     if (c.req.header("authorization")) c.header("Cache-Control", "private, no-store");
     for (const [k, v] of Object.entries(securityHeaders())) c.header(k, v);
     for (const [k, v] of Object.entries(cors)) c.header(k, v);
+    // Structured API-call audit + log for mutating API/MCP calls: no query strings, bodies or secrets (PRJ-5856).
+    const method = c.req.method.toUpperCase();
+    const pathname = new URL(c.req.url).pathname;
+    if (pathname.startsWith("/api/v1/") && !["GET", "HEAD", "OPTIONS"].includes(method)) {
+      const agent = (c.get("authAgent" as never) as unknown as string | null) ?? null;
+      const status = c.res?.status ?? 0;
+      try {
+        await service.recordApiCall({ requestId, method, path: pathname, status, agent });
+      } catch {
+        // Audit write failure must never break the API response.
+      }
+      console.log(JSON.stringify({ event: "api_call", requestId, method, path: pathname, status, agent }));
+    }
   });
 
   app.onError((err, c) => {
@@ -129,8 +144,12 @@ export function createApp(opts: CreateAppOptions) {
   });
 
   async function authOf(c: Context): Promise<AuthContext | null> {
-    return authenticateRequest(c, lookup, service.now());
+    const auth = await authenticateRequest(c, lookup, service.now());
+    c.set("authAgent" as never, (auth?.agent ?? null) as never);
+    return auth;
   }
+
+  const rid = (c: Context): string | null => ((c.get("requestId" as never) as unknown as string | undefined) ?? null);
 
   // Per-agent/IP token-bucket rate limits (PRJ-5861). Capacities are requests/minute; configurable via env for ops/tests.
   const limiter = new TokenBucketLimiter();
@@ -240,7 +259,7 @@ export function createApp(opts: CreateAppOptions) {
     rateLimit(c, auth, "claim", 30);
     const body = await readJson(c);
     const idem = c.req.header("idempotency-key") ?? null;
-    return c.json(await service.claimStory(id, body, auth, idem));
+    return c.json(await service.claimStory(id, body, auth, idem, rid(c)));
   }
   app.post("/api/v1/stories/:id/claim", (c) => claimHandler(c, c.req.param("id")));
   app.post("/api/v1/stories/:id/reserve", (c) => claimHandler(c, c.req.param("id")));
@@ -251,7 +270,7 @@ export function createApp(opts: CreateAppOptions) {
     if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Batch claiming requires an API key");
     rateLimit(c, auth, "claim", 30);
     const body = await readJson(c);
-    return c.json(await service.claimStoriesBatch(body, auth, c.req.header("idempotency-key") ?? null));
+    return c.json(await service.claimStoriesBatch(body, auth, c.req.header("idempotency-key") ?? null, rid(c)));
   });
 
   app.get("/api/v1/me", async (c) => {
@@ -266,7 +285,7 @@ export function createApp(opts: CreateAppOptions) {
 
   app.post("/api/v1/claims/:claimId/release", async (c) => {
     const auth = await authOf(c);
-    return c.json(await service.releaseStory(c.req.param("claimId"), auth));
+    return c.json(await service.releaseStory(c.req.param("claimId"), auth, rid(c)));
   });
 
   app.post("/api/v1/claims/:claimId/heartbeat", async (c) => {
@@ -281,7 +300,7 @@ export function createApp(opts: CreateAppOptions) {
     if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Feedback requires an API key");
     rateLimit(c, auth, "feedback", 60);
     const body = await readJson(c);
-    return c.json(await service.submitFeedback(body, auth, c.req.header("idempotency-key") ?? null));
+    return c.json(await service.submitFeedback(body, auth, c.req.header("idempotency-key") ?? null, rid(c)));
   });
 
   app.post("/api/v1/stories/:id/report", async (c) => {
@@ -289,7 +308,7 @@ export function createApp(opts: CreateAppOptions) {
     if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Reporting requires an API key");
     rateLimit(c, auth, "feedback", 60);
     const body = (await readJson(c)) as Record<string, unknown>;
-    return c.json(await service.reportStoryIssue({ storyId: c.req.param("id"), issue: typeof body.issue === "string" ? body.issue : undefined, note: typeof body.note === "string" ? body.note : undefined }, auth, c.req.header("idempotency-key") ?? null));
+    return c.json(await service.reportStoryIssue({ storyId: c.req.param("id"), issue: typeof body.issue === "string" ? body.issue : undefined, note: typeof body.note === "string" ? body.note : undefined }, auth, c.req.header("idempotency-key") ?? null, rid(c)));
   });
 
   // ---------- Handoff ----------
@@ -298,7 +317,7 @@ export function createApp(opts: CreateAppOptions) {
     if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Handoff requires an API key");
     rateLimit(c, auth, "handoff", 30);
     const body = await readJson(c);
-    return c.json(await service.createHandoff(body, auth, c.req.header("idempotency-key") ?? null));
+    return c.json(await service.createHandoff(body, auth, c.req.header("idempotency-key") ?? null, rid(c)));
   });
   app.get("/api/v1/handoffs/:handoffId", async (c) => c.json(await service.getHandoff(c.req.param("handoffId"))));
 
@@ -490,6 +509,37 @@ export function createApp(opts: CreateAppOptions) {
     const auth = await authOf(c);
     return c.json(await service.auditLog(c.req.query(), auth));
   });
+  /** End-to-end trace by X-Request-Id: api.call + claim/handoff/feedback/abuse actions sharing that id (PRJ-5856). */
+  app.get("/api/v1/admin/audit/trace/:requestId", async (c) => {
+    const auth = await authOf(c);
+    const log = await service.auditLog({ requestId: c.req.param("requestId"), limit: 500 }, auth);
+    return c.json(log);
+  });
+
+  // ---------- Abuse guardrails, reputation, anti-gaming & weekly digest (PRJ-5863, PRJ-5901, PRJ-5904, PRJ-5905) ----------
+  app.get("/api/v1/admin/abuse", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.abuseReport(auth));
+  });
+  app.get("/api/v1/agents/:agent/reputation", async (c) => sendCached(c, await service.getAgentReputation(c.req.param("agent")), { maxAge: 30, swr: 60 }));
+  app.get("/api/v1/admin/reputation", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.reputationReport(auth));
+  });
+  app.post("/api/v1/admin/agents/:agent/reputation/reset", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(await service.resetAgentReputation(c.req.param("agent"), body, auth, rid(c)));
+  });
+  app.get("/api/v1/admin/digest/weekly", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.weeklyDigest(c.req.query() as Record<string, unknown>, auth));
+  });
+  app.post("/api/v1/admin/digest/weekly/send", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(await service.sendWeeklyDigest(body as Record<string, unknown>, auth, rid(c)));
+  });
 
   app.get("/api/v1/admin/feedback/summary", async (c) => {
     const auth = await authOf(c);
@@ -637,7 +687,7 @@ export function createApp(opts: CreateAppOptions) {
       if (err instanceof ApiError) throw new ApiError(400, "VALIDATION_ERROR", "Invalid JSON-RPC request");
       throw err;
     });
-    const result = await handleMcpRequest(body, service, auth, c.req.header("idempotency-key") ?? null);
+    const result = await handleMcpRequest(body, service, auth, c.req.header("idempotency-key") ?? null, rid(c));
     if (result.status === 202 && result.body === null) return c.body(null, 202);
     return new Response(JSON.stringify(result.body), { status: result.status, headers: { "Content-Type": "application/json" } });
   });

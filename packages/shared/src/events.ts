@@ -115,11 +115,21 @@ export const SubscriptionDigestEventSchema = z.object({
   type: z.literal("subscription.digest"),
   data: z.object({
     subscriptionId: z.string(),
-    mode: z.enum(["hourly", "daily"]),
+    mode: z.enum(["hourly", "daily", "weekly"]),
     generatedAt: z.string().datetime(),
     items: z.array(DigestItemSchema),
     totalMatched: z.number().int().min(0),
     truncated: z.boolean(),
+    /** Weekly operator/agent digest delivered through the existing digest channel (PRJ-5905). */
+    weeklyDigest: z
+      .object({
+        weekStart: z.string(),
+        weekEnd: z.string(),
+        summary: z.string(),
+        empty: z.boolean(),
+        digest: z.record(z.unknown()),
+      })
+      .optional(),
   }),
 });
 

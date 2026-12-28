@@ -155,7 +155,8 @@ function main(argv) {
   };
   if (args.includes("--check")) {
     const current = existsSync(outPath) ? readFileSync(outPath, "utf8") : "";
-    const ok = current === text;
+    // Normalise CRLF checkouts so the check is identical on Windows and Linux.
+    const ok = current.replace(/\r\n/g, "\n") === text;
     if (args.includes("--json")) console.log(JSON.stringify({ ...summary, upToDate: ok }, null, 2));
     else console.log(`${ok ? "OK" : "ERROR"} SBOM ${summary.out}: ${summary.components} components (${summary.production} production, ${summary.dev} dev); ${ok ? "up to date" : "out of date — run npm run sbom:write"}`);
     return ok ? 0 : 1;
