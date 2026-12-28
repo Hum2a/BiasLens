@@ -1,0 +1,145 @@
+import type { Context } from "hono";
+import { ApiError } from "./errors";
+
+export const ALL_SCOPES = ["stories:read", "stories:claim", "feedback:write", "handoff:write", "admin"] as const;
+
+export interface ApiKeyRecord {
+  id: string;
+  agent: string;
+  /** SHA-256 hex of the plaintext key. Never store/expose plaintext. */
+  hash: string;
+  /** Public prefix for lookup (first 12 chars of the key). */
+  prefix: string;
+  scopes: string[];
+  createdAt?: string;
+  expiresAt?: string | null;
+  revokedAt?: string | null;
+}
+
+export interface AuthContext {
+  agent: string;
+  scopes: string[];
+  keyId: string;
+}
+
+export interface ApiKeyLookup {
+  findApiKeyByPrefix(prefix: string): Promise<ApiKeyRecord | undefined> | ApiKeyRecord | undefined;
+  getApiKey?(id: string): Promise<ApiKeyRecord | undefined> | ApiKeyRecord | undefined;
+  saveApiKey?(rec: ApiKeyRecord): Promise<void> | void;
+}
+
+const KEY_PREFIX_LEN = 12;
+
+export async function sha256HexAsync(input: string): Promise<string> {
+  const data = new TextEncoder().encode(input);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Synchronous SHA-256 is available from core in Node/Workers via @noble/hashes; avoid importing here to keep auth standalone. */
+export function keyPrefix(key: string): string {
+  return key.slice(0, KEY_PREFIX_LEN);
+}
+
+export function generatePlaintextKey(): string {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  let out = "bl_live_";
+  for (const b of bytes) out += alphabet[b % alphabet.length];
+  return out;
+}
+
+export async function makeApiKeyRecord(opts: { id?: string; agent: string; scopes: string[]; key?: string; hash?: string; expiresAt?: string | null }): Promise<{ record: ApiKeyRecord; plaintext?: string }> {
+  let plaintext: string | undefined;
+  let hash = opts.hash;
+  let prefix: string;
+  if (opts.key) {
+    plaintext = opts.key;
+    hash = await sha256HexAsync(opts.key);
+    prefix = keyPrefix(opts.key);
+  } else if (hash) {
+    prefix = `hash_${hash.slice(0, 7)}`;
+  } else {
+    plaintext = generatePlaintextKey();
+    hash = await sha256HexAsync(plaintext);
+    prefix = keyPrefix(plaintext);
+  }
+  const id = opts.id ?? `key_${hash.slice(0, 12)}`;
+  return {
+    record: {
+      id,
+      agent: opts.agent,
+      hash,
+      prefix,
+      scopes: opts.scopes,
+      createdAt: new Date().toISOString(),
+      expiresAt: opts.expiresAt ?? null,
+      revokedAt: null,
+    },
+    plaintext,
+  };
+}
+
+/** Parse API_KEYS_JSON env (accepts {key} plaintext once at load or pre-hashed {hash}); never logs values. */
+export async function loadApiKeysFromEnv(env: Record<string, string | undefined>): Promise<ApiKeyRecord[]> {
+  const raw = env.API_KEYS_JSON;
+  if (!raw) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("API_KEYS_JSON is not valid JSON");
+  }
+  if (!Array.isArray(parsed)) throw new Error("API_KEYS_JSON must be an array");
+  const out: ApiKeyRecord[] = [];
+  for (const item of parsed) {
+    if (!item || typeof item !== "object") continue;
+    const it = item as Record<string, unknown>;
+    const agent = typeof it.agent === "string" ? it.agent : undefined;
+    if (!agent) continue;
+    const scopes = Array.isArray(it.scopes) ? it.scopes.filter((s): s is string => typeof s === "string") : ["stories:read"];
+    const key = typeof it.key === "string" ? it.key : undefined;
+    const hash = typeof it.hash === "string" ? it.hash : undefined;
+    if (!key && !hash) continue;
+    const { record } = await makeApiKeyRecord({
+      id: typeof it.id === "string" ? it.id : undefined,
+      agent,
+      scopes,
+      key,
+      hash,
+      expiresAt: typeof it.expiresAt === "string" ? it.expiresAt : null,
+    });
+    if (typeof it.revokedAt === "string") record.revokedAt = it.revokedAt;
+    out.push(record);
+  }
+  return out;
+}
+
+export async function authenticateRequest(c: Context, keys: ApiKeyLookup, now: Date = new Date()): Promise<AuthContext | null> {
+  const header = c.req.header("authorization") ?? c.req.header("Authorization");
+  if (!header) return null;
+  const m = header.match(/^Bearer\s+(.+)$/i);
+  if (!m) throw new ApiError(401, "UNAUTHORIZED", "Authorization header must be a Bearer API key");
+  const token = m[1].trim();
+  if (!token || token.length < 8 || token.length > 512) throw new ApiError(401, "UNAUTHORIZED", "Invalid API key");
+  const prefix = keyPrefix(token);
+  const rec = await keys.findApiKeyByPrefix(prefix);
+  const hash = await sha256HexAsync(token);
+  if (!rec || rec.revokedAt || rec.hash !== hash) throw new ApiError(401, "UNAUTHORIZED", "Invalid API key");
+  if (rec.expiresAt && Date.parse(rec.expiresAt) <= now.getTime()) throw new ApiError(401, "UNAUTHORIZED", "API key expired");
+  return { agent: rec.agent, scopes: rec.scopes, keyId: rec.id };
+}
+
+export function requireAuth(auth: AuthContext | null): AuthContext {
+  if (!auth) throw new ApiError(401, "UNAUTHORIZED", "This operation requires an API key", { hint: "Send Authorization: Bearer <agent key>." });
+  return auth;
+}
+
+export function requireScope(auth: AuthContext | null, scope: string): AuthContext {
+  const a = requireAuth(auth);
+  if (!a.scopes.includes("admin") && !a.scopes.includes(scope)) {
+    throw new ApiError(403, "FORBIDDEN_SCOPE", `API key lacks required scope: ${scope}`, { hint: `Request a key with scope ${scope}.` });
+  }
+  return a;
+}

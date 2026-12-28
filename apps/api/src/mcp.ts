@@ -1,0 +1,228 @@
+import type { AuthContext } from "./auth";
+import { ApiError } from "./errors";
+import type { BiasLensService } from "./service";
+
+export const MCP_PROTOCOL_VERSION = "2025-06-18";
+export const MCP_SERVER_INFO = { name: "biaslens", version: "1.0.0" };
+
+const filterSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    q: { type: "string" },
+    topic: { type: "string" },
+    sourceId: { type: "string" },
+    since: { type: "string" },
+    until: { type: "string" },
+    minBias: { type: "number" },
+    maxBias: { type: "number" },
+    minMeme: { type: "number" },
+    maxRisk: { type: "number" },
+    lifecycle: { type: "string" },
+  },
+};
+
+export interface McpToolDef {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+}
+
+export const MCP_TOOLS: McpToolDef[] = [
+  {
+    name: "pick_for_meme",
+    description: "One-call best pick: returns a fresh, safe, memeable story with a full MemeBrief and claim instructions. Use this first when you need a meme. Compact by default (~10KB); pass mode=full for all evidence/members.",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        preset: { type: "string", enum: ["balanced", "breaking", "meme-hunt", "lore-drop", "shitpost", "wholesome", "safe-viral", "deep-dive"], default: "meme-hunt" },
+        filters: filterSchema,
+        allowRisky: { type: "boolean", default: false, description: "Allow review-tier (risk 60-84) stories; risk >=85 is never returned." },
+        excludeStoryIds: { type: "array", items: { type: "string" }, maxItems: 100 },
+        mode: { type: "string", enum: ["compact", "full"], default: "compact" },
+        agentContext: { type: "string", maxLength: 500 },
+      },
+    },
+  },
+  {
+    name: "search_stories",
+    description: "Search story clusters by keyword/filters. Use when pick_for_meme is too narrow or you want to browse; returns cursor-paginated stories with scores.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { ...filterSchema.properties, preset: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100, default: 20 }, cursor: { type: "string" }, mode: { type: "string", enum: ["compact", "full"], default: "compact" } } },
+  },
+  {
+    name: "get_story",
+    description: "Get the full dossier for a story id (st_...) or cluster id (cl_...): all member headlines, scores, provenance and claim state.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string" }, mode: { type: "string", enum: ["compact", "full"], default: "compact" } } },
+  },
+  {
+    name: "rank_stories",
+    description: "Rank story clusters under a preset/weights and return explanations/contributions. Use for custom presets or when you need the ranked list rather than one pick.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { preset: { type: "string" }, weights: { type: "object", additionalProperties: { type: "number", minimum: 0, maximum: 1 } }, filters: filterSchema, limit: { type: "integer", minimum: 1, maximum: 100, default: 20 }, mode: { type: "string", enum: ["compact", "full"], default: "compact" }, explain: { type: "boolean", default: true } } },
+  },
+  {
+    name: "meme_brief",
+    description: "Get the MemeBrief v1 (angles, facts with citations, caption drafts, formats, risks, rights, attribution) for a story or cluster without creating a handoff.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string" }, preset: { type: "string" }, tone: { type: "string" }, mode: { type: "string", enum: ["compact", "full"], default: "compact" } } },
+  },
+  {
+    name: "claim_story",
+    description: "Claim/reserve a story for an intent (default meme) with a TTL (default 1800s, max 14400s). Requires stories:claim scope. 409 returns holder + expiry; same-agent re-claim returns the existing claim.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string" }, intent: { type: "string", enum: ["meme", "research", "other"], default: "meme" }, ttlSeconds: { type: "integer", minimum: 60, maximum: 14400 }, idempotencyKey: { type: "string" } } },
+  },
+  {
+    name: "reserve_story",
+    description: "Alias of claim_story: reserve a story for a time-boxed claim. Same semantics and schemas.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string" }, intent: { type: "string", enum: ["meme", "research", "other"], default: "meme" }, ttlSeconds: { type: "integer", minimum: 60, maximum: 14400 }, idempotencyKey: { type: "string" } } },
+  },
+  {
+    name: "release_story",
+    description: "Release your active claim early so another agent can pick the story.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["claimId"], properties: { claimId: { type: "string" } } },
+  },
+  {
+    name: "heartbeat_claim",
+    description: "Extend your active claim's expiry (up to max 4 hours from now).",
+    inputSchema: { type: "object", additionalProperties: false, required: ["claimId"], properties: { claimId: { type: "string" }, ttlSeconds: { type: "integer", minimum: 60, maximum: 14400 } } },
+  },
+  {
+    name: "list_my_claims",
+    description: "List your active claims (or include expired/released with includeExpired=true).",
+    inputSchema: { type: "object", additionalProperties: false, properties: { status: { type: "string", enum: ["active", "released", "expired", "converted"] }, includeExpired: { type: "boolean", default: false } } },
+  },
+  {
+    name: "submit_feedback",
+    description: "Report outcome after using a story: reasonCode dud/stale/risky/duplicate/great/unsafe/wrong_facts/other; outcome posted/draft/rejected; postedUrl required for posted. Requires feedback:write scope.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["storyId", "reasonCode"], properties: { storyId: { type: "string" }, claimId: { type: "string" }, reasonCode: { type: "string", enum: ["dud", "stale", "risky", "duplicate", "great", "unsafe", "wrong_facts", "other"] }, outcome: { type: "string", enum: ["posted", "draft", "rejected"] }, postedUrl: { type: "string" }, note: { type: "string", maxLength: 1000 }, idempotencyKey: { type: "string" } } },
+  },
+  {
+    name: "report_story_issue",
+    description: "Report a story issue quickly: wrong facts, stale, unsafe, duplicate or other. Recorded as rejected feedback; requires feedback:write scope.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["storyId", "issue"], properties: { storyId: { type: "string" }, issue: { type: "string", enum: ["wrong_facts", "stale", "unsafe", "duplicate", "other"] }, note: { type: "string", maxLength: 1000 } } },
+  },
+  {
+    name: "health_check",
+    description: "Service health: freshness lag, source registry status, counts and kill switches.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+  },
+];
+
+function asString(v: unknown, name = "id"): string {
+  if (typeof v !== "string" || !v.trim()) throw new ApiError(400, "VALIDATION_ERROR", `${name} is required and must be a non-empty string`);
+  return v.trim();
+}
+
+function pickArgs(raw: unknown): Record<string, unknown> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  return raw as Record<string, unknown>;
+}
+
+export async function handleMcpRequest(body: unknown, service: BiasLensService, auth: AuthContext | null, headerIdemKey?: string | null): Promise<{ status: number; body: unknown | null; headers?: Record<string, string> }> {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { status: 400, body: { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid Request" } } };
+  }
+  const msg = body as Record<string, unknown>;
+  const id = msg.id;
+  const hasId = Object.prototype.hasOwnProperty.call(msg, "id");
+  if (msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
+    return { status: 400, body: { jsonrpc: "2.0", id: hasId ? id : null, error: { code: -32600, message: "Invalid Request" } } };
+  }
+  const method = msg.method;
+  const params = (msg.params && typeof msg.params === "object" ? msg.params : {}) as Record<string, unknown>;
+  const ok = (result: unknown) => ({ status: 200, body: { jsonrpc: "2.0", id, result } });
+  if (!hasId) {
+    // notification (notifications/initialized, notifications/cancelled)
+    return { status: 202, body: null };
+  }
+  try {
+    if (method === "initialize") {
+      const requested = typeof params.protocolVersion === "string" ? params.protocolVersion : MCP_PROTOCOL_VERSION;
+      const version = ["2025-11-25", "2025-06-18"].includes(requested) ? requested : MCP_PROTOCOL_VERSION;
+      return ok({
+        protocolVersion: version,
+        capabilities: { tools: {} },
+        serverInfo: MCP_SERVER_INFO,
+        instructions: "Call pick_for_meme for a one-call story + brief, then claim_story, build the meme on meme.humza.website, and submit_feedback. Scores are estimates, not verdicts; never include personal names in automated captions.",
+      });
+    }
+    if (method === "ping") return ok({});
+    if (method === "tools/list") return ok({ tools: MCP_TOOLS });
+    if (method !== "tools/call") {
+      return { status: 200, body: { jsonrpc: "2.0", id, error: { code: -32601, message: `Method not found: ${method}` } } };
+    }
+    const name = typeof params.name === "string" ? params.name : "";
+    const tool = MCP_TOOLS.find((t) => t.name === name);
+    if (!tool) {
+      return { status: 200, body: { jsonrpc: "2.0", id, error: { code: -32602, message: `Unknown tool: ${name}` } } };
+    }
+    const args = pickArgs(params.arguments);
+    let result: unknown;
+    switch (name) {
+      case "pick_for_meme":
+        result = await service.pickForMeme(args, auth);
+        break;
+      case "search_stories":
+        result = await service.searchStories(args, auth);
+        break;
+      case "get_story":
+        result = await service.getStory(asString(args.id), { mode: args.mode === "full" ? "full" : "compact" });
+        break;
+      case "rank_stories":
+        result = await service.rankStories(args);
+        break;
+      case "meme_brief":
+        result = await service.getBrief(asString(args.id), { preset: typeof args.preset === "string" ? args.preset : undefined, tone: typeof args.tone === "string" ? args.tone : undefined, mode: args.mode === "full" ? "full" : "compact" }, auth);
+        break;
+      case "claim_story":
+      case "reserve_story": {
+        const storyId = asString(args.id ?? args.storyId);
+        const idem = headerIdemKey ?? (typeof args.idempotencyKey === "string" ? args.idempotencyKey : null);
+        result = await service.claimStory(storyId, args, auth, idem);
+        break;
+      }
+      case "release_story":
+        result = await service.releaseStory(asString(args.claimId, "claimId"), auth);
+        break;
+      case "heartbeat_claim":
+        result = await service.heartbeatClaim(asString(args.claimId, "claimId"), { ttlSeconds: typeof args.ttlSeconds === "number" ? args.ttlSeconds : undefined }, auth);
+        break;
+      case "list_my_claims":
+        result = await service.listMyClaims({ status: typeof args.status === "string" ? args.status : undefined, includeExpired: args.includeExpired === true }, auth);
+        break;
+      case "submit_feedback": {
+        const idem = headerIdemKey ?? (typeof args.idempotencyKey === "string" ? args.idempotencyKey : null);
+        result = await service.submitFeedback(args, auth, idem);
+        break;
+      }
+      case "report_story_issue":
+        result = await service.reportStoryIssue(args as { storyId?: string; issue?: string; note?: string }, auth, headerIdemKey ?? null);
+        break;
+      case "health_check":
+        result = await service.health();
+        break;
+      default:
+        return { status: 200, body: { jsonrpc: "2.0", id, error: { code: -32602, message: `Unknown tool: ${name}` } } };
+    }
+    const text = JSON.stringify(result);
+    return ok({
+      content: [{ type: "text", text }],
+      structuredContent: result,
+      isError: false,
+    });
+  } catch (err) {
+    if (err instanceof ApiError) {
+      const problem = err.toProblem();
+      return ok({
+        content: [{ type: "text", text: JSON.stringify({ error: problem }) }],
+        structuredContent: { error: problem },
+        isError: true,
+      });
+    }
+    console.error("MCP internal error", (err as Error)?.name ?? "Error");
+    return ok({
+      content: [{ type: "text", text: JSON.stringify({ error: { code: "INTERNAL_ERROR", status: 500, detail: "Unexpected server error" } }) }],
+      structuredContent: { error: { code: "INTERNAL_ERROR", status: 500, detail: "Unexpected server error" } },
+      isError: true,
+    });
+  }
+}

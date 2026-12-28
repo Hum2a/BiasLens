@@ -1,0 +1,294 @@
+import { Hono, type Context } from "hono";
+import { SOURCE_REGISTRY_SEED, corsHeaders, securityHeaders, type SourceRegistry } from "@biaslens/shared";
+import { ApiError, validationError } from "./errors";
+import { authenticateRequest, loadApiKeysFromEnv, type ApiKeyRecord, type AuthContext } from "./auth";
+import { BiasLensService } from "./service";
+import { MCP_SERVER_INFO, MCP_TOOLS, handleMcpRequest } from "./mcp";
+import { buildOpenApi } from "./openapi";
+import type { Store } from "./store";
+
+export interface CreateAppOptions {
+  store: Store;
+  registry?: SourceRegistry;
+  env?: Record<string, string | undefined>;
+  now?: () => Date;
+  apiKeys?: ApiKeyRecord[];
+  deepLinkBase?: string;
+}
+
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkRate(c: Context, auth: AuthContext | null, bucket: string, limit: number) {
+  if (c.env && (c.env as Record<string, string>).RATE_LIMIT_DISABLED === "1") return;
+  const who = auth?.agent ?? c.req.header("x-forwarded-for") ?? "anon";
+  const key = `${bucket}:${who}`;
+  const now = Date.now();
+  const cur = rateBuckets.get(key);
+  if (!cur || cur.resetAt <= now) {
+    rateBuckets.set(key, { count: 1, resetAt: now + 60_000 });
+    return;
+  }
+  cur.count++;
+  if (cur.count > limit) {
+    const retryAfter = Math.max(1, Math.ceil((cur.resetAt - now) / 1000));
+    throw new ApiError(429, "RATE_LIMITED", `Rate limit exceeded for ${bucket}`, { hint: `Retry after ${retryAfter}s`, retryable: true, retryAfter });
+  }
+}
+
+async function readJson(c: Context): Promise<unknown> {
+  const text = await c.req.text();
+  if (!text || !text.trim()) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new ApiError(400, "VALIDATION_ERROR", "Request body is not valid JSON");
+  }
+}
+
+export function createApp(opts: CreateAppOptions) {
+  const registry = opts.registry ?? SOURCE_REGISTRY_SEED;
+  const env = opts.env ?? {};
+  const service = new BiasLensService({
+    store: opts.store,
+    registry,
+    env,
+    now: opts.now,
+    deepLinkBase: opts.deepLinkBase,
+  });
+  const envKeysPromise = loadApiKeysFromEnv(env).catch(() => [] as ApiKeyRecord[]);
+  const explicitKeys = new Map((opts.apiKeys ?? []).map((k) => [k.prefix, k]));
+  const lookup = {
+    async findApiKeyByPrefix(prefix: string) {
+      const local = explicitKeys.get(prefix);
+      if (local) return local;
+      const envKeys = await envKeysPromise;
+      const fromEnv = envKeys.find((k) => k.prefix === prefix);
+      if (fromEnv) return fromEnv;
+      return service.store.findApiKeyByPrefix(prefix);
+    },
+  };
+
+  const app = new Hono();
+
+  app.use("*", async (c, next) => {
+    const requestId = crypto.randomUUID();
+    c.set("requestId" as never, requestId as never);
+    const origin = c.req.header("origin") ?? null;
+    const cors = corsHeaders(origin, env.ALLOWED_ORIGINS);
+    if (c.req.method === "OPTIONS") {
+      const headers: Record<string, string> = { ...cors, ...securityHeaders(), "X-Request-Id": requestId };
+      return new Response(null, { status: 204, headers });
+    }
+    await next();
+    c.header("X-Request-Id", requestId);
+    for (const [k, v] of Object.entries(securityHeaders())) c.header(k, v);
+    for (const [k, v] of Object.entries(cors)) c.header(k, v);
+  });
+
+  app.onError((err, c) => {
+    if (err instanceof ApiError) {
+      if (err.retryAfter) c.header("Retry-After", String(err.retryAfter));
+      return c.json(err.toProblem(), err.status as 400);
+    }
+    console.error("Unhandled API error", (err as Error)?.name ?? "Error");
+    const problem = new ApiError(500, "INTERNAL_ERROR", "Unexpected server error").toProblem();
+    return c.json(problem, 500);
+  });
+
+  async function authOf(c: Context): Promise<AuthContext | null> {
+    return authenticateRequest(c, lookup, service.now());
+  }
+
+  // ---------- System ----------
+  app.get("/api/v1/health", async (c) => c.json(await service.health()));
+  app.get("/api/v1/status", async (c) => c.json(await service.health()));
+  app.get("/api/v1/openapi.json", (c) => {
+    const url = new URL(c.req.url);
+    return c.json(buildOpenApi(url.origin));
+  });
+  app.get("/llms.txt", (c) => c.text(quickstartText(new URL(c.req.url).origin), 200, { "Content-Type": "text/markdown; charset=utf-8" }));
+  app.get("/api/v1/quickstart", (c) => c.text(quickstartText(new URL(c.req.url).origin), 200, { "Content-Type": "text/markdown; charset=utf-8" }));
+  app.get("/api/v1/sources", async (c) => c.json(await service.listSources()));
+
+  app.get("/bot", (c) =>
+    c.html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BiasLensBot — crawler information</title></head><body style="font-family:system-ui;max-width:44rem;margin:3rem auto;padding:0 1rem;line-height:1.5"><h1>BiasLensBot</h1><p><strong>User-Agent:</strong> BiasLensBot/1.0 (+https://biaslens.humza.website/bot)</p><p>BiasLensBot fetches only public RSS/Atom feeds and official news APIs listed in the BiasLens source registry. It respects robots.txt, rate limits, and conditional GET. It never fetches article pages, paywalled content, login walls, or publisher images.</p><p>Contact: placeholder pending operator nomination (see docs/ops/BOT_CONTACT.md).</p></body></html>`),
+  );
+  app.get("/security.txt", (c) => c.text("Contact: placeholder (open decision #6)\nPreferred-Languages: en\nCanonical: https://biaslens.humza.website/.well-known/security.txt\nPolicy: https://github.com/Hum2a/BiasLens/blob/master/SECURITY.md\n", 200, { "Content-Type": "text/plain; charset=utf-8" }));
+  app.get("/robots.txt", (c) => c.text("User-agent: *\nAllow: /\nDisallow: /api/v1/admin/\nSitemap: https://biaslens.humza.website/sitemap.xml\n", 200, { "Content-Type": "text/plain; charset=utf-8" }));
+
+  // ---------- Reader ----------
+  app.get("/api/v1/feed", async (c) => {
+    const query: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(c.req.query())) query[k] = v;
+    return c.json(await service.feed(query));
+  });
+
+  // ---------- Agents / REST parity ----------
+  app.get("/api/v1/stories", async (c) => {
+    const auth = await authOf(c);
+    const q: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(c.req.query())) q[k] = v;
+    return c.json(await service.searchStories(q, auth));
+  });
+
+  app.get("/api/v1/stories/:id", async (c) => {
+    const mode = c.req.query("mode") === "full" ? "full" : "compact";
+    return c.json(await service.getStory(c.req.param("id"), { mode }));
+  });
+
+  app.get("/api/v1/stories/:id/brief", async (c) => {
+    const auth = await authOf(c);
+    const mode = c.req.query("mode") === "full" ? "full" : "compact";
+    return c.json(await service.getBrief(c.req.param("id"), { preset: c.req.query("preset"), mode }, auth));
+  });
+
+  app.post("/api/v1/rank", async (c) => {
+    const body = await readJson(c);
+    return c.json(await service.rankStories(body));
+  });
+
+  app.post("/api/v1/pick", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(await service.pickForMeme(body, auth));
+  });
+
+  app.post("/api/v1/captions/validate", async (c) => {
+    checkRate(c, null, "captions", 120);
+    return c.json(await service.validateCaption(await readJson(c)));
+  });
+
+  // ---------- Claims ----------
+  async function claimHandler(c: Context, id: string) {
+    const auth = await authOf(c);
+    if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Claiming requires an API key");
+    checkRate(c, auth, "claim", 30);
+    const body = await readJson(c);
+    const idem = c.req.header("idempotency-key") ?? null;
+    return c.json(await service.claimStory(id, body, auth, idem));
+  }
+  app.post("/api/v1/stories/:id/claim", (c) => claimHandler(c, c.req.param("id")));
+  app.post("/api/v1/stories/:id/reserve", (c) => claimHandler(c, c.req.param("id")));
+  app.post("/api/v1/reserve/:id", (c) => claimHandler(c, c.req.param("id")));
+
+  app.get("/api/v1/claims/mine", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.listMyClaims({ status: c.req.query("status"), includeExpired: c.req.query("includeExpired") === "true" || c.req.query("includeExpired") === "1" }, auth));
+  });
+
+  app.post("/api/v1/claims/:claimId/release", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.releaseStory(c.req.param("claimId"), auth));
+  });
+
+  app.post("/api/v1/claims/:claimId/heartbeat", async (c) => {
+    const auth = await authOf(c);
+    const body = (await readJson(c)) as { ttlSeconds?: number };
+    return c.json(await service.heartbeatClaim(c.req.param("claimId"), body, auth));
+  });
+
+  // ---------- Feedback ----------
+  app.post("/api/v1/feedback", async (c) => {
+    const auth = await authOf(c);
+    if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Feedback requires an API key");
+    checkRate(c, auth, "feedback", 60);
+    const body = await readJson(c);
+    return c.json(await service.submitFeedback(body, auth, c.req.header("idempotency-key") ?? null));
+  });
+
+  app.post("/api/v1/stories/:id/report", async (c) => {
+    const auth = await authOf(c);
+    if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Reporting requires an API key");
+    checkRate(c, auth, "feedback", 60);
+    const body = (await readJson(c)) as Record<string, unknown>;
+    return c.json(await service.reportStoryIssue({ storyId: c.req.param("id"), issue: typeof body.issue === "string" ? body.issue : undefined, note: typeof body.note === "string" ? body.note : undefined }, auth, c.req.header("idempotency-key") ?? null));
+  });
+
+  // ---------- Handoff ----------
+  app.post("/api/v1/handoff", async (c) => {
+    const auth = await authOf(c);
+    if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Handoff requires an API key");
+    checkRate(c, auth, "handoff", 30);
+    const body = await readJson(c);
+    return c.json(await service.createHandoff(body, auth, c.req.header("idempotency-key") ?? null));
+  });
+  app.get("/api/v1/handoffs/:handoffId", async (c) => c.json(await service.getHandoff(c.req.param("handoffId"))));
+
+  // ---------- Admin / kill switches ----------
+  app.post("/api/v1/admin/kill", async (c) => {
+    const auth = await authOf(c);
+    if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Admin token required");
+    if (!auth.scopes.includes("admin")) throw new ApiError(403, "FORBIDDEN_SCOPE", "admin scope required");
+    const body = (await readJson(c)) as Record<string, unknown>;
+    if (typeof body.ingestion === "boolean") service.kill.ingestionEnabled = body.ingestion;
+    if (typeof body.mcpWrites === "boolean") service.kill.mcpWritesEnabled = body.mcpWrites;
+    if (Array.isArray(body.blockedPresets)) service.kill.blockedPresets = body.blockedPresets.filter((x): x is string => typeof x === "string");
+    return c.json({ ok: true, killSwitches: service.kill });
+  });
+
+  // ---------- MCP JSON-RPC ----------
+  app.get("/api/v1/mcp", (c) =>
+    c.json({
+      name: MCP_SERVER_INFO.name,
+      version: MCP_SERVER_INFO.version,
+      transport: "streamable-http",
+      endpoint: "/api/v1/mcp",
+      protocolVersion: "2025-06-18",
+      auth: "Bearer API key for write tools (claim_story, release_story, heartbeat_claim, submit_feedback, report_story_issue, list_my_claims); read tools are public",
+      tools: MCP_TOOLS,
+    }),
+  );
+
+  app.post("/api/v1/mcp", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c).catch((err) => {
+      if (err instanceof ApiError) throw new ApiError(400, "VALIDATION_ERROR", "Invalid JSON-RPC request");
+      throw err;
+    });
+    const result = await handleMcpRequest(body, service, auth, c.req.header("idempotency-key") ?? null);
+    if (result.status === 202 && result.body === null) return c.body(null, 202);
+    return new Response(JSON.stringify(result.body), { status: result.status, headers: { "Content-Type": "application/json" } });
+  });
+
+  app.notFound((c) => {
+    const problem = new ApiError(404, "NOT_FOUND", `Route not found: ${c.req.method} ${new URL(c.req.url).pathname}`).toProblem();
+    return c.json(problem, 404);
+  });
+
+  return app;
+}
+
+function quickstartText(base: string): string {
+  return `# BiasLens agent quickstart
+
+Base URL: ${base}
+MCP endpoint: POST ${base}/api/v1/mcp (JSON-RPC 2.0, \`tools/list\`, \`tools/call\`)
+OpenAPI: ${base}/api/v1/openapi.json
+
+## 1. Pick a story (no key needed for read)
+\`\`\`json
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pick_for_meme","arguments":{"preset":"meme-hunt"}}}
+\`\`\`
+Or REST: \`POST /api/v1/pick\` with \`{"preset":"meme-hunt"}\`.
+
+## 2. Claim it (needs stories:claim key)
+\`claim_story\` \`{ "id": "<story.id>", "intent": "meme", "ttlSeconds": 1800 }\`
+or \`reserve_story\` (alias). 409 returns the current holder + expiry.
+
+## 3. Build the meme on meme.humza.website
+Use \`brief.angles\`, \`brief.facts\` (cited), \`brief.captionDrafts\` (guardrail-clean), \`brief.suggestedFormats\` and \`brief.deepLink\`. Always include \`brief.attributionLine\`. Automated captions must contain no personal names; validate with \`POST /api/v1/captions/validate\`.
+
+## 4. Report back (needs feedback:write key)
+\`submit_feedback\` \`{ "storyId": "...", "claimId": "...", "reasonCode": "great", "outcome": "posted", "postedUrl": "https://..." }\`
+or for rejection: reasonCode \`dud|stale|risky|duplicate|unsafe|wrong_facts\`.
+
+## Tools
+pick_for_meme, search_stories, get_story, rank_stories, meme_brief, claim_story (alias reserve_story), release_story, heartbeat_claim, list_my_claims, submit_feedback, report_story_issue, health_check.
+
+## Rules
+- Scores are explainable estimates, not verdicts.
+- Metadata only: headline, link, excerpt <=280 chars; never republish full text or bypass paywalls.
+- Risk >=85 is never returned; risk 60-84 needs \`allowRisky: true\` (human approved).
+- Errors are structured: \`{ "error": { "code", "detail", "hint", "retryable" } }\`.
+`;
+}

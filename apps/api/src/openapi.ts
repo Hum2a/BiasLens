@@ -1,0 +1,177 @@
+const json = (schema: Record<string, unknown>) => ({ "application/json": { schema } });
+const errResp = { description: "Problem details (RFC 9457 style)", content: json({ $ref: "#/components/schemas/Problem" }) };
+
+export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
+  return {
+    openapi: "3.1.0",
+    info: {
+      title: "BiasLens Headline Engine API",
+      version: "1.0.0",
+      description: "Fresh, clustered, explainable headlines for humans and meme agents. Metadata-only; respect source rights. REST parity for every MCP tool.",
+      license: { name: "MIT" },
+    },
+    servers: [{ url: baseUrl }],
+    tags: [{ name: "Reader" }, { name: "Agents" }, { name: "Claims" }, { name: "Handoff" }, { name: "System" }],
+    paths: {
+      "/api/v1/health": { get: { tags: ["System"], summary: "Health, freshness and kill switches", responses: { "200": { description: "OK", content: json({ type: "object" }) } } } },
+      "/api/v1/quickstart": { get: { tags: ["System"], summary: "Agent quickstart", responses: { "200": { description: "Markdown/text quickstart" } } } },
+      "/api/v1/openapi.json": { get: { tags: ["System"], summary: "OpenAPI 3.1 spec", responses: { "200": { description: "Spec" } } } },
+      "/api/v1/feed": {
+        get: {
+          tags: ["Reader"],
+          summary: "Reader feed with cluster framing and explanations",
+          parameters: [
+            { name: "preset", in: "query", schema: { type: "string", enum: ["balanced", "breaking", "meme-hunt", "lore-drop", "shitpost", "wholesome", "safe-viral", "deep-dive"] } },
+            { name: "q", in: "query", schema: { type: "string" } },
+            { name: "topic", in: "query", schema: { type: "string" } },
+            { name: "sourceId", in: "query", schema: { type: "string" } },
+          ],
+          responses: { "200": { description: "Ranked feed", content: json({ type: "object" }) } },
+        },
+      },
+      "/api/v1/sources": { get: { tags: ["Reader"], summary: "Source registry (publishers + feeds, no secrets)", responses: { "200": { description: "Registry", content: json({ type: "object" }) } } } },
+      "/api/v1/stories": {
+        get: {
+          tags: ["Agents"],
+          summary: "Search stories/clusters (search_stories)",
+          parameters: [
+            { name: "q", in: "query", schema: { type: "string" } },
+            { name: "preset", in: "query", schema: { type: "string" } },
+            { name: "topic", in: "query", schema: { type: "string" } },
+            { name: "sourceId", in: "query", schema: { type: "string" } },
+            { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100 } },
+            { name: "cursor", in: "query", schema: { type: "string" } },
+            { name: "mode", in: "query", schema: { type: "string", enum: ["compact", "full"] } },
+          ],
+          responses: { "200": { description: "Matching clusters", content: json({ type: "object", properties: { items: { type: "array" }, total: { type: "integer" }, nextCursor: { type: ["string", "null"] } } }) }, "400": errResp },
+        },
+      },
+      "/api/v1/stories/{id}": {
+        get: {
+          tags: ["Agents"],
+          summary: "Story or cluster dossier (get_story)",
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "mode", in: "query", schema: { type: "string", enum: ["compact", "full"] } }],
+          responses: { "200": { description: "Dossier", content: json({ type: "object" }) }, "404": errResp, "410": errResp },
+        },
+      },
+      "/api/v1/stories/{id}/brief": {
+        get: {
+          tags: ["Handoff"],
+          summary: "Meme brief + handoff payload (meme_brief)",
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "preset", in: "query", schema: { type: "string" } }, { name: "mode", in: "query", schema: { type: "string", enum: ["compact", "full"] } }],
+          responses: { "200": { description: "MemeBrief v1", content: json({ $ref: "#/components/schemas/MemeBrief" }) }, "422": errResp },
+        },
+      },
+      "/api/v1/rank": {
+        post: {
+          tags: ["Agents"],
+          summary: "Rank clusters with explanations (rank_stories)",
+          requestBody: { required: false, content: json({ type: "object", properties: { preset: { type: "string" }, weights: { type: "object" }, filters: { type: "object" }, limit: { type: "integer" }, mode: { type: "string" }, explain: { type: "boolean" } } }) },
+          responses: { "200": { description: "Ranked items", content: json({ type: "object" }) }, "400": errResp },
+        },
+      },
+      "/api/v1/pick": {
+        post: {
+          tags: ["Agents"],
+          summary: "One-call best story + brief (pick_for_meme)",
+          requestBody: { required: false, content: json({ type: "object", properties: { preset: { type: "string" }, filters: { type: "object" }, allowRisky: { type: "boolean" }, excludeStoryIds: { type: "array", items: { type: "string" } }, mode: { type: "string", enum: ["compact", "full"] } } }) },
+          responses: { "200": { description: "Pick + brief + ranking", content: json({ type: "object" }) }, "404": errResp, "422": errResp },
+        },
+      },
+      "/api/v1/stories/{id}/claim": {
+        post: {
+          tags: ["Claims"],
+          summary: "Claim/reserve a story (claim_story; alias reserve_story)",
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "Idempotency-Key", in: "header", schema: { type: "string" } }],
+          requestBody: { required: false, content: json({ type: "object", properties: { intent: { type: "string", enum: ["meme", "research", "other"] }, ttlSeconds: { type: "integer", minimum: 60, maximum: 14400 }, idempotencyKey: { type: "string" } } }) },
+          responses: { "200": { description: "Claim", content: json({ $ref: "#/components/schemas/Claim" }) }, "401": errResp, "409": errResp, "422": errResp, "429": errResp },
+        },
+      },
+      "/api/v1/claims/mine": { get: { tags: ["Claims"], summary: "List caller's claims (list_my_claims)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Claims", content: json({ type: "object" }) }, "401": errResp } } },
+      "/api/v1/claims/{claimId}/release": {
+        post: {
+          tags: ["Claims"],
+          summary: "Release a claim (release_story)",
+          parameters: [{ name: "claimId", in: "path", required: true, schema: { type: "string" } }],
+          responses: { "200": { description: "Released" }, "403": errResp, "404": errResp },
+        },
+      },
+      "/api/v1/claims/{claimId}/heartbeat": {
+        post: {
+          tags: ["Claims"],
+          summary: "Extend an active claim (heartbeat_claim)",
+          parameters: [{ name: "claimId", in: "path", required: true, schema: { type: "string" } }],
+          requestBody: { required: false, content: json({ type: "object", properties: { ttlSeconds: { type: "integer" } } }) },
+          responses: { "200": { description: "Extended" }, "409": errResp },
+        },
+      },
+      "/api/v1/feedback": {
+        post: {
+          tags: ["Agents"],
+          summary: "Submit outcome/rejection feedback (submit_feedback)",
+          parameters: [{ name: "Idempotency-Key", in: "header", schema: { type: "string" } }],
+          requestBody: { required: true, content: json({ type: "object", required: ["storyId", "reasonCode"], properties: { storyId: { type: "string" }, claimId: { type: "string" }, reasonCode: { type: "string", enum: ["dud", "stale", "risky", "duplicate", "great", "unsafe", "wrong_facts", "other"] }, outcome: { type: "string", enum: ["posted", "draft", "rejected"] }, postedUrl: { type: "string", format: "uri" }, note: { type: "string" } } }) },
+          responses: { "200": { description: "Recorded", content: json({ type: "object" }) }, "400": errResp, "403": errResp },
+        },
+      },
+      "/api/v1/handoff": {
+        post: {
+          tags: ["Handoff"],
+          summary: "Create meme handoff with deep link (handoff:write)",
+          parameters: [{ name: "Idempotency-Key", in: "header", schema: { type: "string" } }],
+          requestBody: { required: true, content: json({ type: "object", required: ["storyId"], properties: { storyId: { type: "string" }, claimId: { type: "string" }, preset: { type: "string" }, format: { type: "string" } } }) },
+          responses: { "200": { description: "Handoff", content: json({ type: "object" }) }, "403": errResp, "409": errResp, "422": errResp },
+        },
+      },
+      "/api/v1/handoffs/{handoffId}": {
+        get: { tags: ["Handoff"], summary: "Fetch handoff status (410 when expired/takedown)", parameters: [{ name: "handoffId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Handoff" }, "404": errResp, "410": errResp } },
+      },
+      "/api/v1/captions/validate": {
+        post: { tags: ["Agents"], summary: "Validate caption guardrails", requestBody: { required: true, content: json({ type: "object", required: ["text"], properties: { text: { type: "string" }, sourceUrl: { type: "string", format: "uri" } } }) }, responses: { "200": { description: "Validation result", content: json({ type: "object" }) } } },
+      },
+      "/api/v1/mcp": {
+        post: {
+          tags: ["Agents"],
+          summary: "MCP JSON-RPC 2.0 endpoint (initialize, tools/list, tools/call)",
+          requestBody: { required: true, content: json({ type: "object", properties: { jsonrpc: { const: "2.0" }, id: {}, method: { type: "string" }, params: { type: "object" } } }) },
+          responses: { "200": { description: "JSON-RPC response", content: json({ type: "object" }) } },
+        },
+        get: { tags: ["Agents"], summary: "MCP tool manifest", responses: { "200": { description: "Manifest" } } },
+      },
+    },
+    components: {
+      securitySchemes: { bearerAuth: { type: "http", scheme: "bearer", description: "Agent API key (bl_live_...), scoped and hashed at rest" } },
+      schemas: {
+        Problem: {
+          type: "object",
+          required: ["type", "title", "status", "detail", "code"],
+          properties: { type: { type: "string" }, title: { type: "string" }, status: { type: "integer" }, detail: { type: "string" }, code: { type: "string" }, hint: { type: "string" }, retryable: { type: "boolean" } },
+        },
+        Claim: {
+          type: "object",
+          required: ["claimId", "storyId", "agent", "status", "expiresAt"],
+          properties: { claimId: { type: "string", pattern: "^clm_[a-z0-9]+$" }, storyId: { type: "string" }, clusterId: { type: ["string", "null"] }, agent: { type: "string" }, intent: { type: "string", enum: ["meme", "research", "other"] }, status: { type: "string", enum: ["active", "released", "expired", "converted"] }, expiresAt: { type: "string", format: "date-time" } },
+        },
+        MemeBrief: {
+          type: "object",
+          required: ["contractVersion", "briefId", "storyId", "clusterId", "headline", "source", "angles", "facts", "captionDrafts", "risk", "rights", "attributionLine", "provenance"],
+          properties: {
+            contractVersion: { const: "1.0" },
+            briefId: { type: "string" },
+            storyId: { type: "string" },
+            clusterId: { type: "string" },
+            headline: { type: "string" },
+            source: { type: "object" },
+            angles: { type: "array" },
+            facts: { type: "array" },
+            captionDrafts: { type: "array" },
+            risk: { type: "object" },
+            rights: { type: "object" },
+            attributionLine: { type: "string" },
+            provenance: { type: "object" },
+          },
+        },
+      },
+    },
+  };
+}
