@@ -1,0 +1,35 @@
+{
+  "articles": [
+    {
+      "url": "https://regional-daily.test/news/council-bin-collection-seagull-takeover",
+      "title": "Local council cancels bin collection after seagull takeover",
+      "seendate": "20261228T114500Z",
+      "domain": "regional-daily.test",
+      "language": "English",
+      "sourcecountry": "United Kingdom"
+    },
+    {
+      "url": "https://finance-wire.test/markets/central-bank-holds-rates",
+      "title": "Central bank holds interest rates as inflation slows",
+      "seendate": "20261228T103000Z",
+      "domain": "finance-wire.test",
+      "language": "English",
+      "sourcecountry": "United Kingdom"
+    },
+    {
+      "url": "https://sport-desk.test/football/club-signs-veteran-striker",
+      "title": "Football club announces surprise signing of veteran striker",
+      "seendate": "20261228T111500Z",
+      "domain": "sport-desk.test",
+      "language": "English",
+      "sourcecountry": "United Kingdom"
+    },
+    {
+      "url": "https://regional-daily.test/news/council-bin-collection-seagull-takeover",
+      "title": "Local council cancels bin collection after seagull takeover",
+      "seendate": "20261228T114500Z",
+      "domain": "regional-daily.test",
+      "language": "English"
+    }
+  ]
+}

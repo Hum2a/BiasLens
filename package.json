@@ -14,13 +14,18 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present && npm run validate:schemas",
     "build": "npm run build --workspaces --if-present",
-    "demo:pipeline": "node scripts/demo-pipeline.mjs",
+    "demo:pipeline": "tsx scripts/demo-pipeline.ts",
+    "smoke:live": "tsx scripts/live-smoke.ts",
     "dev:web": "npm --workspace @biaslens/web run dev",
     "dev:api": "npm --workspace @biaslens/api run dev"
   },
   "devDependencies": {
-    "ajv": "^8.17.1",
-    "ajv-formats": "^3.0.1"
+    "@types/node": "22.10.2",
+    "ajv": "8.17.1",
+    "ajv-formats": "3.0.1",
+    "tsx": "4.19.2",
+    "typescript": "5.7.2",
+    "vitest": "2.1.8"
   },
   "engines": {
     "node": ">=20"

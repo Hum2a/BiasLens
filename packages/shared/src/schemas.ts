@@ -1,0 +1,372 @@
+import { z } from "zod";
+
+export const CONTRACT_VERSION = "1.0" as const;
+export const RUBRIC_VERSION = "scores-v1" as const;
+export const LEAN_RUBRIC_VERSION = "lean-v1" as const;
+
+export const SCORE_MODES = ["compact", "full"] as const;
+export type ScoreMode = (typeof SCORE_MODES)[number];
+
+export const LICENCE_STATUSES = [
+  "open_feed",
+  "api_free",
+  "api_key_free_tier",
+  "licensed",
+  "metadata_only",
+  "licensed_wire",
+  "unknown",
+] as const;
+export type LicenceStatus = (typeof LICENCE_STATUSES)[number];
+
+export const IMAGE_RIGHTS = ["none", "unknown", "licensed", "cc0", "owned", "generated"] as const;
+export type ImageRights = (typeof IMAGE_RIGHTS)[number];
+
+export const FEED_KINDS = ["rss", "atom", "json", "gdelt", "guardian"] as const;
+export type FeedKind = (typeof FEED_KINDS)[number];
+
+export const LIFECYCLES = ["ingested", "active", "archived", "takedown", "quarantined"] as const;
+export type Lifecycle = (typeof LIFECYCLES)[number];
+
+export const CLUSTER_LIFECYCLES = ["breaking", "developing", "settled", "archived", "takedown", "quarantined"] as const;
+export type ClusterLifecycle = (typeof CLUSTER_LIFECYCLES)[number];
+
+export const CLAIM_STATUSES = ["active", "released", "expired", "converted"] as const;
+export type ClaimStatus = (typeof CLAIM_STATUSES)[number];
+
+export const FEEDBACK_REASONS = ["dud", "stale", "risky", "duplicate", "great", "unsafe", "wrong_facts", "other"] as const;
+export const FEEDBACK_OUTCOMES = ["posted", "draft", "rejected"] as const;
+export const PRESET_NAMES = ["balanced", "breaking", "meme-hunt", "lore-drop", "shitpost", "wholesome", "safe-viral", "deep-dive"] as const;
+export type PresetName = (typeof PRESET_NAMES)[number];
+
+export const RightsSchema = z.object({
+  licenceStatus: z.enum(LICENCE_STATUSES),
+  excerptLimit: z.number().int().min(0).max(280),
+  imageRights: z.enum(IMAGE_RIGHTS),
+  attributionText: z.string().max(200).optional(),
+  paywall: z.boolean(),
+});
+export type Rights = z.infer<typeof RightsSchema>;
+
+export const ScoreSignalSchema = z.object({
+  type: z.string(),
+  term: z.string().optional(),
+  direction: z.number().min(-1).max(1).optional(),
+  weight: z.number().min(0).max(1).optional(),
+  evidence: z.string().optional(),
+  value: z.number().optional(),
+  halfLife: z.number().optional(),
+});
+export type ScoreSignal = z.infer<typeof ScoreSignalSchema>;
+
+const SubScoreSchema = z.object({
+  score: z.number().int().min(0).max(100),
+  confidence: z.number().min(0).max(1),
+  signals: z.array(ScoreSignalSchema).optional(),
+});
+const BiasScoreSchema = z.object({
+  score: z.number().int().min(-100).max(100),
+  confidence: z.number().min(0).max(1),
+  label: z.string(),
+  signals: z.array(ScoreSignalSchema),
+});
+export const ScoreObjectSchema = z.object({
+  rubricVersion: z.string(),
+  computedAt: z.string().datetime(),
+  inputsHash: z.string().min(8),
+  bias: BiasScoreSchema,
+  virality: SubScoreSchema,
+  memeability: SubScoreSchema,
+  freshness: SubScoreSchema,
+  sensationalism: SubScoreSchema.optional(),
+  risk: z.object({
+    score: z.number().int().min(0).max(100),
+    confidence: z.number().min(0).max(1),
+    flags: z.array(ScoreSignalSchema),
+  }),
+});
+export type ScoreObject = z.infer<typeof ScoreObjectSchema>;
+export type BiasScore = z.infer<typeof BiasScoreSchema>;
+
+export const StorySchema = z.object({
+  id: z.string().regex(/^st_[a-z0-9]+$/),
+  sourceId: z.string().min(1),
+  feedId: z.string().min(1),
+  title: z.string().min(1).max(500),
+  excerpt: z.string().max(280).nullable().optional(),
+  url: z.string().url(),
+  canonicalUrl: z.string().url(),
+  guid: z.string().nullable().optional(),
+  author: z.string().nullable().optional(),
+  publishedAt: z.string().datetime().nullable().optional(),
+  fetchedAt: z.string().datetime(),
+  updatedAt: z.string().datetime().nullable().optional(),
+  language: z.string().regex(/^[a-z]{2}(-[A-Za-z0-9]+)*$/),
+  topics: z.array(z.string()),
+  entities: z.array(z.object({ name: z.string(), type: z.enum(["person", "org", "place", "other"]) })).optional(),
+  rights: RightsSchema,
+  contentHash: z.string().regex(/^[a-f0-9]{64}$/),
+  simhash: z.string().regex(/^[a-f0-9]{16}$/),
+  clusterId: z.string().regex(/^cl_[a-z0-9]+$/).nullable().optional(),
+  duplicateOf: z.string().regex(/^st_[a-z0-9]+$/).nullable().optional(),
+  lifecycle: z.enum(LIFECYCLES),
+  scores: ScoreObjectSchema.optional(),
+  explanation: z.array(z.string()).optional(),
+});
+export type Story = z.infer<typeof StorySchema>;
+
+export const StoryClusterSchema = z.object({
+  id: z.string().regex(/^cl_[a-z0-9]+$/),
+  representativeHeadline: z.string().min(1).max(500),
+  representativeArticleId: z.string().regex(/^st_[a-z0-9]+$/),
+  articleIds: z.array(z.string().regex(/^st_[a-z0-9]+$/)).min(1),
+  sourceIds: z.array(z.string()).min(1),
+  firstSeenAt: z.string().datetime(),
+  lastSeenAt: z.string().datetime(),
+  topics: z.array(z.string()),
+  bias: z.object({
+    median: z.number().min(-100).max(100),
+    min: z.number().min(-100).max(100),
+    max: z.number().min(-100).max(100),
+    spread: z.number().min(0).max(100),
+    bySource: z.record(z.number()),
+  }),
+  scores: z.object({
+    virality: z.number().min(0).max(100),
+    memeability: z.number().min(0).max(100),
+    freshness: z.number().min(0).max(100),
+    risk: z.number().min(0).max(100),
+    diversity: z.number().min(0).max(100),
+  }).optional(),
+  lifecycle: z.enum(CLUSTER_LIFECYCLES),
+  confidence: z.number().min(0).max(1),
+  summary: z.string(),
+});
+export type StoryCluster = z.infer<typeof StoryClusterSchema>;
+
+export const PublisherSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  homepage: z.string().url(),
+  ownership: z.string(),
+  ownershipType: z.string(),
+  region: z.string(),
+  language: z.string(),
+  verticals: z.array(z.string()),
+  trustTier: z.number().int().min(1).max(5),
+  attributionText: z.string(),
+  notes: z.string().optional(),
+});
+export type Publisher = z.infer<typeof PublisherSchema>;
+
+export const FeedSchema = z.object({
+  id: z.string().min(1),
+  sourceId: z.string().min(1),
+  kind: z.enum(FEED_KINDS),
+  url: z.string().url(),
+  enabled: z.boolean(),
+  requiresKey: z.boolean().optional(),
+  keyEnv: z.string().optional(),
+  cadenceMinutes: z.number().int().min(1),
+  priority: z.number().int().min(1).max(5),
+  licenceStatus: z.enum(LICENCE_STATUSES),
+  paywall: z.boolean(),
+  excerptLimit: z.number().int().min(0).max(280),
+  imageRights: z.enum(IMAGE_RIGHTS),
+  attributionText: z.string(),
+  tosUrl: z.string().url().optional(),
+  tosCheckedAt: z.string().optional(),
+  robotsStatus: z.string(),
+  region: z.string(),
+  language: z.string(),
+  query: z.string().optional(),
+  notes: z.string().optional(),
+});
+export type Feed = z.infer<typeof FeedSchema>;
+
+export const SourceRegistrySchema = z.object({
+  schemaVersion: z.number().int(),
+  updatedAt: z.string().datetime(),
+  publishers: z.array(PublisherSchema),
+  feeds: z.array(FeedSchema),
+});
+export type SourceRegistry = z.infer<typeof SourceRegistrySchema>;
+
+export const RegistrySchema = SourceRegistrySchema;
+
+export const FeedItemSchema = z.object({
+  title: z.string(),
+  url: z.string(),
+  excerpt: z.string().nullable().optional(),
+  publishedAt: z.string().nullable().optional(),
+  updatedAt: z.string().nullable().optional(),
+  guid: z.string().nullable().optional(),
+  author: z.string().nullable().optional(),
+  categories: z.array(z.string()).optional(),
+  language: z.string().optional(),
+});
+export type FeedItem = z.infer<typeof FeedItemSchema>;
+
+export const ClaimSchema = z.object({
+  claimId: z.string().regex(/^clm_[a-z0-9]+$/),
+  storyId: z.string(),
+  clusterId: z.string().nullable(),
+  agent: z.string(),
+  intent: z.enum(["meme", "research", "other"]),
+  status: z.enum(CLAIM_STATUSES),
+  createdAt: z.string().datetime(),
+  expiresAt: z.string().datetime(),
+  releasedAt: z.string().datetime().nullable().optional(),
+  idempotencyKey: z.string().nullable().optional(),
+});
+export type Claim = z.infer<typeof ClaimSchema>;
+
+export const FeedbackSchema = z.object({
+  feedbackId: z.string(),
+  storyId: z.string(),
+  claimId: z.string().nullable().optional(),
+  agent: z.string(),
+  reasonCode: z.enum(FEEDBACK_REASONS),
+  outcome: z.enum(FEEDBACK_OUTCOMES).optional(),
+  postedUrl: z.string().url().nullable().optional(),
+  note: z.string().max(1000).nullable().optional(),
+  createdAt: z.string().datetime(),
+});
+export type Feedback = z.infer<typeof FeedbackSchema>;
+
+export const MemeBriefSchema = z.object({
+  contractVersion: z.literal(CONTRACT_VERSION),
+  briefId: z.string().regex(/^br_[a-z0-9]+$/),
+  storyId: z.string(),
+  clusterId: z.string(),
+  generatedAt: z.string().datetime(),
+  expiresAt: z.string().datetime(),
+  headline: z.string(),
+  source: z.object({
+    sourceId: z.string(),
+    name: z.string(),
+    url: z.string().url(),
+    attributionLine: z.string(),
+  }),
+  excerpt: z.string().max(280).nullable().optional(),
+  framing: z.object({
+    bias: z.number().min(-100).max(100),
+    confidence: z.number().min(0).max(1),
+    spread: z.number().min(0).max(100),
+    otherHeadlines: z.array(z.object({ sourceName: z.string(), headline: z.string(), url: z.string().url() })),
+  }),
+  scores: z.object({
+    virality: z.number().min(0).max(100),
+    memeability: z.number().min(0).max(100),
+    freshness: z.number().min(0).max(100),
+    risk: z.number().min(0).max(100),
+  }),
+  angles: z.array(z.object({
+    id: z.string(),
+    label: z.string(),
+    description: z.string(),
+    safety: z.enum(["safe", "caution", "satire"]),
+  })).min(1),
+  facts: z.array(z.object({
+    text: z.string(),
+    citation: z.object({
+      sourceId: z.string(),
+      url: z.string().url(),
+      field: z.enum(["headline", "excerpt"]),
+    }),
+  })).min(1),
+  captionDrafts: z.array(z.object({
+    text: z.string().max(2200),
+    style: z.string(),
+    passesGuardrails: z.boolean(),
+  })),
+  suggestedFormats: z.array(z.string()),
+  risk: z.object({
+    level: z.enum(["low", "medium", "high", "blocked"]),
+    flags: z.array(z.string()),
+    requiresReview: z.boolean(),
+    allowRiskyRequired: z.boolean(),
+  }),
+  rights: z.object({
+    headlineUse: z.literal("quote_with_attribution"),
+    excerptMaxChars: z.number().int().min(0).max(280),
+    imageRights: z.enum(IMAGE_RIGHTS),
+    allowedAssetSources: z.array(z.enum(["original", "cc0", "licensed", "owned", "generated"])),
+  }),
+  attributionLine: z.string().min(1),
+  sourceCredit: z.string().min(1),
+  altText: z.string().min(1),
+  provenance: z.object({
+    storyId: z.string(),
+    clusterId: z.string(),
+    briefId: z.string(),
+    claimId: z.string().nullable(),
+    handoffId: z.string().nullable(),
+    rubricVersion: z.string(),
+    preset: z.string(),
+  }),
+  deepLink: z.string().url().optional(),
+  captionPolicy: z.string().min(1),
+  handoffId: z.string().nullable().optional(),
+});
+export type MemeBrief = z.infer<typeof MemeBriefSchema>;
+
+export const RankedItemSchema = z.object({
+  rank: z.number().int().min(1),
+  clusterId: z.string(),
+  storyId: z.string(),
+  headline: z.string(),
+  sourceName: z.string(),
+  url: z.string().url(),
+  publishedAt: z.string().datetime().nullable(),
+  preset: z.enum(PRESET_NAMES),
+  composite: z.number(),
+  scores: z.object({
+    bias: z.number(),
+    biasConfidence: z.number(),
+    biasSpread: z.number(),
+    virality: z.number(),
+    memeability: z.number(),
+    freshness: z.number(),
+    risk: z.number(),
+    diversity: z.number(),
+  }),
+  explanation: z.string(),
+  contributions: z.array(z.object({
+    factor: z.string(),
+    raw: z.number(),
+    normalised: z.number(),
+    weight: z.number(),
+    contribution: z.number(),
+  })),
+  riskAdjustment: z.object({
+    included: z.boolean(),
+    multiplier: z.number(),
+    reason: z.string().optional(),
+  }),
+  computedAt: z.string().datetime(),
+  presetVersion: z.string(),
+  weights: z.record(z.number()),
+  memberCount: z.number().int(),
+  lifecycle: z.enum(CLUSTER_LIFECYCLES),
+  topics: z.array(z.string()),
+});
+export type RankedItem = z.infer<typeof RankedItemSchema>;
+
+export const ErrorProblemSchema = z.object({
+  type: z.string(),
+  title: z.string(),
+  status: z.number().int(),
+  detail: z.string(),
+  code: z.string(),
+  hint: z.string().optional(),
+  retryable: z.boolean().optional(),
+});
+
+export const SCORE_LABELS = {
+  bias: "Lean estimate",
+  biasSpread: "Framing spread",
+  virality: "Buzz",
+  memeability: "Meme potential",
+  freshness: "Freshness",
+  risk: "Risk flags",
+} as const;

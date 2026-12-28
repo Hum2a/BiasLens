@@ -1,0 +1,331 @@
+import { USER_AGENT } from "@biaslens/shared";
+import { sha256Hex } from "@biaslens/core";
+
+export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+export type FetchErrorCode =
+  | "INVALID_URL"
+  | "BLOCKED_URL"
+  | "TOO_MANY_REDIRECTS"
+  | "TIMEOUT"
+  | "TOO_LARGE"
+  | "BAD_CONTENT_TYPE"
+  | "HTTP_ERROR"
+  | "CIRCUIT_OPEN"
+  | "NETWORK_ERROR";
+
+export class FetchError extends Error {
+  code: FetchErrorCode;
+  status?: number;
+  retryable: boolean;
+  constructor(code: FetchErrorCode, message: string, opts: { status?: number; retryable?: boolean } = {}) {
+    super(message);
+    this.name = "FetchError";
+    this.code = code;
+    this.status = opts.status;
+    this.retryable = opts.retryable ?? false;
+  }
+}
+
+/** Returns a reason string if the URL is unsafe to fetch, otherwise null. */
+export function checkSafeUrl(raw: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return "INVALID_URL";
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return "BLOCKED_URL:protocol";
+  if (u.username || u.password) return "BLOCKED_URL:credentials";
+  if (u.port && u.port !== "80" && u.port !== "443") return "BLOCKED_URL:port";
+  let host = u.hostname.toLowerCase().replace(/\.$/, "");
+  if (host.startsWith("[") && host.endsWith("]")) host = host.slice(1, -1);
+  if (!host) return "BLOCKED_URL:empty_host";
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return "BLOCKED_URL:local";
+  if (host === "metadata.google.internal" || host === "metadata" || host === "instance-data") return "BLOCKED_URL:metadata";
+  if (isPrivateIp(host)) return "BLOCKED_URL:private_ip";
+  // Host must be a dotted domain or a public IP
+  if (!host.includes(".") && !host.includes(":")) return "BLOCKED_URL:host";
+  return null;
+}
+
+export function isPrivateIp(host: string): boolean {
+  const h = host.toLowerCase();
+  // IPv6
+  if (h.includes(":")) {
+    if (h === "::1" || h === "::" || h === "0:0:0:0:0:0:0:0") return true;
+    const mapped = h.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+    if (mapped) return isPrivateIp(mapped[1]);
+    const hexMapped = h.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (hexMapped) {
+      const hi = parseInt(hexMapped[1], 16);
+      const lo = parseInt(hexMapped[2], 16);
+      const ipv4 = `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+      return isPrivateIp(ipv4);
+    }
+    if (h.startsWith("fc") || h.startsWith("fd")) return true; // unique local fc00::/7
+    if (/^fe[89ab][0-9a-f]:/.test(h)) return true; // link-local fe80::/10
+    if (h.startsWith("ff")) return true; // multicast
+    if (h.startsWith("64:ff9b:") || h.startsWith("2001:db8:")) return true;
+    return false;
+  }
+  // IPv4
+  const m = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!m) return false;
+  const parts = m.slice(1).map(Number);
+  if (parts.some((p) => p < 0 || p > 255)) return true;
+  const [a, b] = parts;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+  if (a === 192 && b === 0) return true;
+  if (a === 198 && (b === 18 || b === 19)) return true;
+  if (a >= 224) return true;
+  return false;
+}
+
+export interface SafeFetcherOptions {
+  userAgent?: string;
+  timeoutMs?: number;
+  maxBytes?: number;
+  maxRedirects?: number;
+  retries?: number;
+  perHostMinIntervalMs?: number;
+  circuitFailureThreshold?: number;
+  circuitOpenMs?: number;
+  fetchImpl?: FetchLike;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+  useTimeout?: boolean;
+}
+
+export interface FetchTextOptions {
+  etag?: string | null;
+  lastModified?: string | null;
+  accept?: string;
+  allowedContentTypes?: string[];
+  headers?: Record<string, string>;
+  allowReservedContentType?: boolean;
+  /** Skip rate limiting/retry for robots.txt? Keep false. */
+}
+
+export interface FetchedText {
+  status: number;
+  notModified: boolean;
+  body: string;
+  url: string;
+  etag?: string | null;
+  lastModified?: string | null;
+  contentType?: string;
+}
+
+const DEFAULT_ALLOWED_TYPES = [
+  "application/rss+xml",
+  "application/atom+xml",
+  "application/xml",
+  "text/xml",
+  "application/json",
+  "application/feed+json",
+  "text/json",
+];
+
+const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+export class SafeFetcher {
+  readonly userAgent: string;
+  private timeoutMs: number;
+  private maxBytes: number;
+  private maxRedirects: number;
+  private retries: number;
+  private perHostMinIntervalMs: number;
+  private circuitThreshold: number;
+  private circuitOpenMs: number;
+  private fetchImpl: FetchLike;
+  private now: () => number;
+  private sleep: (ms: number) => Promise<void>;
+  private useTimeout: boolean;
+  private lastHostRequest = new Map<string, number>();
+  private hostFailures = new Map<string, { failures: number; openUntil: number }>();
+
+  constructor(opts: SafeFetcherOptions = {}) {
+    this.userAgent = opts.userAgent ?? USER_AGENT;
+    this.timeoutMs = opts.timeoutMs ?? 10_000;
+    this.maxBytes = opts.maxBytes ?? 2_000_000;
+    this.maxRedirects = opts.maxRedirects ?? 3;
+    this.retries = opts.retries ?? 2;
+    this.perHostMinIntervalMs = opts.perHostMinIntervalMs ?? 2000;
+    this.circuitThreshold = opts.circuitFailureThreshold ?? 5;
+    this.circuitOpenMs = opts.circuitOpenMs ?? 15 * 60_000;
+    this.fetchImpl = opts.fetchImpl ?? ((input, init) => fetch(input, init));
+    this.now = opts.now ?? (() => Date.now());
+    this.sleep = opts.sleep ?? defaultSleep;
+    this.useTimeout = opts.useTimeout ?? true;
+  }
+
+  private async rateLimit(host: string): Promise<void> {
+    if (this.perHostMinIntervalMs <= 0) return;
+    const last = this.lastHostRequest.get(host);
+    const now = this.now();
+    if (last !== undefined && now - last < this.perHostMinIntervalMs) {
+      await this.sleep(this.perHostMinIntervalMs - (now - last));
+    }
+    this.lastHostRequest.set(host, this.now());
+  }
+
+  private isCircuitOpen(host: string): boolean {
+    const st = this.hostFailures.get(host);
+    if (!st) return false;
+    if (st.failures < this.circuitThreshold) return false;
+    if (this.now() >= st.openUntil) {
+      // half-open: reset failures count
+      this.hostFailures.set(host, { failures: this.circuitThreshold - 1, openUntil: 0 });
+      return false;
+    }
+    return true;
+  }
+
+  private noteFailure(host: string): void {
+    const st = this.hostFailures.get(host) ?? { failures: 0, openUntil: 0 };
+    st.failures += 1;
+    if (st.failures >= this.circuitThreshold) st.openUntil = this.now() + this.circuitOpenMs;
+    this.hostFailures.set(host, st);
+  }
+
+  private noteSuccess(host: string): void {
+    this.hostFailures.delete(host);
+  }
+
+  async fetchText(rawUrl: string, opts: FetchTextOptions = {}): Promise<FetchedText> {
+    const allowed = (opts.allowedContentTypes ?? DEFAULT_ALLOWED_TYPES).map((t) => t.toLowerCase());
+    let current = rawUrl;
+    let redirects = 0;
+
+    for (let attempt = 0; attempt <= this.retries; attempt++) {
+      const unsafe = checkSafeUrl(current);
+      if (unsafe) throw new FetchError(unsafe.startsWith("INVALID") ? "INVALID_URL" : "BLOCKED_URL", `Unsafe URL rejected: ${unsafe}`);
+      const u = new URL(current);
+      if (this.isCircuitOpen(u.hostname)) {
+        throw new FetchError("CIRCUIT_OPEN", `Circuit open for ${u.hostname}`);
+      }
+
+      await this.rateLimit(u.hostname);
+
+      const headers: Record<string, string> = {
+        "User-Agent": this.userAgent,
+        Accept: opts.accept ?? "application/rss+xml, application/atom+xml, application/xml;q=0.9, application/json;q=0.8, text/xml;q=0.7",
+        "Accept-Encoding": "gzip, deflate, br",
+        ...(opts.headers ?? {}),
+      };
+      if (opts.etag) headers["If-None-Match"] = opts.etag;
+      if (opts.lastModified) headers["If-Modified-Since"] = opts.lastModified;
+
+      const controller = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      if (this.useTimeout) {
+        timer = setTimeout(() => controller.abort(), this.timeoutMs);
+      }
+      let res: Response;
+      try {
+        res = await this.fetchImpl(current, { method: "GET", redirect: "manual", headers, signal: controller.signal });
+      } catch (err) {
+        if (timer) clearTimeout(timer);
+        const isAbort = (err as { name?: string })?.name === "AbortError" || (err as { name?: string })?.name === "TimeoutError";
+        this.noteFailure(u.hostname);
+        if (attempt < this.retries) {
+          await this.sleep(500 * Math.pow(2, attempt));
+          continue;
+        }
+        throw new FetchError(isAbort ? "TIMEOUT" : "NETWORK_ERROR", `Fetch failed for ${u.hostname}: ${(err as Error)?.message ?? "unknown"}`, { retryable: true });
+      }
+      if (timer) clearTimeout(timer);
+
+      // Redirects (manual follow with re-validation)
+      if ([301, 302, 303, 307, 308].includes(res.status)) {
+        const loc = res.headers.get("location");
+        if (!loc) throw new FetchError("HTTP_ERROR", `Redirect without Location from ${u.hostname}`, { status: res.status });
+        if (redirects >= this.maxRedirects) throw new FetchError("TOO_MANY_REDIRECTS", "Too many redirects");
+        let next: string;
+        try {
+          next = new URL(loc, current).toString();
+        } catch {
+          throw new FetchError("INVALID_URL", "Invalid redirect target");
+        }
+        const bad = checkSafeUrl(next);
+        if (bad) throw new FetchError("BLOCKED_URL", `Redirect blocked: ${bad}`);
+        current = next;
+        redirects++;
+        attempt--; // redirects don't consume retry budget
+        continue;
+      }
+
+      if (res.status === 304) {
+        this.noteSuccess(u.hostname);
+        return {
+          status: 304,
+          notModified: true,
+          body: "",
+          url: current,
+          etag: res.headers.get("etag") ?? opts.etag ?? null,
+          lastModified: res.headers.get("last-modified") ?? opts.lastModified ?? null,
+          contentType: res.headers.get("content-type") ?? undefined,
+        };
+      }
+
+      if (res.status === 429 || res.status >= 500) {
+        this.noteFailure(u.hostname);
+        if (attempt < this.retries) {
+          let delay = 500 * Math.pow(2, attempt) + Math.floor(Math.random() * 100);
+          const ra = res.headers.get("retry-after");
+          if (ra) {
+            const secs = Number(ra);
+            if (Number.isFinite(secs)) delay = Math.min(secs * 1000, 30_000);
+          }
+          await this.sleep(delay);
+          continue;
+        }
+        throw new FetchError("HTTP_ERROR", `Upstream returned ${res.status} for ${u.hostname}`, { status: res.status, retryable: true });
+      }
+      if (res.status < 200 || res.status >= 300) {
+        this.noteFailure(u.hostname);
+        throw new FetchError("HTTP_ERROR", `Upstream returned ${res.status} for ${u.hostname}`, { status: res.status, retryable: res.status === 408 });
+      }
+
+      const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
+      const ctBase = contentType.split(";")[0].trim();
+      if (!opts.allowReservedContentType && ctBase && !allowed.some((a) => ctBase === a || ctBase.startsWith(a))) {
+        throw new FetchError("BAD_CONTENT_TYPE", `Unexpected content-type ${ctBase} for ${u.hostname}`);
+      }
+      const contentLength = Number(res.headers.get("content-length"));
+      if (Number.isFinite(contentLength) && contentLength > this.maxBytes) {
+        throw new FetchError("TOO_LARGE", `Response exceeds ${this.maxBytes} bytes (Content-Length ${contentLength})`);
+      }
+      let body: string;
+      try {
+        body = await res.text();
+      } catch {
+        this.noteFailure(u.hostname);
+        throw new FetchError("NETWORK_ERROR", "Failed reading response body", { retryable: true });
+      }
+      if (new TextEncoder().encode(body).byteLength > this.maxBytes) {
+        throw new FetchError("TOO_LARGE", `Response exceeds ${this.maxBytes} bytes`);
+      }
+      this.noteSuccess(u.hostname);
+      return {
+        status: res.status,
+        notModified: false,
+        body,
+        url: current,
+        etag: res.headers.get("etag") ?? null,
+        lastModified: res.headers.get("last-modified") ?? null,
+        contentType: ctBase || undefined,
+      };
+    }
+    throw new FetchError("NETWORK_ERROR", "Fetch exhausted retries");
+  }
+}
+
+export function contentFingerprint(body: string): string {
+  return sha256Hex(body);
+}

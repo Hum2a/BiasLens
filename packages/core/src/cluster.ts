@@ -1,0 +1,252 @@
+import type { ScoreObject, Story, StoryCluster, ClusterLifecycle } from "@biaslens/shared";
+import { extractEntitiesFromTexts, jaccard, tokenize } from "./text";
+import { idFromHash, clamp, round2 } from "./hash";
+import { scoreStory } from "./scoring";
+
+export interface ClusterOptions {
+  now?: Date;
+  trustTierBySource?: Record<string, number>;
+  ownershipTypeBySource?: Record<string, string>;
+  sourceNameBySource?: Record<string, string>;
+  windowHours?: number;
+  threshold?: number;
+}
+
+interface WorkCluster {
+  members: Story[];
+  tokens: Set<string>;
+  entities: Set<string>;
+  firstMs: number;
+  lastMs: number;
+}
+
+export function articleTokens(s: { title: string; excerpt?: string | null }): Set<string> {
+  return new Set(tokenize(`${s.title} ${s.excerpt ?? ""}`));
+}
+
+export function articleTimeMs(s: Story): number {
+  const p = s.publishedAt ? Date.parse(s.publishedAt) : NaN;
+  if (Number.isFinite(p)) return p;
+  const f = s.fetchedAt ? Date.parse(s.fetchedAt) : NaN;
+  return Number.isFinite(f) ? f : Date.now();
+}
+
+function overlapCoefficient(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let inter = 0;
+  for (const x of a) if (b.has(x)) inter++;
+  return inter / Math.min(a.size, b.size);
+}
+
+export function similarityBetweenArticles(a: Story, b: Story): number {
+  const tok = overlapCoefficient(articleTokens(a), articleTokens(b));
+  const entA = extractEntitiesFromTexts([a.title, a.excerpt ?? ""]);
+  const entB = extractEntitiesFromTexts([b.title, b.excerpt ?? ""]);
+  const ent = entA.size === 0 && entB.size === 0 ? 0 : jaccard(entA, entB);
+  const deltaH = Math.abs(articleTimeMs(a) - articleTimeMs(b)) / 3600_000;
+  const timeProx = Math.exp(-deltaH / 12);
+  return clamp(0.6 * tok + 0.25 * ent + 0.15 * timeProx, 0, 1);
+}
+
+function electRepresentative(members: Story[], trustTierBySource?: Record<string, number>): Story {
+  const completeness = (s: Story) => (s.excerpt ? 1 : 0) + (s.author ? 1 : 0) + (s.publishedAt ? 1 : 0) + (s.guid ? 1 : 0);
+  return [...members].sort((a, b) => {
+    const ta = trustTierBySource?.[a.sourceId] ?? 3;
+    const tb = trustTierBySource?.[b.sourceId] ?? 3;
+    if (ta !== tb) return ta - tb;
+    const ca = completeness(a);
+    const cb = completeness(b);
+    if (ca !== cb) return cb - ca;
+    const pa = articleTimeMs(a);
+    const pb = articleTimeMs(b);
+    if (pa !== pb) return pa - pb;
+    return a.id.localeCompare(b.id);
+  })[0];
+}
+
+function percentile(sorted: number[], p: number): number {
+  if (sorted.length === 0) return 0;
+  if (sorted.length === 1) return sorted[0];
+  const idx = (sorted.length - 1) * p;
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
+}
+
+function computeBiasDistribution(members: Story[]): StoryCluster["bias"] {
+  const scores = members.map((m) => m.scores?.bias.score ?? 0);
+  const sorted = [...scores].sort((a, b) => a - b);
+  const median = percentile(sorted, 0.5);
+  const min = sorted[0] ?? 0;
+  const max = sorted[sorted.length - 1] ?? 0;
+  const spread = sorted.length <= 1 ? 0 : clamp(Math.round(percentile(sorted, 0.9) - percentile(sorted, 0.1)), 0, 100);
+  const bySource: Record<string, number> = {};
+  for (const m of members) bySource[m.sourceId] = m.scores?.bias.score ?? 0;
+  return { median: Math.round(median), min: Math.round(min), max: Math.round(max), spread, bySource };
+}
+
+function lifecycleFor(firstMs: number, lastMs: number, nowMs: number, distinctSources: number): ClusterLifecycle {
+  const ageFirst = nowMs - firstMs;
+  const ageLast = nowMs - lastMs;
+  if (ageFirst <= 2 * 3600_000 || (distinctSources >= 3 && ageLast <= 2 * 3600_000)) return "breaking";
+  if (ageLast <= 24 * 3600_000) return "developing";
+  if (ageFirst <= 7 * 24 * 3600_000) return "settled";
+  return "archived";
+}
+
+/**
+ * Incremental-style online clustering within a time window (PRJ-5630, 5635).
+ * Articles are processed in chronological order; each is assigned to the most similar existing
+ * cluster above `threshold`, else starts a new cluster. Duplicates (`duplicateOf`) are excluded
+ * from clustering and inherit their canonical's cluster.
+ */
+export function clusterStories(inputStories: Story[], opts: ClusterOptions = {}): { stories: Story[]; clusters: StoryCluster[] } {
+  const now = opts.now ?? new Date();
+  const windowMs = (opts.windowHours ?? 72) * 3600_000;
+  const threshold = opts.threshold ?? 0.36;
+  const stories = inputStories.map((s) => ({ ...s }));
+  const active = stories
+    .filter((s) => !s.duplicateOf && (s.lifecycle === "active" || s.lifecycle === "ingested"))
+    .sort((a, b) => articleTimeMs(a) - articleTimeMs(b) || a.id.localeCompare(b.id));
+
+  const work: WorkCluster[] = [];
+  const storyClusterId = new Map<string, string>();
+
+  for (const s of active) {
+    const t = articleTimeMs(s);
+    let best: { idx: number; sim: number } | null = null;
+    for (let i = 0; i < work.length; i++) {
+      const c = work[i];
+      // window check against cluster first/last seen (allow ± window)
+      if (t < c.firstMs - windowMs || t > c.lastMs + windowMs) continue;
+      let sim = 0;
+      for (const m of c.members) {
+        const pair = similarityBetweenArticles(s, m);
+        if (pair > sim) sim = pair;
+      }
+      if (sim >= threshold && (!best || sim > best.sim)) best = { idx: i, sim };
+    }
+    if (best) {
+      const c = work[best.idx];
+      c.members.push(s);
+      c.firstMs = Math.min(c.firstMs, t);
+      c.lastMs = Math.max(c.lastMs, t);
+      for (const tok of articleTokens(s)) c.tokens.add(tok);
+      for (const e of extractEntitiesFromTexts([s.title, s.excerpt ?? ""])) c.entities.add(e);
+    } else {
+      const tokens = articleTokens(s);
+      work.push({
+        members: [s],
+        tokens,
+        entities: extractEntitiesFromTexts([s.title, s.excerpt ?? ""]),
+        firstMs: t,
+        lastMs: t,
+      });
+    }
+  }
+
+  // Iteratively assign cluster IDs (based on earliest member id).
+  for (const c of work) {
+    c.members.sort((a, b) => articleTimeMs(a) - articleTimeMs(b) || a.id.localeCompare(b.id));
+    const clusterId = idFromHash("cl", c.members[0].id, 12);
+    for (const m of c.members) {
+      m.clusterId = clusterId;
+      storyClusterId.set(m.id, clusterId);
+    }
+  }
+
+  // Assign duplicate cluster ids
+  for (const s of stories) {
+    if (s.duplicateOf) {
+      const cid = storyClusterId.get(s.duplicateOf);
+      if (cid) s.clusterId = cid;
+    }
+  }
+
+  // Score each cluster with spread & distinct sources, then members with final spread.
+  const clusters: StoryCluster[] = [];
+  for (const c of work) {
+    const distinctSourceIds = [...new Set(c.members.map((m) => m.sourceId))];
+    const clusterId = c.members[0].clusterId!;
+    const rep = electRepresentative(c.members, opts.trustTierBySource);
+    // First pass bias distribution uses existing (or fresh) scores.
+    for (const m of c.members) {
+      if (!m.scores) {
+        m.scores = scoreStory(
+          { title: m.title, excerpt: m.excerpt, sourceId: m.sourceId, sourceName: opts.sourceNameBySource?.[m.sourceId], publishedAt: m.publishedAt, fetchedAt: m.fetchedAt, topics: m.topics },
+          now,
+        );
+      }
+    }
+    const biasDist = computeBiasDistribution(c.members);
+    const spread = biasDist.spread;
+    // Re-score members with spread & distinctSources (bias unchanged).
+    for (const m of c.members) {
+      m.scores = scoreStory(
+        {
+          title: m.title,
+          excerpt: m.excerpt,
+          sourceId: m.sourceId,
+          sourceName: opts.sourceNameBySource?.[m.sourceId],
+          publishedAt: m.publishedAt,
+          fetchedAt: m.fetchedAt,
+          topics: m.topics,
+          clusterSpread: spread,
+          distinctSources: distinctSourceIds.length,
+        },
+        now,
+      );
+    }
+    const biasFinal = computeBiasDistribution(c.members);
+    const scores = c.members.map((m) => m.scores!) as ScoreObject[];
+    const maxOf = (fn: (s: ScoreObject) => number) => Math.max(...scores.map(fn));
+    const virality = clamp(Math.round(maxOf((s) => s.virality.score) + 6 * (distinctSourceIds.length - 1)), 0, 100);
+    const memeability = clamp(Math.round(maxOf((s) => s.memeability.score)), 0, 100);
+    const freshness = clamp(Math.round(maxOf((s) => s.freshness.score)), 0, 100);
+    const risk = clamp(Math.round(maxOf((s) => s.risk.score)), 0, 100);
+    const ownershipTypes = new Set(distinctSourceIds.map((id) => opts.ownershipTypeBySource?.[id] ?? id));
+    const diversity =
+      distinctSourceIds.length <= 1
+        ? 0
+        : clamp(Math.round(20 * Math.min(3, ownershipTypes.size) + 15 * Math.min(3, distinctSourceIds.length - 1) + biasFinal.spread), 0, 100);
+
+    // cluster cohesion/avg pair similarity for confidence
+    let pairSum = 0;
+    let pairCount = 0;
+    for (let i = 0; i < c.members.length; i++) {
+      for (let j = i + 1; j < c.members.length; j++) {
+        pairSum += similarityBetweenArticles(c.members[i], c.members[j]);
+        pairCount++;
+      }
+    }
+    const cohesion = pairCount ? pairSum / pairCount : 0.5;
+    const confidence = round2(clamp(0.35 + 0.12 * (c.members.length - 1) + (distinctSourceIds.length > 1 ? 0.15 : 0) + cohesion * 0.2, 0.3, 0.95));
+
+    const sourceNames = distinctSourceIds.map((id) => opts.sourceNameBySource?.[id] ?? opts.sourceNameBySource?.[c.members.find((m) => m.sourceId === id)!.sourceId] ?? id);
+    const uniqueSources = [...new Set(sourceNames)];
+    const summary = `${uniqueSources.slice(0, 3).join(" and ")}${uniqueSources.length > 3 ? " and others" : ""} report: ${rep.title}`;
+    const topics = [...new Set(c.members.flatMap((m) => m.topics ?? []))];
+    const firstSeenAt = new Date(c.firstMs).toISOString();
+    const lastSeenAt = new Date(c.lastMs).toISOString();
+    const lifecycle = lifecycleFor(c.firstMs, c.lastMs, now.getTime(), distinctSourceIds.length);
+
+    clusters.push({
+      id: clusterId,
+      representativeHeadline: rep.title,
+      representativeArticleId: rep.id,
+      articleIds: c.members.map((m) => m.id),
+      sourceIds: distinctSourceIds,
+      firstSeenAt,
+      lastSeenAt,
+      topics,
+      bias: biasFinal,
+      scores: { virality, memeability, freshness, risk, diversity },
+      lifecycle,
+      confidence,
+      summary,
+    });
+  }
+
+  clusters.sort((a, b) => a.firstSeenAt.localeCompare(b.firstSeenAt) || a.id.localeCompare(b.id));
+  return { stories, clusters };
+}
