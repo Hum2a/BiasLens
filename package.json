@@ -17,6 +17,7 @@
     "demo:pipeline": "tsx scripts/demo-pipeline.ts",
     "smoke:live": "tsx scripts/live-smoke.ts",
     "issue-key": "tsx scripts/issue-key.ts",
+    "cli": "tsx packages/cli/src/bin.ts",
     "dev:web": "npm --workspace @biaslens/web run dev",
     "dev:api": "npm --workspace @biaslens/api run dev"
   },
