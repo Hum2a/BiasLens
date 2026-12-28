@@ -24,6 +24,8 @@ export interface AuthContext {
 
 export interface ApiKeyLookup {
   findApiKeyByPrefix(prefix: string): Promise<ApiKeyRecord | undefined> | ApiKeyRecord | undefined;
+  /** Fallback for hashed-only API_KEYS_JSON records, whose stored prefix is not the plaintext key prefix. */
+  findApiKeyByHash?(hash: string): Promise<ApiKeyRecord | undefined> | ApiKeyRecord | undefined;
   getApiKey?(id: string): Promise<ApiKeyRecord | undefined> | ApiKeyRecord | undefined;
   saveApiKey?(rec: ApiKeyRecord): Promise<void> | void;
 }
@@ -110,6 +112,8 @@ export async function loadApiKeysFromEnv(env: Record<string, string | undefined>
       hash,
       expiresAt: typeof it.expiresAt === "string" ? it.expiresAt : null,
     });
+    // Honour an explicit public prefix when present; hashed-only records are matched by hash at auth time.
+    if (!key && typeof it.prefix === "string" && it.prefix.length > 0) record.prefix = it.prefix;
     if (typeof it.revokedAt === "string") record.revokedAt = it.revokedAt;
     out.push(record);
   }
@@ -124,8 +128,12 @@ export async function authenticateRequest(c: Context, keys: ApiKeyLookup, now: D
   const token = m[1].trim();
   if (!token || token.length < 8 || token.length > 512) throw new ApiError(401, "UNAUTHORIZED", "Invalid API key");
   const prefix = keyPrefix(token);
-  const rec = await keys.findApiKeyByPrefix(prefix);
+  let rec = await keys.findApiKeyByPrefix(prefix);
   const hash = await sha256HexAsync(token);
+  if ((!rec || rec.hash !== hash) && keys.findApiKeyByHash) {
+    const byHash = await keys.findApiKeyByHash(hash);
+    if (byHash) rec = byHash;
+  }
   if (!rec || rec.revokedAt || rec.hash !== hash) throw new ApiError(401, "UNAUTHORIZED", "Invalid API key");
   if (rec.expiresAt && Date.parse(rec.expiresAt) <= now.getTime()) throw new ApiError(401, "UNAUTHORIZED", "API key expired");
   return { agent: rec.agent, scopes: rec.scopes, keyId: rec.id };
