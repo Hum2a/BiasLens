@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { biasPlainLabel, biasSpectrumAria, biasToPercent, buildFeedQuery, confidenceLabel, formatNumber, formatRelativeTime, lifecycleLabel, localeDirection, nextFocusIndex, riskTier, slidersToWeights } from "./lib";
+import { biasPlainLabel, biasSpectrumAria, biasToPercent, buildFeedQuery, confidenceLabel, diffFeedItems, formatNumber, formatRelativeTime, lifecycleLabel, localeDirection, maskOutletName, nextFocusIndex, riskTier, slidersToWeights, type FeedItem } from "./lib";
 
 describe("reader UI helpers", () => {
   it("maps signed bias to spectrum percent", () => {
@@ -71,6 +71,24 @@ describe("reader UI helpers", () => {
     expect(nextFocusIndex(0, -1, 5)).toBe(4);
     expect(nextFocusIndex(-1, 1, 5)).toBe(0);
     expect(nextFocusIndex(0, 1, 0)).toBe(-1);
+  });
+
+  it("diffs feeds for live updates/catch-up and masks outlets in blind mode (PRJ-5937/5940/5955)", () => {
+    const base = (id: string, composite = 50): FeedItem => ({
+      rank: 1, clusterId: id, storyId: `st_${id}`, headline: `Headline ${id}`, sourceName: "BBC News", url: `https://example/${id}`, publishedAt: null,
+      preset: "balanced", composite, scores: { bias: 0, biasConfidence: 0.25, biasSpread: 0, virality: 40, memeability: 50, freshness: 80, risk: 5, diversity: 0 },
+      explanation: "", contributions: [], riskAdjustment: { included: true, multiplier: 1 }, computedAt: "", presetVersion: "", weights: {}, memberCount: 1, lifecycle: "developing", topics: [],
+      summary: "", confidence: 0.5, bias: { median: 0, min: 0, max: 0, spread: 0, bySource: {} }, otherHeadlines: [], storyScores: null, rights: null, attribution: "BBC News",
+    });
+    const cur = [base("a"), base("b", 50)];
+    const next = [base("a"), base("b", 55), base("c")];
+    const diff = diffFeedItems(cur, next);
+    expect(diff.newItems.map((i) => i.clusterId)).toEqual(["c"]);
+    expect(diff.updatedItems.map((i) => i.clusterId)).toEqual(["b"]);
+    expect(diff.totalChanged).toBe(2);
+    expect(diffFeedItems(cur, cur).totalChanged).toBe(0);
+    expect(maskOutletName(0)).toBe("Outlet A");
+    expect(maskOutletName(2)).toBe("Outlet C");
   });
 
   it("normalises custom slider weights", () => {

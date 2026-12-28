@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PRESETS as SHARED_PRESETS } from "@biaslens/shared";
 import {
+  DENSITY_MODES,
   PRESETS,
   SLIDER_FACTORS,
   buildFeedQuery,
+  diffFeedItems,
   formatClock,
   localeDirection,
   nextFocusIndex,
@@ -12,6 +14,7 @@ import {
   type FeedItem,
   type FeedResponse,
   type HealthResponse,
+  type RiverDensity,
 } from "./lib";
 import { BriefDrawer, ClusterCompare, Methodology, Onboarding, RiverCard, SourceHealth } from "./components";
 
@@ -66,6 +69,49 @@ export default function App() {
   const [briefItem, setBriefItem] = useState<FeedItem | null>(null);
   const [focusedIndex, setFocusedIndex] = useState(0);
 
+  const [density, setDensity] = useState<RiverDensity>(() => {
+    const d = readStored("biaslens_density");
+    return (DENSITY_MODES as readonly string[]).includes(d ?? "") ? (d as RiverDensity) : "standard";
+  });
+  const [livePaused, setLivePaused] = useState(false);
+  const [pendingFeed, setPendingFeed] = useState<FeedResponse | null>(null);
+  const [catchUp, setCatchUp] = useState<{ items: FeedItem[]; changed: number; feed: FeedResponse } | null>(null);
+  const [savedIds, setSavedIds] = useState<string[]>(() => {
+    try {
+      const parsed = JSON.parse(readStored("biaslens_saved") ?? "[]");
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  });
+  const [savedOnly, setSavedOnly] = useState(false);
+  const [hiddenSources, setHiddenSources] = useState<string[]>(() => {
+    try {
+      const parsed = JSON.parse(readStored("biaslens_hidden_sources") ?? "[]");
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  });
+  const [shareCopiedId, setShareCopiedId] = useState<string | null>(null);
+  const feedRef = useRef<FeedResponse | null>(null);
+
+  useEffect(() => {
+    feedRef.current = feed;
+  }, [feed]);
+
+  useEffect(() => {
+    store("biaslens_density", density);
+  }, [density]);
+
+  useEffect(() => {
+    store("biaslens_saved", JSON.stringify(savedIds));
+  }, [savedIds]);
+
+  useEffect(() => {
+    store("biaslens_hidden_sources", JSON.stringify(hiddenSources));
+  }, [hiddenSources]);
+
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     store(THEME_KEY, theme);
@@ -83,7 +129,8 @@ export default function App() {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const items = feed?.items ?? [];
+      const allItems = feed?.items ?? [];
+      const items = allItems.filter((i) => !hiddenSources.includes(i.sourceName) && (!savedOnly || savedIds.includes(i.clusterId)));
       const key = e.key.toLowerCase();
       if (key === "escape") {
         setCompareItem(null);
@@ -112,7 +159,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [feed, focusedIndex]);
+  }, [feed, focusedIndex, hiddenSources, savedOnly, savedIds]);
 
   useEffect(() => {
     const cards = document.querySelectorAll("[data-river-card]");
@@ -139,6 +186,8 @@ export default function App() {
     const controller = new AbortController();
     if (!feed) setLoading(true);
     setError(null);
+    setPendingFeed(null);
+    setCatchUp(null);
     fetch(`/api/v1/feed?${query}`, { signal: controller.signal })
       .then(async (r) => {
         const j = await r.json();
@@ -160,6 +209,31 @@ export default function App() {
       controller.abort();
     };
   }, [query, refreshTick]);
+
+  // Background live updates: poll feed and never yank the reader's scroll (PRJ-5937, PRJ-5940).
+  useEffect(() => {
+    const poll = async () => {
+      try {
+        const r = await fetch(`/api/v1/feed?${query}`);
+        if (!r.ok) return;
+        const next = (await r.json()) as FeedResponse;
+        const cur = feedRef.current;
+        if (!cur) {
+          setFeed(next);
+          return;
+        }
+        const diff = diffFeedItems(cur.items, next.items);
+        if (diff.totalChanged === 0 && next.generatedAt === cur.generatedAt) return;
+        const scrolled = typeof window !== "undefined" && window.scrollY > 250;
+        if (livePaused || scrolled) setPendingFeed(next);
+        else setFeed(next);
+      } catch {
+        /* ignore transient poll errors; manual refresh still available */
+      }
+    };
+    const timer = setInterval(poll, 45_000);
+    return () => clearInterval(timer);
+  }, [query, livePaused]);
 
   useEffect(() => {
     let cancelled = false;
@@ -202,6 +276,69 @@ export default function App() {
   const hasFilters = Boolean(q || topic || sourceId || minMeme > 0 || hideRisky || sliders);
   const stale = Boolean(health?.freshness.stale) || healthError;
   const disabled = Boolean(health?.killSwitches && !health.killSwitches.mcpWritesEnabled);
+
+  const visibleItems = useMemo(
+    () => (feed?.items ?? []).filter((i) => !hiddenSources.includes(i.sourceName) && (!savedOnly || savedIds.includes(i.clusterId))),
+    [feed, hiddenSources, savedOnly, savedIds],
+  );
+  const pendingDiff = useMemo(() => (feed && pendingFeed ? diffFeedItems(feed.items, pendingFeed.items) : null), [feed, pendingFeed]);
+
+  const applyPending = () => {
+    if (pendingFeed) {
+      setFeed(pendingFeed);
+      setPendingFeed(null);
+      setCatchUp(null);
+    }
+  };
+  const dismissPending = () => {
+    setPendingFeed(null);
+    setCatchUp(null);
+  };
+  const toggleLive = () => {
+    if (!livePaused) {
+      setLivePaused(true);
+      return;
+    }
+    const pending = pendingFeed;
+    setLivePaused(false);
+    if (pending && feed) {
+      const diff = diffFeedItems(feed.items, pending.items);
+      if (diff.totalChanged > 0) {
+        setCatchUp({ items: [...diff.newItems, ...diff.updatedItems].slice(0, 5), changed: diff.totalChanged, feed: pending });
+        return;
+      }
+    }
+    setPendingFeed(null);
+  };
+  const applyCatchUp = () => {
+    if (catchUp) {
+      setFeed(catchUp.feed);
+      setCatchUp(null);
+      setPendingFeed(null);
+    }
+  };
+  const toggleSave = (item: FeedItem) => {
+    setSavedIds((prev) => (prev.includes(item.clusterId) ? prev.filter((id) => id !== item.clusterId) : [...prev, item.clusterId]));
+  };
+  const shareItem = async (item: FeedItem) => {
+    const url = `${window.location.origin}/?cluster=${encodeURIComponent(item.clusterId)}`;
+    const text = `${item.headline} — via ${item.sourceName}`;
+    try {
+      if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+        await navigator.share({ title: "BiasLens", text, url });
+        setShareCopiedId(item.clusterId);
+      } else {
+        await navigator.clipboard.writeText(`${text}\n${url}`);
+        setShareCopiedId(item.clusterId);
+      }
+      setTimeout(() => setShareCopiedId((cur) => (cur === item.clusterId ? null : cur)), 2000);
+    } catch {
+      /* user cancelled share or clipboard unavailable */
+    }
+  };
+  const hideSource = (item: FeedItem) => {
+    setHiddenSources((prev) => (prev.includes(item.sourceName) ? prev : [...prev, item.sourceName]));
+  };
 
   return (
     <>
@@ -333,6 +470,10 @@ export default function App() {
                   <input type="checkbox" checked={hideRisky} onChange={(e) => setHideRisky(e.target.checked)} />
                   <span>Hide review-risk stories (risk ≥ 60)</span>
                 </label>
+                <label className="checkbox">
+                  <input type="checkbox" checked={savedOnly} onChange={(e) => setSavedOnly(e.target.checked)} />
+                  <span>Saved only ({savedIds.length})</span>
+                </label>
                 <div className="filter-bar__actions">
                   <button type="submit" className="btn btn--primary">
                     Search
@@ -348,6 +489,24 @@ export default function App() {
               <p className="preset-desc">
                 <strong>{presetConfig.label}:</strong> {presetConfig.description} {customWeights ? " Custom weights active." : ""}
               </p>
+              <div className="density-row">
+                <span className="density-row__label">River density:</span>
+                <div className="density-toggle" role="group" aria-label="River density">
+                  {DENSITY_MODES.map((m) => (
+                    <button key={m} type="button" className={`seg-btn ${density === m ? "is-active" : ""}`} aria-pressed={density === m} onClick={() => setDensity(m)}>
+                      {m === "deep-read" ? "Deep read" : m === "scan" ? "Scan" : "Standard"}
+                    </button>
+                  ))}
+                </div>
+                <button type="button" className="btn btn--ghost" onClick={toggleLive} aria-pressed={livePaused}>
+                  {livePaused ? "Resume live updates" : "Pause live updates"}
+                </button>
+                {hiddenSources.length > 0 && (
+                  <button type="button" className="btn btn--ghost" onClick={() => setHiddenSources([])}>
+                    Show hidden sources ({hiddenSources.length})
+                  </button>
+                )}
+              </div>
               <details className="tuner">
                 <summary>Tune ranking weights (advanced)</summary>
                 <div className="tuner__grid">
@@ -376,6 +535,46 @@ export default function App() {
 
             {briefItem && <BriefDrawer item={briefItem} onClose={() => setBriefItem(null)} />}
             {compareItem && <ClusterCompare item={compareItem} onClose={() => setCompareItem(null)} />}
+
+            {catchUp && (
+              <div className="banner banner--update" role="status">
+                <strong>Catch-up digest:</strong> {catchUp.changed} new or updated {catchUp.changed === 1 ? "story" : "stories"} arrived while live updates were paused.
+                <ul className="digest-list">
+                  {catchUp.items.map((it) => (
+                    <li key={it.clusterId}>
+                      <strong>{it.sourceName}</strong>: {it.headline}
+                    </li>
+                  ))}
+                </ul>
+                <div className="card__actions">
+                  <button type="button" className="btn btn--primary" onClick={applyCatchUp}>
+                    Apply {catchUp.changed} updates
+                  </button>
+                  <button type="button" className="btn btn--ghost" onClick={dismissPending}>
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            )}
+            {pendingFeed && !catchUp && pendingDiff && pendingDiff.totalChanged > 0 && (
+              <div className="banner banner--update" role="status" aria-live="polite">
+                <strong>{pendingDiff.totalChanged}</strong> new or updated {(pendingDiff.totalChanged === 1 ? "story" : "stories")} available — your scroll position has not moved.
+                <div className="card__actions">
+                  <button type="button" className="btn btn--primary" onClick={applyPending}>
+                    Update feed
+                  </button>
+                  <button type="button" className="btn btn--ghost" onClick={dismissPending}>
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            )}
+            {livePaused && (
+              <div className="banner banner--paused" role="status">
+                <strong>Live updates paused.</strong> Showing snapshot from {feed ? formatClock(feed.generatedAt) : "—"}
+                {pendingFeed ? " — new stories are buffered for the catch-up digest." : "."}
+              </div>
+            )}
 
             {loading && !feed && (
               <section className="river" aria-label="Loading headlines" aria-busy="true">
@@ -419,37 +618,58 @@ export default function App() {
                     Keyboard: <kbd>j</kbd>/<kbd>k</kbd> move · <kbd>o</kbd> open source · <kbd>s</kbd> send to meme queue · <kbd>m</kbd> compare coverage · <kbd>Esc</kbd> close panels
                   </p>
                 </div>
-                {feed.items.length === 0 ? (
+                {visibleItems.length === 0 ? (
                   <div className="state state--empty">
                     <h2>No stories match these filters</h2>
                     <p>
-                      {hasFilters ? "Try a broader search, another preset, or clear the filters." : "No active stories are available right now. Fresh headlines appear after the next ingestion run."}
+                      {feed.items.length > 0 && (savedOnly || hiddenSources.length > 0)
+                        ? "No stories match your Saved-only / hidden-source filters right now."
+                        : hasFilters
+                          ? "Try a broader search, another preset, or clear the filters."
+                          : "No active stories are available right now. Fresh headlines appear after the next ingestion run."}
                     </p>
                     <div className="card__actions">
+                      {feed.items.length > 0 && (savedOnly || hiddenSources.length > 0) && (
+                        <button
+                          type="button"
+                          className="btn btn--primary"
+                          onClick={() => {
+                            setSavedOnly(false);
+                            setHiddenSources([]);
+                          }}
+                        >
+                          Reset saved/hidden filters
+                        </button>
+                      )}
                       {hasFilters ? (
                         <button type="button" className="btn btn--primary" onClick={clearFilters}>
                           Clear filters
                         </button>
-                      ) : (
+                      ) : feed.items.length === 0 ? (
                         <button type="button" className="btn btn--primary" onClick={() => setRefreshTick((t) => t + 1)}>
                           Refresh
                         </button>
-                      )}
+                      ) : null}
                       <button type="button" className="btn btn--ghost" onClick={() => setView("methodology")}>
                         How scores work
                       </button>
                     </div>
                   </div>
                 ) : (
-                  <section className="river" aria-label="Ranked headline river">
-                    {feed.items.map((item, idx) => (
+                  <section className={`river river--${density}`} aria-label="Ranked headline river">
+                    {visibleItems.map((item, idx) => (
                       <RiverCard
                         key={item.clusterId}
                         item={item}
                         onCompare={setCompareItem}
                         onSendToMeme={setBriefItem}
                         activeBrief={briefItem?.storyId === item.storyId}
-                        focused={Math.min(focusedIndex, feed.items.length - 1) === idx}
+                        focused={Math.min(focusedIndex, visibleItems.length - 1) === idx}
+                        saved={savedIds.includes(item.clusterId)}
+                        copied={shareCopiedId === item.clusterId}
+                        onToggleSave={toggleSave}
+                        onShare={shareItem}
+                        onHideSource={hideSource}
                       />
                     ))}
                   </section>
