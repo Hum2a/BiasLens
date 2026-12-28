@@ -301,15 +301,24 @@ export class SafeFetcher {
       if (Number.isFinite(contentLength) && contentLength > this.maxBytes) {
         throw new FetchError("TOO_LARGE", `Response exceeds ${this.maxBytes} bytes (Content-Length ${contentLength})`);
       }
-      let body: string;
+      let bytes: Uint8Array;
       try {
-        body = await res.text();
+        bytes = new Uint8Array(await res.arrayBuffer());
       } catch {
         this.noteFailure(u.hostname);
         throw new FetchError("NETWORK_ERROR", "Failed reading response body", { retryable: true });
       }
-      if (new TextEncoder().encode(body).byteLength > this.maxBytes) {
-        throw new FetchError("TOO_LARGE", `Response exceeds ${this.maxBytes} bytes`);
+      if (bytes.byteLength > this.maxBytes) {
+        throw new FetchError("TOO_LARGE", `Response exceeds ${this.maxBytes} bytes (${bytes.byteLength} bytes)`);
+      }
+      // Normalise compressed bodies (some runtimes leave Content-Encoding bodies opaque) and
+      // decode by charset (Content-Type, BOM, XML prolog or meta) instead of assuming UTF-8 (PRJ-5513).
+      const body = await decodeResponseBytes(bytes, {
+        encoding: res.headers.get("content-encoding") ?? undefined,
+        contentType: res.headers.get("content-type") ?? undefined,
+      });
+      if (new TextEncoder().encode(body).byteLength > this.maxBytes * 4) {
+        throw new FetchError("TOO_LARGE", `Decompressed response exceeds safety cap`);
       }
       this.noteSuccess(u.hostname);
       return {
@@ -328,4 +337,54 @@ export class SafeFetcher {
 
 export function contentFingerprint(body: string): string {
   return sha256Hex(body);
+}
+
+/** Detect character encoding from BOM, Content-Type charset, XML prolog or HTML meta (PRJ-5513). */
+export function detectCharset(contentType: string | undefined, bytes: Uint8Array): string | null {
+  if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return "utf-8";
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) return "utf-16le";
+  if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) return "utf-16be";
+  const ctMatch = contentType?.match(/charset\s*=\s*["']?\s*([a-z0-9._:-]+)/i);
+  if (ctMatch) return ctMatch[1].toLowerCase();
+  // Only sniff ASCII-compatible prologs when no explicit charset was given.
+  const head = new TextDecoder("windows-1252").decode(bytes.slice(0, 1024));
+  const xml = head.match(/<\?xml[^>]*\bencoding\s*=\s*["']([a-z0-9._:-]+)["']/i);
+  if (xml) return xml[1].toLowerCase();
+  const meta = head.match(/<meta[^>]+charset\s*=\s*["']?\s*([a-z0-9._:-]+)/i);
+  if (meta) return meta[1].toLowerCase();
+  return null;
+}
+
+/** Decode raw bytes to text using the detected charset; strips any UTF-8 BOM. */
+export function decodeTextBytes(bytes: Uint8Array, contentType?: string): string {
+  let label = detectCharset(contentType, bytes) ?? "utf-8";
+  // WHATWG maps iso-8859-1/latin1 to windows-1252; TextDecoder accepts these aliases, but keep explicit.
+  if (label === "latin1" || label === "iso-8859-1" || label === "iso8859-1") label = "windows-1252";
+  let text: string;
+  try {
+    text = new TextDecoder(label, { fatal: false }).decode(bytes);
+  } catch {
+    text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  }
+  return text.replace(/^\uFEFF/, "");
+}
+
+async function maybeDecompress(bytes: Uint8Array, encoding: string | undefined): Promise<Uint8Array> {
+  const enc = (encoding ?? "").trim().toLowerCase();
+  if (!enc || enc === "identity") return bytes;
+  const algo = enc === "x-gzip" ? "gzip" : enc === "gzip" || enc === "br" || enc === "deflate" ? enc : null;
+  if (!algo || typeof DecompressionStream === "undefined") return bytes;
+  try {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(algo as CompressionFormat));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  } catch {
+    // Body was already transparently decompressed by fetch, or is not valid compressed data.
+    return bytes;
+  }
+}
+
+/** Decompress (gzip/br/deflate when still compressed) then decode text with charset normalisation (PRJ-5513). */
+export async function decodeResponseBytes(bytes: Uint8Array, opts: { encoding?: string; contentType?: string } = {}): Promise<string> {
+  const data = await maybeDecompress(bytes, opts.encoding);
+  return decodeTextBytes(data, opts.contentType);
 }

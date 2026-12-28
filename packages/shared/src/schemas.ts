@@ -21,7 +21,7 @@ export type LicenceStatus = (typeof LICENCE_STATUSES)[number];
 export const IMAGE_RIGHTS = ["none", "unknown", "licensed", "cc0", "owned", "generated"] as const;
 export type ImageRights = (typeof IMAGE_RIGHTS)[number];
 
-export const FEED_KINDS = ["rss", "atom", "json", "gdelt", "guardian"] as const;
+export const FEED_KINDS = ["rss", "atom", "json", "sitemap", "gdelt", "guardian"] as const;
 export type FeedKind = (typeof FEED_KINDS)[number];
 
 export const LIFECYCLES = ["ingested", "active", "archived", "takedown", "quarantined"] as const;

@@ -16,6 +16,7 @@
     "build": "npm run build --workspaces --if-present",
     "demo:pipeline": "tsx scripts/demo-pipeline.ts",
     "smoke:live": "tsx scripts/live-smoke.ts",
+    "opml": "tsx scripts/opml.ts",
     "issue-key": "tsx scripts/issue-key.ts",
     "cli": "tsx packages/cli/src/bin.ts",
     "synthetic:checks": "tsx scripts/synthetic-checks.ts",

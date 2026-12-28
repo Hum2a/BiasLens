@@ -3,7 +3,7 @@ import { SOURCE_REGISTRY_SEED, corsHeaders, securityHeaders, type SourceRegistry
 import { ApiError, validationError } from "./errors";
 import { authenticateRequest, loadApiKeysFromEnv, type ApiKeyRecord, type AuthContext } from "./auth";
 import { sha256Hex } from "@biaslens/core";
-import type { SafeFetcher } from "@biaslens/ingestion";
+import { registryToOpml, type SafeFetcher } from "@biaslens/ingestion";
 import { BiasLensService } from "./service";
 import { runIngestion } from "./ingest";
 import { MCP_SERVER_INFO, MCP_TOOLS, handleMcpRequest } from "./mcp";
@@ -147,6 +147,13 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/llms.txt", (c) => c.text(quickstartText(new URL(c.req.url).origin), 200, { "Content-Type": "text/markdown; charset=utf-8" }));
   app.get("/api/v1/quickstart", (c) => c.text(quickstartText(new URL(c.req.url).origin), 200, { "Content-Type": "text/markdown; charset=utf-8" }));
   app.get("/api/v1/sources", async (c) => sendCached(c, await service.listSources(), { maxAge: 300, swr: 600 }));
+  // OPML subscription bundle export (PRJ-5504): enabled registry feeds, metadata-only.
+  app.get("/api/v1/sources/opml", (c) => {
+    const includeDisabled = c.req.query("includeDisabled") === "1";
+    const xml = registryToOpml(service.registry, { includeDisabled, title: includeDisabled ? "BiasLens sources (all)" : "BiasLens enabled sources" });
+    c.header("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
+    return c.text(xml, 200, { "Content-Type": "application/xml; charset=utf-8", "Content-Disposition": 'inline; filename="biaslens-sources.opml"' });
+  });
   app.get("/api/v1/sources/health", async (c) => sendCached(c, await service.sourceHealth(), { maxAge: 30, swr: 60 }));
   app.get("/api/v1/health/pipeline", async (c) => sendCached(c, await service.pipelineHealth(), { maxAge: 30, swr: 60 }));
 

@@ -146,24 +146,71 @@ export function checkNeutralVoice(text: string): { ok: boolean; violations: Viol
   return { ok: violations.length === 0, violations };
 }
 
-/** Sanitise untrusted feed text before storage/display (PRJ-6111). */
+/** Named HTML entities decoded in feed text (PRJ-5591). Unknown entities are left untouched. */
+const NAMED_ENTITIES: Record<string, string> = {
+  nbsp: " ", ensp: " ", emsp: " ", thinsp: " ", shy: "",
+  ndash: "–", mdash: "—", hellip: "…", bull: "•", middot: "·",
+  lsquo: "‘", rsquo: "’", sbquo: "‚", ldquo: "“", rdquo: "”", bdquo: "„",
+  laquo: "«", raquo: "»", lsaquo: "‹", rsaquo: "›", dagger: "†", permil: "‰",
+  copy: "©", reg: "®", trade: "™", deg: "°", plusmn: "±", times: "×", divide: "÷",
+  frac12: "½", frac14: "¼", frac34: "¾", sup1: "¹", sup2: "²", sup3: "³", micro: "µ",
+  para: "¶", sect: "§", cent: "¢", pound: "£", euro: "€", yen: "¥", curren: "¤",
+  larr: "←", rarr: "→", uarr: "↑", darr: "↓", harr: "↔",
+  aacute: "á", agrave: "à", acirc: "â", auml: "ä", atilde: "ã", aring: "å", aelig: "æ",
+  eacute: "é", egrave: "è", ecirc: "ê", euml: "ë", iacute: "í", igrave: "ì", icirc: "î", iuml: "ï",
+  oacute: "ó", ograve: "ò", ocirc: "ô", ouml: "ö", otilde: "õ", oslash: "ø",
+  uacute: "ú", ugrave: "ù", ucirc: "û", uuml: "ü", yacute: "ý", yuml: "ÿ",
+  ccedil: "ç", ntilde: "ñ", szlig: "ß",
+  Aacute: "Á", Agrave: "À", Acirc: "Â", Auml: "Ä", Atilde: "Ã", Aring: "Å", AElig: "Æ",
+  Eacute: "É", Egrave: "È", Ecirc: "Ê", Euml: "Ë", Oacute: "Ó", Ograve: "Ò", Ocirc: "Ô", Ouml: "Ö",
+  Uacute: "Ú", Ugrave: "Ù", Ucirc: "Û", Uuml: "Ü", Ccedil: "Ç", Ntilde: "Ñ",
+};
+
+/** Decode numeric + common named HTML entities safely (PRJ-5591). */
+export function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&#x([0-9a-f]+);/gi, (m, h) => {
+      try {
+        const cp = parseInt(h, 16);
+        return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : "";
+      } catch {
+        return "";
+      }
+    })
+    .replace(/&#(\d+);/g, (m, d) => {
+      try {
+        const cp = parseInt(d, 10);
+        return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : "";
+      } catch {
+        return "";
+      }
+    })
+    .replace(/&([a-zA-Z][a-zA-Z0-9]{1,10});/g, (m, name) => {
+      if (name === "amp") return "&";
+      if (name === "lt") return "<";
+      if (name === "gt") return ">";
+      if (name === "quot") return '"';
+      if (name === "apos") return "'";
+      return Object.prototype.hasOwnProperty.call(NAMED_ENTITIES, name) ? NAMED_ENTITIES[name] : m;
+    });
+}
+
+function stripHtmlTags(input: string): string {
+  return input
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<\/?[a-zA-Z][a-zA-Z0-9:-]*(?:\s[^<>]*)?\/?>/g, " ");
+}
+
+/** Sanitise untrusted feed text before storage/display (PRJ-6111, PRJ-5591). */
 export function sanitizeText(input: unknown, maxLength = 500): string {
   if (input === null || input === undefined) return "";
   let s = String(input);
-  // Strip HTML tags and script/style blocks entirely.
-  s = s.replace(/<script[\s\S]*?<\/script>/gi, " ");
-  s = s.replace(/<style[\s\S]*?<\/style>/gi, " ");
-  s = s.replace(/<[^>]+>/g, " ");
-  // Decode common entities, then strip control chars.
-  s = s
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)));
+  // Strip HTML tags/script blocks before and after entity decoding (entity-encoded markup must not survive).
+  s = stripHtmlTags(s);
+  s = decodeHtmlEntities(s.replace(/&amp;/gi, "&"));
+  s = stripHtmlTags(s);
   // Remove remaining angle brackets and javascript:/data: pseudo-schemes.
   s = s.replace(/[<>]/g, " ");
   s = s.replace(/javascript\s*:/gi, "");

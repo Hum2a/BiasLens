@@ -60,4 +60,12 @@ describe("neutral voice and sanitisation", () => {
     expect(sanitizeUrl("javascript:alert(1)")).toBeNull();
     expect(sanitizeUrl("https://example.com/a")).toBe("https://example.com/a");
   });
+
+  it("decodes named and numeric entities and handles double-encoded markup (PRJ-5591)", () => {
+    expect(sanitizeText("Budget &amp; council &ndash; &pound;5 &rsquo;now&rsquo; &hellip; &#8211; &#x2014;")).toBe("Budget & council – £5 ’now’ … – —");
+    expect(sanitizeText("&lt;b&gt;bold&lt;/b&gt; &amp;amp; &quot;quoted&quot;")).toBe("bold & \"quoted\"");
+    expect(sanitizeText("x &amp;lt;script&amp;gt;alert(1)&amp;lt;/script&amp;gt;")).not.toMatch(/</);
+    expect(sanitizeText("Caf&eacute; &#233; &frac12;")).toBe("Café é ½");
+    expect(sanitizeText("unknown &doesnotexist; stays")).toBe("unknown &doesnotexist; stays");
+  });
 });

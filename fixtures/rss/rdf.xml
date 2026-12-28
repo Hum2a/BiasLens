@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel rdf:about="https://legacy.example.org/rss">
+    <title>Legacy RDF Wire</title>
+    <link>https://legacy.example.org/</link>
+    <description>RSS 1.0 fixture</description>
+    <items>
+      <rdf:Seq>
+        <rdf:li rdf:resource="https://legacy.example.org/story/cat-council"/>
+      </rdf:Seq>
+    </items>
+  </channel>
+  <item rdf:about="https://legacy.example.org/story/cat-council">
+    <title>RDF wire: cat council votes on fish tax &amp; naps</title>
+    <link>https://legacy.example.org/story/cat-council</link>
+    <description>A legacy RSS 1.0 item with a short summary.</description>
+    <dc:date>2026-12-28T09:30:00Z</dc:date>
+    <dc:creator>Wire Reporter</dc:creator>
+    <dc:subject>Politics</dc:subject>
+    <dc:subject>Pets</dc:subject>
+  </item>
+  <item rdf:about="https://legacy.example.org/story/harbour-wrap">
+    <title>Harbour plan approved after long debate</title>
+    <link>https://legacy.example.org/story/harbour-wrap</link>
+    <description><![CDATA[<p>The council approved the <b>harbour</b> plan.</p>]]></description>
+    <dc:date>2026-12-28T08:15:00Z</dc:date>
+  </item>
+</rdf:RDF>
