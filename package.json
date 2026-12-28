@@ -18,7 +18,8 @@
     "smoke:live": "tsx scripts/live-smoke.ts",
     "issue-key": "tsx scripts/issue-key.ts",
     "dev:web": "npm --workspace @biaslens/web run dev",
-    "dev:api": "npm --workspace @biaslens/api run dev"
+    "dev:api": "npm --workspace @biaslens/api run dev",
+    "rotate:api-keys": "tsx scripts/rotate-api-keys.ts"
   },
   "devDependencies": {
     "@types/node": "22.10.2",

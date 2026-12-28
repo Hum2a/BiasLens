@@ -3,6 +3,10 @@ main = "src/index.ts"
 compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 
+routes = [
+  { pattern = "biaslens.humza.website", custom_domain = true }
+]
+
 # Static reader UI (built by `npm --workspace @biaslens/web run build`)
 [assets]
 directory = "../web/dist"
@@ -24,7 +28,7 @@ INGESTION_ENABLED = "true"
 [[d1_databases]]
 binding = "DB"
 database_name = "biaslens-db"
-database_id = "REPLACE_WITH_D1_ID"
+database_id = "27d52a71-621c-4486-87db-963229329ecd"
 migrations_dir = "../../migrations"
 
 [[r2_buckets]]
