@@ -34,6 +34,9 @@ export interface ScoreInput {
   topics?: string[];
   clusterSpread?: number;
   distinctSources?: number;
+  /** Detected/declared language and confidence flags (PRJ-5694). */
+  language?: string;
+  languageLowConfidence?: boolean;
 }
 
 interface MatchedCue {
@@ -187,10 +190,23 @@ export function computeRisk(title: string, excerpt?: string | null): { score: nu
 }
 
 export function computeBias(
-  input: { title: string; excerpt?: string | null; sourceId: string; sourceName?: string },
+  input: { title: string; excerpt?: string | null; sourceId: string; sourceName?: string; language?: string; languageLowConfidence?: boolean },
 ): { score: number; confidence: number; label: string; signals: ScoreSignal[] } {
   const parts = textParts(input);
   const signals: ScoreSignal[] = [];
+  // Route downstream cue model by language (PRJ-5694): English cue lexicons are not valid for other languages.
+  const lang = (input.language ?? "en").toLowerCase();
+  if (lang !== "en" && !lang.startsWith("en-") && lang !== "und") {
+    return {
+      score: 0,
+      confidence: 0.15,
+      label: "Lean estimate",
+      signals: [{ type: "language_gate", direction: 0, weight: 0, evidence: `language ${lang}: English framing cue model skipped` }],
+    };
+  }
+  if (input.languageLowConfidence) {
+    signals.push({ type: "language_low_confidence", direction: 0, weight: 0, evidence: "low-confidence language detection; score is flagged" });
+  }
   const matched: MatchedCue[] = [];
   for (const cue of LEFT_CUES) {
     for (const c of matchCues(input, [cue])) {
@@ -246,6 +262,12 @@ export function scoreStory(input: ScoreInput, now: Date = new Date()): ScoreObje
   const topics = input.topics?.length ? input.topics : classifyTopics(`${input.title} ${input.excerpt ?? ""}`);
   const derived = computeCueScores(input.title, input.excerpt);
   const bias = computeBias(input);
+  if (input.languageLowConfidence) {
+    bias.confidence = round2(Math.min(bias.confidence, 0.3));
+    if (!bias.signals.some((s) => s.type === "language_low_confidence")) {
+      bias.signals.push({ type: "language_low_confidence", direction: 0, weight: 0, evidence: "low-confidence language detection; score is flagged" });
+    }
+  }
   const risk = computeRisk(input.title, input.excerpt);
   const freshness = computeFreshness(input.publishedAt, input.fetchedAt, topics, now);
 

@@ -426,6 +426,12 @@ export function createApp(opts: CreateAppOptions) {
     return c.json(await service.rotateApiKey(c.req.param("id"), body, auth), 201);
   });
 
+  app.post("/api/v1/admin/clusters/:clusterId/status", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(await service.overrideClusterStatus(c.req.param("clusterId"), body, auth));
+  });
+
   app.post("/api/v1/admin/corrections", async (c) => {
     const auth = await authOf(c);
     rateLimit(c, auth, "corrections", 30);

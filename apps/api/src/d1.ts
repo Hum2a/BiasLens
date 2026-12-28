@@ -51,6 +51,12 @@ function rowToStory(r: any): Story {
     lifecycle: r.lifecycle,
     scores: r.scores_json ? JSON.parse(r.scores_json) : undefined,
     explanation: r.explanation_json ? JSON.parse(r.explanation_json) : undefined,
+    ...(r.first_seen_at ? { firstSeenAt: r.first_seen_at } : {}),
+    ...(r.last_seen_at ? { lastSeenAt: r.last_seen_at } : {}),
+    ...(r.language_confidence !== null && r.language_confidence !== undefined ? { languageConfidence: Number(r.language_confidence) } : {}),
+    ...(r.language_low_confidence !== null && r.language_low_confidence !== undefined ? { languageLowConfidence: Boolean(r.language_low_confidence) } : {}),
+    ...(r.language_method ? { languageMethod: r.language_method } : {}),
+    ...(r.provenance_json ? { provenance: JSON.parse(r.provenance_json) } : {}),
   };
 }
 
@@ -217,14 +223,15 @@ export class D1Store implements Store {
     const now = s.fetchedAt;
     await this.db
       .prepare(
-        `INSERT INTO articles (id,source_id,feed_id,title,excerpt,url,canonical_url,guid,author,published_at,fetched_at,updated_at,language,topics_json,entities_json,rights_json,content_hash,simhash,cluster_id,duplicate_of,lifecycle,scores_json,explanation_json,created_at,updated_at_ts)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-         ON CONFLICT(id) DO UPDATE SET title=excluded.title, excerpt=excluded.excerpt, cluster_id=excluded.cluster_id, duplicate_of=excluded.duplicate_of, lifecycle=excluded.lifecycle, scores_json=excluded.scores_json, explanation_json=excluded.explanation_json, updated_at_ts=excluded.updated_at_ts`,
+        `INSERT INTO articles (id,source_id,feed_id,title,excerpt,url,canonical_url,guid,author,published_at,fetched_at,updated_at,language,topics_json,entities_json,rights_json,content_hash,simhash,cluster_id,duplicate_of,lifecycle,scores_json,explanation_json,created_at,updated_at_ts,first_seen_at,last_seen_at,language_confidence,language_low_confidence,language_method,provenance_json)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(id) DO UPDATE SET title=excluded.title, excerpt=excluded.excerpt, cluster_id=excluded.cluster_id, duplicate_of=excluded.duplicate_of, lifecycle=excluded.lifecycle, scores_json=excluded.scores_json, explanation_json=excluded.explanation_json, updated_at_ts=excluded.updated_at_ts, last_seen_at=excluded.last_seen_at, language_confidence=excluded.language_confidence, language_low_confidence=excluded.language_low_confidence, language_method=excluded.language_method, provenance_json=excluded.provenance_json`,
       )
       .bind(
         s.id, s.sourceId, s.feedId, s.title, s.excerpt ?? null, s.url, s.canonicalUrl, s.guid ?? null, s.author ?? null, s.publishedAt ?? null, s.fetchedAt, s.updatedAt ?? null,
         s.language, JSON.stringify(s.topics), JSON.stringify(s.entities ?? []), JSON.stringify(s.rights), s.contentHash, s.simhash, s.clusterId ?? null, s.duplicateOf ?? null,
         s.lifecycle, s.scores ? JSON.stringify(s.scores) : null, s.explanation ? JSON.stringify(s.explanation) : null, now, now,
+        s.firstSeenAt ?? now, s.lastSeenAt ?? now, s.languageConfidence ?? null, s.languageLowConfidence === undefined ? null : s.languageLowConfidence ? 1 : 0, s.languageMethod ?? null, s.provenance ? JSON.stringify(s.provenance) : null,
       )
       .run();
   }
@@ -235,13 +242,14 @@ export class D1Store implements Store {
     const repFetched = rep?.fetchedAt ?? now;
     await this.db
       .prepare(
-        `INSERT INTO story_clusters (id,representative_headline,representative_article_id,source_ids_json,first_seen_at,last_seen_at,topics_json,bias_json,scores_json,lifecycle,confidence,summary,created_at,updated_at)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-         ON CONFLICT(id) DO UPDATE SET representative_headline=excluded.representative_headline, representative_article_id=excluded.representative_article_id, source_ids_json=excluded.source_ids_json, last_seen_at=excluded.last_seen_at, topics_json=excluded.topics_json, bias_json=excluded.bias_json, scores_json=excluded.scores_json, lifecycle=excluded.lifecycle, confidence=excluded.confidence, summary=excluded.summary, updated_at=excluded.updated_at`,
+        `INSERT INTO story_clusters (id,representative_headline,representative_article_id,source_ids_json,first_seen_at,last_seen_at,topics_json,bias_json,scores_json,lifecycle,confidence,summary,created_at,updated_at,status_since,status_signals_json)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(id) DO UPDATE SET representative_headline=excluded.representative_headline, representative_article_id=excluded.representative_article_id, source_ids_json=excluded.source_ids_json, last_seen_at=excluded.last_seen_at, topics_json=excluded.topics_json, bias_json=excluded.bias_json, scores_json=excluded.scores_json, lifecycle=excluded.lifecycle, confidence=excluded.confidence, summary=excluded.summary, updated_at=excluded.updated_at, status_since=excluded.status_since, status_signals_json=excluded.status_signals_json`,
       )
       .bind(
         c.id, c.representativeHeadline, c.representativeArticleId, JSON.stringify(c.sourceIds), c.firstSeenAt, c.lastSeenAt, JSON.stringify(c.topics),
         JSON.stringify(c.bias), c.scores ? JSON.stringify(c.scores) : null, c.lifecycle, c.confidence, c.summary, repFetched, now,
+        c.statusSince ?? null, c.statusSignals ? JSON.stringify(c.statusSignals) : null,
       )
       .run();
     for (const articleId of c.articleIds) {
@@ -287,6 +295,8 @@ export class D1Store implements Store {
       lifecycle: r.lifecycle,
       confidence: r.confidence,
       summary: r.summary,
+      ...(r.status_since ? { statusSince: r.status_since } : {}),
+      ...(r.status_signals_json ? { statusSignals: JSON.parse(r.status_signals_json) } : {}),
     };
   }
 
@@ -316,7 +326,8 @@ export class D1Store implements Store {
   }
 
   async setClusterLifecycle(clusterId: string, lifecycle: StoryCluster["lifecycle"]) {
-    await this.db.prepare(`UPDATE story_clusters SET lifecycle = ?, updated_at = ? WHERE id = ?`).bind(lifecycle, new Date().toISOString(), clusterId).run();
+    const now = new Date().toISOString();
+    await this.db.prepare(`UPDATE story_clusters SET lifecycle = ?, status_since = ?, updated_at = ? WHERE id = ?`).bind(lifecycle, now, now, clusterId).run();
   }
 
   async getDailyUsage(agent: string, day: string, metric: string) {

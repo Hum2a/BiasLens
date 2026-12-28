@@ -120,6 +120,25 @@ export const StorySchema = z.object({
   lifecycle: z.enum(LIFECYCLES),
   scores: ScoreObjectSchema.optional(),
   explanation: z.array(z.string()).optional(),
+  /** First time BiasLens ingested this story (PRJ-5623). */
+  firstSeenAt: z.string().datetime().optional(),
+  /** Latest time BiasLens saw/updated this story (PRJ-5623). */
+  lastSeenAt: z.string().datetime().optional(),
+  /** Per-article language detection confidence/flags (PRJ-5694). */
+  languageConfidence: z.number().min(0).max(1).optional(),
+  languageLowConfidence: z.boolean().optional(),
+  languageMethod: z.enum(["declared", "heuristic", "mixed", "fallback"]).optional(),
+  /** Provenance flags: earliest credible publish time, republication and clock-skew sanity (PRJ-5623). */
+  provenance: z
+    .object({
+      version: z.string(),
+      rule: z.string(),
+      earliestCrediblePublishedAt: z.string().datetime().nullable(),
+      republicationSuspected: z.boolean(),
+      republicationReason: z.string().nullable(),
+      clockSkewSuspected: z.boolean(),
+    })
+    .optional(),
 });
 export type Story = z.infer<typeof StorySchema>;
 
@@ -149,6 +168,17 @@ export const StoryClusterSchema = z.object({
   lifecycle: z.enum(CLUSTER_LIFECYCLES),
   confidence: z.number().min(0).max(1),
   summary: z.string(),
+  /** When the derived status was reached (PRJ-5703). */
+  statusSince: z.string().datetime().optional(),
+  /** Derivation signals explaining the developing-story status (PRJ-5703). */
+  statusSignals: z
+    .object({
+      burstScore: z.number().min(0).max(100),
+      updateCadencePerHour: z.number().min(0),
+      resolutionSignal: z.boolean(),
+      derivedFrom: z.string(),
+    })
+    .optional(),
 });
 export type StoryCluster = z.infer<typeof StoryClusterSchema>;
 
@@ -313,6 +343,14 @@ export const MemeBriefSchema = z.object({
   })).optional(),
   /** Optional scheduled-post target slot carried into the handoff draft payload (PRJ-5887). */
   targetSlot: z.string().datetime().nullable().optional(),
+  /** Derived developing-story status at brief time (PRJ-5703). */
+  clusterStatus: z
+    .object({
+      status: z.enum(CLUSTER_LIFECYCLES),
+      statusSince: z.string().datetime().nullable(),
+      resolutionSignal: z.boolean().optional(),
+    })
+    .optional(),
   suggestedFormats: z.array(z.string()),
   risk: z.object({
     level: z.enum(["low", "medium", "high", "blocked"]),

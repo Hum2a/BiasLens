@@ -85,13 +85,58 @@ function computeBiasDistribution(members: Story[]): StoryCluster["bias"] {
   return { median: Math.round(median), min: Math.round(min), max: Math.round(max), spread, bySource };
 }
 
-function lifecycleFor(firstMs: number, lastMs: number, nowMs: number, distinctSources: number): ClusterLifecycle {
+const RESOLUTION_CUES = /\b(resigns?|resigned|confirmed|final|ends?|ended|settles?|settled|wins?|won|dies?|died|approved|rejected|cancelled|concluded|result|verdict|sentenced|appointed|elected|withdrawn|resolved)\b/i;
+
+/** Derive cluster status from burst, update cadence and resolution signals (PRJ-5703). */
+export function deriveClusterStatus(
+  firstMs: number,
+  lastMs: number,
+  nowMs: number,
+  distinctSources: number,
+  members: Story[],
+): { lifecycle: ClusterLifecycle; statusSince: string; statusSignals: NonNullable<StoryCluster["statusSignals"]> } {
   const ageFirst = nowMs - firstMs;
   const ageLast = nowMs - lastMs;
-  if (ageFirst <= 2 * 3600_000 || (distinctSources >= 3 && ageLast <= 2 * 3600_000)) return "breaking";
-  if (ageLast <= 24 * 3600_000) return "developing";
-  if (ageFirst <= 7 * 24 * 3600_000) return "settled";
-  return "archived";
+  const recentMembers = members.filter((m) => {
+    const t = articleTimeMs(m);
+    return nowMs - t <= 2 * 3600_000;
+  }).length;
+  const burstScore = clamp(Math.round(distinctSources * 16 + recentMembers * 22), 0, 100);
+  const spanH = Math.max(1, (lastMs - firstMs) / 3600_000);
+  const updateCadencePerHour = round2(members.length / spanH);
+  const resolutionSignal = members.some((m) => RESOLUTION_CUES.test(m.title) || (m.excerpt ? RESOLUTION_CUES.test(m.excerpt) : false));
+  let lifecycle: ClusterLifecycle;
+  if (resolutionSignal && ageFirst > 2 * 3600_000 && ageFirst <= 7 * 86400_000 && ageLast <= 12 * 3600_000) {
+    lifecycle = "settled";
+  } else if (ageFirst <= 2 * 3600_000 || (distinctSources >= 3 && ageLast <= 2 * 3600_000) || (burstScore >= 75 && ageLast <= 2 * 3600_000)) {
+    lifecycle = "breaking";
+  } else if (ageLast <= 24 * 3600_000) {
+    lifecycle = "developing";
+  } else if (ageFirst <= 7 * 86400_000) {
+    lifecycle = "settled";
+  } else {
+    lifecycle = "archived";
+  }
+  const sinceMs =
+    lifecycle === "breaking"
+      ? firstMs
+      : lifecycle === "developing"
+        ? lastMs
+        : lifecycle === "settled"
+          ? Math.max(lastMs, firstMs + (resolutionSignal ? 2 * 3600_000 : 24 * 3600_000))
+          : lifecycle === "archived"
+            ? firstMs + 7 * 86400_000
+            : nowMs;
+  return {
+    lifecycle,
+    statusSince: new Date(sinceMs).toISOString(),
+    statusSignals: {
+      burstScore,
+      updateCadencePerHour,
+      resolutionSignal,
+      derivedFrom: "burst+cadence+resolution",
+    },
+  };
 }
 
 /**
@@ -173,7 +218,17 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
     for (const m of c.members) {
       if (!m.scores) {
         m.scores = scoreStory(
-          { title: m.title, excerpt: m.excerpt, sourceId: m.sourceId, sourceName: opts.sourceNameBySource?.[m.sourceId], publishedAt: m.publishedAt, fetchedAt: m.fetchedAt, topics: m.topics },
+          {
+            title: m.title,
+            excerpt: m.excerpt,
+            sourceId: m.sourceId,
+            sourceName: opts.sourceNameBySource?.[m.sourceId],
+            publishedAt: m.publishedAt,
+            fetchedAt: m.fetchedAt,
+            topics: m.topics,
+            language: m.language,
+            languageLowConfidence: m.languageLowConfidence,
+          },
           now,
         );
       }
@@ -193,6 +248,8 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
           topics: m.topics,
           clusterSpread: spread,
           distinctSources: distinctSourceIds.length,
+          language: m.language,
+          languageLowConfidence: m.languageLowConfidence,
         },
         now,
       );
@@ -228,7 +285,7 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
     const topics = [...new Set(c.members.flatMap((m) => m.topics ?? []))];
     const firstSeenAt = new Date(c.firstMs).toISOString();
     const lastSeenAt = new Date(c.lastMs).toISOString();
-    const lifecycle = lifecycleFor(c.firstMs, c.lastMs, now.getTime(), distinctSourceIds.length);
+    const derived = deriveClusterStatus(c.firstMs, c.lastMs, now.getTime(), distinctSourceIds.length, c.members);
 
     clusters.push({
       id: clusterId,
@@ -241,7 +298,9 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
       topics,
       bias: biasFinal,
       scores: { virality, memeability, freshness, risk, diversity },
-      lifecycle,
+      lifecycle: derived.lifecycle,
+      statusSince: derived.statusSince,
+      statusSignals: derived.statusSignals,
       confidence,
       summary,
     });

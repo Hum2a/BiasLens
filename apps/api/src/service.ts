@@ -204,6 +204,13 @@ export class BiasLensService {
       url: story.canonicalUrl || story.url,
       publishedAt: story.publishedAt ?? null,
       fetchedAt: story.fetchedAt,
+      language: story.language,
+      languageConfidence: story.languageConfidence ?? null,
+      languageLowConfidence: story.languageLowConfidence ?? false,
+      languageMethod: story.languageMethod ?? null,
+      firstSeenAt: story.firstSeenAt ?? story.fetchedAt,
+      lastSeenAt: story.lastSeenAt ?? story.fetchedAt,
+      provenance: story.provenance ?? null,
       topics: story.topics,
       lifecycle: story.lifecycle,
     };
@@ -236,6 +243,9 @@ export class BiasLensService {
       lastSeenAt: cluster.lastSeenAt,
       topics: cluster.topics,
       lifecycle: cluster.lifecycle,
+      status: cluster.lifecycle,
+      statusSince: cluster.statusSince ?? null,
+      statusSignals: cluster.statusSignals ?? null,
       confidence: cluster.confidence,
       summary: cluster.summary,
       memberCount: cluster.articleIds.length,
@@ -1274,6 +1284,9 @@ export class BiasLensService {
         ...(match ? { match } : {}),
         corrections: clusterCorrections,
         correctionBadge: clusterCorrections.some((c) => c.type === "retraction") ? "retracted" : clusterCorrections.length > 0 ? "corrected" : null,
+        statusSince: cluster.statusSince ?? null,
+        statusSignals: cluster.statusSignals ?? null,
+        languageLowConfidence: story?.languageLowConfidence ?? false,
         summary: cluster.summary,
         confidence: cluster.confidence,
         bias: cluster.bias,
@@ -1508,6 +1521,38 @@ export class BiasLensService {
       meta: { correctionId: id, type: record.type, severity: record.severity, sourceId: record.sourceId },
     });
     return correctionView(record, this.sourceName(record.sourceId));
+  }
+
+  /** Manual status override for a cluster's derived lifecycle (PRJ-5703, admin only). */
+  async overrideClusterStatus(clusterId: string, raw: unknown, auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const status = body.status;
+    if (typeof status !== "string" || !["breaking", "developing", "settled", "archived"].includes(status)) {
+      throw new ApiError(400, "VALIDATION_ERROR", "status must be one of breaking, developing, settled, archived");
+    }
+    const cluster = await this.store.getCluster(clusterId);
+    if (!cluster) throw new ApiError(404, "NOT_FOUND", `Cluster ${clusterId} not found`);
+    const nowIso = this.now().toISOString();
+    const prev = cluster.lifecycle;
+    if (this.store.setClusterLifecycle) await this.store.setClusterLifecycle(clusterId, status as StoryCluster["lifecycle"]);
+    const note = typeof body.note === "string" ? body.note.trim().slice(0, 500) : null;
+    await this.store.addAuditEvent({
+      ts: nowIso,
+      actor: admin.agent,
+      actorProfile: admin.profile ?? null,
+      action: "cluster.status_override",
+      targetType: "cluster",
+      targetId: clusterId,
+      meta: { from: prev, to: status, note },
+    });
+    return {
+      clusterId,
+      status,
+      statusSince: nowIso,
+      previousStatus: prev,
+      override: { by: admin.agent, at: nowIso, note },
+    };
   }
 
   /** Public correction/retraction feed, filterable by source/cluster/story/type/severity/since (PRJ-5980). */

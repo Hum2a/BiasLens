@@ -13,6 +13,7 @@ import { simhash64 } from "./text";
 import { classifyTopics } from "./scoring";
 import { clusterStories, type ClusterOptions } from "./cluster";
 import { idFromHash } from "./hash";
+import { detectLanguage } from "./language";
 
 export interface PipelineItem {
   item: FeedItem;
@@ -24,14 +25,14 @@ export interface NormalizeOptions {
   now?: Date;
 }
 
-function toIsoOrNull(raw: string | null | undefined): string | null {
-  if (!raw) return null;
+function parseTimestamp(raw: string | null | undefined, now: Date): { iso: string | null; clockSkew: boolean } {
+  if (!raw) return { iso: null, clockSkew: false };
   const t = Date.parse(raw);
-  if (!Number.isFinite(t)) return null;
+  if (!Number.isFinite(t)) return { iso: null, clockSkew: false };
   // Reject absurd timestamps (before 1990 or > 2 days in future) to avoid bad feed data poisoning freshness.
-  if (t < Date.UTC(1990, 0, 1)) return null;
-  if (t > Date.now() + 2 * 86400_000) return null;
-  return new Date(t).toISOString();
+  if (t < Date.UTC(1990, 0, 1)) return { iso: null, clockSkew: false };
+  if (t > now.getTime() + 2 * 86400_000) return { iso: null, clockSkew: true };
+  return { iso: new Date(t).toISOString(), clockSkew: false };
 }
 
 export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {}): Story | null {
@@ -53,12 +54,29 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
     excerpt = clean ? clean : null;
   }
 
-  const publishedAt = toIsoOrNull(item.publishedAt);
-  const updatedAt = toIsoOrNull(item.updatedAt);
+  const pub = parseTimestamp(item.publishedAt, now);
+  const upd = parseTimestamp(item.updatedAt, now);
+  const publishedAt = pub.iso;
+  const updatedAt = upd.iso;
+  const clockSkewSuspected = pub.clockSkew || upd.clockSkew;
   const guid = item.guid ? sanitizeText(item.guid, 200) || null : null;
   const author = item.author ? sanitizeText(item.author, 120) || null : null;
-  const rawLanguage = (item.language || feed.language || publisher?.language || "en").toLowerCase();
-  const language = /^[a-z]{2}(-[a-z0-9]+)*$/.test(rawLanguage) ? rawLanguage : "en";
+  const declaredRaw = (item.language || feed.language || publisher?.language || "en").toLowerCase();
+  const declared = /^[a-z]{2}(-[a-z0-9]+)*$/.test(declaredRaw) ? declaredRaw : "en";
+  // Per-article language detection on headline + excerpt (PRJ-5694); low-confidence/mixed results are flagged.
+  const lang = detectLanguage(`${title} ${excerpt ?? ""}`, declared);
+  const language = /^[a-z]{2}(-[a-z0-9]+)*$/.test(lang.language) ? lang.language : declared;
+  const republicationSuspected =
+    (publishedAt && updatedAt ? Date.parse(updatedAt) - Date.parse(publishedAt) > 7 * 86400_000 : false) || (!publishedAt && Boolean(updatedAt || guid));
+  const republicationReason = !publishedAt && (updatedAt || guid) ? "missing_published_at" : republicationSuspected ? "updated_after_publication" : null;
+  const provenance = {
+    version: "provenance-v1",
+    rule: "earliest_credible_published_at; clock-skew > now+2d quarantined; republication flagged separately",
+    earliestCrediblePublishedAt: publishedAt,
+    republicationSuspected,
+    republicationReason,
+    clockSkewSuspected,
+  };
   const topics = classifyTopics(`${title} ${excerpt ?? ""}`);
   const id = idFromHash("st", `${feed.sourceId}|${canonicalUrl || `${feed.id}|${guid ?? title}`}`, 16);
   const contentHash = computeContentHash(title, excerpt, publishedAt);
@@ -78,6 +96,12 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
     fetchedAt: now.toISOString(),
     updatedAt,
     language,
+    languageConfidence: lang.confidence,
+    languageLowConfidence: lang.lowConfidence,
+    languageMethod: lang.method,
+    firstSeenAt: now.toISOString(),
+    lastSeenAt: now.toISOString(),
+    provenance,
     topics,
     entities: [],
     rights: {
@@ -91,7 +115,8 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
     simhash,
     clusterId: null,
     duplicateOf: null,
-    lifecycle: "active",
+    // Impossible future timestamps are quarantined and flagged, never ranked as breaking (PRJ-5623).
+    lifecycle: clockSkewSuspected ? "quarantined" : "active",
   };
 }
 
