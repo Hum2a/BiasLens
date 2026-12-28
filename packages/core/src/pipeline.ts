@@ -14,6 +14,8 @@ import { classifyTopics } from "./scoring";
 import { clusterStories, type ClusterOptions } from "./cluster";
 import { idFromHash } from "./hash";
 import { detectLanguage } from "./language";
+import { geoTagFor } from "./geo";
+import { computeUkRelevance } from "./ukRelevance";
 
 export interface PipelineItem {
   item: FeedItem;
@@ -78,6 +80,23 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
     clockSkewSuspected,
   };
   const topics = classifyTopics(`${title} ${excerpt ?? ""}`);
+  // Publisher country vs story location (PRJ-5596); UK relevance with evidence (PRJ-5795).
+  const geo = geoTagFor({ title, excerpt, publisher, feed });
+  const ukRelevance = computeUkRelevance(title, excerpt);
+  // Original-language provenance + quote-with-care flag (PRJ-5697); no machine translation happens in v1.
+  const langBase = language.split("-")[0];
+  const translated = langBase !== "en";
+  const translation = {
+    originalHeadline: title,
+    originalLanguage: language,
+    targetLanguage: "en",
+    translated,
+    translationStatus: (translated ? "original_preserved" : "not_translated") as "original_preserved" | "not_translated",
+    modelVersion: "none-v1",
+    method: translated ? "original_language_preserved_no_machine_translation" : "source_language_english",
+    quoteWithCare: translated,
+    quoteVerification: (translated ? "unverified_translation" : "verbatim_source_language") as "unverified_translation" | "verbatim_source_language",
+  };
   // Stable identity: prefer source-scoped GUID over URL so URL changes/tracking variants keep the same story id (PRJ-5590).
   const dedupeKeys = buildDedupeKeys({ sourceId: feed.sourceId, guid, canonicalUrl, title, publishedAt });
   const id = idFromHash("st", `${feed.sourceId}|${dedupeKeys.guid ?? dedupeKeys.url}`, 16);
@@ -105,6 +124,9 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
     firstSeenAt: now.toISOString(),
     lastSeenAt: now.toISOString(),
     provenance,
+    geo,
+    translation,
+    ukRelevance,
     topics,
     entities: [],
     rights: {

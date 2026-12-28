@@ -37,6 +37,8 @@ import {
   explainStoryLabels,
   refreshClusterSummary,
   SUMMARY_VERSION,
+  computeTrendingTerms,
+  KEYPHRASE_VERSION,
 } from "@biaslens/core";
 import { buildSourceMaps, validateRegistry } from "@biaslens/ingestion";
 import { sha256Hex, idFromHash } from "@biaslens/core";
@@ -222,6 +224,21 @@ export class BiasLensService {
       firstSeenAt: story.firstSeenAt ?? story.fetchedAt,
       lastSeenAt: story.lastSeenAt ?? story.fetchedAt,
       provenance: story.provenance ?? null,
+      // Compact payloads keep score essentials; full mode returns complete evidence/breakdown objects.
+      geo: story.geo
+        ? {
+            publisherCountry: story.geo.publisherCountry,
+            publisherRegion: story.geo.publisherRegion,
+            storyCountry: story.geo.storyCountry,
+            storyLocation: story.geo.storyLocation,
+            confidence: story.geo.confidence,
+            method: story.geo.method,
+          }
+        : null,
+      ...(mode === "full" ? { translation: story.translation ?? null } : {}),
+      ukRelevance: story.ukRelevance
+        ? { ...story.ukRelevance, evidence: story.ukRelevance.evidence.slice(0, 2) }
+        : null,
       emotions: story.scores?.emotions ?? null,
       topics: story.topics,
       lifecycle: story.lifecycle,
@@ -241,6 +258,22 @@ export class BiasLensService {
             rubricVersion: story.scores.rubricVersion,
           }
         : null,
+    };
+  }
+
+  /** Compact-mode brief trims bulky evidence arrays while keeping labels/keyphrases/translation provenance. */
+  private trimBriefForCompact(brief: MemeBrief): MemeBrief {
+    return {
+      ...brief,
+      labels: brief.labels?.map((l) => ({
+        ...l,
+        citedSignals: l.citedSignals.slice(0, 2),
+        links: l.links.slice(0, 1),
+      })),
+      keyphrases: brief.keyphrases?.slice(0, 3),
+      ukRelevance: brief.ukRelevance
+        ? { ...brief.ukRelevance, evidence: brief.ukRelevance.evidence.slice(0, 2) }
+        : undefined,
     };
   }
 
@@ -267,7 +300,15 @@ export class BiasLensService {
       summaryFallback: cluster.summaryStale ? "headline_only" : null,
       memberCount: cluster.articleIds.length,
     };
-    if (mode === "full") return { ...base, bias: cluster.bias, biasSpread: cluster.bias.spread, scores: cluster.scores, articleIds: cluster.articleIds };
+    if (mode === "full")
+      return {
+        ...base,
+        bias: cluster.bias,
+        biasSpread: cluster.bias.spread,
+        scores: cluster.scores,
+        articleIds: cluster.articleIds,
+        keyphrases: cluster.keyphrases ?? [],
+      };
     // Compact: trim scores/bias to the fields agents rank on (PRJ-5424 ~2k token budget for 10 items).
     return {
       ...base,
@@ -688,7 +729,7 @@ export class BiasLensService {
       const response = {
         story: this.storyView(story, mode === "full" ? "full" : "compact"),
         cluster: this.clusterView(cluster, mode),
-        brief,
+        brief: mode === "full" ? brief : this.trimBriefForCompact(brief),
         ranking: {
           rank: item.rank,
           preset: item.preset,
@@ -758,7 +799,7 @@ export class BiasLensService {
     let active = await this.store.getActiveClaimForStory(story.id);
     if (active && active.agent !== auth?.agent) active = undefined;
     const preset = (raw.preset && PRESETS[raw.preset as keyof typeof PRESETS] ? raw.preset : "meme-hunt") as keyof typeof PRESETS;
-    const { brief, handoffPayload } = buildMemeBrief({
+    const { brief: builtBrief, handoffPayload } = buildMemeBrief({
       story,
       cluster,
       members,
@@ -768,11 +809,15 @@ export class BiasLensService {
       now: this.now(),
       deepLinkBase: this.deepLinkBase,
     });
+    const brief = mode === "full" ? builtBrief : this.trimBriefForCompact(builtBrief);
     return {
       brief,
       handoffPayload,
       claim: active ? { claimId: active.claimId, expiresAt: active.expiresAt, agent: active.agent } : null,
       labels: brief.labels ?? explainStoryLabels(story, cluster),
+      translation: brief.translation ?? story.translation ?? null,
+      ukRelevance: brief.ukRelevance ?? story.ukRelevance ?? null,
+      keyphrases: brief.keyphrases ?? cluster.keyphrases ?? [],
       summaryStatus: brief.summaryStatus ?? {
         stale: Boolean(cluster.summaryStale),
         summaryAsOf: cluster.summaryAsOf ?? null,
@@ -1381,6 +1426,11 @@ export class BiasLensService {
         summaryVersion: cluster.summaryVersion ?? SUMMARY_VERSION,
         summaryFallback: cluster.summaryStale ? "headline_only" : null,
         labels: story ? explainStoryLabels(story, cluster) : [],
+        keyphrases: cluster.keyphrases ?? [],
+        geo: story?.geo ?? null,
+        translation: story?.translation ?? null,
+        ukRelevance: story?.ukRelevance ?? null,
+        freshnessBreakdown: story?.scores?.freshnessBreakdown ?? null,
         confidence: cluster.confidence,
         bias: cluster.bias,
         otherHeadlines: members
@@ -1691,6 +1741,34 @@ export class BiasLensService {
       summaryMaterialHash: updated.summaryMaterialHash,
       summaryStale: false,
       previous,
+    };
+  }
+
+  /** Windowed trending terms across clusters vs baseline (PRJ-5691). */
+  async trendingTerms(raw: Record<string, unknown> = {}) {
+    const num = (v: unknown, def: number, min: number, max: number) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.floor(n))) : def;
+    };
+    const windowHours = num(raw.windowHours, 24, 1, 168);
+    const baselineHours = num(raw.baselineHours, 24, 1, 168);
+    const limit = num(raw.limit, 10, 1, 50);
+    const now = this.now();
+    const [clusters, stories] = await Promise.all([this.store.listClusters(), this.store.listStories()]);
+    const storiesById = new Map(stories.map((s) => [s.id, s]));
+    const excludeTerms = [
+      ...Object.values(this.maps.sourceNameBySource),
+      ...this.registry.publishers.map((p) => p.name),
+      ...this.registry.feeds.map((f) => f.id),
+    ];
+    const terms = computeTrendingTerms({ clusters, storiesById, now, windowHours, baselineHours, limit, excludeTerms });
+    return {
+      version: KEYPHRASE_VERSION,
+      windowHours,
+      baselineHours,
+      computedAt: now.toISOString(),
+      totalTerms: terms.length,
+      terms,
     };
   }
 

@@ -11,6 +11,7 @@ import {
 import { idFromHash } from "./hash";
 import { computeCueScores } from "./scoring";
 import { explainStoryLabels } from "./labels";
+import { computeUkRelevance } from "./ukRelevance";
 
 export interface BriefOptions {
   story: Story;
@@ -286,6 +287,9 @@ export function buildMemeBrief(opts: BriefOptions): BuiltBrief {
       summary: cluster.summaryStale ? null : (cluster.summary ?? null),
     },
     labels: explainStoryLabels(story, cluster),
+    translation: story.translation,
+    ukRelevance: story.ukRelevance ?? computeUkRelevance(story.title, story.excerpt),
+    keyphrases: cluster.keyphrases,
     suggestedFormats,
     risk: {
       level: riskLevel,

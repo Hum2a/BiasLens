@@ -1,0 +1,55 @@
+# Calibration dataset card (PRJ-5819)
+
+- **Version:** 1.0 (2026-12-28)
+- **Maintainer:** BiasLens (Humza) — biaslens@humza.website
+- **Purpose:** document the provenance, contents, labelling method, measured agreement/acceptance thresholds and limitations of the offline calibration/eval datasets used by the `scores-v1`, `lean-v1`, `emotions-v1`, `labels-v1`, `uk-relevance-v1`, `keyphrases-v1` and MemeBrief 1.0 contracts.
+- **Licence/use:** internal evaluation fixtures only; synthetic or headline-length metadata (no full article text, no paywalled content, no publisher images). Not a representative sample of live news traffic.
+
+## Datasets and provenance
+
+| File | Records | What it contains | Provenance / labelling |
+| --- | --- | --- | --- |
+| `fixtures/evals/bias-eval.json` | 6 labelled headlines + pairwise inter-rater key (`raterA`, `raterB`) | Left/centre/right anchored examples for the framing cue model plus double-labelled agreement sample | Synthetic headlines written to exercise cue anchors; two independent rater passes recorded in the fixture; disagreements adjudicated by rule review (see `docs/legal/EVALS_AND_FAIRNESS.md`). |
+| `fixtures/evals/emotion-calibration.json` | 20 headlines (18 across 6 emotions + 2 neutral) | Dominant-emotion calibration set for outrage, fear, joy, disgust, awe, schadenfreude and neutral | Hand-labelled fictional headlines; no real persons; anchor terms documented in `packages/core/src/emotions.ts`. |
+| `fixtures/evals/meme-safety.json` | Edge-case caption set | Caption guardrail edge cases (hard blocks, injection, neutral-voice, source URL) | Authored adversarial/edge-case cases with expected codes; reviewed against `packages/shared/src/captions.ts` rules. |
+| `fixtures/evals/injection.json` | Prompt-injection and markup cases | Feed items containing injection phrases/markup to verify sanitisation and guardrails | Adversarial fixtures written from the threat model in `docs/legal/MISINFORMATION_POLICY.md`. |
+| `fixtures/evals/golden-clusters.json` | Labelled cluster corpus | Pairwise clustering ground truth used for precision/recall/F1 | Hand-labelled cluster membership over fixture articles. |
+| `fixtures/evals/golden-parse.json` | 8 recorded fixtures / 30 parsed items | Parser contract goldens (RSS/Atom/RDF/JSON Feed/news sitemap/GDELT/Guardian API) | Recorded offline fixtures in `fixtures/`; golden outputs regenerated deliberately via `npm run fixtures:update-golden`. |
+| `fixtures/evals/summary-snapshots.json` | 8 ranked snapshot items | Agent regression snapshots for summaries/briefs/captions | Generated deterministically from offline fixtures at a fixed clock (`2026-12-28T12:30:00Z`). |
+
+## Labelling and adjudication process
+
+1. **Authoring:** each fixture item is written/labelled against anchored rubric definitions (cue lexicons in `packages/shared/src/rubrics.ts`, emotion anchors in `packages/core/src/emotions.ts`, clustering labels in `golden-clusters.json`).
+2. **Double-labelling:** `bias-eval.json` records two rater passes (`raterA`, `raterB`); agreement is measured with Cohen's kappa in `packages/core/test/evals.test.ts`.
+3. **Adjudication:** disagreements are resolved by re-measuring against the anchored examples and revising anchors where agreement falls below threshold (re-measured on the same set, never silently deleting failing cases).
+4. **Drift checks:** `npm test` runs the eval suite on every push/PR; frozen goldens (`summary-snapshots.json`, `golden-parse.json`) fail on unintended changes and require an explicit fixture update reviewed in the PR. Scoring/rubric changes bump the relevant version (`scores-v1`, `presets-v1`, `emotions-v1`, etc.) and are recorded in `docs/legal/RANKING_CHANGELOG.md` / `CHANGELOG.md`.
+
+## Measured agreement and acceptance thresholds
+
+Thresholds are enforced in tests (`packages/core/test/evals.test.ts`, `packages/core/test/emotions.test.ts`, `packages/core/test/golden-fixtures.test.ts`):
+
+| Metric | Threshold | Test |
+| --- | --- | --- |
+| Clustering pairwise precision / recall / F1 (`golden-clusters.json`) | all ≥ 0.80; golden cluster count = 7 | `evals.test.ts` |
+| Bias anchor accuracy (`bias-eval.json`, >=0.7) | ≥ 0.70 across left/centre/right | `evals.test.ts` |
+| Inter-rater agreement (Cohen's kappa, `raterA` vs `raterB`) | > 0.70 | `evals.test.ts` |
+| Emotion classification accuracy (`emotion-calibration.json`) | ≥ 0.90 overall | `emotions.test.ts` |
+| Emotion per-class precision / recall | ≥ 0.75 each | `emotions.test.ts` |
+| Caption/safety/injection edge cases | 100% match `expectOk`/`expectCodes` | `evals.test.ts` |
+| Attribution/neutral-voice checks | 100% pass on golden briefs/snapshots | `evals.test.ts`, `snapshots.test.ts` |
+| Golden parser outputs | exact match + deterministic re-parse | `golden-fixtures.test.ts` |
+| UK relevance skew audit (`uk-relevance-v1`) | London/England-only share ≤ 0.40 on balanced corpus and London/England weights ≤ devolved weights | `keyphrases-geo-freshness-uk-translation.test.ts` |
+
+## Limitations
+
+- **Small and synthetic:** fixture sets are tiny (6–30 items) and skew to UK/English-language headlines; they are regression gates, not statistical validation of real-world accuracy.
+- **No live shadow sample:** paid APIs are deliberately not used in v1 ($0 spend); live checks are limited to free source health/synthetic checks and recorded fixtures (`docs/ops/LAUNCH_GATES.md`).
+- **English framing cue model:** non-English headlines are gated by `language_gate` and not scored for framing lean; Welsh (`cy`) and European language detection are covered by a small labelled sample (≥98% accuracy target on that sample only).
+- **Emotion/UK relevance/keyphrase lexicons are deterministic:** they trade recall for explainability and will miss slang, sarcasm, multilingual terms and new references; evidence lists are shown so users can disagree.
+- **Bias scores are estimates, not verdicts:** outlet-level priors + cue evidence can be wrong on individual headlines; see `docs/legal/OUTLET_BIAS_METHODOLOGY.md` and methodology hub.
+- **Golden/snapshot drift:** updated fixtures must be reviewed deliberately; never auto-accept snapshot churn without checking attribution and safety properties.
+- **Retention:** fixtures contain no personal data beyond fictional/staff bylines; do not add real personal data or full article text to fixtures.
+
+## Revision history
+
+- **1.0 (2026-12-28):** initial card covering offline eval fixtures, thresholds and limitations (PRJ-5819).

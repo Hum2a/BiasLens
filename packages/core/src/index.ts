@@ -11,3 +11,6 @@ export * from "./evals";
 export * from "./language";
 export * from "./emotions";
 export * from "./labels";
+export * from "./geo";
+export * from "./ukRelevance";
+export * from "./keyphrases";

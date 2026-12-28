@@ -8,6 +8,7 @@ import {
 } from "@biaslens/shared";
 import { clamp, round2 } from "./hash";
 import { computeCueScores } from "./scoring";
+import { computeUkRelevance } from "./ukRelevance";
 
 export type RankFactor =
   | "freshness"
@@ -19,7 +20,8 @@ export type RankFactor =
   | "fandom"
   | "positivity"
   | "authority"
-  | "confidence";
+  | "confidence"
+  | "ukRelevance";
 
 const FACTOR_ORDER: RankFactor[] = [
   "freshness",
@@ -32,6 +34,7 @@ const FACTOR_ORDER: RankFactor[] = [
   "positivity",
   "authority",
   "confidence",
+  "ukRelevance",
 ];
 
 export interface SearchFilters {
@@ -153,6 +156,7 @@ export function factorValues(
     positivity: derived.positivity,
     authority,
     confidence,
+    ukRelevance: clamp(rep.ukRelevance?.score ?? computeUkRelevance(rep.title, rep.excerpt).score, 0, 100),
   };
 }
 
@@ -256,6 +260,7 @@ function humanFactor(f: string): string {
     positivity: "positivity",
     authority: "source authority",
     confidence: "score confidence",
+    ukRelevance: "UK relevance",
   };
   return map[f] ?? f;
 }

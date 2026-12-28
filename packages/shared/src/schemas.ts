@@ -44,7 +44,7 @@ export type ClaimStatus = (typeof CLAIM_STATUSES)[number];
 
 export const FEEDBACK_REASONS = ["dud", "stale", "risky", "duplicate", "great", "unsafe", "wrong_facts", "other"] as const;
 export const FEEDBACK_OUTCOMES = ["posted", "draft", "rejected"] as const;
-export const PRESET_NAMES = ["balanced", "breaking", "meme-hunt", "lore-drop", "shitpost", "wholesome", "safe-viral", "deep-dive"] as const;
+export const PRESET_NAMES = ["balanced", "breaking", "meme-hunt", "lore-drop", "shitpost", "wholesome", "safe-viral", "deep-dive", "uk-audience"] as const;
 export type PresetName = (typeof PRESET_NAMES)[number];
 
 export const RightsSchema = z.object({
@@ -103,6 +103,24 @@ export const ScoreObjectSchema = z.object({
       evidence: z.array(z.object({ emotion: z.string(), term: z.string(), weight: z.number() })).optional(),
     })
     .optional(),
+  /** Separated freshness for event, article update and meme angle (PRJ-5785). */
+  freshnessBreakdown: z
+    .object({
+      version: z.string(),
+      topic: z.string(),
+      halfLifeHours: z.number(),
+      event: z.object({ at: z.string().nullable(), ageHours: z.number().nullable(), halfLifeHours: z.number(), score: z.number(), decay: z.string() }),
+      article: z.object({ at: z.string().nullable(), ageHours: z.number().nullable(), halfLifeHours: z.number(), score: z.number(), decay: z.string() }),
+      memeAngle: z.object({
+        at: z.string().nullable(),
+        ageHours: z.number().nullable(),
+        halfLifeHours: z.number(),
+        score: z.number(),
+        resurfaced: z.boolean(),
+        decay: z.string(),
+      }),
+    })
+    .optional(),
 });
 export type ScoreObject = z.infer<typeof ScoreObjectSchema>;
 export type BiasScore = z.infer<typeof BiasScoreSchema>;
@@ -158,6 +176,42 @@ export const StorySchema = z.object({
       clockSkewSuspected: z.boolean(),
     })
     .optional(),
+  /** Publisher country vs story location (PRJ-5596). */
+  geo: z
+    .object({
+      publisherCountry: z.string(),
+      publisherRegion: z.string(),
+      storyCountry: z.string().nullable(),
+      storyLocation: z.string().nullable(),
+      confidence: z.number().min(0).max(1),
+      method: z.enum(["explicit_place", "unknown"]),
+      evidence: z.array(z.object({ term: z.string(), country: z.string(), where: z.string() })).optional(),
+    })
+    .optional(),
+  /** Original-language provenance + quote-with-care flag for translated content (PRJ-5697). */
+  translation: z
+    .object({
+      originalHeadline: z.string(),
+      originalLanguage: z.string(),
+      targetLanguage: z.string(),
+      translated: z.boolean(),
+      translationStatus: z.enum(["not_translated", "original_preserved", "translated"]),
+      modelVersion: z.string(),
+      method: z.string(),
+      quoteWithCare: z.boolean(),
+      quoteVerification: z.enum(["verbatim_source_language", "unverified_translation"]),
+    })
+    .optional(),
+  /** UK relevance score with evidence on every headline (PRJ-5795). */
+  ukRelevance: z
+    .object({
+      version: z.string(),
+      score: z.number().min(0).max(100),
+      band: z.enum(["high", "medium", "low", "none"]),
+      evidence: z.array(z.object({ group: z.string(), term: z.string(), weight: z.number(), axis: z.string().optional() })),
+      coverage: z.array(z.string()),
+    })
+    .optional(),
 });
 export type Story = z.infer<typeof StorySchema>;
 
@@ -204,6 +258,8 @@ export const StoryClusterSchema = z.object({
   summaryMaterialHash: z.string().optional(),
   summaryStale: z.boolean().optional(),
   summaryStaleSince: z.string().datetime().nullable().optional(),
+  /** Extracted keyphrases for the cluster (PRJ-5691). */
+  keyphrases: z.array(z.object({ term: z.string(), score: z.number(), count: z.number().int().min(1) })).optional(),
 });
 export type StoryCluster = z.infer<typeof StoryClusterSchema>;
 
@@ -387,6 +443,32 @@ export const MemeBriefSchema = z.object({
       summary: z.string().nullable(),
     })
     .optional(),
+  /** Original-language provenance + quote-with-care flag for translated quotes (PRJ-5697). */
+  translation: z
+    .object({
+      originalHeadline: z.string(),
+      originalLanguage: z.string(),
+      targetLanguage: z.string(),
+      translated: z.boolean(),
+      translationStatus: z.enum(["not_translated", "original_preserved", "translated"]),
+      modelVersion: z.string(),
+      method: z.string(),
+      quoteWithCare: z.boolean(),
+      quoteVerification: z.enum(["verbatim_source_language", "unverified_translation"]),
+    })
+    .optional(),
+  /** UK relevance score with evidence (PRJ-5795). */
+  ukRelevance: z
+    .object({
+      version: z.string(),
+      score: z.number().min(0).max(100),
+      band: z.enum(["high", "medium", "low", "none"]),
+      evidence: z.array(z.object({ group: z.string(), term: z.string(), weight: z.number(), axis: z.string().optional() })),
+      coverage: z.array(z.string()),
+    })
+    .optional(),
+  /** Cluster keyphrases copied into the bundle for agents (PRJ-5691). */
+  keyphrases: z.array(z.object({ term: z.string(), score: z.number(), count: z.number().int().min(1) })).optional(),
   /** Misinformation/uncertainty labels explained from actually fired signals (PRJ-5678). */
   labels: z
     .array(

@@ -2,6 +2,7 @@ import type { ScoreObject, Story, StoryCluster, ClusterLifecycle } from "@biasle
 import { extractEntitiesFromTexts, jaccard, tokenize } from "./text";
 import { idFromHash, clamp, round2, sha256Hex } from "./hash";
 import { scoreStory } from "./scoring";
+import { extractKeyphrases } from "./keyphrases";
 
 export const SUMMARY_VERSION = "summary-v1";
 
@@ -268,6 +269,7 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
             sourceName: opts.sourceNameBySource?.[m.sourceId],
             publishedAt: m.publishedAt,
             fetchedAt: m.fetchedAt,
+            updatedAt: m.updatedAt,
             topics: m.topics,
             language: m.language,
             languageLowConfidence: m.languageLowConfidence,
@@ -288,6 +290,7 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
           sourceName: opts.sourceNameBySource?.[m.sourceId],
           publishedAt: m.publishedAt,
           fetchedAt: m.fetchedAt,
+          updatedAt: m.updatedAt,
           topics: m.topics,
           clusterSpread: spread,
           distinctSources: distinctSourceIds.length,
@@ -326,6 +329,10 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
     const summary = composeClusterSummary(sourceNames, rep.title);
     const summaryMaterialHash = computeSummaryMaterialHash(c.members, rep.id);
     const summaryAsOf = now.toISOString();
+    const keyphrases = extractKeyphrases(
+      c.members.map((m) => m.title),
+      { max: 6, excludeTerms: [...distinctSourceIds, ...sourceNames, ...c.members.map((m) => m.feedId)] },
+    );
     const topics = [...new Set(c.members.flatMap((m) => m.topics ?? []))];
     const firstSeenAt = new Date(c.firstMs).toISOString();
     const lastSeenAt = new Date(c.lastMs).toISOString();
@@ -352,6 +359,7 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
       summaryMaterialHash,
       summaryStale: false,
       summaryStaleSince: null,
+      keyphrases,
     });
   }
 
