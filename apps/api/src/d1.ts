@@ -289,4 +289,50 @@ export class D1Store implements Store {
     const { results } = await this.db.prepare(`SELECT * FROM api_keys`).all<any>();
     return results.map((r: any) => ({ id: r.key_id, agent: r.agent, hash: r.key_hash, prefix: r.key_prefix, scopes: JSON.parse(r.scopes_json ?? "[]"), createdAt: r.created_at, expiresAt: r.expires_at ?? null, revokedAt: r.revoked_at ?? null }) as ApiKeyRecord);
   }
+
+  async getFeedStates() {
+    const { results } = await this.db
+      .prepare(`SELECT id, etag, last_modified, last_success_at, last_error_at, consecutive_failures FROM feeds`)
+      .all<any>();
+    const out: Record<string, import("@biaslens/ingestion").FeedSyncState> = {};
+    for (const r of results) {
+      out[r.id] = {
+        feedId: r.id,
+        etag: r.etag ?? null,
+        lastModified: r.last_modified ?? null,
+        lastSuccessAt: r.last_success_at ?? null,
+        lastErrorAt: r.last_error_at ?? null,
+        consecutiveFailures: Number(r.consecutive_failures ?? 0),
+      };
+    }
+    return out;
+  }
+
+  async saveFeedResult(feedId: string, result: import("@biaslens/ingestion").FeedFetchResult) {
+    const ok = result.status === "ok" || result.status === "not_modified";
+    const nowIso = result.fetchedAt;
+    if (ok) {
+      await this.db
+        .prepare(`UPDATE feeds SET etag = COALESCE(?, etag), last_modified = COALESCE(?, last_modified), last_success_at = ?, consecutive_failures = 0, updated_at = ? WHERE id = ?`)
+        .bind(result.etag ?? null, result.lastModified ?? null, nowIso, nowIso, feedId)
+        .run();
+    } else if (result.status === "error") {
+      await this.db
+        .prepare(`UPDATE feeds SET last_error_at = ?, last_error_class = ?, consecutive_failures = consecutive_failures + 1, updated_at = ? WHERE id = ?`)
+        .bind(nowIso, result.errorClass ?? "Error", nowIso, feedId)
+        .run();
+    }
+    await this.db
+      .prepare(`INSERT INTO fetch_attempts (feed_id, ts, status, http_status, latency_ms, items, error_class, error_message) VALUES (?,?,?,?,?,?,?,?)`)
+      .bind(feedId, nowIso, result.status, result.httpStatus ?? null, result.latencyMs ?? null, result.items?.length ?? 0, result.errorClass ?? null, result.errorMessage ?? null)
+      .run();
+  }
+
+  async saveIngestionRun(run: import("./ingest").IngestionRunSummary) {
+    const { feedsAttempted, feedsOk, feedsNotModified, feedsError, feedsSkipped, rawItems, stories, clusters, errors } = run;
+    await this.db
+      .prepare(`INSERT INTO ingestion_runs (run_id, started_at, finished_at, stats_json) VALUES (?,?,?,?)`)
+      .bind(run.runId, run.startedAt, run.finishedAt, JSON.stringify({ feedsAttempted, feedsOk, feedsNotModified, feedsError, feedsSkipped, rawItems, stories, clusters, errors }))
+      .run();
+  }
 }

@@ -1,11 +1,13 @@
 import { SOURCE_REGISTRY_SEED } from "@biaslens/shared";
 import { createApp } from "./app";
 import { D1Store, type D1Like } from "./d1";
+import { runIngestion } from "./ingest";
 import { MemoryStore } from "./store";
 
 export interface WorkerEnv {
   DB?: D1Like;
   RAW?: unknown;
+  INGESTION_ENABLED?: string;
   [key: string]: unknown;
 }
 
@@ -14,5 +16,23 @@ export default {
     const store = env.DB ? new D1Store(env.DB, SOURCE_REGISTRY_SEED) : new MemoryStore();
     const app = createApp({ store, env: env as Record<string, string | undefined> });
     return app.fetch(request, env as never, ctx as never);
+  },
+
+  /** Cron Trigger consumer: polls due feeds, clusters/scores and persists to D1 (PRJ-6074). */
+  async scheduled(_event: unknown, env: WorkerEnv, _ctx: unknown): Promise<void> {
+    if (env.INGESTION_ENABLED === "false") return;
+    if (!env.DB) return;
+    try {
+      const store = new D1Store(env.DB, SOURCE_REGISTRY_SEED);
+      const summary = await runIngestion({
+        store,
+        registry: SOURCE_REGISTRY_SEED,
+        env: env as Record<string, string | undefined>,
+        forceAll: false,
+      });
+      console.log(JSON.stringify({ event: "ingestion_run", ...summary }));
+    } catch (err) {
+      console.error(JSON.stringify({ event: "ingestion_error", errorName: (err as Error)?.name ?? "Error" }));
+    }
   },
 };

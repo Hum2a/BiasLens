@@ -2,7 +2,9 @@ import { Hono, type Context } from "hono";
 import { SOURCE_REGISTRY_SEED, corsHeaders, securityHeaders, type SourceRegistry } from "@biaslens/shared";
 import { ApiError, validationError } from "./errors";
 import { authenticateRequest, loadApiKeysFromEnv, type ApiKeyRecord, type AuthContext } from "./auth";
+import type { SafeFetcher } from "@biaslens/ingestion";
 import { BiasLensService } from "./service";
+import { runIngestion } from "./ingest";
 import { MCP_SERVER_INFO, MCP_TOOLS, handleMcpRequest } from "./mcp";
 import { buildOpenApi } from "./openapi";
 import type { Store } from "./store";
@@ -14,6 +16,8 @@ export interface CreateAppOptions {
   now?: () => Date;
   apiKeys?: ApiKeyRecord[];
   deepLinkBase?: string;
+  /** Optional fetcher override for tests (mock network). */
+  ingestionFetcher?: SafeFetcher;
 }
 
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
@@ -90,6 +94,7 @@ export function createApp(opts: CreateAppOptions) {
       if (err.retryAfter) c.header("Retry-After", String(err.retryAfter));
       return c.json(err.toProblem(), err.status as 400);
     }
+    if (env.DEBUG_ERRORS === "1") console.error((err as Error)?.stack ?? err);
     console.error(
       JSON.stringify({
         event: "api_error",
@@ -225,6 +230,24 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/handoffs/:handoffId", async (c) => c.json(await service.getHandoff(c.req.param("handoffId"))));
 
   // ---------- Admin / kill switches ----------
+  app.post("/api/v1/admin/ingest", async (c) => {
+    const auth = await authOf(c);
+    if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Admin token required");
+    if (!auth.scopes.includes("admin")) throw new ApiError(403, "FORBIDDEN_SCOPE", "admin scope required");
+    if (!service.kill.ingestionEnabled) throw new ApiError(503, "KILL_SWITCH", "Ingestion is disabled by kill switch");
+    const body = (await readJson(c)) as { forceAll?: boolean; maxFeeds?: number };
+    const summary = await runIngestion({
+      store: service.store,
+      registry,
+      env,
+      now: () => service.now(),
+      fetcher: opts.ingestionFetcher,
+      forceAll: body.forceAll !== false,
+      maxFeeds: typeof body.maxFeeds === "number" ? body.maxFeeds : undefined,
+    });
+    return c.json({ ok: true, summary });
+  });
+
   app.post("/api/v1/admin/kill", async (c) => {
     const auth = await authOf(c);
     if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Admin token required");

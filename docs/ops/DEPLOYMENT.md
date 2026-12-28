@@ -38,6 +38,17 @@ npm --workspace @biaslens/web run build
 wrangler deploy --config apps/api/wrangler.toml
 ```
 
+After the first deploy, seed the DB by triggering ingestion once (uses the admin-scoped key; cron then polls due feeds every 10 minutes):
+
+```bash
+curl -sS -X POST https://biaslens.humza.website/api/v1/admin/ingest \
+  -H "Authorization: Bearer $BIASLENS_ADMIN_KEY" -H 'Content-Type: application/json' \
+  -d '{"forceAll":true}'
+curl -sS https://biaslens.humza.website/api/v1/health
+```
+
+- Cron (`scheduled` handler in `apps/api/src/index.ts`) selects due feeds by cadence/priority/failure backoff (`selectDueFeeds`), respects robots/SSRF/conditional GET, runs the pipeline, upserts stories/clusters and records `fetch_attempts`/`ingestion_runs` in D1. Manual trigger requires `admin` scope; kill switch `INGESTION_ENABLED=false`/`admin/kill` stops it.
+
 ## Config / feature flags
 
 - Env: `ALLOW_ANON_READ`, `MEME_EDITOR_URL`, `ALLOWED_ORIGINS`, `INGESTION_ENABLED`, `MCP_WRITES_ENABLED`, `PRESET_BLOCKLIST`, `MAX_ACTIVE_CLAIMS`, `RATE_LIMIT_DISABLED` (test only).

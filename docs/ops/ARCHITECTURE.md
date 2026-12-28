@@ -31,7 +31,7 @@
 
 ## Data flow & lineage
 
-- `fetch_attempts` records per-feed status/http/latency/items/error; `ingestion_runs` records each run stats (hook ready for cron runner).
+- `fetch_attempts` records per-feed status/http/latency/items/error and updates feed sync state (etag/last_modified/last_success_at/last_error/class/consecutive_failures); `ingestion_runs` records each run stats. Worker `scheduled` cron calls `runIngestion` (due feeds only, cadence/priority/backoff via `selectDueFeeds`); `POST /api/v1/admin/ingest` (admin scope) triggers a run on demand.
 - Article ids deterministic (`st_` = hash(sourceId|canonicalUrl)); cluster ids deterministic from earliest member id; brief/handoff/claim ids hashed + random where needed.
 - Raw payload archive (R2) content-addressed, 30-day expiry (`raw_archive` table tracks key/expiresAt); never served publicly.
 - Takedown/corrections: lifecycle states (`takedown`, `quarantined`, `archived`) + audit events; 410/omission from feeds; retention sweep hooks per RETENTION_POLICY.
