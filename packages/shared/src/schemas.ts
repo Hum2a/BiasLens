@@ -24,6 +24,15 @@ export type ImageRights = (typeof IMAGE_RIGHTS)[number];
 export const FEED_KINDS = ["rss", "atom", "json", "sitemap", "gdelt", "guardian"] as const;
 export type FeedKind = (typeof FEED_KINDS)[number];
 
+/** Agent identity profile attached to keys and snapshotted internally on claims (PRJ-5867). */
+export const AgentProfileSchema = z.object({
+  name: z.string().min(1).max(80),
+  owner: z.string().max(80).optional(),
+  purpose: z.string().max(160).optional(),
+  contact: z.string().max(120).optional(),
+});
+export type AgentProfile = z.infer<typeof AgentProfileSchema>;
+
 export const LIFECYCLES = ["ingested", "active", "archived", "takedown", "quarantined"] as const;
 export type Lifecycle = (typeof LIFECYCLES)[number];
 
@@ -225,6 +234,8 @@ export const ClaimSchema = z.object({
   lastHeartbeatAt: z.string().datetime().nullable().optional(),
   /** Optional scheduled-post target slot (UTC ISO; Europe/London intent parsed at claim time, PRJ-5887). */
   targetSlot: z.string().datetime().nullable().optional(),
+  /** Internal identity snapshot of the claiming agent (returned only to owner/admin, never other agents, PRJ-5867). */
+  agentProfile: AgentProfileSchema.nullable().optional(),
 });
 export type Claim = z.infer<typeof ClaimSchema>;
 

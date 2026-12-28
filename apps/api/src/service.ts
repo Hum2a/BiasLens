@@ -646,6 +646,9 @@ export class BiasLensService {
         now: this.now(),
         deepLinkBase: this.deepLinkBase,
       });
+      const bundleUrl = story.canonicalUrl || story.url;
+      const bundleScores = cluster.scores ?? { memeability: 0, risk: 0, virality: 0, freshness: 0, diversity: 0 };
+      const bundleRepScores = story.scores ?? null;
       const response = {
         story: this.storyView(story, mode === "full" ? "full" : "compact"),
         cluster: this.clusterView(cluster, mode),
@@ -665,6 +668,38 @@ export class BiasLensService {
           args: { id: story.id, intent: "meme" },
           note: "Call claim_story (or reserve_story) before drafting; claim expires after 30 minutes by default.",
           activeClaim: active && active.agent === auth?.agent ? { claimId: active.claimId, expiresAt: active.expiresAt } : null,
+        },
+        // Meme-use provenance bundle for agents (PRJ-5614): attribution, rights, freshness and cluster lineage in one block.
+        attributionBundle: {
+          headline: story.title,
+          url: bundleUrl,
+          sourceId: story.sourceId,
+          sourceName: this.sourceName(story.sourceId),
+          attributionLine: brief.attributionLine,
+          sourceCredit: brief.sourceCredit,
+          publishedAt: story.publishedAt ?? null,
+          fetchedAt: story.fetchedAt,
+          freshness: { freshnessScore: bundleScores.freshness, rubricVersion: bundleRepScores?.rubricVersion ?? null },
+          rights: {
+            licenceStatus: story.rights.licenceStatus,
+            excerptLimit: story.rights.excerptLimit,
+            imageRights: story.rights.imageRights,
+            paywall: story.rights.paywall,
+            allowedAssetSources: brief.rights.allowedAssetSources,
+          },
+          sourceLegal: (() => {
+            const feed = this.registry.feeds.find((f) => f.sourceId === story.sourceId);
+            return feed ? { robotsStatus: feed.robotsStatus, tosUrl: feed.tosUrl ?? null, tosCheckedAt: feed.tosCheckedAt ?? null, licenceStatus: feed.licenceStatus } : null;
+          })(),
+          lineage: {
+            storyId: story.id,
+            clusterId: cluster.id,
+            briefId: brief.briefId,
+            memberCount: cluster.articleIds.length,
+            memberSourceIds: cluster.sourceIds,
+            sourceUrl: story.url,
+          },
+          policy: "Headline + link + short excerpt only; always credit sourceName with attributionLine; no publisher images unless licensed.",
         },
       };
       if (auth) await this.recordDailyUsage(auth.agent, "pick");
@@ -793,6 +828,7 @@ export class BiasLensService {
         releasedAt: null,
         idempotencyKey: key,
         targetSlot: targetSlotIso,
+        agentProfile: a.profile ?? null,
       };
       try {
         await this.store.saveClaim(claim);
@@ -804,6 +840,15 @@ export class BiasLensService {
         throw err;
       }
       await this.recordDailyUsage(a.agent, "claim");
+      await this.store.addAuditEvent({
+        ts: nowIso,
+        actor: a.agent,
+        actorProfile: a.profile ?? null,
+        action: "claim.create",
+        targetType: "story",
+        targetId: story.id,
+        meta: { claimId, clusterId: cluster.id, profile: a.profile ?? null },
+      });
       return {
         claimId,
         storyId: story.id,
@@ -814,6 +859,7 @@ export class BiasLensService {
         expiresAt: claim.expiresAt,
         createdAt: claim.createdAt,
         targetSlot: targetSlotIso,
+        agentProfile: claim.agentProfile ?? null,
         ...(targetSlotLabel ? { targetSlotLabel } : {}),
         ...(slotWarning ? { slotWarning } : {}),
         reused: false,
@@ -1324,11 +1370,20 @@ export class BiasLensService {
       if (!allowed.has(s)) throw new ApiError(400, "VALIDATION_ERROR", `Unknown scope: ${s}`, { hint: `Allowed scopes: ${ALL_SCOPES.join(", ")}` });
     }
     const expiresAt = req.expiresInDays ? new Date(this.now().getTime() + req.expiresInDays * 86400_000).toISOString() : null;
-    const { record, plaintext } = await makeApiKeyRecord({ agent: req.agent, scopes: req.scopes, expiresAt });
+    const { record, plaintext } = await makeApiKeyRecord({ agent: req.agent, scopes: req.scopes, expiresAt, profile: req.profile ?? null });
     record.createdAt = this.now().toISOString();
     await this.store.saveApiKey(record);
+    await this.store.addAuditEvent({
+      ts: record.createdAt,
+      actor: admin.agent,
+      actorProfile: admin.profile ?? null,
+      action: "key.issue",
+      targetType: "api_key",
+      targetId: record.id,
+      meta: { agent: record.agent, scopes: record.scopes, profile: record.profile ?? null },
+    });
     return {
-      key: { id: record.id, agent: record.agent, prefix: record.prefix, scopes: record.scopes, expiresAt: record.expiresAt, createdAt: record.createdAt, label: req.label ?? null },
+      key: { id: record.id, agent: record.agent, prefix: record.prefix, scopes: record.scopes, expiresAt: record.expiresAt, createdAt: record.createdAt, label: req.label ?? null, profile: record.profile ?? null },
       plaintextKey: plaintext,
       issuedBy: admin.agent,
       warning: "Plaintext key is returned once; store it in a secret vault, never commit or log it.",
@@ -1340,9 +1395,58 @@ export class BiasLensService {
     void admin;
     const keys = await this.store.listApiKeys();
     return {
-      items: keys.map((k) => ({ id: k.id, agent: k.agent, prefix: k.prefix, scopes: k.scopes, createdAt: k.createdAt ?? null, expiresAt: k.expiresAt ?? null, revokedAt: k.revokedAt ?? null, active: !k.revokedAt && (!k.expiresAt || Date.parse(k.expiresAt) > this.now().getTime()) })),
+      items: keys.map((k) => ({ id: k.id, agent: k.agent, prefix: k.prefix, scopes: k.scopes, profile: k.profile ?? null, createdAt: k.createdAt ?? null, expiresAt: k.expiresAt ?? null, revokedAt: k.revokedAt ?? null, active: !k.revokedAt && (!k.expiresAt || Date.parse(k.expiresAt) > this.now().getTime()) })),
       count: keys.length,
     };
+  }
+
+  /** Identity + quotas + usage for the authenticated agent (PRJ-5867); profile never returned to other agents. */
+  async me(auth: AuthContext | null) {
+    const a = requireAuth(auth);
+    const numberEnv = (key: string, fallback: number) => {
+      const raw = this.env[key];
+      const n = raw !== undefined && raw !== "" ? Number(raw) : NaN;
+      return Number.isFinite(n) ? n : fallback;
+    };
+    const claims = await this.store.listClaimsByAgent(a.agent, false);
+    const day = this.dayString();
+    const usageOf = async (metric: string) => (this.store.getDailyUsage ? await this.store.getDailyUsage(a.agent, day, metric) : 0);
+    const subscriptions = await this.store.listSubscriptions(a.agent);
+    return {
+      agent: a.agent,
+      keyId: a.keyId,
+      scopes: a.scopes,
+      profile: a.profile ?? null,
+      quotas: {
+        dailyPick: numberEnv("DAILY_QUOTA_PICK", 200),
+        dailyClaim: numberEnv("DAILY_QUOTA_CLAIM", 50),
+        dailyHandoff: numberEnv("DAILY_QUOTA_HANDOFF", 50),
+        maxActiveClaims: numberEnv("MAX_ACTIVE_CLAIMS", 10),
+        defaultClaimTtlSeconds: DEFAULT_TTL_SECONDS,
+        maxClaimTtlSeconds: MAX_TTL_SECONDS,
+      },
+      usageToday: {
+        day,
+        pick: await usageOf("pick"),
+        claim: await usageOf("claim"),
+        handoff: await usageOf("handoff"),
+      },
+      activeClaims: claims.length,
+      subscriptions: subscriptions.length,
+      now: this.now().toISOString(),
+    };
+  }
+
+  /** Internal audit trail (PRJ-5867): admin-only, includes actor identity profile snapshots. */
+  async auditLog(raw: Record<string, unknown> = {}, auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    const limit = Math.min(500, Math.max(1, Number(raw.limit ?? 100) || 100));
+    const action = typeof raw.action === "string" && raw.action ? raw.action : null;
+    const targetId = typeof raw.targetId === "string" && raw.targetId ? raw.targetId : null;
+    let items = await this.store.listAuditEvents(limit);
+    if (action) items = items.filter((e) => e.action === action);
+    if (targetId) items = items.filter((e) => e.targetId === targetId);
+    return { items, count: items.length };
   }
 
   /** Rotate a key with an overlap window (PRJ-5860): new key issued, old key valid until grace period ends. */
@@ -1374,13 +1478,13 @@ export class BiasLensService {
       await this.store.saveApiKey({ ...old, expiresAt: oldValidUntilIso });
     }
     const expiresAt = new Date(nowMs + expiresInDays * 86400_000).toISOString();
-    const { record, plaintext } = await makeApiKeyRecord({ agent: old.agent, scopes: old.scopes, expiresAt });
+    const { record, plaintext } = await makeApiKeyRecord({ agent: old.agent, scopes: old.scopes, expiresAt, profile: old.profile ?? null });
     record.createdAt = nowIso;
     await this.store.saveApiKey(record);
     return {
       rotated: true,
       old: { id: old.id, prefix: old.prefix, agent: old.agent, validUntil: oldValidUntilIso, revokedAt: oldRevokedAt },
-      new: { id: record.id, prefix: record.prefix, agent: record.agent, scopes: record.scopes, createdAt: record.createdAt, expiresAt: record.expiresAt },
+      new: { id: record.id, prefix: record.prefix, agent: record.agent, scopes: record.scopes, profile: record.profile ?? null, createdAt: record.createdAt, expiresAt: record.expiresAt },
       plaintextKey: plaintext,
       rotatedBy: admin.agent,
       warning: "New plaintext key is returned once; store in a secret vault. Old key remains valid only until validUntil.",

@@ -243,6 +243,11 @@ export function createApp(opts: CreateAppOptions) {
     return c.json(await service.claimStoriesBatch(body, auth, c.req.header("idempotency-key") ?? null));
   });
 
+  app.get("/api/v1/me", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.me(auth));
+  });
+
   app.get("/api/v1/claims/mine", async (c) => {
     const auth = await authOf(c);
     return c.json(await service.listMyClaims({ status: c.req.query("status"), includeExpired: c.req.query("includeExpired") === "true" || c.req.query("includeExpired") === "1" }, auth));
@@ -418,6 +423,11 @@ export function createApp(opts: CreateAppOptions) {
     const auth = await authOf(c);
     const body = await readJson(c);
     return c.json(await service.rotateApiKey(c.req.param("id"), body, auth), 201);
+  });
+
+  app.get("/api/v1/admin/audit", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.auditLog(c.req.query(), auth));
   });
 
   app.get("/api/v1/admin/feedback/summary", async (c) => {

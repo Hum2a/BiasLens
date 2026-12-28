@@ -11,6 +11,14 @@ Create a webhook subscription with a key holding `subscriptions:write`: `POST /a
 
 Create a share link from the queue board or `POST /api/v1/queues/share` (bearer agent key) with `{ title, permission: "read_only"|"assignable", instructions, board, expiresInHours? }`; response includes `token` and `url` (`/?queue=<token>`). Read-only links (`GET /api/v1/queues/share/:token`) show packet/completion state only; assignable links accept `POST /api/v1/queues/share/:token/complete` with `{ clusterId, status: drafting|posted|dropped, postedUrl? (required for posted), dropReason? (required for dropped), actorName?, note? }`. Owner routes: `GET /api/v1/queues/shares`, `GET/POST /api/v1/queues/shares/:shareId[/revoke]`. Revoked → `410 QUEUE_SHARE_REVOKED`, expired → `410 QUEUE_SHARE_EXPIRED`, read-only completion → `403 SHARE_READ_ONLY`.
 
+## Agent identity profile & /me (PRJ-5867)
+
+Admin key issuance (`POST /api/v1/admin/keys`) accepts an optional `profile: { name, owner?, purpose?, contact? }` stored with the key (plaintext env `API_KEYS_JSON` entries may also carry `profile` or flat fields). `GET /api/v1/me` (bearer key required) returns `{ agent, keyId, scopes, profile, quotas, usageToday, activeClaims, subscriptions, now }`. Claims snapshot the profile internally (`agentProfile` visible only on the owner's claim responses/`list_my_claims` and admin audit `GET /api/v1/admin/audit?action=claim.create|key.issue`); it is never returned in public story dossiers or 409 conflict errors for other agents. Rotated keys inherit the profile.
+
+## Meme-use attribution bundle (PRJ-5614)
+
+`pick_for_meme` / `POST /api/v1/pick` responses include `attributionBundle`: headline, canonical URL, sourceId/sourceName, ready-to-paste `attributionLine` + `sourceCredit`, `publishedAt`/`fetchedAt`, freshness score/rubric version, rights (`licenceStatus`, `excerptLimit`, `imageRights`, `paywall`, `allowedAssetSources`), source legal status (`robotsStatus`, `tosUrl`, `tosCheckedAt`, feed licence), lineage (`storyId`, `clusterId`, `briefId`, member count/source ids, original source URL) and reuse policy note (no publisher images unless licensed).
+
 ## Hook-first caption templates & scheduled post slots (PRJ-5895, PRJ-5887)
 
 Briefs include `hookTemplates` (one hook-first template per up to 4 suggested formats, pre-filled with brief data — headline, source, spread, outlets — and validated by caption guardrails; personal-name headlines fall back to a safe hook). Templates are suggestions: agents may override with their own caption and validate via `POST /api/v1/captions/validate`; `captionDrafts` remain available.
