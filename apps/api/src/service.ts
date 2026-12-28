@@ -196,6 +196,67 @@ export class BiasLensService {
     }
   }
 
+  /** Parse inline query syntax (PRJ-5990): source:, before:, after:, spectrum:left|centre|right. */
+  parseSearchSyntax(qRaw: string | undefined): { text: string; sourceId?: string; since?: string; until?: string; minBias?: number; maxBias?: number; spectrum?: string } {
+    const out: { text: string; sourceId?: string; since?: string; until?: string; minBias?: number; maxBias?: number; spectrum?: string } = { text: "" };
+    if (!qRaw) return out;
+    const leftovers: string[] = [];
+    for (const token of qRaw.trim().split(/\s+/).filter(Boolean)) {
+      const m = token.match(/^(source|before|after|spectrum):(.+)$/i);
+      if (!m) {
+        leftovers.push(token);
+        continue;
+      }
+      const key = m[1].toLowerCase();
+      const val = m[2].trim();
+      if (key === "source") {
+        const lower = val.toLowerCase();
+        const byId = this.registry.publishers.find((p) => p.id.toLowerCase() === lower);
+        const byName = this.registry.publishers.find((p) => p.name.toLowerCase() === lower || p.id.toLowerCase().includes(lower));
+        out.sourceId = byId?.id ?? byName?.id ?? val;
+      } else if (key === "before" || key === "after") {
+        const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(val);
+        const ts = Date.parse(isDateOnly ? `${val}T00:00:00.000Z` : val);
+        if (!Number.isFinite(ts)) throw new ApiError(400, "VALIDATION_ERROR", `Invalid ${key}: value '${val}' (use YYYY-MM-DD or ISO-8601)`);
+        if (key === "before") {
+          const end = isDateOnly ? `${val}T23:59:59.999Z` : new Date(ts).toISOString();
+          out.until = end;
+        } else {
+          out.since = new Date(ts).toISOString();
+        }
+      } else if (key === "spectrum") {
+        const v = val.toLowerCase();
+        if (v === "left") {
+          out.spectrum = "left";
+          out.maxBias = -8;
+        } else if (v === "right") {
+          out.spectrum = "right";
+          out.minBias = 8;
+        } else if (v === "centre" || v === "center") {
+          out.spectrum = "centre";
+          out.minBias = -8;
+          out.maxBias = 8;
+        } else {
+          throw new ApiError(400, "VALIDATION_ERROR", `Invalid spectrum: value '${val}' (use left|centre|right)`);
+        }
+      }
+    }
+    out.text = leftovers.join(" ");
+    return out;
+  }
+
+  private applySearchSyntax<T extends Record<string, unknown>>(filters: T): { filters: T; parsed: ReturnType<BiasLensService["parseSearchSyntax"]> } {
+    const f = filters as Record<string, unknown>;
+    const parsed = this.parseSearchSyntax(typeof f.q === "string" ? f.q : undefined);
+    f.q = parsed.text || undefined;
+    if (parsed.sourceId) f.sourceId = parsed.sourceId;
+    if (parsed.since) f.since = parsed.since;
+    if (parsed.until) f.until = parsed.until;
+    if (parsed.minBias !== undefined) f.minBias = parsed.minBias;
+    if (parsed.maxBias !== undefined) f.maxBias = parsed.maxBias;
+    return { filters, parsed };
+  }
+
   async searchStories(raw: unknown, _auth: AuthContext | null = null) {
     const q = this.parse(SearchQuerySchema, raw);
     const mode: Mode = q.mode ?? "compact";
@@ -205,10 +266,10 @@ export class BiasLensService {
     const allStories = await this.store.listStories();
     const storyById = new Map(allStories.map((s) => [s.id, s]));
     const clusterById = new Map(clusters.map((c) => [c.id, c]));
-    const filters = { ...q };
+    const { filters, parsed: parsedQuery } = this.applySearchSyntax({ ...q } as Record<string, unknown>);
     let orderedIds: string[];
     if (q.preset) {
-      const ranked = rankClusters({ clusters, storiesById: storyById, preset: q.preset, filters, sourceNameBySource: this.maps.sourceNameBySource, trustTierBySource: this.maps.trustTierBySource, now: this.now() });
+      const ranked = rankClusters({ clusters, storiesById: storyById, preset: q.preset, filters: filters as any, sourceNameBySource: this.maps.sourceNameBySource, trustTierBySource: this.maps.trustTierBySource, now: this.now() });
       orderedIds = ranked.items.map((i) => i.clusterId);
     } else {
       const filtered = clusters.filter((c) => {
@@ -217,8 +278,8 @@ export class BiasLensService {
       });
       orderedIds = filtered
         .filter((c) => {
-          const f = filters;
-          if (f.topic && !c.topics.map((t) => t.toLowerCase()).includes(f.topic.toLowerCase())) return false;
+          const f = filters as any;
+          if (f.topic && !c.topics.map((t) => t.toLowerCase()).includes(String(f.topic).toLowerCase())) return false;
           if (f.sourceId && !c.sourceIds.includes(f.sourceId)) return false;
           if (f.lifecycle && c.lifecycle !== f.lifecycle) return false;
           if (f.minBias !== undefined && c.bias.median < f.minBias) return false;
@@ -228,7 +289,7 @@ export class BiasLensService {
           if (f.since && c.lastSeenAt < new Date(f.since).toISOString()) return false;
           if (f.until && c.firstSeenAt > new Date(f.until).toISOString()) return false;
           if (f.q) {
-            const needle = f.q.toLowerCase();
+            const needle = String(f.q).toLowerCase();
             if (!c.representativeHeadline.toLowerCase().includes(needle) && !c.summary.toLowerCase().includes(needle)) return false;
           }
           return true;
@@ -251,7 +312,13 @@ export class BiasLensService {
       });
     }
     const nextOffset = offset + pageIds.length;
-    return { items, total, limit, nextCursor: nextOffset < total ? this.encodeCursor(nextOffset) : null };
+    return {
+      items,
+      total,
+      limit,
+      nextCursor: nextOffset < total ? this.encodeCursor(nextOffset) : null,
+      query: { text: parsedQuery.text, ...(parsedQuery.sourceId ? { sourceId: parsedQuery.sourceId } : {}), ...(parsedQuery.since ? { since: parsedQuery.since } : {}), ...(parsedQuery.until ? { until: parsedQuery.until } : {}), ...(parsedQuery.spectrum ? { spectrum: parsedQuery.spectrum } : {}), ...(parsedQuery.minBias !== undefined ? { minBias: parsedQuery.minBias } : {}), ...(parsedQuery.maxBias !== undefined ? { maxBias: parsedQuery.maxBias } : {}) },
+    };
   }
 
   async getStory(id: string, raw: { mode?: Mode } = {}) {
@@ -677,6 +744,7 @@ export class BiasLensService {
     for (const k of ["q", "topic", "sourceId", "since", "until", "minBias", "maxBias", "minMeme", "maxRisk", "lifecycle"]) {
       if (raw[k] !== undefined && raw[k] !== "") filters[k] = raw[k];
     }
+    const { parsed: parsedQuery } = this.applySearchSyntax(filters);
     let weights: Record<string, number> | undefined;
     if (raw.weights !== undefined && raw.weights !== "") {
       try {
@@ -725,6 +793,7 @@ export class BiasLensService {
       presetVersion: ranked.ranked.presetVersion,
       generatedAt: this.now().toISOString(),
       excludedCount: ranked.ranked.excludedCount,
+      query: { text: parsedQuery.text, ...(parsedQuery.sourceId ? { sourceId: parsedQuery.sourceId } : {}), ...(parsedQuery.since ? { since: parsedQuery.since } : {}), ...(parsedQuery.until ? { until: parsedQuery.until } : {}), ...(parsedQuery.spectrum ? { spectrum: parsedQuery.spectrum } : {}) },
       items,
     };
   }

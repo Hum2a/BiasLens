@@ -3,6 +3,19 @@
 - **Tickets:** PRJ-5929, PRJ-5930, PRJ-5932, PRJ-5933, PRJ-5921, PRJ-5855
 - **Base URL (default):** `https://biaslens.humza.website` (confirmed by Humza 2026-12-28; all endpoints are hostname-agnostic)
 
+## Inline search syntax (PRJ-5990)
+
+`q` supports inline filters (REST `GET /api/v1/stories`, `GET /api/v1/feed`, MCP `search_stories`, CLI `search`, UI search box):
+
+| Token | Effect |
+| --- | --- |
+| `source:<id-or-name>` | Restrict to one outlet (e.g. `source:bbc-news`, `source:the-guardian`) |
+| `before:YYYY-MM-DD` / `after:YYYY-MM-DD` (or ISO-8601) | Time window (UTC; date-only `before` includes end of day) |
+| `spectrum:left|centre|right` | Bias median filter (`left` ≤ -8, `right` ≥ +8, `centre` between -8 and +8) |
+| any other words | Keyword match on headline/summary/member titles |
+
+Invalid date/spectrum values return `400 VALIDATION_ERROR`. Responses include `query` with the parsed `text`, `sourceId`, `since`, `until`, `spectrum` for transparency. UI keeps recent searches only in browser `localStorage` (no analytics/tracking; clearable).
+
 ## Quickstart: zero to first sandbox meme in ~10 minutes
 
 1. Read `GET /api/v1/quickstart` or MCP `tools/list`.

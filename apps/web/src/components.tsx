@@ -208,7 +208,7 @@ export function ClusterCompare({ item, onClose }: { item: FeedItem; onClose: () 
   const spread = item.bias.spread;
   const disagreement = spread >= 45 ? "High framing disagreement" : spread >= 20 ? "Moderate framing disagreement" : "Broadly similar framing";
   return (
-    <section className="panel cluster-panel" aria-labelledby="cluster-panel-title">
+    <section className="panel cluster-panel" aria-labelledby="cluster-panel-title" aria-describedby="cluster-sr-table">
       <div className="panel__head">
         <div>
           <p className="eyebrow">One story, every framing</p>
@@ -228,6 +228,10 @@ export function ClusterCompare({ item, onClose }: { item: FeedItem; onClose: () 
         {blind ? " · Blind mode: outlet names and lean estimates hidden — guess the framing, then reveal." : ""}
       </p>
       <Spectrum bias={item.bias.median} spread={spread} confidence={item.scores.biasConfidence} ariaLabel={`Framing spectrum for this cluster: median lean estimate ${item.bias.median}, spread ${spread} out of 100 across ${rows.length} outlets.`} />
+      <p className="sr-only" id="cluster-sr-table">
+        Framing data for {rows.length} outlets.{" "}
+        {rows.map((h, i) => `${blind ? maskOutletName(i) : h.sourceName}: ${h.headline}${blind ? ", lean estimate hidden in blind mode" : `, lean estimate ${h.bias > 0 ? `+${h.bias}` : h.bias} (${biasPlainLabel(h.bias)})`}.`).join(" ")}
+      </p>
       <div className="compare-wrap">
         <table className="compare">
           <caption className="sr-only">Headlines covering the same story, side by side</caption>

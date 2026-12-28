@@ -11,6 +11,8 @@
 - **Mobile compare** (PRJ-6015): under 640px the compare table becomes stacked framing cards with sticky outlet headers (`th[scope=row]`) and `data-label` rows.
 - **Reduced data / save-data** (PRJ-6020): CSS `prefers-reduced-data` removes gradients/shadows/skeleton animation; JS respects `navigator.connection.saveData` (defaults to Scan density and paused live updates).
 - **Performance budget** (PRJ-6229): `scripts/check-bundle-size.mjs` + `npm run check:bundle` enforced in CI after Build; budgets in `docs/ops/PERFORMANCE_BUDGET.md` (JS ≤180 KB gzip, CSS ≤30 KB, HTML ≤10 KB, total ≤220 KB).
+- **Search privacy + syntax** (PRJ-5991, PRJ-5990): recent searches (max 8) kept only in browser `localStorage` (`biaslens_search_history`) with clear button; no analytics/tracking; search box supports `source:`, `before:`, `after:`, `spectrum:` syntax with inline hint; backend parses/returns `query`.
+- **Screen-reader model** (PRJ-6017): cluster compare exposes an `sr-only` narrative summary (outlet/headline/lean or blind-mode state) + accessible caption/header table + spectrum `role=img` descriptions; `aria-describedby` links the summary to the panel.
 
 ## Live river updates, pause and catch-up digest (PRJ-5937, PRJ-5940)
 
