@@ -17,3 +17,7 @@ export * from "./keyphrases";
 export * from "./ner";
 export * from "./topics";
 export * from "./sentiment";
+export * from "./leanAxes";
+export * from "./bullets";
+export * from "./variants";
+export * from "./evidencePack";

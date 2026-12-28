@@ -24,6 +24,7 @@ import {
 import { clamp, round2, sha256Hex } from "./hash";
 import { computeEmotions } from "./emotions";
 import { classifyTopics } from "./topics";
+import { computeLeanAxes } from "./leanAxes";
 
 export interface ScoreInput {
   title: string;
@@ -242,9 +243,10 @@ export function computeRisk(title: string, excerpt?: string | null): { score: nu
 
 export function computeBias(
   input: { title: string; excerpt?: string | null; sourceId: string; sourceName?: string; language?: string; languageLowConfidence?: boolean },
-): { score: number; confidence: number; label: string; signals: ScoreSignal[] } {
+): { score: number; confidence: number; label: string; signals: ScoreSignal[]; axes: ReturnType<typeof computeLeanAxes> } {
   const parts = textParts(input);
   const signals: ScoreSignal[] = [];
+  const axes = computeLeanAxes(input.title, input.excerpt);
   // Route downstream cue model by language (PRJ-5694): English cue lexicons are not valid for other languages.
   const lang = (input.language ?? "en").toLowerCase();
   if (lang !== "en" && !lang.startsWith("en-") && lang !== "und") {
@@ -253,6 +255,7 @@ export function computeBias(
       confidence: 0.15,
       label: "Lean estimate",
       signals: [{ type: "language_gate", direction: 0, weight: 0, evidence: `language ${lang}: English framing cue model skipped` }],
+      axes,
     };
   }
   if (input.languageLowConfidence) {
@@ -306,7 +309,7 @@ export function computeBias(
   const confidence = round2(clamp(0.2 + cueStrength * 0.65 + (prior.confidence > 0 ? 0.08 : 0), 0.2, 0.9));
   // keep parts referenced
   void parts;
-  return { score, confidence, label: "Lean estimate", signals };
+  return { score, confidence, label: "Lean estimate", signals, axes };
 }
 
 export function scoreStory(input: ScoreInput, now: Date = new Date()): ScoreObject {

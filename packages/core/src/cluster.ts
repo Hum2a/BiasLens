@@ -3,6 +3,8 @@ import { extractEntitiesFromTexts, jaccard, tokenize } from "./text";
 import { idFromHash, clamp, round2, sha256Hex } from "./hash";
 import { scoreStory } from "./scoring";
 import { extractKeyphrases } from "./keyphrases";
+import { buildClusterBullets, computeBulletsMaterialHash, BULLETS_VERSION } from "./bullets";
+import { buildSummaryVariants } from "./variants";
 
 export const SUMMARY_VERSION = "summary-v1";
 
@@ -329,6 +331,7 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
     const summary = composeClusterSummary(sourceNames, rep.title);
     const summaryMaterialHash = computeSummaryMaterialHash(c.members, rep.id);
     const summaryAsOf = now.toISOString();
+    const bulletsAsOf = now.toISOString();
     const keyphrases = extractKeyphrases(
       c.members.map((m) => m.title),
       { max: 6, excludeTerms: [...distinctSourceIds, ...sourceNames, ...c.members.map((m) => m.feedId)] },
@@ -348,7 +351,13 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
     const lastSeenAt = new Date(c.lastMs).toISOString();
     const derived = deriveClusterStatus(c.firstMs, c.lastMs, now.getTime(), distinctSourceIds.length, c.members);
 
-    clusters.push({
+    const bullets = buildClusterBullets(
+      { id: clusterId, lifecycle: derived.lifecycle, sourceIds: distinctSourceIds, representativeArticleId: rep.id },
+      c.members,
+      { sourceNameBySource: opts.sourceNameBySource },
+    );
+    const bulletsMaterialHash = computeBulletsMaterialHash(c.members, rep.id);
+    const clusterBase = {
       id: clusterId,
       representativeHeadline: rep.title,
       representativeArticleId: rep.id,
@@ -371,6 +380,17 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
       summaryStaleSince: null,
       keyphrases,
       topicCounts,
+    };
+    const summaryVariants = buildSummaryVariants({ story: rep, cluster: clusterBase, sourceNameBySource: opts.sourceNameBySource, now });
+    clusters.push({
+      ...clusterBase,
+      bullets,
+      bulletsAsOf,
+      bulletsVersion: BULLETS_VERSION,
+      bulletsMaterialHash,
+      bulletsStale: false,
+      bulletsStaleSince: null,
+      summaryVariants,
     });
   }
 

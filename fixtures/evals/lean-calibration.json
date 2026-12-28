@@ -1,0 +1,105 @@
+{
+  "version": "lean-calibration-v1",
+  "note": "Calibration set for separate topic lean, framing lean and institutional trust axes; targets are anchored band estimates (-90..90) and neutral items target 0.",
+  "items": [
+    {
+      "id": "lean1",
+      "title": "Tax the rich, wealth tax and windfall tax to fund public services as corporate greed profiteering grows",
+      "excerpt": "Campaigners say inequality and tax avoidance by billionaires must end.",
+      "topicTarget": -90,
+      "framingTarget": -90,
+      "trustTarget": 0
+    },
+    {
+      "id": "lean2",
+      "title": "Tax cuts and deregulation to cut red tape for small business and hardworking families",
+      "excerpt": "Backing business and entrepreneurs with lower taxes and a growth plan.",
+      "topicTarget": 90,
+      "framingTarget": 90,
+      "trustTarget": 0
+    },
+    {
+      "id": "lean3",
+      "title": "Tax cuts for hardworking families but workers' rights and public services need funding",
+      "excerpt": "The debate balances lower taxes with investment in the NHS.",
+      "topicTarget": 0,
+      "framingTarget": 0,
+      "trustTarget": 0
+    },
+    {
+      "id": "lean4",
+      "title": "Slammed ministers blasted over cruel heartless cuts and broken promise",
+      "excerpt": "Critics say the scandal and betrayal left vulnerable families abandoned.",
+      "topicTarget": 0,
+      "framingTarget": -90,
+      "trustTarget": 0
+    },
+    {
+      "id": "lean5",
+      "title": "Nanny state bureaucrats waste millions on woke red tape, taxpayers furious",
+      "excerpt": "Campaigners warn of a stealth tax and big government waste.",
+      "topicTarget": 0,
+      "framingTarget": 90,
+      "trustTarget": 0
+    },
+    {
+      "id": "lean6",
+      "title": "Shocking scandal: council publishes annual budget report",
+      "excerpt": "The published report sets out figures for the next financial year.",
+      "topicTarget": 0,
+      "framingTarget": -90,
+      "trustTarget": 0
+    },
+    {
+      "id": "lean7",
+      "title": "Independent watchdog published official data after audit found verified figures",
+      "excerpt": "The published report and official statistics follow an independent review.",
+      "topicTarget": 0,
+      "framingTarget": 0,
+      "trustTarget": 90
+    },
+    {
+      "id": "lean8",
+      "title": "Ministers hiding in cover-up as unelected bureaucrats stonewalled inquiry, so-called experts spin",
+      "excerpt": "Critics allege a whitewash behind closed doors and no accountability.",
+      "topicTarget": 0,
+      "framingTarget": -90,
+      "trustTarget": -90
+    },
+    {
+      "id": "lean9",
+      "title": "Court ruled after judicial review and parliamentary committee heard evidence session",
+      "excerpt": "The judge ruled and the ombudsman published findings.",
+      "topicTarget": 0,
+      "framingTarget": 0,
+      "trustTarget": 90
+    },
+    {
+      "id": "neutral1",
+      "title": "Council publishes annual road maintenance budget",
+      "excerpt": "The annual report lists planned road spending figures.",
+      "neutral": true,
+      "topicTarget": 0,
+      "framingTarget": 0,
+      "trustTarget": 0
+    },
+    {
+      "id": "neutral2",
+      "title": "Committee publishes quarterly figures in report",
+      "excerpt": "The data release follows the scheduled review.",
+      "neutral": true,
+      "topicTarget": 0,
+      "framingTarget": 0,
+      "trustTarget": 0
+    },
+    {
+      "id": "neutral3",
+      "title": "Regulator releases annual statistics after consultation",
+      "excerpt": "The statistics were published in the monthly figures document.",
+      "neutral": true,
+      "topicTarget": 0,
+      "framingTarget": 0,
+      "trustTarget": 0
+    }
+  ]
+}
