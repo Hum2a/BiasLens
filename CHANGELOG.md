@@ -21,6 +21,8 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 - ETag/304 caching, bulk `get_stories`/`claim_batch` endpoints, admin API key management endpoints.
 - Reader live updates/pause/catch-up digest, density modes, quick actions, blind compare, caption angle picker, SEO/OG/RTL/keyboard nav.
 - Scheduled cron ingestion with due-feed scheduler, D1 feed state/fetch attempts/ingestion runs, admin ingest trigger.
+- Per-agent token-bucket rate limits (env-configurable, Retry-After), daily quotas for pick/claim/handoff (`daily_usage` migration 0002, resets UTC), API key rotation with overlap grace window (`POST /api/v1/admin/keys/:id/rotate`).
+- Human review queue (`/api/v1/admin/review`) with clear/quarantine/takedown actions; TypeScript SDK; ETag/304 caching and bulk endpoints.
 
 ### Known gaps / fast-follow
 - Cloudflare deployment/D1/R2 provisioning and nightly backup workflow need operator credentials (Humza).

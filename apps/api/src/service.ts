@@ -339,6 +339,7 @@ export class BiasLensService {
     const req = this.parse(PickRequestSchema, raw ?? {});
     const mode: Mode = req.mode ?? "compact";
     const preset = req.preset ?? "meme-hunt";
+    if (auth) await this.enforceDailyQuota(auth.agent, "pick");
     const exclude = new Set(req.excludeStoryIds ?? []);
     const { ranked } = await this.rankInternal({ preset, filters: req.filters, limit: 100 }, { allowRisky: req.allowRisky, defaultPreset: "meme-hunt" });
     const nowIso = this.now().toISOString();
@@ -384,6 +385,7 @@ export class BiasLensService {
           activeClaim: active && active.agent === auth?.agent ? { claimId: active.claimId, expiresAt: active.expiresAt } : null,
         },
       };
+      if (auth) await this.recordDailyUsage(auth.agent, "pick");
       return response;
     }
     if (riskySkipped > 0) {
@@ -474,6 +476,7 @@ export class BiasLensService {
       if (Number.isFinite(maxActive) && activeCount >= maxActive) {
         throw new ApiError(429, "CLAIM_QUOTA", `Agent has reached the active claim cap (${maxActive})`, { hint: "Release or complete existing claims first.", retryable: false });
       }
+      await this.enforceDailyQuota(a.agent, "claim");
       const ttl = Math.min(MAX_TTL_SECONDS, Math.max(60, req.ttlSeconds ?? DEFAULT_TTL_SECONDS));
       const claimId = idFromHash("clm", `${story.id}|${a.agent}|${now.getTime()}|${Math.random()}`, 12);
       const claim: Claim = {
@@ -497,6 +500,7 @@ export class BiasLensService {
         }
         throw err;
       }
+      await this.recordDailyUsage(a.agent, "claim");
       return { claimId, storyId: story.id, clusterId: cluster.id, agent: a.agent, status: claim.status, intent: claim.intent, expiresAt: claim.expiresAt, createdAt: claim.createdAt, reused: false };
     });
   }
@@ -616,6 +620,7 @@ export class BiasLensService {
         if (claim.agent !== a.agent) throw new ApiError(403, "FORBIDDEN_SCOPE", "Cannot hand off another agent's claim");
         if (claim.status !== "active") throw new ApiError(409, "CLAIM_NOT_ACTIVE", `Claim is ${claim.status}`, { hint: "Claim again or create a draft handoff without claimId." });
       }
+      await this.enforceDailyQuota(a.agent, "handoff");
       const preset = (req.preset && PRESETS[req.preset] ? req.preset : "meme-hunt") as keyof typeof PRESETS;
       const handoffId = idFromHash("ho", `${story.id}|${a.agent}|${now.getTime()}|${Math.random()}`, 12);
       const { brief, handoffPayload } = buildMemeBrief({
@@ -643,6 +648,7 @@ export class BiasLensService {
         expiresAt,
       };
       await this.store.addHandoff(record);
+      await this.recordDailyUsage(a.agent, "handoff");
       return { handoffId, briefId: brief.briefId, storyId: story.id, clusterId: cluster.id, claimId: claim?.claimId ?? null, deepLink: handoffPayload.deepLink, expiresAt, payload: handoffPayload, format: req.format ?? null };
     });
   }
@@ -804,6 +810,80 @@ export class BiasLensService {
       items: keys.map((k) => ({ id: k.id, agent: k.agent, prefix: k.prefix, scopes: k.scopes, createdAt: k.createdAt ?? null, expiresAt: k.expiresAt ?? null, revokedAt: k.revokedAt ?? null, active: !k.revokedAt && (!k.expiresAt || Date.parse(k.expiresAt) > this.now().getTime()) })),
       count: keys.length,
     };
+  }
+
+  /** Rotate a key with an overlap window (PRJ-5860): new key issued, old key valid until grace period ends. */
+  async rotateApiKey(id: string, raw: unknown, auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const graceRaw = typeof body.graceSeconds === "number" ? body.graceSeconds : 3600;
+    const graceSeconds = Number.isFinite(graceRaw) ? Math.min(86400, Math.max(0, Math.floor(graceRaw))) : 3600;
+    const daysRaw = typeof body.expiresInDays === "number" ? body.expiresInDays : 90;
+    const expiresInDays = Number.isFinite(daysRaw) ? Math.min(3650, Math.max(1, Math.floor(daysRaw))) : 90;
+    const keys = await this.store.listApiKeys();
+    const old = keys.find((k) => k.id === id || k.prefix === id);
+    if (!old) throw new ApiError(404, "NOT_FOUND", `API key ${id} not found`);
+    if (old.revokedAt) throw new ApiError(409, "KEY_REVOKED", "Cannot rotate a revoked key; issue a new key instead");
+    const now = this.now();
+    const nowMs = now.getTime();
+    const nowIso = now.toISOString();
+    const graceUntilMs = nowMs + graceSeconds * 1000;
+    const oldExpiryMs = old.expiresAt ? Date.parse(old.expiresAt) : Infinity;
+    let oldValidUntilIso: string | null;
+    let oldRevokedAt: string | null = null;
+    if (graceSeconds === 0) {
+      oldValidUntilIso = nowIso;
+      oldRevokedAt = nowIso;
+      await this.store.saveApiKey({ ...old, revokedAt: nowIso, expiresAt: nowIso });
+    } else {
+      const effectiveMs = Math.min(graceUntilMs, Number.isFinite(oldExpiryMs) ? oldExpiryMs : graceUntilMs);
+      oldValidUntilIso = new Date(effectiveMs).toISOString();
+      await this.store.saveApiKey({ ...old, expiresAt: oldValidUntilIso });
+    }
+    const expiresAt = new Date(nowMs + expiresInDays * 86400_000).toISOString();
+    const { record, plaintext } = await makeApiKeyRecord({ agent: old.agent, scopes: old.scopes, expiresAt });
+    record.createdAt = nowIso;
+    await this.store.saveApiKey(record);
+    return {
+      rotated: true,
+      old: { id: old.id, prefix: old.prefix, agent: old.agent, validUntil: oldValidUntilIso, revokedAt: oldRevokedAt },
+      new: { id: record.id, prefix: record.prefix, agent: record.agent, scopes: record.scopes, createdAt: record.createdAt, expiresAt: record.expiresAt },
+      plaintextKey: plaintext,
+      rotatedBy: admin.agent,
+      warning: "New plaintext key is returned once; store in a secret vault. Old key remains valid only until validUntil.",
+    };
+  }
+
+  private dayString(): string {
+    return this.now().toISOString().slice(0, 10);
+  }
+
+  private secondsUntilNextUtcDay(): number {
+    const now = this.now();
+    const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0);
+    return Math.max(1, Math.ceil((next - now.getTime()) / 1000));
+  }
+
+  private async enforceDailyQuota(agent: string, metric: "pick" | "claim" | "handoff"): Promise<void> {
+    const envKey = metric === "pick" ? "DAILY_QUOTA_PICK" : metric === "claim" ? "DAILY_QUOTA_CLAIM" : "DAILY_QUOTA_HANDOFF";
+    const defaults = { pick: 200, claim: 50, handoff: 50 } as const;
+    const rawLimit = this.env[envKey];
+    const limit = rawLimit !== undefined && rawLimit !== "" && Number.isFinite(Number(rawLimit)) ? Number(rawLimit) : defaults[metric];
+    if (!Number.isFinite(limit)) return;
+    if (this.store.getDailyUsage) {
+      const used = await this.store.getDailyUsage(agent, this.dayString(), metric);
+      if (used >= limit) {
+        throw new ApiError(429, "DAILY_QUOTA", `Daily ${metric} quota reached (${limit}/day)`, {
+          hint: "Quota resets at 00:00 UTC; try again tomorrow or ask the operator to raise the limit.",
+          retryable: true,
+          retryAfter: this.secondsUntilNextUtcDay(),
+        });
+      }
+    }
+  }
+
+  private async recordDailyUsage(agent: string, metric: "pick" | "claim" | "handoff"): Promise<void> {
+    if (this.store.incrementDailyUsage) await this.store.incrementDailyUsage(agent, this.dayString(), metric);
   }
 
   async revokeApiKey(id: string, auth: AuthContext | null) {
