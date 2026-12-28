@@ -44,6 +44,7 @@ import {
 } from "./lib";
 import { BriefDrawer, ClusterCompare, Methodology, Onboarding, RiverCard, SavedLibrary, SourceHealth } from "./components";
 import { Insights } from "./insights";
+import { SharedQueuePage } from "./queue";
 import { AttributionLegend } from "./badges";
 import { Icon } from "./icons";
 
@@ -80,6 +81,13 @@ export default function App() {
     return isTextSize(t) ? t : "normal";
   });
   const [showOnboarding, setShowOnboarding] = useState<boolean>(() => readStored(ONBOARD_KEY) !== "1");
+  const [shareToken] = useState<string | null>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get("queue");
+    } catch {
+      return null;
+    }
+  });
 
   const [preset, setPreset] = useState("balanced");
   const [qInput, setQInput] = useState("");
@@ -679,7 +687,9 @@ export default function App() {
       )}
 
       <main className="layout" id="river">
-        {view === "methodology" ? (
+        {shareToken ? (
+          <SharedQueuePage token={shareToken} />
+        ) : view === "methodology" ? (
           <Methodology onBack={() => setView("river")} />
         ) : view === "sources" ? (
           <SourceHealth onBack={() => setView("river")} />

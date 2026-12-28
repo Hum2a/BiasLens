@@ -7,6 +7,8 @@ import type {
   WebhookDeliveryRecord,
   WebhookEventRecord,
   WebhookSubscription,
+  SharedQueueRecord,
+  SharedQueueEvent,
 } from "@biaslens/shared";
 import type { FeedFetchResult, FeedSyncState } from "@biaslens/ingestion";
 import type { ApiKeyRecord } from "./auth";
@@ -72,6 +74,15 @@ export interface Store {
   hasBreakingAlert(subscriptionId: string, clusterId: string): Promise<boolean>;
   recordBreakingAlert(subscriptionId: string, clusterId: string, alertedAt: string): Promise<void>;
 
+  // Shared queues (PRJ-5996)
+  saveSharedQueue(rec: SharedQueueRecord): Promise<void>;
+  getSharedQueue(shareId: string): Promise<SharedQueueRecord | undefined>;
+  getSharedQueueByToken(token: string): Promise<SharedQueueRecord | undefined>;
+  listSharedQueues(ownerAgent: string): Promise<SharedQueueRecord[]>;
+  updateSharedQueue(rec: SharedQueueRecord): Promise<void>;
+  addSharedQueueEvent(ev: SharedQueueEvent): Promise<void>;
+  listSharedQueueEvents(shareId: string, limit?: number): Promise<SharedQueueEvent[]>;
+
   addHandoff(record: HandoffRecord): Promise<void>;
   getHandoff(handoffId: string): Promise<HandoffRecord | undefined>;
 
@@ -108,6 +119,8 @@ export class MemoryStore implements Store {
   private events: WebhookEventRecord[] = [];
   private deliveries = new Map<string, WebhookDeliveryRecord>();
   private breakingAlerts = new Map<string, string>();
+  private sharedQueues = new Map<string, SharedQueueRecord>();
+  private sharedQueueEvents: SharedQueueEvent[] = [];
 
   constructor(init?: { stories?: Story[]; clusters?: StoryCluster[]; apiKeys?: ApiKeyRecord[] }) {
     if (init?.stories) for (const s of init.stories) this.stories.set(s.id, { ...s });
@@ -281,6 +294,43 @@ export class MemoryStore implements Store {
 
   async recordBreakingAlert(subscriptionId: string, clusterId: string, alertedAt: string) {
     this.breakingAlerts.set(`${subscriptionId}|${clusterId}`, alertedAt);
+  }
+
+  async saveSharedQueue(rec: SharedQueueRecord) {
+    this.sharedQueues.set(rec.shareId, JSON.parse(JSON.stringify(rec)));
+  }
+
+  async getSharedQueue(shareId: string) {
+    const r = this.sharedQueues.get(shareId);
+    return r ? JSON.parse(JSON.stringify(r)) : undefined;
+  }
+
+  async getSharedQueueByToken(token: string) {
+    const r = [...this.sharedQueues.values()].find((q) => q.token === token);
+    return r ? JSON.parse(JSON.stringify(r)) : undefined;
+  }
+
+  async listSharedQueues(ownerAgent: string) {
+    return [...this.sharedQueues.values()]
+      .filter((q) => q.ownerAgent === ownerAgent)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((q) => JSON.parse(JSON.stringify(q)));
+  }
+
+  async updateSharedQueue(rec: SharedQueueRecord) {
+    this.sharedQueues.set(rec.shareId, JSON.parse(JSON.stringify(rec)));
+  }
+
+  async addSharedQueueEvent(ev: SharedQueueEvent) {
+    this.sharedQueueEvents.push(JSON.parse(JSON.stringify(ev)));
+  }
+
+  async listSharedQueueEvents(shareId: string, limit = 100) {
+    return this.sharedQueueEvents
+      .filter((e) => e.shareId === shareId)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+      .slice(-Math.min(Math.max(limit, 1), 500))
+      .map((e) => JSON.parse(JSON.stringify(e)));
   }
 
   async addHandoff(record: HandoffRecord) {

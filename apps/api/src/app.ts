@@ -5,6 +5,7 @@ import { authenticateRequest, loadApiKeysFromEnv, type ApiKeyRecord, type AuthCo
 import { sha256Hex } from "@biaslens/core";
 import { registryToOpml, type SafeFetcher } from "@biaslens/ingestion";
 import type { FetchLike, HostResolver } from "./webhooks";
+import { QueueShareService } from "./queue-share";
 import { BiasLensService } from "./service";
 import { runIngestion } from "./ingest";
 import { MCP_SERVER_INFO, MCP_TOOLS, handleMcpRequest } from "./mcp";
@@ -63,6 +64,7 @@ export function createApp(opts: CreateAppOptions) {
     fetchImpl: opts.fetchImpl,
     resolveHost: opts.resolveHost,
   });
+  const queueShares = new QueueShareService({ store: opts.store, now: opts.now });
   const envKeysPromise = loadApiKeysFromEnv(env).catch(() => [] as ApiKeyRecord[]);
   const explicitKeys = new Map((opts.apiKeys ?? []).map((k) => [k.prefix, k]));
   const lookup = {
@@ -331,6 +333,38 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/events", async (c) => {
     const auth = await authOf(c);
     return c.json(await service.webhooks.listEvents(c.req.query(), auth));
+  });
+
+  // ---------- Shared meme queues & agent handoff view (PRJ-5996) ----------
+  app.post("/api/v1/queues/share", async (c) => {
+    const auth = await authOf(c);
+    rateLimit(c, auth, "queues", 30);
+    const body = await readJson(c);
+    const created = await queueShares.createShare(body, auth);
+    return c.json({ ...created, url: `${new URL(c.req.url).origin}${created.path}` }, 201);
+  });
+  app.get("/api/v1/queues/shares", async (c) => {
+    const auth = await authOf(c);
+    const origin = new URL(c.req.url).origin;
+    const out = await queueShares.listShares(auth);
+    return c.json({ ...out, items: out.items.map((s) => ({ ...s, url: `${origin}${s.path}` })) });
+  });
+  app.get("/api/v1/queues/shares/:shareId", async (c) => {
+    const auth = await authOf(c);
+    const origin = new URL(c.req.url).origin;
+    const out = await queueShares.getShareForOwner(c.req.param("shareId"), auth);
+    return c.json({ ...out, url: `${origin}${out.path}` });
+  });
+  app.post("/api/v1/queues/shares/:shareId/revoke", async (c) => {
+    const auth = await authOf(c);
+    rateLimit(c, auth, "queues", 30);
+    return c.json(await queueShares.revokeShare(c.req.param("shareId"), auth));
+  });
+  app.get("/api/v1/queues/share/:token", async (c) => c.json(await queueShares.getPublicShare(c.req.param("token"))));
+  app.post("/api/v1/queues/share/:token/complete", async (c) => {
+    rateLimit(c, null, "queue-share-complete", 60);
+    const body = await readJson(c);
+    return c.json(await queueShares.completeFromPublic(c.req.param("token"), body));
   });
 
   // ---------- Admin / kill switches ----------

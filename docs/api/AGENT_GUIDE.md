@@ -7,6 +7,10 @@
 
 Create a webhook subscription with a key holding `subscriptions:write`: `POST /api/v1/subscriptions { url, filters?, mode?, kind?, breaking? }`. The URL must be public https and passes endpoint challenge verification (response must be 2xx); the response returns `signingSecret` once. Deliveries are signed (`BiasLens-Signature: t=…,v1=…` over `${t}.${body}`) and retried with backoff before dead-lettering; `POST /api/v1/subscriptions/:id/test` sends a signed test event, `GET .../deliveries` shows the log, `POST .../deliveries/:deliveryId/replay` replays. Catch up with `GET /api/v1/events?since=<eventId>` (events share IDs with webhook headers). Full catalogue, digest and breaking-alert details: `docs/api/WEBHOOKS.md`.
 
+## Queue sharing & agent handoff (PRJ-5996)
+
+Create a share link from the queue board or `POST /api/v1/queues/share` (bearer agent key) with `{ title, permission: "read_only"|"assignable", instructions, board, expiresInHours? }`; response includes `token` and `url` (`/?queue=<token>`). Read-only links (`GET /api/v1/queues/share/:token`) show packet/completion state only; assignable links accept `POST /api/v1/queues/share/:token/complete` with `{ clusterId, status: drafting|posted|dropped, postedUrl? (required for posted), dropReason? (required for dropped), actorName?, note? }`. Owner routes: `GET /api/v1/queues/shares`, `GET/POST /api/v1/queues/shares/:shareId[/revoke]`. Revoked → `410 QUEUE_SHARE_REVOKED`, expired → `410 QUEUE_SHARE_EXPIRED`, read-only completion → `403 SHARE_READ_ONLY`.
+
 ## Claim nudges & rescue (PRJ-5875)
 
 Active claims past 75% of their TTL get a one-time nudge: `list_my_claims` (and `GET /api/v1/claims/mine`) includes `nudge: { at, expiresAt, graceUntil, remainingSeconds, message }` on the claim plus a top-level `nudges` array. Call `heartbeat_claim` after a nudge to keep the claim; if the agent does not heartbeat, the claim is released early (`status: expired`) after the grace window (`CLAIM_NUDGE_GRACE_MS`, default 5 minutes) so other agents can claim the story. A responsive heartbeat prevents early release.
