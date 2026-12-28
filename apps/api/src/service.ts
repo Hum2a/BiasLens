@@ -817,6 +817,73 @@ export class BiasLensService {
     return { id: key.id, agent: key.agent, prefix: key.prefix, revokedAt, alreadyRevoked: false, revokedBy: admin.agent };
   }
 
+  /** Human review queue for flagged stories/captions (PRJ-5903): risk >= 60 clusters + unsafe/rejected feedback. */
+  async reviewQueue(auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    void admin;
+    const [clusters, stories, feedback] = await Promise.all([this.store.listClusters(), this.store.listStories(), this.store.listFeedback()]);
+    const storyById = new Map(stories.map((s) => [s.id, s]));
+    const flaggedClusters = clusters
+      .map((c) => {
+        const story = storyById.get(c.representativeArticleId);
+        const risk = story?.scores?.risk.score ?? c.scores?.risk ?? 0;
+        const flags = [...new Set((story?.scores?.risk.flags ?? []).map((f) => f.type))];
+        return {
+          clusterId: c.id,
+          storyId: c.representativeArticleId,
+          headline: c.representativeHeadline,
+          sourceNames: c.sourceIds.map((s) => this.sourceName(s)),
+          risk,
+          riskLevel: risk >= 85 ? "blocked" : risk >= 60 ? "review" : risk >= 30 ? "caution" : "low",
+          flags,
+          lifecycle: c.lifecycle,
+          confidence: c.confidence,
+          lastSeenAt: c.lastSeenAt,
+        };
+      })
+      .filter((c) => c.risk >= 60 || c.lifecycle === "quarantined" || c.lifecycle === "takedown")
+      .sort((a, b) => b.risk - a.risk || a.clusterId.localeCompare(b.clusterId));
+    const feedbackItems = feedback
+      .filter((f) => f.reasonCode === "unsafe" || f.reasonCode === "wrong_facts" || f.reasonCode === "risky" || f.outcome === "rejected")
+      .slice(0, 100)
+      .map((f) => ({ feedbackId: f.feedbackId, storyId: f.storyId, agent: f.agent, reasonCode: f.reasonCode, outcome: f.outcome ?? null, note: f.note ?? null, createdAt: f.createdAt, storyHeadline: storyById.get(f.storyId)?.title ?? null }));
+    return {
+      generatedAt: this.now().toISOString(),
+      counts: { flaggedClusters: flaggedClusters.length, reviewQueue: flaggedClusters.filter((c) => c.risk >= 60 && c.risk < 85).length, blocked: flaggedClusters.filter((c) => c.risk >= 85).length, feedbackItems: feedbackItems.length },
+      flaggedClusters,
+      feedback: feedbackItems,
+    };
+  }
+
+  /** Apply a human moderation decision to a cluster (admin scope): clear | quarantine | takedown. */
+  async reviewCluster(clusterId: string, raw: unknown, auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const action = body.action;
+    const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+    if (action !== "clear" && action !== "quarantine" && action !== "takedown") {
+      throw new ApiError(400, "VALIDATION_ERROR", "action must be clear, quarantine or takedown");
+    }
+    if (reason.length < 3) throw new ApiError(400, "VALIDATION_ERROR", "reason is required (min 3 chars) for moderation decisions");
+    const cluster = await this.store.getCluster(clusterId);
+    if (!cluster) throw new ApiError(404, "NOT_FOUND", `Cluster ${clusterId} not found`);
+    const lifecycle = action === "clear" ? "developing" : action === "quarantine" ? "quarantined" : "takedown";
+    if (this.store.setClusterLifecycle) await this.store.setClusterLifecycle(clusterId, lifecycle);
+    else throw new ApiError(500, "INTERNAL_ERROR", "Store does not support moderation updates");
+    // Invalidate cached feed/story responses indirectly by changing lifecycle; audit via feedback is not needed for v1 queue.
+    return {
+      ok: true,
+      clusterId,
+      storyId: cluster.representativeArticleId,
+      action,
+      lifecycle,
+      reason,
+      reviewedBy: admin.agent,
+      reviewedAt: this.now().toISOString(),
+      previousLifecycle: cluster.lifecycle,
+    };
+  }
+
   async health() {
     await this.expire(this.now().toISOString());
     const [stories, clusters] = await Promise.all([this.store.listStories(), this.store.listClusters()]);

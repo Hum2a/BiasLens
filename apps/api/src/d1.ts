@@ -196,6 +196,10 @@ export class D1Store implements Store {
     return Number(r?.n ?? 0);
   }
 
+  async setClusterLifecycle(clusterId: string, lifecycle: StoryCluster["lifecycle"]) {
+    await this.db.prepare(`UPDATE story_clusters SET lifecycle = ?, updated_at = ? WHERE id = ?`).bind(lifecycle, new Date().toISOString(), clusterId).run();
+  }
+
   async getClaim(claimId: string) {
     const r = await this.db.prepare(`SELECT * FROM claims WHERE claim_id = ?`).bind(claimId).first<any>();
     return r ? rowToClaim(r) : undefined;

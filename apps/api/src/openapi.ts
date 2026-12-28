@@ -142,6 +142,12 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
       "/api/v1/admin/keys/{id}": {
         delete: { tags: ["System"], summary: "Revoke API key by id or prefix (admin scope)", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Revoked", content: json({ type: "object" }) }, "404": errResp } },
       },
+      "/api/v1/admin/review": {
+        get: { tags: ["System"], summary: "Human review queue: flagged clusters (risk>=60/quarantined/takedown) + unsafe/rejected feedback (admin scope)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Review queue", content: json({ type: "object" }) }, "403": errResp } },
+      },
+      "/api/v1/admin/review/{clusterId}": {
+        post: { tags: ["System"], summary: "Apply moderation decision clear|quarantine|takedown with reason (admin scope)", security: [{ bearerAuth: [] }], parameters: [{ name: "clusterId", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: json({ type: "object", required: ["action", "reason"], properties: { action: { type: "string", enum: ["clear", "quarantine", "takedown"] }, reason: { type: "string", minLength: 3 } } }) }, responses: { "200": { description: "Decision applied", content: json({ type: "object" }) }, "400": errResp, "403": errResp, "404": errResp } },
+      },
       "/api/v1/mcp": {
         post: {
           tags: ["Agents"],

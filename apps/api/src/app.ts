@@ -303,6 +303,16 @@ export function createApp(opts: CreateAppOptions) {
     return c.json(await service.revokeApiKey(c.req.param("id"), auth));
   });
 
+  app.get("/api/v1/admin/review", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.reviewQueue(auth));
+  });
+  app.post("/api/v1/admin/review/:clusterId", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(await service.reviewCluster(c.req.param("clusterId"), body, auth));
+  });
+
   app.post("/api/v1/admin/kill", async (c) => {
     const auth = await authOf(c);
     if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Admin token required");

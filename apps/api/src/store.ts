@@ -61,6 +61,7 @@ export interface Store {
   saveIngestionRun?(run: IngestionRunSummary): Promise<void>;
   listIngestionRuns?(): Promise<IngestionRunSummary[]>;
   countActiveClaims?(): Promise<number>;
+  setClusterLifecycle?(clusterId: string, lifecycle: StoryCluster["lifecycle"]): Promise<void>;
 }
 
 export class MemoryStore implements Store {
@@ -226,5 +227,11 @@ export class MemoryStore implements Store {
     let n = 0;
     for (const c of this.claims.values()) if (c.status === "active") n++;
     return n;
+  }
+
+  async setClusterLifecycle(clusterId: string, lifecycle: StoryCluster["lifecycle"]): Promise<void> {
+    const c = this.clusters.get(clusterId);
+    if (!c) return;
+    this.clusters.set(clusterId, { ...c, lifecycle });
   }
 }
