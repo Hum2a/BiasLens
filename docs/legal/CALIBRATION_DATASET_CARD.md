@@ -24,6 +24,10 @@
 | `fixtures/evals/satire-eval.json` | 7 satire cases | Expected satire/borderline/kind labels for known satire sources, general-outlet cues and straight-news negatives | Hand-labelled fixture covering registry and article classifier behaviours (PRJ-5674). |
 | `fixtures/evals/syndication-eval.json` | 7 labelled pairs (4 syndicated, 3 independent) | Expected syndicated vs independent copies (agency credits/boilerplate/exact title+date) | Hand-labelled synthetic pairs; grouping precision gate >= 0.90 (PRJ-5619). |
 | `fixtures/evals/personas-eval.json` | 8 persona/absurdity cases | Expected topPersona (or null) and absurdityHigh flag | Hand-labelled synthetic headlines against persona/absurdity anchors; accuracy + span verification gates (PRJ-5758). |
+| `fixtures/evals/numeric-claims-eval.json` | 22 numeric claim fixtures | Expected kind/value/canonical/unit/currency/range or vague quantifier | Hand-labelled UK money/percentage/date/quantity/range/vague examples; ≥95% normalisation gate (PRJ-5653). |
+| `fixtures/evals/check-worthiness-eval.json` | 12 claims (4 important, 8 noise) | Human-labelled important flag | Synthetic claims for top-decile check-worthiness evaluation; ≥75% important share in top 3 (PRJ-5655). |
+| `fixtures/evals/verdict-taxonomy-eval.json` | 10 status→category mappings | Expected taxonomy category per internal status/override | Labelled mapping fixture; each claim maps to exactly one verdict with evidence links (PRJ-5667). |
+| `fixtures/evals/reliability-eval.json` | 3 label types (17 reviewed items) | Dual/multi reviewer label ratings | Seeded dual-review dataset; Cohen/Fleiss kappa report + below-threshold guideline revision trigger (PRJ-5722). |
 
 ## Labelling and adjudication process
 

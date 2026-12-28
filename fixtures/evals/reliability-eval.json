@@ -1,0 +1,26 @@
+{
+  "version": "reliability-eval-v1",
+  "note": "Dual/multi-reviewer dataset for inter-rater reliability report per label type (PRJ-5722).",
+  "dataset": {
+    "version": "reliability-dataset-v1",
+    "items": [
+      { "labelType": "bias_label", "itemId": "bl1", "ratings": ["left", "left"] },
+      { "labelType": "bias_label", "itemId": "bl2", "ratings": ["right", "right"] },
+      { "labelType": "bias_label", "itemId": "bl3", "ratings": ["centre", "centre"] },
+      { "labelType": "bias_label", "itemId": "bl4", "ratings": ["left", "left"] },
+      { "labelType": "bias_label", "itemId": "bl5", "ratings": ["right", "centre"] },
+      { "labelType": "bias_label", "itemId": "bl6", "ratings": ["centre", "centre"] },
+      { "labelType": "topic_label", "itemId": "tl1", "ratings": ["politics", "politics"] },
+      { "labelType": "topic_label", "itemId": "tl2", "ratings": ["business", "health"] },
+      { "labelType": "topic_label", "itemId": "tl3", "ratings": ["health", "business"] },
+      { "labelType": "topic_label", "itemId": "tl4", "ratings": ["tech", "sport"] },
+      { "labelType": "topic_label", "itemId": "tl5", "ratings": ["sport", "tech"] },
+      { "labelType": "topic_label", "itemId": "tl6", "ratings": ["culture", "culture"] },
+      { "labelType": "verdict", "itemId": "v1", "ratings": ["supported", "supported", "supported"] },
+      { "labelType": "verdict", "itemId": "v2", "ratings": ["disputed", "disputed", "unverified"] },
+      { "labelType": "verdict", "itemId": "v3", "ratings": ["unverified", "unverified", "unverified"] },
+      { "labelType": "verdict", "itemId": "v4", "ratings": ["supported", "disputed", "supported"] },
+      { "labelType": "verdict", "itemId": "v5", "ratings": ["supported", "supported", "supported"] }
+    ]
+  }
+}

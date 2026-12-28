@@ -26,6 +26,8 @@ import { computeEmotions } from "./emotions";
 import { classifyTopics } from "./topics";
 import { computeLeanAxes } from "./leanAxes";
 import { buildScoreUncertainty } from "./uncertainty";
+import { computeCheckWorthiness } from "./checkWorthiness";
+import { extractNumericClaims } from "./numericClaims";
 
 export interface ScoreInput {
   title: string;
@@ -394,6 +396,17 @@ export function scoreStory(input: ScoreInput, now: Date = new Date()): ScoreObje
       memeability: { score: meme, confidence: memeConfidence },
       freshness: { score: freshness.score, confidence: freshness.confidence },
       risk: { score: risk.score, confidence: risk.confidence },
+    }),
+    checkWorthiness: computeCheckWorthiness({
+      title: input.title,
+      excerpt: input.excerpt,
+      riskFlags: risk.flags.map((f) => f.type),
+      virality,
+      freshness: freshness.score,
+      topics,
+      numericClaims: extractNumericClaims(input.title, input.excerpt),
+      publishedAt: input.publishedAt ?? null,
+      now,
     }),
   };
 }

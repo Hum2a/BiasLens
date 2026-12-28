@@ -1,0 +1,28 @@
+{
+  "version": "numeric-claims-eval-v1",
+  "note": "Normalisation fixtures for money, percentages, dates, quantities, ranges and vague quantifiers; pass threshold >=95%.",
+  "cases": [
+    { "id": "n1", "input": "Chancellor announces £2 million fund for councils", "kind": "money", "value": 2000000, "canonical": "GBP 2000000" },
+    { "id": "n2", "input": "$1.5bn takeover bid announced", "kind": "money", "value": 1500000000, "canonical": "USD 1500000000" },
+    { "id": "n3", "input": "Regulator fines firm €3,200 over adverts", "kind": "money", "value": 3200, "canonical": "EUR 3200" },
+    { "id": "n4", "input": "A 5 million pounds package was unveiled", "kind": "money", "value": 5000000, "canonical": "GBP 5000000" },
+    { "id": "n5", "input": "Prices rose 12% in November", "kind": "percentage", "value": 12, "canonical": "12%" },
+    { "id": "n6", "input": "Turnout fell 3.5 per cent in the by-election", "kind": "percentage", "value": 3.5, "canonical": "3.5%" },
+    { "id": "n7", "input": "Support sits at 20 percent among voters", "kind": "percentage", "value": 20, "canonical": "20%" },
+    { "id": "n8", "input": "Meeting scheduled for 28 December 2026 in Leeds", "kind": "date", "canonical": "2026-12-28" },
+    { "id": "n9", "input": "Published December 28, 2026 by the committee", "kind": "date", "canonical": "2026-12-28" },
+    { "id": "n10", "input": "Deadline set as 2026-12-28 for applications", "kind": "date", "canonical": "2026-12-28" },
+    { "id": "n11", "input": "Vote takes place on 28/12/2026", "kind": "date", "canonical": "2026-12-28" },
+    { "id": "n12", "input": "Pupils walk 5km to school each day", "kind": "quantity", "value": 5, "unit": "km", "canonical": "5 km" },
+    { "id": "n13", "input": "Journey covers 10 miles along the coast", "kind": "quantity", "value": 10, "unit": "mi", "canonical": "10 mi" },
+    { "id": "n14", "input": "Police seized 500kg of illegal goods", "kind": "quantity", "value": 500, "unit": "kg", "canonical": "500 kg" },
+    { "id": "n15", "input": "The budget is £2 million to £3 million next year", "kind": "range", "min": 2000000, "max": 3000000, "currency": "GBP", "canonical": "GBP 2000000–3000000" },
+    { "id": "n16", "input": "Rates of 10-15% are expected next quarter", "kind": "range", "min": 10, "max": 15, "unit": "%", "canonical": "10–15%" },
+    { "id": "n17", "input": "Temperatures hit 30°C at midday", "kind": "quantity", "value": 30, "unit": "°C", "canonical": "30 °C" },
+    { "id": "n18", "input": "The scheme will run for 10 years", "kind": "quantity", "value": 10, "unit": "years", "canonical": "10 years" },
+    { "id": "n19", "input": "Around £500,000 was spent on repairs", "kind": "money", "value": 500000, "canonical": "GBP 500000" },
+    { "id": "n20", "input": "20% of residents backed the plan", "kind": "percentage", "value": 20, "canonical": "20%" },
+    { "id": "n21", "input": "Many residents oppose the new parking charges", "vague": "many" },
+    { "id": "n22", "input": "Most councils back the plan, several say it is urgent", "vague": "most" }
+  ]
+}

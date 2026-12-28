@@ -18,3 +18,5 @@ export * from "./personas";
 export * from "./ukCalendar";
 export * from "./overrides";
 export * from "./merges";
+export * from "./ownership";
+export * from "./verdictTaxonomy";

@@ -451,6 +451,10 @@ export function createApp(opts: CreateAppOptions) {
     const body = await readJson(c);
     return c.json(await service.unmergeClusters(c.req.param("mergeId"), body, auth));
   });
+  app.get("/api/v1/admin/reliability", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.reliabilityReport(auth));
+  });
   app.get("/api/v1/admin/overrides", async (c) => {
     const auth = await authOf(c);
     return c.json(await service.listLabelOverrides(c.req.query() as Record<string, unknown>, auth));
