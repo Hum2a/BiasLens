@@ -39,6 +39,32 @@ import {
   type SourceRegistry,
   validateCaption,
   checkNeutralVoice,
+  ownershipGraphAt,
+  OWNERSHIP_GRAPH_VERSION,
+  AGENT_COST_VERSION,
+  buildCostDashboard,
+  resolveCostBudgetPolicy,
+  estimateCostUsd,
+  priceForModel,
+  costDayKey,
+  type AgentCostEvent,
+  INCIDENT_TYPES,
+  INCIDENT_SEVERITIES,
+  INCIDENT_STATUSES,
+  INCIDENT_TEMPLATES,
+  INCIDENT_APPROVAL_CHAINS,
+  INCIDENT_DRILL_TARGET_MINUTES,
+  STATUS_PAGE_VERSION,
+  renderIncidentTemplate,
+  pendingApprovalRoles,
+  isFullyApproved,
+  summarizeStatus,
+  type IncidentType,
+  type IncidentSeverity,
+  type IncidentStatus,
+  type IncidentRecord,
+  type IncidentUpdateRecord,
+  type IncidentApproval,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -66,6 +92,7 @@ import { ApiError, validationError } from "./errors";
 import { ALL_SCOPES, makeApiKeyRecord, requireAuth, requireScope, type AuthContext } from "./auth";
 import type { HandoffRecord, Store } from "./store";
 import { WebhookService, type FetchLike, type HostResolver } from "./webhooks";
+import { purgeExpiredRawArchive, restoreRawArchive, type RawArchiveBucket } from "./archive";
 
 export interface ServiceDeps {
   store: Store;
@@ -75,6 +102,8 @@ export interface ServiceDeps {
   deepLinkBase?: string;
   fetchImpl?: FetchLike;
   resolveHost?: HostResolver;
+  /** Private R2-compatible bucket for raw payload archive restore/purge (PRJ-6089). */
+  archiveBucket?: RawArchiveBucket;
 }
 
 export interface KillSwitches {
@@ -98,12 +127,14 @@ export class BiasLensService {
   private maps: ReturnType<typeof buildSourceMaps>;
   readonly kill: KillSwitches;
   readonly webhooks: WebhookService;
+  readonly archiveBucket?: RawArchiveBucket;
 
   constructor(deps: ServiceDeps) {
     this.store = deps.store;
     this.registry = deps.registry;
     this.env = deps.env ?? {};
     this.nowFn = deps.now ?? (() => new Date());
+    this.archiveBucket = deps.archiveBucket ?? ((this.env.RAW as unknown as RawArchiveBucket | undefined) || undefined);
     this.deepLinkBase = deps.deepLinkBase ?? this.env.MEME_EDITOR_URL ?? "https://meme.humza.website/editor";
     this.maps = buildSourceMaps(this.registry);
     this.webhooks = new WebhookService({
@@ -386,6 +417,7 @@ export class BiasLensService {
         syndicationGroups: cluster.syndicationGroups ?? [],
         corroborationCredits: cluster.corroborationCredits ?? null,
         corroboration: cluster.corroboration ?? null,
+        syndicationGraph: cluster.syndicationGraph ?? null,
         angleNovelty: cluster.angleNovelty ?? null,
       };
     // Compact: trim scores/bias to the fields agents rank on (PRJ-5424 ~2k token budget for 10 items).
@@ -1629,6 +1661,8 @@ export class BiasLensService {
         novelty: story?.novelty ?? null,
         angleNovelty: cluster.angleNovelty ?? null,
         controversy: story?.scores?.controversy ?? null,
+        ownership: story?.ownership ?? null,
+        syndicationGraph: cluster.syndicationGraph ?? null,
         appliedOverrides: ovFeed.applied,
         confidence: cluster.confidence,
         bias: cluster.bias,
@@ -2761,6 +2795,532 @@ export class BiasLensService {
         robotsStatus: f.robotsStatus,
         tosCheckedAt: f.tosCheckedAt ?? null,
         notes: f.notes ?? null,
+      })),
+      ownershipGraph: ownershipGraphAt(this.now()),
+    };
+  }
+
+  // ---------- Raw payload archive admin (PRJ-6089) ----------
+  private requireArchiveBucket(): RawArchiveBucket {
+    if (!this.archiveBucket) {
+      throw new ApiError(503, "ARCHIVE_UNAVAILABLE", "Raw archive bucket is not configured (missing R2 binding)");
+    }
+    return this.archiveBucket;
+  }
+
+  /** Admin: list archived raw payload metadata with linked article ids. Never public. */
+  async listArchive(auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const [records, links] = await Promise.all([this.store.listRawArchive(), this.store.listRawArchiveLinks()]);
+    const byHash = new Map<string, string[]>();
+    for (const l of links) {
+      const arr = byHash.get(l.contentHash) ?? [];
+      arr.push(l.articleId);
+      byHash.set(l.contentHash, arr);
+    }
+    const archives = records
+      .map((r) => ({ ...r, linkedArticleIds: (byHash.get(r.contentHash) ?? []).sort(), expired: Date.parse(r.expiresAt) <= this.now().getTime() }))
+      .sort((a, b) => b.fetchedAt.localeCompare(a.fetchedAt) || a.contentHash.localeCompare(b.contentHash));
+    return {
+      version: "raw-archive-list-v1",
+      generatedAt: this.now().toISOString(),
+      retentionDays: (() => {
+        const n = Number(this.env.ARCHIVE_RETENTION_DAYS ?? "");
+        return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 30;
+      })(),
+      counts: { total: archives.length, expired: archives.filter((a) => a.expired).length, totalStoredBytes: archives.reduce((a, r) => a + r.bytes, 0), totalOriginalBytes: archives.reduce((a, r) => a + r.originalBytes, 0) },
+      archives,
+    };
+  }
+
+  /** Admin: archive metadata, or with raw=true restore/decompress the stored payload for replay. */
+  async getArchive(contentHash: string, opts: { raw?: boolean } = {}, auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    const record = await this.store.getRawArchive(contentHash);
+    if (!record) throw new ApiError(404, "NOT_FOUND", `Archive entry ${contentHash} not found`);
+    const links = await this.store.listRawArchiveLinks(contentHash);
+    if (!opts.raw) {
+      return { ...record, linkedArticleIds: links.map((l) => l.articleId).sort(), restored: false };
+    }
+    const bucket = this.requireArchiveBucket();
+    const restored = await restoreRawArchive({ store: this.store, bucket, contentHash });
+    if (!restored) throw new ApiError(404, "NOT_FOUND", `Archived payload object for ${contentHash} is missing from R2`);
+    return { ...record, linkedArticleIds: restored.linkedArticleIds.sort(), restored: true, body: restored.body };
+  }
+
+  /** Admin: retention sweep removing expired archive objects from R2 and metadata from D1. */
+  async purgeArchive(auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    const bucket = this.requireArchiveBucket();
+    const result = await purgeExpiredRawArchive({ store: this.store, bucket, now: this.now() });
+    await this.store.addAuditEvent({
+      ts: this.now().toISOString(),
+      actor: admin.agent,
+      action: "archive.purge",
+      targetType: "archive",
+      targetId: "raw_archive",
+      meta: { purged: result.purged, checked: result.checked },
+    });
+    return { ok: true, ...result };
+  }
+
+  // ---------- Agent cost analytics, budgets, anomaly alerts + job kill switch (PRJ-6210) ----------
+  private async dashboardFor(day: string) {
+    const [events, kills] = await Promise.all([this.store.listCostEvents({ day }), this.store.listJobKills()]);
+    return buildCostDashboard({ events, kills, day, policy: resolveCostBudgetPolicy(this.env), nowIso: this.now().toISOString() });
+  }
+
+  /** Record a per-agent/job model usage event; enforces runaway-job cap and returns budget alerts + fallback rule. */
+  async recordCostEvent(raw: unknown, auth: AuthContext | null, idemKey?: string | null) {
+    const a = requireAuth(auth);
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const isAdmin = a.scopes.includes("admin");
+    const agent = isAdmin && typeof body.agent === "string" && body.agent.trim() ? body.agent.trim() : a.agent;
+    const model = typeof body.model === "string" && body.model.trim() ? body.model.trim() : "deterministic";
+    const pricing = priceForModel(model);
+    const provider = typeof body.provider === "string" && body.provider.trim() ? body.provider.trim() : pricing.provider;
+    const inputTokens = Math.max(0, Math.floor(Number(body.inputTokens ?? 0) || 0));
+    const outputTokens = Math.max(0, Math.floor(Number(body.outputTokens ?? 0) || 0));
+    const jobId = typeof body.jobId === "string" && body.jobId.trim() ? body.jobId.trim() : null;
+    const runId = typeof body.runId === "string" && body.runId.trim() ? body.runId.trim() : null;
+    const task = typeof body.task === "string" && body.task.trim() ? body.task.trim() : null;
+    if (body.inputTokens !== undefined && (!Number.isFinite(Number(body.inputTokens)) || Number(body.inputTokens) < 0)) {
+      throw new ApiError(400, "VALIDATION_ERROR", "inputTokens must be a non-negative number");
+    }
+    if (body.outputTokens !== undefined && (!Number.isFinite(Number(body.outputTokens)) || Number(body.outputTokens) < 0)) {
+      throw new ApiError(400, "VALIDATION_ERROR", "outputTokens must be a non-negative number");
+    }
+    let usd: number;
+    if (body.usd !== undefined) {
+      const n = Number(body.usd);
+      if (!Number.isFinite(n) || n < 0) throw new ApiError(400, "VALIDATION_ERROR", "usd must be a non-negative number");
+      usd = Math.round(n * 1_000_000) / 1_000_000;
+    } else {
+      usd = estimateCostUsd({ model, inputTokens, outputTokens });
+    }
+    const rawTs = typeof body.ts === "string" && Number.isFinite(Date.parse(body.ts)) ? new Date(body.ts).toISOString() : this.now().toISOString();
+    const day = costDayKey(rawTs);
+    const eventId =
+      typeof body.eventId === "string" && body.eventId.trim()
+        ? body.eventId.trim()
+        : idemKey
+          ? `ce_${idemKey}`
+          : `ce_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
+    const policy = resolveCostBudgetPolicy(this.env);
+    const kills = await this.store.listJobKills();
+    const nowIso = this.now().toISOString();
+
+    // Kill switch: already-killed job -> block further tracking.
+    if (jobId) {
+      const existingKill = kills.find((k) => k.jobId === jobId && k.active);
+      if (existingKill) {
+        return {
+          accepted: false,
+          blocked: true,
+          reason: "job_killed",
+          killSwitch: { active: true, jobId, killedAt: existingKill.killedAt, reason: existingKill.reason, maxEventsPerJob: policy.maxEventsPerJob },
+          alerts: [
+            {
+              code: "runaway_job_killed",
+              severity: "critical",
+              agent,
+              jobId,
+              message: `Job ${jobId} is killed by the runaway-job kill switch (${existingKill.reason}); further cost events are blocked`,
+              at: nowIso,
+            },
+          ],
+          event: null,
+          day,
+          fallback: { active: true, trigger: "budget_exceeded", fromModel: model, recommendedModel: "deterministic", action: "deterministic_only", reason: "Runaway job killed" },
+        };
+      }
+      // Runaway-job cap: too many events for one job trips the kill switch automatically.
+      const jobCount = (await this.store.listCostEvents({ jobId })).length;
+      if (jobCount >= policy.maxEventsPerJob) {
+        await this.store.saveJobKill({ jobId, killedAt: nowIso, reason: `runaway_job_event_cap_exceeded:${jobCount + 1}>${policy.maxEventsPerJob}`, killedBy: "system", active: true });
+        await this.store.addAuditEvent({
+          ts: nowIso,
+          actor: "system",
+          action: "cost.runaway_job_killed",
+          targetType: "job",
+          targetId: jobId,
+          meta: { agent, maxEventsPerJob: policy.maxEventsPerJob, jobEventsBefore: jobCount },
+        });
+        return {
+          accepted: false,
+          blocked: true,
+          reason: "runaway_job_killed",
+          killSwitch: { active: true, jobId, killedAt: nowIso, reason: `runaway_job_event_cap_exceeded:${jobCount + 1}>${policy.maxEventsPerJob}`, maxEventsPerJob: policy.maxEventsPerJob },
+          alerts: [
+            {
+              code: "runaway_job_killed",
+              severity: "critical",
+              agent,
+              jobId,
+              message: `Job ${jobId} exceeded the runaway cap of ${policy.maxEventsPerJob} cost events and was killed`,
+              at: nowIso,
+            },
+          ],
+          event: null,
+          day,
+          fallback: { active: true, trigger: "budget_exceeded", fromModel: model, recommendedModel: "deterministic", action: "deterministic_only", reason: "Runaway job killed" },
+        };
+      }
+    }
+
+    const event: AgentCostEvent = {
+      eventId,
+      ts: rawTs,
+      day,
+      agent,
+      jobId,
+      runId,
+      task,
+      provider,
+      model,
+      inputTokens,
+      outputTokens,
+      usd,
+      ...(body.meta && typeof body.meta === "object" ? { meta: body.meta as Record<string, unknown> } : {}),
+    };
+    await this.store.addCostEvent(event);
+    const dashboard = await this.dashboardFor(day);
+    const relevantAlerts = dashboard.alerts.filter((al) => (al.agent === agent || al.jobId === jobId) && al.code !== "runaway_job_killed");
+    const agentSummary = dashboard.byAgent.find((x) => x.agent === agent);
+    const fallback = agentSummary?.fallback ?? {
+      agent,
+      active: false,
+      trigger: null,
+      fromModel: model,
+      recommendedModel: null,
+      action: "none",
+      reason: "Within budget",
+    };
+    const jobSummary = jobId ? dashboard.byJob.find((j) => j.jobId === jobId) : undefined;
+    return {
+      accepted: true,
+      blocked: false,
+      event,
+      day,
+      alerts: relevantAlerts,
+      budget: {
+        agent,
+        dailyUsd: agentSummary?.usd ?? usd,
+        dailyBudgetUsd: policy.dailyBudgetUsd,
+        usageRatio: agentSummary?.usageRatio ?? 0,
+        status: agentSummary?.status ?? "ok",
+        alertAt80: agentSummary?.alertAt80 ?? false,
+        jobUsd: jobSummary?.usd ?? null,
+        jobBudgetUsd: policy.jobBudgetUsd,
+        overJobBudget: jobSummary?.overJobBudget ?? false,
+      },
+      fallback,
+      killSwitch: { active: false, jobId, maxEventsPerJob: policy.maxEventsPerJob },
+    };
+  }
+
+  /** Admin: daily cost dashboard with per-agent/job/model totals, alerts, fallback rules and kill-switch state. */
+  async costDashboard(raw: Record<string, unknown> = {}, auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    const dayRaw = typeof raw.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.day) ? raw.day : this.now().toISOString().slice(0, 10);
+    const dashboard = await this.dashboardFor(dayRaw);
+    return { ...dashboard, version: AGENT_COST_VERSION };
+  }
+
+  /** Admin: manually kill or un-kill a runaway job (job-level kill switch). */
+  async killJob(raw: unknown, auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const jobId = typeof body.jobId === "string" ? body.jobId.trim() : "";
+    if (!jobId) throw new ApiError(400, "VALIDATION_ERROR", "jobId is required");
+    const kill = body.kill !== false;
+    const existing = (await this.store.listJobKills()).find((k) => k.jobId === jobId);
+    const nowIso = this.now().toISOString();
+    const rec = {
+      jobId,
+      killedAt: kill ? nowIso : existing?.killedAt ?? nowIso,
+      reason: typeof body.reason === "string" && body.reason.trim() ? body.reason.trim() : kill ? "manual kill switch" : "manually cleared",
+      killedBy: admin.agent,
+      active: kill,
+    };
+    await this.store.saveJobKill(rec);
+    await this.store.addAuditEvent({
+      ts: nowIso,
+      actor: admin.agent,
+      action: kill ? "cost.job_killed" : "cost.job_kill_cleared",
+      targetType: "job",
+      targetId: jobId,
+      meta: { reason: rec.reason },
+    });
+    return { ok: true, killSwitch: rec };
+  }
+
+  // ---------- Status page + incident communication workflow (PRJ-6217) ----------
+  private validIncidentType(v: unknown): IncidentType {
+    if (typeof v === "string" && (INCIDENT_TYPES as readonly string[]).includes(v)) return v as IncidentType;
+    throw new ApiError(400, "VALIDATION_ERROR", `type must be one of ${INCIDENT_TYPES.join(", ")}`);
+  }
+
+  private incidentView(incident: IncidentRecord, updates: IncidentUpdateRecord[]) {
+    const mine = updates.filter((u) => u.incidentId === incident.incidentId);
+    return {
+      ...incident,
+      updates: mine,
+      pendingUpdateIds: mine.filter((u) => u.publishState === "pending_approval").map((u) => u.updateId),
+    };
+  }
+
+  async createIncident(raw: unknown, auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const type = this.validIncidentType(body.type);
+    const title = typeof body.title === "string" && body.title.trim().length >= 3 ? body.title.trim() : null;
+    if (!title) throw new ApiError(400, "VALIDATION_ERROR", "title is required (min 3 chars)");
+    const template = INCIDENT_TEMPLATES[type];
+    const severity: IncidentSeverity =
+      typeof body.severity === "string" && (INCIDENT_SEVERITIES as readonly string[]).includes(body.severity)
+        ? (body.severity as IncidentSeverity)
+        : template.defaultSeverity;
+    const status: IncidentStatus =
+      typeof body.status === "string" && (INCIDENT_STATUSES as readonly string[]).includes(body.status)
+        ? (body.status as IncidentStatus)
+        : ("investigating" as IncidentStatus);
+    const affected = Array.isArray(body.affected)
+      ? body.affected.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map((x) => x.trim())
+      : typeof body.affected === "string" && body.affected.trim()
+        ? body.affected.split(",").map((x) => x.trim()).filter(Boolean)
+        : ["BiasLens API"];
+    const nowIso = this.now().toISOString();
+    const incidentId = `inc_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+    const summary =
+      typeof body.summary === "string" && body.summary.trim()
+        ? body.summary.trim()
+        : (body.details as string | undefined)?.trim() || `${template.name}: ${title}`;
+    const incident: IncidentRecord = {
+      incidentId,
+      type,
+      severity,
+      status,
+      title,
+      summary,
+      affected,
+      approvalChain: [...INCIDENT_APPROVAL_CHAINS[type]],
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      resolvedAt: null,
+      createdBy: admin.agent,
+    };
+    await this.store.saveIncident(incident);
+    // First public message starts as a draft that must pass the approval chain before publishing.
+    const rendered = renderIncidentTemplate(type, "initial", { title, affected, severity, details: typeof body.details === "string" ? body.details : "" });
+    const message = typeof body.message === "string" && body.message.trim() ? body.message.trim() : rendered.message;
+    const update: IncidentUpdateRecord = {
+      updateId: `upd_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`,
+      incidentId,
+      status,
+      message,
+      author: admin.agent,
+      approvals: [],
+      publishState: "pending_approval",
+      createdAt: nowIso,
+      publishedAt: null,
+    };
+    await this.store.addIncidentUpdate(update);
+    await this.store.addAuditEvent({
+      ts: nowIso,
+      actor: admin.agent,
+      action: "incident.created",
+      targetType: "incident",
+      targetId: incidentId,
+      meta: { type, severity, approvalChain: incident.approvalChain },
+    });
+    return {
+      incident,
+      update,
+      approvalChain: incident.approvalChain,
+      pendingRoles: pendingApprovalRoles(incident.approvalChain, []),
+      template: { type, name: template.name, targetPublishMinutes: template.targetPublishMinutes, channels: template.channels },
+      drillTargetMinutes: INCIDENT_DRILL_TARGET_MINUTES,
+    };
+  }
+
+  async addIncidentUpdate(incidentId: string, raw: unknown, auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    const incident = await this.store.getIncident(incidentId);
+    if (!incident) throw new ApiError(404, "NOT_FOUND", `Incident ${incidentId} not found`);
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const status: IncidentStatus =
+      typeof body.status === "string" && (INCIDENT_STATUSES as readonly string[]).includes(body.status)
+        ? (body.status as IncidentStatus)
+        : incident.status;
+    const phase = status === "resolved" ? "resolution" : "update";
+    const rendered = renderIncidentTemplate(incident.type, phase, {
+      title: incident.title,
+      affected: incident.affected,
+      severity: incident.severity,
+      details: typeof body.details === "string" ? body.details : "",
+    });
+    const message = typeof body.message === "string" && body.message.trim() ? body.message.trim() : rendered.message;
+    const nowIso = this.now().toISOString();
+    const update: IncidentUpdateRecord = {
+      updateId: `upd_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`,
+      incidentId,
+      status,
+      message,
+      author: admin.agent,
+      approvals: [],
+      publishState: "pending_approval",
+      createdAt: nowIso,
+      publishedAt: null,
+    };
+    await this.store.addIncidentUpdate(update);
+    return { update, approvalChain: incident.approvalChain, pendingRoles: pendingApprovalRoles(incident.approvalChain, []) };
+  }
+
+  async approveIncidentUpdate(incidentId: string, updateId: string, raw: unknown, auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    const incident = await this.store.getIncident(incidentId);
+    if (!incident) throw new ApiError(404, "NOT_FOUND", `Incident ${incidentId} not found`);
+    const update = (await this.store.listIncidentUpdates(incidentId)).find((u) => u.updateId === updateId);
+    if (!update) throw new ApiError(404, "NOT_FOUND", `Incident update ${updateId} not found`);
+    if (update.publishState === "published") throw new ApiError(409, "ALREADY_PUBLISHED", "Incident update is already published");
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const pending = pendingApprovalRoles(incident.approvalChain, update.approvals);
+    const role = typeof body.role === "string" ? body.role.trim() : "";
+    if (!role) throw new ApiError(400, "VALIDATION_ERROR", `role is required; pending approval roles: ${pending.join(", ") || "none"}`);
+    if (!incident.approvalChain.includes(role)) {
+      throw new ApiError(400, "VALIDATION_ERROR", `role ${role} is not in this incident's approval chain (${incident.approvalChain.join(", ")})`);
+    }
+    if (!pending.includes(role)) throw new ApiError(409, "ALREADY_APPROVED", `role ${role} has already approved this update`);
+    const approver = typeof body.approver === "string" && body.approver.trim() ? body.approver.trim() : admin.agent;
+    const nowIso = this.now().toISOString();
+    const approval: IncidentApproval = {
+      role,
+      approver,
+      at: nowIso,
+      ...(typeof body.note === "string" && body.note.trim() ? { note: body.note.trim() } : {}),
+    };
+    const approvals = [...update.approvals, approval];
+    const remaining = pendingApprovalRoles(incident.approvalChain, approvals);
+    const published = remaining.length === 0;
+    const patch: Partial<IncidentUpdateRecord> = published
+      ? { approvals, publishState: "published", publishedAt: nowIso }
+      : { approvals };
+    await this.store.updateIncidentUpdate(updateId, patch);
+    let updatedIncident = incident;
+    if (published) {
+      updatedIncident = {
+        ...incident,
+        status: update.status,
+        updatedAt: nowIso,
+        resolvedAt: update.status === "resolved" ? nowIso : incident.resolvedAt,
+      };
+      await this.store.saveIncident(updatedIncident);
+      await this.store.addAuditEvent({
+        ts: nowIso,
+        actor: admin.agent,
+        action: "incident.update_published",
+        targetType: "incident",
+        targetId: incidentId,
+        meta: { updateId, status: update.status, approvals: approvals.map((x) => `${x.role}:${x.approver}`) },
+      });
+    }
+    return {
+      incident: updatedIncident,
+      update: { ...update, ...patch, approvals },
+      published,
+      pendingRoles: remaining,
+      publishedAt: published ? nowIso : null,
+    };
+  }
+
+  async listIncidents(auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const [incidents, updates] = await Promise.all([this.store.listIncidents(), this.store.listIncidentUpdates()]);
+    return { generatedAt: this.now().toISOString(), incidents: incidents.map((i) => this.incidentView(i, updates)) };
+  }
+
+  async getIncidentAdmin(incidentId: string, auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const incident = await this.store.getIncident(incidentId);
+    if (!incident) throw new ApiError(404, "NOT_FOUND", `Incident ${incidentId} not found`);
+    const updates = await this.store.listIncidentUpdates(incidentId);
+    return this.incidentView(incident, updates);
+  }
+
+  /** Public status page payload: overall status, components, active incidents and published updates only. */
+  async publicStatus() {
+    const nowIso = this.now().toISOString();
+    const [incidents, updates, health] = await Promise.all([this.store.listIncidents(), this.store.listIncidentUpdates(), this.health()]);
+    const published = updates.filter((u) => u.publishState === "published");
+    let overall = summarizeStatus(incidents, published);
+    const components = [
+      { id: "api", name: "API & MCP", status: "operational" as "operational" | "degraded" | "outage", detail: `v${health.version}` },
+      {
+        id: "ingestion",
+        name: "Feed ingestion",
+        status: !this.kill.ingestionEnabled ? ("outage" as const) : health.freshness.stale ? ("degraded" as const) : ("operational" as const),
+        detail: health.freshness.stale ? "Feed data is older than the 60 minute freshness target" : "RSS/Atom/JSON feeds polling on schedule",
+      },
+      {
+        id: "freshness",
+        name: "Data freshness",
+        status: health.freshness.stale ? ("degraded" as const) : ("operational" as const),
+        detail: health.freshness.latestFetchedAt ? `Last fetch ${health.freshness.latestFetchedAt}` : "Awaiting first ingest",
+      },
+      {
+        id: "sources",
+        name: "Source registry",
+        status: health.sources.registryErrors > 0 ? ("degraded" as const) : ("operational" as const),
+        detail: `${health.sources.enabled} enabled feeds, ${health.sources.registryErrors} registry errors`,
+      },
+    ];
+    if (overall === "operational" && components.some((c) => c.status !== "operational")) overall = "degraded";
+    const openIncidents = incidents.filter((i) => i.status !== "resolved");
+    const activeIncidents = openIncidents.map((i) => ({
+      incidentId: i.incidentId,
+      type: i.type,
+      severity: i.severity,
+      status: i.status,
+      title: i.title,
+      affected: i.affected,
+      createdAt: i.createdAt,
+      updatedAt: i.updatedAt,
+      publishedUpdates: published.filter((u) => u.incidentId === i.incidentId),
+    }));
+    const titleById = new Map(incidents.map((i) => [i.incidentId, i]));
+    const recentUpdates = published
+      .slice()
+      .sort((a, b) => (b.publishedAt ?? b.createdAt).localeCompare(a.publishedAt ?? a.createdAt))
+      .slice(0, 20)
+      .map((u) => ({
+        updateId: u.updateId,
+        incidentId: u.incidentId,
+        incidentTitle: titleById.get(u.incidentId)?.title ?? null,
+        type: titleById.get(u.incidentId)?.type ?? null,
+        severity: titleById.get(u.incidentId)?.severity ?? null,
+        status: u.status,
+        message: u.message,
+        author: u.author,
+        approvals: u.approvals.map((a) => ({ role: a.role, approver: a.approver, at: a.at })),
+        publishedAt: u.publishedAt ?? u.createdAt,
+      }));
+    return {
+      version: STATUS_PAGE_VERSION,
+      generatedAt: nowIso,
+      status: overall,
+      statusLabel: overall === "operational" ? "All systems operational" : overall === "degraded" ? "Degraded performance" : "Major outage",
+      components,
+      activeIncidents,
+      recentUpdates,
+      counts: { incidents: incidents.length, open: openIncidents.length, publishedUpdates: published.length },
+      contact: this.env.LEGAL_CONTACT ?? "biaslens@humza.website",
+      templates: INCIDENT_TYPES.map((t) => ({
+        type: t,
+        name: INCIDENT_TEMPLATES[t].name,
+        approvalChain: INCIDENT_APPROVAL_CHAINS[t],
+        targetPublishMinutes: INCIDENT_TEMPLATES[t].targetPublishMinutes,
+        channels: INCIDENT_TEMPLATES[t].channels,
       })),
     };
   }

@@ -1,4 +1,4 @@
-import { inferSourceRole, type ScoreObject, type Story, type StoryCluster, type ClusterLifecycle } from "@biaslens/shared";
+import { inferOwnershipGroup, inferSourceRole, type ScoreObject, type Story, type StoryCluster, type ClusterLifecycle } from "@biaslens/shared";
 import { extractEntitiesFromTexts, jaccard, tokenize } from "./text";
 import { idFromHash, clamp, round2, sha256Hex } from "./hash";
 import { scoreStory } from "./scoring";
@@ -309,11 +309,23 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
     const memeability = clamp(Math.round(maxOf((s) => s.memeability.score)), 0, 100);
     const freshness = clamp(Math.round(maxOf((s) => s.freshness.score)), 0, 100);
     const risk = clamp(Math.round(maxOf((s) => s.risk.score)), 0, 100);
-    const ownershipTypes = new Set(distinctSourceIds.map((id) => opts.ownershipTypeBySource?.[id] ?? id));
+    // Diversity counts independent owners (dated ownership graph) rather than raw outlet count (PRJ-5707):
+    // sister titles under one owner collapse to a single independent voice.
+    const ownerGroups = new Set(
+      distinctSourceIds.map((id) => {
+        const member = c.members.find((m) => m.sourceId === id);
+        return inferOwnershipGroup({
+          sourceId: id,
+          sourceName: opts.sourceNameBySource?.[id],
+          at: member?.publishedAt ?? member?.fetchedAt ?? now.toISOString(),
+        }).groupId;
+      }),
+    );
+    const independentOwners = ownerGroups.size;
     const diversity =
       distinctSourceIds.length <= 1
         ? 0
-        : clamp(Math.round(20 * Math.min(3, ownershipTypes.size) + 15 * Math.min(3, distinctSourceIds.length - 1) + biasFinal.spread), 0, 100);
+        : clamp(Math.round(20 * Math.min(3, independentOwners) + 15 * Math.min(3, Math.max(0, independentOwners - 1)) + biasFinal.spread), 0, 100);
 
     // cluster cohesion/avg pair similarity for confidence
     let pairSum = 0;

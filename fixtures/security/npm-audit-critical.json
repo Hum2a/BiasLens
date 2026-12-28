@@ -1,0 +1,41 @@
+{
+  "auditReportVersion": 2,
+  "vulnerabilities": {
+    "minimist": {
+      "name": "minimist",
+      "severity": "critical",
+      "isDirect": false,
+      "via": [
+        { "source": 1, "name": "minimist", "dependency": "minimist", "title": "Prototype Pollution in minimist", "url": "https://github.com/advisories/GHSA-fixture-critical", "severity": "critical", "range": "<1.2.6", "cwe": ["CWE-1321"] }
+      ],
+      "effects": ["some-tool"],
+      "range": "<1.2.6",
+      "nodes": ["node_modules/minimist"],
+      "fixAvailable": true
+    },
+    "some-tool": {
+      "name": "some-tool",
+      "severity": "high",
+      "isDirect": true,
+      "via": ["minimist"],
+      "effects": [],
+      "range": ">=1.0.0",
+      "nodes": ["node_modules/some-tool"],
+      "fixAvailable": { "name": "some-tool", "version": "2.0.0", "isSemVerMajor": true }
+    },
+    "tiny-pkg": {
+      "name": "tiny-pkg",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [{ "source": 3, "name": "tiny-pkg", "dependency": "tiny-pkg", "title": "Fixture moderate issue", "url": "https://github.com/advisories/GHSA-fixture-moderate", "severity": "moderate", "range": "<2.0.0" }],
+      "effects": [],
+      "range": "<2.0.0",
+      "nodes": ["node_modules/tiny-pkg"],
+      "fixAvailable": false
+    }
+  },
+  "metadata": {
+    "vulnerabilities": { "info": 0, "low": 0, "moderate": 1, "high": 1, "critical": 1, "total": 3 },
+    "dependencies": { "prod": 9, "dev": 176, "optional": 0, "peer": 0, "peerOptional": 0, "total": 185 }
+  }
+}

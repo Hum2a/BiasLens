@@ -2,6 +2,7 @@ import { SOURCE_REGISTRY_SEED, type FeedItem, type Publisher, type SourceRegistr
 import { SafeFetcher, fetchFeed, selectDueFeeds, type FeedFetchResult, type FeedSyncState } from "@biaslens/ingestion";
 import { runPipeline } from "@biaslens/core";
 import type { Store } from "./store";
+import { archiveRawPayload, archiveRetentionDays, type RawArchiveBucket } from "./archive";
 
 export interface IngestionStoreExtensions {
   getFeedStates?(): Promise<Record<string, FeedSyncState>>;
@@ -35,6 +36,8 @@ export interface RunIngestionOptions {
   respectRobots?: boolean;
   /** Called once per ingest cycle with clusters that did not exist before this run (PRJ-5906). */
   onNewClusters?: (clusters: StoryCluster[], stories: Story[]) => Promise<unknown>;
+  /** Private R2-compatible bucket for the content-addressed raw payload archive (PRJ-6089). */
+  archiveBucket?: RawArchiveBucket;
 }
 
 export async function runIngestion(opts: RunIngestionOptions): Promise<IngestionRunSummary> {
@@ -62,7 +65,28 @@ export async function runIngestion(opts: RunIngestionOptions): Promise<Ingestion
     results.push(result);
     if (ext.saveFeedResult) await ext.saveFeedResult(feed.id, result);
     if (result.status === "ok") {
-      for (const item of result.items) items.push({ item, feed, publisher: publisherById.get(feed.sourceId) });
+      // Archive the raw feed payload by SHA-256 in private R2 before parsing results enter the pipeline (PRJ-6089).
+      let rawHash: string | null = null;
+      if (opts.archiveBucket && typeof result.rawBody === "string") {
+        try {
+          const archived = await archiveRawPayload({
+            store: opts.store,
+            bucket: opts.archiveBucket,
+            feedId: feed.id,
+            sourceId: feed.sourceId,
+            body: result.rawBody,
+            contentType: result.rawContentType ?? null,
+            fetchedAt: result.fetchedAt,
+            now: nowFn(),
+            retentionDays: archiveRetentionDays(env),
+          });
+          rawHash = archived.record.contentHash;
+        } catch (err) {
+          // Archive failure must not block ingestion.
+          console.error(JSON.stringify({ event: "raw_archive_error", feedId: feed.id, errorName: (err as Error)?.name ?? "Error" }));
+        }
+      }
+      for (const item of result.items) items.push({ item: rawHash ? { ...item, rawHash } : item, feed, publisher: publisherById.get(feed.sourceId) });
     }
   }
   // Disabled/not-due feeds are not polled; skipped keyless feeds counted from results.
@@ -76,6 +100,10 @@ export async function runIngestion(opts: RunIngestionOptions): Promise<Ingestion
       newClusters = pipeline.clusters.filter((c) => !existingIds.has(c.id));
     }
     await opts.store.upsertStoriesAndClusters(pipeline.stories, pipeline.clusters);
+    // Link each parsed article to the raw payload hash it was derived from (traceability for audit/replay).
+    for (const s of pipeline.stories) {
+      if (s.rawHash) await opts.store.linkRawArchive(s.rawHash, s.id);
+    }
     if (opts.onNewClusters && newClusters.length > 0) {
       try {
         await opts.onNewClusters(newClusters, pipeline.stories);

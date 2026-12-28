@@ -31,6 +31,7 @@
 | `fixtures/evals/fandom-eval.json` | 10 fandom cases | Expected top community, depth band (deep_cut/surface) and spoiler flag | Hand-labelled headlines against 8-community registry; exact classification + deep>surface score gates (PRJ-5802). |
 | `fixtures/evals/angle-novelty-eval.json` | 6 angle cases | Expected new_angle/rehashed/duplicate/insufficient_context against recent coverage | Hand-labelled synthetic coverage pairs; ≥90% exact classification gate (PRJ-5779). |
 | `fixtures/evals/controversy-eval.json` | 8 controversy ladder cases | Expected direction, action, hardBlock, reviewRequired | Hand-labelled cases against target/cue anchors and brand-safety ladder (PRJ-5771). |
+| `fixtures/evals/ownership-eval.json` | 14 dated ownership cases | Expected owner group id/name at a date (incl. 2018-02-26 boundary) | Hand-labelled source→owner cases for the dated ownership graph; exact match gate (PRJ-5707). |
 
 ## Labelling and adjudication process
 

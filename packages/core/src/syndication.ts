@@ -1,7 +1,8 @@
 /** Syndicated wire-copy detection, grouping and corroboration-credit counting (PRJ-5619). */
-import { inferSourceRole, type Story } from "@biaslens/shared";
+import { inferSourceRole, type Story, type SyndicationGraph } from "@biaslens/shared";
 
 export const SYNDICATION_VERSION = "syndication-v1";
+export const SYNDICATION_GRAPH_VERSION = "syndication-graph-v1";
 
 export interface SyndicationInfo {
   version: string;
@@ -127,6 +128,40 @@ export function buildSyndicationGroups(input: {
     used.add(dupKey);
   }
   return groups.sort((a, b) => a.groupId.localeCompare(b.groupId));
+}
+
+/**
+ * Outlet -> agency / syndication relationships graph (PRJ-5707): every syndication group becomes an edge
+ * linking its member outlets to one origin agency (or to an uncredited shared-copy group), and agencyOutlets
+ * indexes outlets by agency for independence queries.
+ */
+export function buildSyndicationGraph(groups: SyndicationGroup[]): SyndicationGraph {
+  const edges = groups
+    .map((g) => ({
+      groupId: g.groupId,
+      agency: g.originAgency,
+      sourceIds: [...new Set(g.memberSourceIds)].sort(),
+      storyIds: [...new Set(g.memberStoryIds)].sort(),
+      attribution: g.attribution,
+      confidence: g.confidence,
+    }))
+    .sort((a, b) => a.groupId.localeCompare(b.groupId));
+  const agencyOutlets: Record<string, string[]> = {};
+  for (const e of edges) {
+    if (!e.agency) continue;
+    const set = new Set([...(agencyOutlets[e.agency] ?? []), ...e.sourceIds]);
+    agencyOutlets[e.agency] = [...set].sort();
+  }
+  const sortedAgencyOutlets = Object.fromEntries(Object.entries(agencyOutlets).sort(([a], [b]) => a.localeCompare(b)));
+  return {
+    version: SYNDICATION_GRAPH_VERSION,
+    edges,
+    agencyOutlets: sortedAgencyOutlets,
+    provenance: {
+      version: SYNDICATION_GRAPH_VERSION,
+      rule: "each syndication group yields one edge from origin agency/wire credit to member outlets; agencyOutlets indexes outlets per agency; shared uncredited copy groups have agency=null",
+    },
+  };
 }
 
 /** Count distinct factual corroboration credits: each syndication group counts once; satire never counts. */
