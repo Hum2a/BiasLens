@@ -51,3 +51,12 @@ wrangler d1 migrations apply biaslens-db --remote
 
 - Automated nightly export workflow and versioning enablement require Cloudflare credentials (operator to enable).
 - D1 Time Travel retention on free plan may be shorter than 30 days; verify in dashboard before relying on it.
+
+## Automated backup / restore / DR drill (PRJ-6215)
+
+- **Code:** `apps/api/src/backup.ts` (`backup-v1`): `createBackupSnapshot(store)` exports stories, clusters (incl. moderation lifecycles), claims, feedback, audit events, corrections, merges/cannot-links, label overrides, raw archive metadata, incidents/updates, cost events/kills, reputation resets and source quarantines with deterministic ordering. API key hashes/secrets are excluded (rotated via key management); raw payload bytes remain in R2 by content hash.
+- **Restore:** `restoreBackupSnapshot(snapshot, targetStore)` restores into a fresh store and re-reads it to compare section hashes: full snapshot, **moderation history** (stories/clusters/corrections/overrides/merges/cannot-links), **audit history** and **claims + feedback**.
+- **Targets:** RTO ≤ `DR_RTO_MINUTES` (default **30 minutes**); RPO ≤ `DR_RPO_MINUTES` (default **10 minutes**, measured as snapshot age at drill time).
+- **Drill:** `npm run dr:drill -- --write docs/ops/DR_DRILL_REPORT.md` seeds a store with a converted claim, posted feedback, a quarantined cluster, correction, label override and audit events; snapshots at T-4 min, restores into a fresh MemoryStore and verifies integrity/RTO/RPO. Committed result: `docs/ops/DR_DRILL_REPORT.md` (**PASS** — RTO well under 30 min, RPO 4 min ≤ 10 min, moderation/audit/claims intact).
+- **Production enablement (operator):** schedule nightly D1 export to R2 (`wrangler d1 export`), enable R2 object versioning/lifecycle, quarterly live restore rehearsal using this drill as the checklist.
+

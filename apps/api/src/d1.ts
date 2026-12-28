@@ -23,6 +23,7 @@ import type {
   IncidentStatus,
   IncidentApproval,
   ReputationReset,
+  SourceQuarantineRecord,
 } from "@biaslens/shared";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
@@ -1122,6 +1123,28 @@ export class D1Store implements Store {
     return results.map((r: any) => ({ agent: r.agent, resetAt: r.reset_at, resetBy: r.reset_by, reason: r.reason })) as ReputationReset[];
   }
 
+  async saveSourceQuarantine(rec: SourceQuarantineRecord) {
+    await this.db
+      .prepare(
+        `INSERT INTO source_quarantines (source_id, reason, quarantined_at, quarantined_by, released_at, released_by, incident_opened_at) VALUES (?,?,?,?,?,?,?)
+         ON CONFLICT(source_id) DO UPDATE SET reason=excluded.reason, quarantined_at=excluded.quarantined_at, quarantined_by=excluded.quarantined_by, released_at=excluded.released_at, released_by=excluded.released_by, incident_opened_at=excluded.incident_opened_at`,
+      )
+      .bind(rec.sourceId, rec.reason, rec.quarantinedAt, rec.quarantinedBy, rec.releasedAt, rec.releasedBy, rec.incidentOpenedAt)
+      .run();
+  }
+
+  async getSourceQuarantine(sourceId: string) {
+    const r = await this.db.prepare(`SELECT * FROM source_quarantines WHERE source_id = ?`).bind(sourceId).first<any>();
+    return r ? rowToSourceQuarantine(r) : undefined;
+  }
+
+  async listSourceQuarantines(activeOnly = false) {
+    const { results } = activeOnly
+      ? await this.db.prepare(`SELECT * FROM source_quarantines WHERE released_at IS NULL ORDER BY quarantined_at DESC, source_id ASC`).all<any>()
+      : await this.db.prepare(`SELECT * FROM source_quarantines ORDER BY quarantined_at DESC, source_id ASC`).all<any>();
+    return results.map(rowToSourceQuarantine);
+  }
+
   // ---- Raw payload archive metadata (PRJ-6089) ----
   async saveRawArchive(rec: RawArchiveRecord) {
     await this.db
@@ -1309,6 +1332,18 @@ function rowToIncident(r: any): IncidentRecord {
     resolvedAt: r.resolved_at ?? null,
     createdBy: r.created_by,
     ...(r.meta_json ? { meta: JSON.parse(r.meta_json) } : {}),
+  };
+}
+
+function rowToSourceQuarantine(r: any): SourceQuarantineRecord {
+  return {
+    sourceId: r.source_id,
+    reason: r.reason,
+    quarantinedAt: r.quarantined_at,
+    quarantinedBy: r.quarantined_by,
+    releasedAt: r.released_at ?? null,
+    releasedBy: r.released_by ?? null,
+    incidentOpenedAt: r.incident_opened_at ?? null,
   };
 }
 

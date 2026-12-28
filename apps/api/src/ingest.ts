@@ -48,7 +48,10 @@ export async function runIngestion(opts: RunIngestionOptions): Promise<Ingestion
   const env = opts.env ?? {};
   const ext = opts.store as Store & IngestionStoreExtensions;
   const states = ext.getFeedStates ? await ext.getFeedStates() : {};
-  const due = selectDueFeeds(registry, states, started, { maxFeeds: opts.maxFeeds ?? 50, forceAll: opts.forceAll });
+  const quarantinedSources = new Set(((await opts.store.listSourceQuarantines?.(true)) ?? []).map((q) => q.sourceId));
+  const dueAll = selectDueFeeds(registry, states, started, { maxFeeds: opts.maxFeeds ?? 50, forceAll: opts.forceAll });
+  // Quarantined sources are skipped until released by admin (PRJ-6213).
+  const due = quarantinedSources.size ? dueAll.filter((d) => !quarantinedSources.has(d.feed.sourceId)) : dueAll;
   const fetcher = opts.fetcher ?? new SafeFetcher({ timeoutMs: 12_000, retries: 1, perHostMinIntervalMs: 1500 });
   const publisherById = new Map(registry.publishers.map((p) => [p.id, p]));
   const items: { item: FeedItem; feed: (typeof registry.feeds)[number]; publisher?: Publisher }[] = [];

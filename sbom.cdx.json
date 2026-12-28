@@ -35,6 +35,141 @@
   "components": [
     {
       "type": "library",
+      "bom-ref": "@babel/helper-string-parser@7.29.20",
+      "name": "@babel/helper-string-parser",
+      "version": "7.29.20",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40babel/helper-string-parser@7.29.20",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/babel/babel"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@babel/helper-validator-identifier@7.29.20",
+      "name": "@babel/helper-validator-identifier",
+      "version": "7.29.20",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40babel/helper-validator-identifier@7.29.20",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/babel/babel"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@babel/parser@7.29.21",
+      "name": "@babel/parser",
+      "version": "7.29.21",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40babel/parser@7.29.21",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/babel/babel"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@babel/types@7.29.20",
+      "name": "@babel/types",
+      "version": "7.29.20",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40babel/types@7.29.20",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/babel/babel"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@bcoe/v8-coverage@1.0.2",
+      "name": "@bcoe/v8-coverage",
+      "version": "1.0.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40bcoe/v8-coverage@1.0.2",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/bcoe/v8-coverage"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "@esbuild/aix-ppc64@0.28.2",
       "name": "@esbuild/aix-ppc64",
       "version": "0.28.2",
@@ -1463,6 +1598,87 @@
     },
     {
       "type": "library",
+      "bom-ref": "@vitest/coverage-v8@5.1.2",
+      "name": "@vitest/coverage-v8",
+      "version": "5.1.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40vitest/coverage-v8@5.1.2",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/vitest-dev/vitest"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@vitest/istanbul-lib-coverage@2.2.0",
+      "name": "@vitest/istanbul-lib-coverage",
+      "version": "2.2.0",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40vitest/istanbul-lib-coverage@2.2.0",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/vitest-dev/istanbuljs"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@vitest/istanbul-lib-report@2.2.0",
+      "name": "@vitest/istanbul-lib-report",
+      "version": "2.2.0",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40vitest/istanbul-lib-report@2.2.0",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/vitest-dev/istanbuljs"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "@vitest/mocker@5.1.2",
       "name": "@vitest/mocker",
       "version": "5.1.2",
@@ -1587,6 +1803,33 @@
         {
           "type": "vcs",
           "url": "git@github.com:chaijs/assertion-error"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "ast-v8-to-istanbul@1.1.1",
+      "name": "ast-v8-to-istanbul",
+      "version": "1.1.1",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:npm/ast-v8-to-istanbul@1.1.1",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/AriPerkkio/ast-v8-to-istanbul"
         }
       ],
       "properties": [
@@ -1915,6 +2158,33 @@
         {
           "name": "biaslens:dev",
           "value": "false"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "js-tokens@10.0.3",
+      "name": "js-tokens",
+      "version": "10.0.3",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:npm/js-tokens@10.0.3",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "lydell/js-tokens"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
         }
       ]
     },
@@ -2319,6 +2589,33 @@
         {
           "type": "vcs",
           "url": "https://github.com/made-in-common/magic-string"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "magicast@0.5.5",
+      "name": "magicast",
+      "version": "0.5.5",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:npm/magicast@0.5.5",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "unjs/magicast"
         }
       ],
       "properties": [
@@ -2760,6 +3057,33 @@
     },
     {
       "type": "library",
+      "bom-ref": "tinyrainbow@3.2.1",
+      "name": "tinyrainbow",
+      "version": "3.2.1",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:npm/tinyrainbow@3.2.1",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/tinylibs/tinyrainbow"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "tsx@4.23.16",
       "name": "tsx",
       "version": "4.23.16",
@@ -2962,6 +3286,26 @@
         "scheduler@0.23.2",
         "zod@3.24.1"
       ]
+    },
+    {
+      "ref": "@babel/helper-string-parser@7.29.20",
+      "dependsOn": []
+    },
+    {
+      "ref": "@babel/helper-validator-identifier@7.29.20",
+      "dependsOn": []
+    },
+    {
+      "ref": "@babel/parser@7.29.21",
+      "dependsOn": []
+    },
+    {
+      "ref": "@babel/types@7.29.20",
+      "dependsOn": []
+    },
+    {
+      "ref": "@bcoe/v8-coverage@1.0.2",
+      "dependsOn": []
     },
     {
       "ref": "@esbuild/aix-ppc64@0.28.2",
@@ -3188,6 +3532,18 @@
       "dependsOn": []
     },
     {
+      "ref": "@vitest/coverage-v8@5.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@vitest/istanbul-lib-coverage@2.2.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "@vitest/istanbul-lib-report@2.2.0",
+      "dependsOn": []
+    },
+    {
       "ref": "@vitest/mocker@5.1.2",
       "dependsOn": []
     },
@@ -3205,6 +3561,10 @@
     },
     {
       "ref": "assertion-error@2.0.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "ast-v8-to-istanbul@1.1.1",
       "dependsOn": []
     },
     {
@@ -3253,6 +3613,10 @@
     },
     {
       "ref": "hono@4.13.28",
+      "dependsOn": []
+    },
+    {
+      "ref": "js-tokens@10.0.3",
       "dependsOn": []
     },
     {
@@ -3320,6 +3684,10 @@
       "dependsOn": []
     },
     {
+      "ref": "magicast@0.5.5",
+      "dependsOn": []
+    },
+    {
       "ref": "nanoid@3.3.20",
       "dependsOn": []
     },
@@ -3381,6 +3749,10 @@
     },
     {
       "ref": "tinyglobby@0.2.17",
+      "dependsOn": []
+    },
+    {
+      "ref": "tinyrainbow@3.2.1",
       "dependsOn": []
     },
     {

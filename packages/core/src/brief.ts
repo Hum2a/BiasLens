@@ -3,6 +3,7 @@ import {
   CONTRACT_VERSION,
   RUBRIC_VERSION,
   validateCaption,
+  filterPublishableTemplates,
   type MemeBrief,
   type PresetName,
   type Story,
@@ -209,7 +210,8 @@ export function buildMemeBrief(opts: BriefOptions): BuiltBrief {
       formatSet.add("headline-remix");
     }
   }
-  const suggestedFormats = [...formatSet].slice(0, 5);
+  // Publish gate (PRJ-6163): only templates with a provenance record, active licence and commercial-use permission are suggested.
+  const suggestedFormats = filterPublishableTemplates([...formatSet], now).slice(0, 5);
   const hookTemplates = renderHookTemplates(suggestedFormats, {
     headline: story.title,
     sourceName,

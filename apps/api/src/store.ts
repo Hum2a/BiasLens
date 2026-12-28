@@ -20,6 +20,7 @@ import type {
   IncidentRecord,
   IncidentUpdateRecord,
   ReputationReset,
+  SourceQuarantineRecord,
 } from "@biaslens/shared";
 
 export interface AuditEventRecord {
@@ -121,6 +122,11 @@ export interface Store {
   saveReputationReset(rec: ReputationReset): Promise<void>;
   getReputationReset(agent: string): Promise<ReputationReset | undefined>;
   listReputationResets(): Promise<ReputationReset[]>;
+
+  // Source feed quarantine (PRJ-6213)
+  saveSourceQuarantine(rec: SourceQuarantineRecord): Promise<void>;
+  getSourceQuarantine(sourceId: string): Promise<SourceQuarantineRecord | undefined>;
+  listSourceQuarantines(activeOnly?: boolean): Promise<SourceQuarantineRecord[]>;
 
   // Publisher corrections / retractions (PRJ-5980)
   saveCorrection(rec: CorrectionRecord): Promise<void>;
@@ -231,6 +237,7 @@ export class MemoryStore implements Store {
   private incidents = new Map<string, IncidentRecord>();
   private incidentUpdates = new Map<string, IncidentUpdateRecord>();
   private reputationResets = new Map<string, ReputationReset>();
+  private sourceQuarantines = new Map<string, SourceQuarantineRecord>();
 
   constructor(init?: { stories?: Story[]; clusters?: StoryCluster[]; apiKeys?: ApiKeyRecord[] }) {
     if (init?.stories) for (const s of init.stories) this.stories.set(s.id, { ...s });
@@ -515,6 +522,22 @@ export class MemoryStore implements Store {
 
   async listReputationResets(): Promise<ReputationReset[]> {
     return [...this.reputationResets.values()].sort((a, b) => a.agent.localeCompare(b.agent)).map((r) => ({ ...r }));
+  }
+
+  async saveSourceQuarantine(rec: SourceQuarantineRecord): Promise<void> {
+    this.sourceQuarantines.set(rec.sourceId, { ...rec });
+  }
+
+  async getSourceQuarantine(sourceId: string): Promise<SourceQuarantineRecord | undefined> {
+    const r = this.sourceQuarantines.get(sourceId);
+    return r ? { ...r } : undefined;
+  }
+
+  async listSourceQuarantines(activeOnly = false): Promise<SourceQuarantineRecord[]> {
+    return [...this.sourceQuarantines.values()]
+      .filter((q) => !activeOnly || q.releasedAt === null)
+      .sort((a, b) => b.quarantinedAt.localeCompare(a.quarantinedAt) || a.sourceId.localeCompare(b.sourceId))
+      .map((q) => ({ ...q }));
   }
 
   async saveCorrection(rec: CorrectionRecord) {

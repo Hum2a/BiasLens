@@ -25,4 +25,7 @@ export * from "./incidents";
 export * from "./abuse";
 export * from "./reputation";
 export * from "./weeklyDigest";
+export * from "./analytics";
+export * from "./memeTemplates";
+export * from "./sourceIncident";
 export * from "./verdictTaxonomy";
