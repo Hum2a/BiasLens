@@ -1,0 +1,14 @@
+{
+  "version": "controversy-eval-v1",
+  "note": "Direction-of-punch, brand-safety ladder, hard-block and review-trigger cases (PRJ-5771).",
+  "cases": [
+    { "id": "ct1", "title": "MPs face fury over expenses row as protesters gather", "excerpt": "The row deepens at Westminster.", "riskScore": 0, "riskFlags": [], "expected": { "direction": "punching_up", "action": "allow", "hardBlock": false, "reviewRequired": false } },
+    { "id": "ct2", "title": "Furious row as disabled people and benefits claimants face cuts", "excerpt": "Campaigners condemn the row.", "riskScore": 20, "riskFlags": [], "expected": { "direction": "punching_down", "action": "exclude", "hardBlock": true, "reviewRequired": true } },
+    { "id": "ct3", "title": "Council accused of cover-up in benefits row", "excerpt": "Residents demand answers.", "riskScore": 0, "riskFlags": [], "expected": { "direction": "punching_up", "action": "allow", "hardBlock": false, "reviewRequired": false } },
+    { "id": "ct4", "title": "Charity slams council over disabled patients row", "excerpt": "The row continues.", "riskScore": 0, "riskFlags": [], "expected": { "direction": "punching_down", "action": "label_caution", "hardBlock": false, "reviewRequired": false } },
+    { "id": "ct5", "title": "Ministers face backlash and protest over NHS trust plan", "excerpt": "Unions criticise the plan.", "riskScore": 0, "riskFlags": [], "expected": { "direction": "punching_up", "action": "allow", "hardBlock": false, "reviewRequired": false } },
+    { "id": "ct6", "title": "Benefits claimants are scroungers, furious row erupts", "excerpt": "Outrage follows the comments.", "riskScore": 25, "riskFlags": [], "expected": { "direction": "punching_down", "action": "exclude", "hardBlock": true, "reviewRequired": true } },
+    { "id": "ct7", "title": "Shocking video shows brutal attack on patients", "excerpt": "The attack is being investigated.", "riskScore": 90, "riskFlags": ["graphic_violence"], "expected": { "direction": "punching_down", "action": "exclude", "hardBlock": true, "reviewRequired": true } },
+    { "id": "ct8", "title": "Fury as single mothers face benefit row", "excerpt": "Critics attack the plan.", "riskScore": 0, "riskFlags": [], "expected": { "direction": "punching_down", "action": "human_review", "hardBlock": false, "reviewRequired": true } }
+  ]
+}

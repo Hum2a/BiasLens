@@ -1,0 +1,16 @@
+{
+  "version": "fandom-eval-v1",
+  "note": "Fandom relevance calibration: expected top community, depth band (deep_cut vs surface), and spoiler flag.",
+  "cases": [
+    { "id": "fan1", "title": "Anime finale leak: manga chapter spoilers spark canon debate", "excerpt": "Fans argue over the filler arc and sub vs dub changes.", "topFandom": "anime", "depthBand": "deep_cut", "spoilerFlagged": true },
+    { "id": "fan2", "title": "Anime show tops streaming chart", "excerpt": "Viewers tune in for the latest episode.", "topFandom": "anime", "depthBand": "surface", "spoilerFlagged": false },
+    { "id": "fan3", "title": "Gaming patch notes: speedrun meta build nerf explained", "excerpt": "Players debate hitbox changes and lore updates.", "topFandom": "gaming", "depthBand": "deep_cut", "spoilerFlagged": false },
+    { "id": "fan4", "title": "New game announced for console", "excerpt": "The game launches next year.", "topFandom": "gaming", "depthBand": "surface", "spoilerFlagged": false },
+    { "id": "fan5", "title": "Marvel multiverse cameo leak reveals post-credits twist", "excerpt": "Fans discuss canon and variant cover theories.", "topFandom": "superhero", "depthBand": "deep_cut", "spoilerFlagged": true },
+    { "id": "fan6", "title": "Star Wars Order 66 lore timeline retcon explained", "excerpt": "The High Republic canon debate continues.", "topFandom": "star-wars", "depthBand": "deep_cut", "spoilerFlagged": false },
+    { "id": "fan7", "title": "Premier League tactical xg formation analysis", "excerpt": "The academy and gegenpressing system explained.", "topFandom": "football", "depthBand": "deep_cut", "spoilerFlagged": false },
+    { "id": "fan8", "title": "Pop star album tour dates announced", "excerpt": "The concert run includes a new single.", "topFandom": "pop-music", "depthBand": "surface", "spoilerFlagged": false },
+    { "id": "fan9", "title": "Fantasy book series worldbuilding and magic system explained", "excerpt": "The adaptation follows the canon lore.", "topFandom": "fantasy", "depthBand": "deep_cut", "spoilerFlagged": false },
+    { "id": "fan10", "title": "Love Island contestant recoupling spoiler", "excerpt": "Reality TV fans await the vote off.", "topFandom": "reality-tv", "depthBand": "deep_cut", "spoilerFlagged": true }
+  ]
+}

@@ -295,7 +295,8 @@ export function rankClusters(input: RankInput): RankResult {
     const rawScores = cluster.scores ?? { virality: 0, memeability: 0, freshness: 0, risk: 0, diversity: 0 };
     const risk = rawScores.risk;
 
-    const excluded = risk >= cfg.riskExcludeThreshold;
+    // Hard-blocked controversy cases never surface in any preset (PRJ-5771).
+    const excluded = risk >= cfg.riskExcludeThreshold || Boolean(rep.scores?.controversy?.hardBlock);
     if (excluded) {
       excludedCount++;
       continue;
