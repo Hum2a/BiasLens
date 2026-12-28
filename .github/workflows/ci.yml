@@ -21,6 +21,8 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - name: Licence audit & NOTICE check
+        run: npm run check:licences
       - name: Typecheck
         run: npm run typecheck
       - name: Changelog & migration notes (schema/API/MCP changes)

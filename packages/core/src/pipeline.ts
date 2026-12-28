@@ -24,6 +24,9 @@ import { identifyUkCalendarHooks } from "./ukCalendar";
 import { computePersonas } from "./personas";
 import { extractNumericClaims } from "./numericClaims";
 import { buildIndependentCorroboration } from "./corroboration";
+import { computeFandomRelevance } from "./fandomRelevance";
+import { scoreCorpusNovelty } from "./novelty";
+import { classifyAngleNovelty } from "./angleNovelty";
 
 export interface PipelineItem {
   item: FeedItem;
@@ -98,6 +101,10 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
   const personas = computePersonas(title, excerpt);
   // Numeric claim normalisation with original spans + vague quantifiers (PRJ-5653).
   const numericClaims = extractNumericClaims(title, excerpt);
+  // Fandom relevance: community size/cadence, deep-cut vs surface, spoiler/canon flags (PRJ-5802).
+  const ageHours = publishedAt ? Math.max(0, (now.getTime() - Date.parse(publishedAt)) / 3600_000) : 24;
+  const freshnessEst = ageHours <= 6 ? 90 : ageHours <= 24 ? 70 : ageHours <= 72 ? 45 : 25;
+  const fandom = computeFandomRelevance({ title, excerpt, freshness: freshnessEst });
   // Satire/parody classification (PRJ-5674) and syndication/wire-copy attribution (PRJ-5619).
   const satire = detectSatire({
     title,
@@ -168,6 +175,7 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
     ukCalendarHooks,
     personas,
     numericClaims,
+    fandom,
     topics,
     topicLabels: { version: topicClass.version, labels: topicClass.labels },
     sentiment,
@@ -269,6 +277,29 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
     cluster.corroborationCredits = corr.credits;
     // Independent corroboration over ownership graph + syndication groups + near-identical copy detection (PRJ-5664).
     cluster.corroboration = buildIndependentCorroboration(related, groupsForCluster, { sourceNameBySource });
+  }
+  // Corpus novelty per story vs recent batch headlines (PRJ-5778) and new-angle vs rehashed per cluster (PRJ-5779).
+  for (const s of stories) {
+    const corpus = stories.filter((o) => o.id !== s.id).slice(0, 80).map((o) => ({ title: o.title, excerpt: o.excerpt }));
+    s.novelty = scoreCorpusNovelty({
+      title: s.title,
+      excerpt: s.excerpt,
+      corpus,
+      now,
+      topics: s.topics,
+      velocity: s.scores?.virality.score ?? 30,
+      publishedAt: s.publishedAt ?? s.fetchedAt,
+      updatedAt: s.updatedAt ?? null,
+    });
+  }
+  for (const cluster of clusters) {
+    const rep = stories.find((s) => s.id === cluster.representativeArticleId) ?? stories[0];
+    if (!rep) continue;
+    const recentCoverage = stories
+      .filter((s) => !cluster.articleIds.includes(s.id))
+      .slice(0, 60)
+      .map((s) => ({ title: s.title, excerpt: s.excerpt, sourceId: s.sourceId, publishedAt: s.publishedAt ?? null }));
+    cluster.angleNovelty = classifyAngleNovelty({ story: { title: rep.title, excerpt: rep.excerpt }, recentCoverage, now });
   }
   return { stories, clusters, duplicateGroups: groups, normalizationRejected: rejected };
 }

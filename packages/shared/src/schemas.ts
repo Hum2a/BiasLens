@@ -139,6 +139,25 @@ export const CheckWorthinessSchema = z.object({
   provenance: z.object({ version: z.string(), rule: z.string(), computedAt: z.string().optional() }),
 });
 
+export const ControversySchema = z.object({
+  version: z.string(),
+  direction: z.enum(["punching_up", "punching_down", "neutral", "mixed"]),
+  punchDirection: z.number().int().min(-100).max(100),
+  upHits: z.number().int().min(0),
+  downHits: z.number().int().min(0),
+  targets: z.object({ powerful: z.array(z.string()), vulnerable: z.array(z.string()) }),
+  controversyScore: z.number().min(0).max(100),
+  band: z.enum(["low", "medium", "high"]),
+  brandSafety: z.object({
+    level: z.enum(["green", "amber", "red", "blocked"]),
+    action: z.enum(["allow", "label_caution", "human_review", "exclude"]),
+    reasons: z.array(z.string()),
+  }),
+  reviewTrigger: z.object({ required: z.boolean(), reasons: z.array(z.string()) }),
+  hardBlock: z.boolean(),
+  provenance: z.object({ version: z.string(), rule: z.string() }),
+});
+
 export const ScoreObjectSchema = z.object({
   rubricVersion: z.string(),
   computedAt: z.string().datetime(),
@@ -187,6 +206,8 @@ export const ScoreObjectSchema = z.object({
   uncertainty: UncertaintySchema.optional(),
   /** Claim check-worthiness scoring with inspectable feature reasons (PRJ-5655). */
   checkWorthiness: CheckWorthinessSchema.optional(),
+  /** Controversy direction (punching up vs down), brand-safety ladder and review trigger (PRJ-5771). */
+  controversy: ControversySchema.optional(),
   /** Separated freshness for event, article update and meme angle (PRJ-5785). */
   freshnessBreakdown: z
     .object({
@@ -314,6 +335,58 @@ export const CorroborationSchema = z.object({
   provenance: z.object({ version: z.string(), rule: z.string() }),
 });
 
+export const FandomRelevanceSchema = z.object({
+  version: z.string(),
+  hasFandom: z.boolean(),
+  topFandom: z.string().nullable(),
+  score: z.number().min(0).max(100),
+  depth: z.object({
+    band: z.enum(["deep_cut", "surface", "none"]),
+    score: z.number().min(0).max(100),
+    deepHits: z.number().int().min(0),
+    surfaceHits: z.number().int().min(0),
+    evidence: z.array(z.object({ term: z.string(), kind: z.enum(["surface", "deep"]), field: z.enum(["headline", "excerpt"]), start: z.number().int().min(0), end: z.number().int().min(0) })),
+  }),
+  spoilers: z.object({ flagged: z.boolean(), terms: z.array(z.string()), canonSensitivity: z.enum(["high", "medium", "low"]) }),
+  communities: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      communitySize: z.number().int().min(0),
+      postingCadencePerHour: z.number().min(0),
+      score: z.number().min(0).max(100),
+      depthScore: z.number().min(0).max(100),
+      sizeScore: z.number().min(0).max(100),
+      cadenceFitScore: z.number().min(0).max(100),
+      evidence: z.array(z.object({ term: z.string(), kind: z.enum(["surface", "deep"]), field: z.enum(["headline", "excerpt"]), start: z.number().int().min(0), end: z.number().int().min(0) })),
+    }),
+  ),
+});
+export const NoveltySchema = z.object({
+  version: z.string(),
+  score: z.number().min(0).max(100),
+  rawCorpusNovelty: z.number().min(0).max(100),
+  maxSimilarity: z.number().min(0).max(1),
+  nearestHeadline: z.string().nullable(),
+  ageHours: z.number().min(0),
+  halfLifeHours: z.number().min(0),
+  decayFactor: z.number().min(0).max(1),
+  resurfaced: z.boolean(),
+  velocity: z.number().min(0).max(100),
+  band: z.enum(["novel", "moderate", "rehashed", "stale"]),
+  evidence: z.array(z.string()),
+  provenance: z.object({ version: z.string(), rule: z.string(), computedAt: z.string() }),
+});
+export const AngleNoveltySchema = z.object({
+  version: z.string(),
+  classification: z.enum(["new_angle", "rehashed", "duplicate", "insufficient_context"]),
+  score: z.number().min(0).max(100),
+  novelTerms: z.array(z.string()),
+  sharedTerms: z.array(z.string()),
+  nearest: z.object({ headline: z.string(), similarity: z.number().min(0).max(1) }).nullable(),
+  evidence: z.array(z.string()),
+  provenance: z.object({ version: z.string(), rule: z.string(), computedAt: z.string() }),
+});
 export const StorySchema = z.object({
   id: z.string().regex(/^st_[a-z0-9]+$/),
   sourceId: z.string().min(1),
@@ -480,6 +553,10 @@ export const StorySchema = z.object({
   appliedOverrides: z.array(AppliedOverrideSchema).optional(),
   /** Normalised numeric claims + vague quantifiers (PRJ-5653). */
   numericClaims: NumericClaimsSchema.optional(),
+  /** Fandom relevance: community size/cadence, deep-cut vs surface, spoiler/canon flags (PRJ-5802). */
+  fandom: FandomRelevanceSchema.optional(),
+  /** Corpus novelty score with per-category half-life decay + resurfacing (PRJ-5778). */
+  novelty: NoveltySchema.optional(),
 });
 export type Story = z.infer<typeof StorySchema>;
 
@@ -605,6 +682,8 @@ export const StoryClusterSchema = z.object({
   summaryVariants: SummaryVariantsSchema.optional(),
   /** Independent corroboration origins (ownership graph + syndication groups + copy detection) (PRJ-5664). */
   corroboration: CorroborationSchema.optional(),
+  /** New-angle vs rehashed classification for the cluster vs recent coverage (PRJ-5779). */
+  angleNovelty: AngleNoveltySchema.optional(),
   /** Satire/parody classification for the story (PRJ-5674). */
   satire: z
     .object({
@@ -913,6 +992,11 @@ export const MemeBriefSchema = z.object({
   checkWorthiness: CheckWorthinessSchema.optional(),
   /** Independent corroboration origins (PRJ-5664). */
   corroboration: CorroborationSchema.optional(),
+  /** Fandom relevance, corpus novelty, angle novelty and controversy direction (PRJ-5802/5778/5779/5771). */
+  fandom: FandomRelevanceSchema.optional(),
+  novelty: NoveltySchema.optional(),
+  angleNovelty: AngleNoveltySchema.optional(),
+  controversy: ControversySchema.optional(),
   /** Active editorial label overrides applied to this bundle (PRJ-5720). */
   appliedOverrides: z.array(AppliedOverrideSchema).optional(),
   /** Misinformation/uncertainty labels explained from actually fired signals (PRJ-5678). */

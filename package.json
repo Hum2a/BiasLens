@@ -23,6 +23,8 @@
     "cli": "tsx packages/cli/src/bin.ts",
     "synthetic:checks": "tsx scripts/synthetic-checks.ts",
     "check:bundle": "node scripts/check-bundle-size.mjs",
+    "check:licences": "node scripts/check-licences.mjs",
+    "licences:write": "node scripts/check-licences.mjs --write",
     "dev:web": "npm --workspace @biaslens/web run dev",
     "dev:api": "npm --workspace @biaslens/api run dev",
     "rotate:api-keys": "tsx scripts/rotate-api-keys.ts",

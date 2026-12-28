@@ -337,6 +337,10 @@ export class BiasLensService {
       numericConflicts: undefined,
       checkWorthiness: undefined,
       corroboration: undefined,
+      fandom: undefined,
+      novelty: undefined,
+      angleNovelty: undefined,
+      controversy: undefined,
     };
   }
 
@@ -382,6 +386,7 @@ export class BiasLensService {
         syndicationGroups: cluster.syndicationGroups ?? [],
         corroborationCredits: cluster.corroborationCredits ?? null,
         corroboration: cluster.corroboration ?? null,
+        angleNovelty: cluster.angleNovelty ?? null,
       };
     // Compact: trim scores/bias to the fields agents rank on (PRJ-5424 ~2k token budget for 10 items).
     return {
@@ -986,6 +991,10 @@ export class BiasLensService {
       numericClaims: brief.numericClaims ?? story.numericClaims ?? null,
       checkWorthiness: brief.checkWorthiness ?? story.scores?.checkWorthiness ?? null,
       corroboration: brief.corroboration ?? cluster.corroboration ?? null,
+      fandom: brief.fandom ?? story.fandom ?? null,
+      novelty: brief.novelty ?? story.novelty ?? null,
+      angleNovelty: brief.angleNovelty ?? cluster.angleNovelty ?? null,
+      controversy: brief.controversy ?? story.scores?.controversy ?? null,
       ...(mode === "full" ? { story: this.storyView(story, "full"), cluster: this.clusterView(cluster, "full") } : {}),
     };
   }
@@ -1616,6 +1625,10 @@ export class BiasLensService {
         numericClaims: story?.numericClaims ?? null,
         checkWorthiness: story?.scores?.checkWorthiness ?? null,
         corroboration: cluster.corroboration ?? null,
+        fandom: story?.fandom ?? null,
+        novelty: story?.novelty ?? null,
+        angleNovelty: cluster.angleNovelty ?? null,
+        controversy: story?.scores?.controversy ?? null,
         appliedOverrides: ovFeed.applied,
         confidence: cluster.confidence,
         bias: cluster.bias,
@@ -2569,6 +2582,12 @@ export class BiasLensService {
           lane,
           checkWorthiness,
           checkWorthinessReasons: story?.scores?.checkWorthiness?.reasons ?? [],
+          controversy: story?.scores?.controversy ?? null,
+          reviewReasons: [
+            ...(story?.scores?.controversy?.reviewTrigger?.reasons ?? []),
+            ...(risk >= 60 ? [`risk score ${risk} >= 60 review threshold`] : []),
+            ...(risk >= 85 ? [`risk score ${risk} >= 85 hard block`] : []),
+          ],
           sla: {
             version: slaVersion,
             lane,
@@ -2582,7 +2601,14 @@ export class BiasLensService {
           },
         };
       })
-      .filter((c) => c.risk >= 60 || c.lifecycle === "quarantined" || c.lifecycle === "takedown");
+      .filter(
+        (c) =>
+          c.risk >= 60 ||
+          c.lifecycle === "quarantined" ||
+          c.lifecycle === "takedown" ||
+          Boolean(c.controversy?.reviewTrigger?.required) ||
+          Boolean(c.controversy?.hardBlock),
+      );
     const escalationRank = (e: string) => (e === "breached" ? 0 : e === "warning" ? 1 : 2);
     const flaggedClusters = allItems.sort((a, b) => {
       const laneOrder = (a.lane === "breaking" ? 0 : 1) - (b.lane === "breaking" ? 0 : 1);

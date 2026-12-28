@@ -28,6 +28,9 @@
 | `fixtures/evals/check-worthiness-eval.json` | 12 claims (4 important, 8 noise) | Human-labelled important flag | Synthetic claims for top-decile check-worthiness evaluation; ≥75% important share in top 3 (PRJ-5655). |
 | `fixtures/evals/verdict-taxonomy-eval.json` | 10 status→category mappings | Expected taxonomy category per internal status/override | Labelled mapping fixture; each claim maps to exactly one verdict with evidence links (PRJ-5667). |
 | `fixtures/evals/reliability-eval.json` | 3 label types (17 reviewed items) | Dual/multi reviewer label ratings | Seeded dual-review dataset; Cohen/Fleiss kappa report + below-threshold guideline revision trigger (PRJ-5722). |
+| `fixtures/evals/fandom-eval.json` | 10 fandom cases | Expected top community, depth band (deep_cut/surface) and spoiler flag | Hand-labelled headlines against 8-community registry; exact classification + deep>surface score gates (PRJ-5802). |
+| `fixtures/evals/angle-novelty-eval.json` | 6 angle cases | Expected new_angle/rehashed/duplicate/insufficient_context against recent coverage | Hand-labelled synthetic coverage pairs; ≥90% exact classification gate (PRJ-5779). |
+| `fixtures/evals/controversy-eval.json` | 8 controversy ladder cases | Expected direction, action, hardBlock, reviewRequired | Hand-labelled cases against target/cue anchors and brand-safety ladder (PRJ-5771). |
 
 ## Labelling and adjudication process
 

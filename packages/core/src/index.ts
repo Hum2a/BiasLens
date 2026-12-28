@@ -31,3 +31,7 @@ export * from "./numericClaims";
 export * from "./checkWorthiness";
 export * from "./corroboration";
 export * from "./reliability";
+export * from "./fandomRelevance";
+export * from "./novelty";
+export * from "./angleNovelty";
+export * from "./controversy";

@@ -1,0 +1,42 @@
+{
+  "version": "angle-novelty-eval-v1",
+  "note": "New-angle vs rehashed vs duplicate classification against seeded recent coverage (PRJ-5779).",
+  "cases": [
+    {
+      "id": "an1",
+      "story": { "title": "Council approves new transport plan for city region", "excerpt": "Councillors approved the plan for the city region." },
+      "recentCoverage": [{ "title": "Council approves new transport plan for city region", "excerpt": "Councillors approved the plan for the city region." }],
+      "expected": "duplicate"
+    },
+    {
+      "id": "an2",
+      "story": { "title": "City region transport plan gets council approval", "excerpt": "The council approved the transport plan for the city region." },
+      "recentCoverage": [{ "title": "Council approves transport plan for city region", "excerpt": "Councillors approved the plan for the city region." }],
+      "expected": "rehashed"
+    },
+    {
+      "id": "an3",
+      "story": { "title": "City region transport plan includes £2 million cycle lanes and tram depot", "excerpt": "The plan adds cycle lanes and a tram depot." },
+      "recentCoverage": [{ "title": "Council approves transport plan for city region", "excerpt": "Councillors approved the plan for the city region." }],
+      "expected": "new_angle"
+    },
+    {
+      "id": "an4",
+      "story": { "title": "Storm warning issued for coastal counties", "excerpt": "Forecasters warn of high winds and flooding." },
+      "recentCoverage": [{ "title": "Council approves transport plan for city region", "excerpt": "Councillors approved the plan for the city region." }],
+      "expected": "new_angle"
+    },
+    {
+      "id": "an5",
+      "story": { "title": "Central bank holds interest rates steady", "excerpt": "Policymakers kept rates unchanged." },
+      "recentCoverage": [],
+      "expected": "insufficient_context"
+    },
+    {
+      "id": "an6",
+      "story": { "title": "Central bank holds interest rates steady", "excerpt": "Policymakers kept rates unchanged." },
+      "recentCoverage": [{ "title": "Central bank holds interest rates steady", "excerpt": "Policymakers kept rates unchanged." }],
+      "expected": "duplicate"
+    }
+  ]
+}

@@ -319,6 +319,10 @@ export function buildMemeBrief(opts: BriefOptions): BuiltBrief {
     ),
     checkWorthiness: story.scores?.checkWorthiness,
     corroboration: cluster.corroboration,
+    fandom: story.fandom,
+    novelty: story.novelty,
+    angleNovelty: cluster.angleNovelty,
+    controversy: story.scores?.controversy,
     suggestedFormats,
     risk: {
       level: riskLevel,
