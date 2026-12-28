@@ -23,6 +23,7 @@ import {
   type Story,
 } from "@biaslens/shared";
 import { clamp, round2, sha256Hex } from "./hash";
+import { computeEmotions } from "./emotions";
 
 export interface ScoreInput {
   title: string;
@@ -331,6 +332,7 @@ export function scoreStory(input: ScoreInput, now: Date = new Date()): ScoreObje
     freshness: { score: freshness.score, confidence: freshness.confidence, signals: [freshness.signal] },
     sensationalism: { score: derived.sensationalism, confidence: sensConfidence, signals: sensSignals },
     risk,
+    emotions: computeEmotions(input.title, input.excerpt, { factualUncertaintyHigh }),
   };
 }
 

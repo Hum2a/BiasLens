@@ -11,6 +11,14 @@ Create a webhook subscription with a key holding `subscriptions:write`: `POST /a
 
 Create a share link from the queue board or `POST /api/v1/queues/share` (bearer agent key) with `{ title, permission: "read_only"|"assignable", instructions, board, expiresInHours? }`; response includes `token` and `url` (`/?queue=<token>`). Read-only links (`GET /api/v1/queues/share/:token`) show packet/completion state only; assignable links accept `POST /api/v1/queues/share/:token/complete` with `{ clusterId, status: drafting|posted|dropped, postedUrl? (required for posted), dropReason? (required for dropped), actorName?, note? }`. Owner routes: `GET /api/v1/queues/shares`, `GET/POST /api/v1/queues/shares/:shareId[/revoke]`. Revoked → `410 QUEUE_SHARE_REVOKED`, expired → `410 QUEUE_SHARE_EXPIRED`, read-only completion → `403 SHARE_READ_ONLY`.
 
+## Story identity & deduplication keys (PRJ-5590)
+
+Stories expose `dedupeKeys { guid, url, titleDate }` alongside `guid`: `guid` is a source-scoped hash of `sourceId + normalised guid` (null if the feed has no guid), `url` hashes the canonical URL with tracking params stripped, and `titleDate` hashes the normalised title + UTC publish date. Story IDs prefer the source-scoped GUID over the URL so tracking/URL changes keep a stable ID; duplicates across feeds/publishers collapse to one canonical cluster member (`duplicateOf` pointer, dedupe reasons `url|guid|hash|title_date|near_duplicate`). Short headlines (<4 tokens) never collapse on title+date alone.
+
+## Dominant emotions (PRJ-5750)
+
+Every scored story includes `scores.emotions` with `dominant` (outrage|fear|joy|disgust|awe|schadenfreude|null), all six `scores` (0–100), `confidence`, `evidence` anchors, `rubricVersion: "emotions-v1"` and `cappedForUncertainty`. When factual-uncertainty risk flags are present (`defamation_legal`, `election_integrity`, `health_misinfo`, `prompt_injection`) emotion scores are capped at 50 and the flag is set. Text blobs expose `dominantEmotion`; feed items and `storyView` include `emotions`.
+
 ## Ranking presets version, changelog & rollback (PRJ-5811)
 
 `GET /api/v1/presets` returns `{ presetVersion, presets[], changelog[], rollback }`: live preset weights/thresholds, versioned `RANKING_CHANGELOG` entries with before/after changes, and the previous profile (`presets-v0` weights by preset) with rollback instructions (apply previous profile weights in the ranking panel or per-request `weights`). Cache-control + ETag/304 supported.

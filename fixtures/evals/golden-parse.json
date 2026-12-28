@@ -1,0 +1,436 @@
+{
+  "version": "golden-parse-v1",
+  "generator": "scripts/update-golden-fixtures.ts",
+  "note": "Recorded offline fixtures + golden parser outputs (no live network). Regenerate with npm run fixtures:update-golden and review diffs deliberately.",
+  "entries": [
+    {
+      "id": "rss-bbc-world",
+      "parser": "parseFeedXml",
+      "file": "rss/bbc-world.xml",
+      "baseUrl": "https://feeds.bbci.co.uk/news/world/rss.xml",
+      "itemCount": 8,
+      "items": [
+        {
+          "title": "Village elects cat as honorary mayor",
+          "url": "https://www.bbc.co.uk/news/world-cat-mayor",
+          "excerpt": "Residents of a small village have elected a cat as their honorary mayor in a ceremony watched by dozens.",
+          "publishedAt": "2026-12-28T10:00:00.000Z",
+          "updatedAt": null,
+          "guid": "bbc-cat-mayor-1",
+          "author": "Fixture Reporter",
+          "categories": [
+            "Weird"
+          ]
+        },
+        {
+          "title": "Chancellor unveils budget with tax changes for working families",
+          "url": "https://www.bbc.co.uk/news/uk-politics-budget-2026",
+          "excerpt": "The chancellor announced a package of tax relief for working families alongside changes to public spending.",
+          "publishedAt": "2026-12-28T09:00:00.000Z",
+          "updatedAt": null,
+          "guid": "bbc-budget-2",
+          "author": "Fixture Political Editor",
+          "categories": []
+        },
+        {
+          "title": "England win dramatic last-ball cricket final",
+          "url": "https://www.bbc.co.uk/sport/cricket/england-final-2026",
+          "excerpt": "England won the World Cup final off the last ball in a thrilling finish watched by a record crowd.",
+          "publishedAt": "2026-12-28T08:30:00.000Z",
+          "updatedAt": null,
+          "guid": "bbc-cricket-3",
+          "author": null,
+          "categories": [
+            "Sport"
+          ]
+        },
+        {
+          "title": "Scientists discover giant penguin fossil on remote island",
+          "url": "https://www.bbc.co.uk/news/science-giant-penguin-fossil",
+          "excerpt": "A fossil found on a remote island belongs to a giant penguin that stood as tall as a person.",
+          "publishedAt": "2026-12-28T11:00:00.000Z",
+          "updatedAt": null,
+          "guid": "bbc-penguin-4",
+          "author": null,
+          "categories": [
+            "Science"
+          ]
+        },
+        {
+          "title": "Graphic footage shows aftermath of factory explosion",
+          "url": "https://www.bbc.co.uk/news/factory-explosion-graphic",
+          "excerpt": "Graphic footage shows the aftermath of an explosion at a factory, with several people killed.",
+          "publishedAt": "2026-12-28T11:20:00.000Z",
+          "updatedAt": null,
+          "guid": "bbc-explosion-5",
+          "author": null,
+          "categories": []
+        },
+        {
+          "title": "Rail fares to rise again as commuters face another year of disruption",
+          "url": "https://www.bbc.co.uk/news/rail-fares-rise-2026",
+          "excerpt": "Rail fares will rise again in the new year, adding to the cost of the commute for millions of workers.",
+          "publishedAt": "2026-12-28T07:30:00.000Z",
+          "updatedAt": null,
+          "guid": "bbc-rail-6",
+          "author": null,
+          "categories": []
+        },
+        {
+          "title": "Anime studio confirms sequel season after record finale",
+          "url": "https://www.bbc.co.uk/news/anime-sequel-season",
+          "excerpt": "The studio behind the hit anime series confirmed a sequel season after a record-breaking finale.",
+          "publishedAt": "2026-12-28T11:40:00.000Z",
+          "updatedAt": null,
+          "guid": "bbc-anime-7",
+          "author": null,
+          "categories": [
+            "Entertainment"
+          ]
+        },
+        {
+          "title": "Dog rescued after swimming two miles to deliver cheese to owner",
+          "url": "https://www.bbc.co.uk/news/dog-cheese-swim",
+          "excerpt": "A dog was rescued by volunteers after it swam two miles across a lake carrying a packet of cheese to its owner.",
+          "publishedAt": "2026-12-28T09:30:00.000Z",
+          "updatedAt": null,
+          "guid": "bbc-dog-8",
+          "author": null,
+          "categories": [
+            "Weird"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rss-guardian-atom",
+      "parser": "parseFeedXml",
+      "file": "rss/guardian-atom.xml",
+      "baseUrl": "https://www.theguardian.com/world/rss",
+      "itemCount": 7,
+      "items": [
+        {
+          "title": "Cat takes office: village picks feline first citizen",
+          "url": "https://www.theguardian.com/world/2026/dec/28/cat-mayor-village",
+          "excerpt": "A small village has elected a cat as its honorary mayor, drawing crowds and a lot of fish.",
+          "publishedAt": "2026-12-28T10:20:00.000Z",
+          "updatedAt": null,
+          "guid": "tag:theguardian.com,2026-12-28:/world/2026/dec/28/cat-mayor-village",
+          "author": "Fixture Staff",
+          "categories": [
+            "World news"
+          ]
+        },
+        {
+          "title": "Millions face hardship as ministers slash benefits for the poorest",
+          "url": "https://www.theguardian.com/uk-news/2026/dec/28/budget-benefits-poorest",
+          "excerpt": "The chancellor's budget cuts support for low-income families while offering tax relief to working households.",
+          "publishedAt": "2026-12-28T09:15:00.000Z",
+          "updatedAt": null,
+          "guid": "tag:theguardian.com,2026-12-28:/uk-news/2026/dec/28/budget-benefits-poorest",
+          "author": null,
+          "categories": []
+        },
+        {
+          "title": "England seal cricket world title in final-ball thriller",
+          "url": "https://www.theguardian.com/sport/2026/dec/28/cricket-final-england",
+          "excerpt": "England won the World Cup final off the last ball in a dramatic finish that had fans on their feet.",
+          "publishedAt": "2026-12-28T08:45:00.000Z",
+          "updatedAt": null,
+          "guid": "tag:theguardian.com,2026-12-28:/sport/2026/dec/28/cricket-final-england",
+          "author": null,
+          "categories": [
+            "Sport"
+          ]
+        },
+        {
+          "title": "Remote island fossil reveals giant penguin that stood as tall as a person",
+          "url": "https://www.theguardian.com/science/2026/dec/28/giant-penguin-fossil",
+          "excerpt": "Scientists say a fossil found on a remote island belongs to a giant penguin that stood as tall as a person.",
+          "publishedAt": "2026-12-28T11:10:00.000Z",
+          "updatedAt": null,
+          "guid": "tag:theguardian.com,2026-12-28:/science/2026/dec/28/giant-penguin-fossil",
+          "author": null,
+          "categories": []
+        },
+        {
+          "title": "Rail fares to jump above inflation as commuters squeezed again",
+          "url": "https://www.theguardian.com/uk-news/2026/dec/28/rail-fares-rise",
+          "excerpt": "Rail fares will rise above inflation in the new year, squeezing commuters already facing higher bills.",
+          "publishedAt": "2026-12-28T07:45:00.000Z",
+          "updatedAt": null,
+          "guid": "tag:theguardian.com,2026-12-28:/uk-news/2026/dec/28/rail-fares-rise",
+          "author": null,
+          "categories": []
+        },
+        {
+          "title": "Anime studio announces sequel season after record finale",
+          "url": "https://www.theguardian.com/culture/2026/dec/28/anime-sequel-season",
+          "excerpt": "The studio behind the hit anime series has confirmed a sequel season following a record-breaking finale.",
+          "publishedAt": "2026-12-28T11:50:00.000Z",
+          "updatedAt": null,
+          "guid": "tag:theguardian.com,2026-12-28:/culture/2026/dec/28/anime-sequel-season",
+          "author": null,
+          "categories": [
+            "Culture"
+          ]
+        },
+        {
+          "title": "Tennis champion announces retirement after emotional final match",
+          "url": "https://www.theguardian.com/sport/2026/dec/28/tennis-ace-retires",
+          "excerpt": "The champion announced her retirement after an emotional final match in front of a home crowd.",
+          "publishedAt": "2026-12-28T10:50:00.000Z",
+          "updatedAt": null,
+          "guid": "tag:theguardian.com,2026-12-28:/sport/2026/dec/28/tennis-ace-retires",
+          "author": null,
+          "categories": [
+            "Sport"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rss-generic",
+      "parser": "parseFeedXml",
+      "file": "rss/generic-rss.xml",
+      "baseUrl": "https://news.example.org/rss",
+      "itemCount": 3,
+      "items": [
+        {
+          "title": "Regional council approves new cycle lanes for town centre",
+          "url": "https://news.example/regional/cycle-lanes",
+          "excerpt": "Councillors approved plans for protected cycle lanes and a new pedestrian crossing.",
+          "publishedAt": "2026-12-28T11:00:00.000Z",
+          "updatedAt": null,
+          "guid": "generic-1",
+          "author": null,
+          "categories": [
+            "Local"
+          ]
+        },
+        {
+          "title": "Scientists map deep-sea coral reef in record detail",
+          "url": "https://news.example/science/coral-reef-map",
+          "excerpt": "Researchers used autonomous submersibles to map a previously uncharted reef.",
+          "publishedAt": "2026-12-28T10:30:00.000Z",
+          "updatedAt": null,
+          "guid": "generic-2",
+          "author": null,
+          "categories": [
+            "Science"
+          ]
+        },
+        {
+          "title": "Championship leaders held to draw in dramatic late finish",
+          "url": "https://news.example/sport/championship-draw",
+          "excerpt": "A late equaliser denied the leaders victory in front of a capacity crowd.",
+          "publishedAt": "2026-12-28T10:00:00.000Z",
+          "updatedAt": null,
+          "guid": "generic-3",
+          "author": null,
+          "categories": [
+            "Sport"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rss-rdf",
+      "parser": "parseFeedXml",
+      "file": "rss/rdf.xml",
+      "baseUrl": "https://rdf.example.org/index.rdf",
+      "itemCount": 2,
+      "items": [
+        {
+          "title": "RDF wire: cat council votes on fish tax & naps",
+          "url": "https://legacy.example.org/story/cat-council",
+          "excerpt": "A legacy RSS 1.0 item with a short summary.",
+          "publishedAt": "2026-12-28T09:30:00.000Z",
+          "updatedAt": null,
+          "guid": null,
+          "author": "Wire Reporter",
+          "categories": [
+            "Politics",
+            "Pets"
+          ]
+        },
+        {
+          "title": "Harbour plan approved after long debate",
+          "url": "https://legacy.example.org/story/harbour-wrap",
+          "excerpt": "The council approved the harbour plan.",
+          "publishedAt": "2026-12-28T08:15:00.000Z",
+          "updatedAt": null,
+          "guid": null,
+          "author": null,
+          "categories": []
+        }
+      ]
+    },
+    {
+      "id": "jsonfeed",
+      "parser": "parseJsonFeed",
+      "file": "jsonfeed.json",
+      "baseUrl": "https://jsonfeed.example.org/feed.json",
+      "itemCount": 2,
+      "items": [
+        {
+          "title": "JSON Feed: town installs solar benches & free Wi-Fi",
+          "url": "https://jsonfeed.example.org/posts/1",
+          "excerpt": "The town installed solar benches with free Wi-Fi in the market square.",
+          "publishedAt": "2026-12-28T10:05:00.000Z",
+          "updatedAt": "2026-12-28T10:45:00.000Z",
+          "guid": "https://jsonfeed.example.org/posts/1",
+          "author": "JSON Reporter",
+          "categories": [
+            "Local",
+            "Tech"
+          ],
+          "language": "en"
+        },
+        {
+          "title": "Second item uses external_url",
+          "url": "https://external.example.org/story/2",
+          "excerpt": "Summary fallback when content_text is absent.",
+          "publishedAt": "2026-12-28T09:00:00.000Z",
+          "updatedAt": null,
+          "guid": "https://jsonfeed.example.org/posts/2",
+          "author": null,
+          "categories": [],
+          "language": "en-gb"
+        }
+      ]
+    },
+    {
+      "id": "news-sitemap",
+      "parser": "parseNewsSitemap",
+      "file": "news-sitemap.xml",
+      "baseUrl": "https://news.example.org/sitemap-news.xml",
+      "itemCount": 2,
+      "items": [
+        {
+          "title": "Cat mayor marks one year in office with fish tax veto",
+          "url": "https://news.example.org/2026/12/cat-mayor-anniversary",
+          "excerpt": null,
+          "publishedAt": "2026-12-28T11:00:00.000Z",
+          "updatedAt": null,
+          "guid": "https://news.example.org/2026/12/cat-mayor-anniversary",
+          "author": null,
+          "categories": [
+            "politics",
+            "local",
+            "weird"
+          ],
+          "language": "en"
+        },
+        {
+          "title": "Budget update & what it means for councils",
+          "url": "https://news.example.org/2026/12/budget-update",
+          "excerpt": null,
+          "publishedAt": "2026-12-28T10:00:00.000Z",
+          "updatedAt": null,
+          "guid": "https://news.example.org/2026/12/budget-update",
+          "author": null,
+          "categories": []
+        }
+      ]
+    },
+    {
+      "id": "gdelt",
+      "parser": "parseGdeltResponse",
+      "file": "gdelt.json",
+      "baseUrl": null,
+      "itemCount": 4,
+      "items": [
+        {
+          "title": "Local council cancels bin collection after seagull takeover",
+          "url": "https://regional-daily.test/news/council-bin-collection-seagull-takeover",
+          "excerpt": null,
+          "publishedAt": "2026-12-28T11:45:00.000Z",
+          "updatedAt": null,
+          "guid": "https://regional-daily.test/news/council-bin-collection-seagull-takeover",
+          "author": null,
+          "categories": [
+            "regional-daily.test"
+          ],
+          "language": "en"
+        },
+        {
+          "title": "Central bank holds interest rates as inflation slows",
+          "url": "https://finance-wire.test/markets/central-bank-holds-rates",
+          "excerpt": null,
+          "publishedAt": "2026-12-28T10:30:00.000Z",
+          "updatedAt": null,
+          "guid": "https://finance-wire.test/markets/central-bank-holds-rates",
+          "author": null,
+          "categories": [
+            "finance-wire.test"
+          ],
+          "language": "en"
+        },
+        {
+          "title": "Football club announces surprise signing of veteran striker",
+          "url": "https://sport-desk.test/football/club-signs-veteran-striker",
+          "excerpt": null,
+          "publishedAt": "2026-12-28T11:15:00.000Z",
+          "updatedAt": null,
+          "guid": "https://sport-desk.test/football/club-signs-veteran-striker",
+          "author": null,
+          "categories": [
+            "sport-desk.test"
+          ],
+          "language": "en"
+        },
+        {
+          "title": "Local council cancels bin collection after seagull takeover",
+          "url": "https://regional-daily.test/news/council-bin-collection-seagull-takeover",
+          "excerpt": null,
+          "publishedAt": "2026-12-28T11:45:00.000Z",
+          "updatedAt": null,
+          "guid": "https://regional-daily.test/news/council-bin-collection-seagull-takeover",
+          "author": null,
+          "categories": [
+            "regional-daily.test"
+          ],
+          "language": "en"
+        }
+      ]
+    },
+    {
+      "id": "guardian-api",
+      "parser": "parseGuardianResponse",
+      "file": "guardian-api.json",
+      "baseUrl": null,
+      "itemCount": 2,
+      "items": [
+        {
+          "title": "Village elects cat as honorary mayor",
+          "url": "https://www.theguardian.com/world/2026/dec/28/village-cat-mayor-api",
+          "excerpt": "Residents of a small village have elected a cat as their honorary mayor in a ceremony watched by dozens.",
+          "publishedAt": "2026-12-28T10:25:00.000Z",
+          "updatedAt": null,
+          "guid": "world/2026/dec/28/village-cat-mayor-api",
+          "author": "Fixture Staff",
+          "categories": [
+            "World news",
+            "News"
+          ],
+          "language": "en"
+        },
+        {
+          "title": "Central bank holds interest rates as inflation slows",
+          "url": "https://www.theguardian.com/business/2026/dec/28/central-bank-rates-hold",
+          "excerpt": "Policymakers kept interest rates unchanged as inflation slowed, but warned of risks ahead.",
+          "publishedAt": "2026-12-28T10:35:00.000Z",
+          "updatedAt": null,
+          "guid": "business/2026/dec/28/central-bank-rates-hold",
+          "author": "Fixture Economics Editor",
+          "categories": [
+            "Business",
+            "News"
+          ],
+          "language": "en"
+        }
+      ]
+    }
+  ]
+}

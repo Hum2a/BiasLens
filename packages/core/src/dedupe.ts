@@ -18,7 +18,33 @@ export interface DedupeOptions {
 export interface DedupeGroup {
   canonicalId: string;
   memberIds: string[];
-  reason: "url" | "hash" | "near_duplicate";
+  reason: "url" | "guid" | "hash" | "title_date" | "near_duplicate";
+}
+
+export interface DedupeKeys {
+  /** Stable source-scoped GUID key (hash of sourceId + normalised guid); null when the item has no guid. */
+  guid: string | null;
+  /** Hash of the canonical URL (tracking params stripped) — cross-feed URL key. */
+  url: string;
+  /** Hash of normalised title + publish date — cross-feed wire/syndication key. */
+  titleDate: string;
+}
+
+/** Derive stable deduplication keys from canonical fields (PRJ-5590). Deterministic across feeds and runs. */
+export function buildDedupeKeys(input: {
+  sourceId: string;
+  guid?: string | null;
+  canonicalUrl: string;
+  title: string;
+  publishedAt?: string | null;
+}): DedupeKeys {
+  const guidNorm = input.guid ? input.guid.trim().toLowerCase() : "";
+  const date = input.publishedAt ? input.publishedAt.slice(0, 10) : "";
+  return {
+    guid: guidNorm ? `g:${sha256Hex(`${input.sourceId}|${guidNorm}`).slice(0, 32)}` : null,
+    url: `u:${sha256Hex(input.canonicalUrl).slice(0, 32)}`,
+    titleDate: `t:${sha256Hex(`${normalizeText(input.title)}\n${date}`).slice(0, 32)}`,
+  };
 }
 
 export interface DedupeResult {
@@ -87,9 +113,11 @@ export function dedupeStories(input: Story[], opts: DedupeOptions = {}): DedupeR
   const byId = new Map(stories.map((s) => [s.id, s]));
   const uf = makeUnionFind(stories.map((s) => s.id));
 
-  // 1) canonical URL and content hash exact matches
+  // 1) canonical URL, stable GUID key, title+date key and content hash exact matches (PRJ-5590)
   const byUrl = new Map<string, string>();
   const byHash = new Map<string, string>();
+  const byGuid = new Map<string, string>();
+  const byTitleDate = new Map<string, string>();
   for (const s of stories) {
     const urlKey = s.canonicalUrl;
     const prevUrl = byUrl.get(urlKey);
@@ -98,6 +126,18 @@ export function dedupeStories(input: Story[], opts: DedupeOptions = {}): DedupeR
     const prevHash = byHash.get(s.contentHash);
     if (prevHash) uf.union(prevHash, s.id);
     else byHash.set(s.contentHash, s.id);
+    const keys = s.dedupeKeys ?? buildDedupeKeys(s);
+    if (keys.guid) {
+      const prevGuid = byGuid.get(keys.guid);
+      if (prevGuid) uf.union(prevGuid, s.id);
+      else byGuid.set(keys.guid, s.id);
+    }
+    // Title+date key only for sufficiently specific headlines (>=4 tokens) to avoid generic-title collisions.
+    if (tokenize(normalizeText(s.title)).length >= 4) {
+      const prevTitle = byTitleDate.get(keys.titleDate);
+      if (prevTitle) uf.union(prevTitle, s.id);
+      else byTitleDate.set(keys.titleDate, s.id);
+    }
   }
 
   // 2) near duplicates via SimHash + Jaccard + time window
@@ -138,7 +178,23 @@ export function dedupeStories(input: Story[], opts: DedupeOptions = {}): DedupeR
     }
     let reason: DedupeGroup["reason"] = "near_duplicate";
     if (members.some((m) => m.id !== canonical.id && m.canonicalUrl === canonical.canonicalUrl)) reason = "url";
+    else if (
+      members.some((m) => {
+        const k = m.dedupeKeys ?? buildDedupeKeys(m);
+        const ck = canonical.dedupeKeys ?? buildDedupeKeys(canonical);
+        return m.id !== canonical.id && k.guid !== null && k.guid === ck.guid;
+      })
+    )
+      reason = "guid";
     else if (members.some((m) => m.id !== canonical.id && m.contentHash === canonical.contentHash)) reason = "hash";
+    else if (
+      members.some((m) => {
+        const k = m.dedupeKeys ?? buildDedupeKeys(m);
+        const ck = canonical.dedupeKeys ?? buildDedupeKeys(canonical);
+        return m.id !== canonical.id && k.titleDate === ck.titleDate;
+      })
+    )
+      reason = "title_date";
     groups.push({ canonicalId: canonical.id, memberIds: members.map((m) => m.id), reason });
   }
   // Ensure canonical ids exist

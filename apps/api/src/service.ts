@@ -214,6 +214,7 @@ export class BiasLensService {
       firstSeenAt: story.firstSeenAt ?? story.fetchedAt,
       lastSeenAt: story.lastSeenAt ?? story.fetchedAt,
       provenance: story.provenance ?? null,
+      emotions: story.scores?.emotions ?? null,
       topics: story.topics,
       lifecycle: story.lifecycle,
     };
@@ -513,6 +514,7 @@ export class BiasLensService {
             fetchedAt: story.fetchedAt,
             lifecycle: story.lifecycle,
             attribution: story.rights?.attributionText ?? this.sourceName(story.sourceId),
+            dominantEmotion: story.scores?.emotions?.dominant ?? null,
             scores: story.scores
               ? {
                   bias: story.scores.bias.score,
@@ -1290,6 +1292,7 @@ export class BiasLensService {
         statusSince: cluster.statusSince ?? null,
         statusSignals: cluster.statusSignals ?? null,
         languageLowConfidence: story?.languageLowConfidence ?? false,
+        emotions: story?.scores?.emotions ?? null,
         summary: cluster.summary,
         confidence: cluster.confidence,
         bias: cluster.bias,

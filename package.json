@@ -11,6 +11,8 @@
   ],
   "scripts": {
     "validate:schemas": "node scripts/validate-schemas.mjs",
+    "fixtures:update-golden": "tsx scripts/update-golden-fixtures.ts",
+    "check:changelog": "node scripts/check-changelog.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present && npm run validate:schemas",
     "build": "npm run build --workspaces --if-present",

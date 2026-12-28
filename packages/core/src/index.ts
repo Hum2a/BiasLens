@@ -9,3 +9,4 @@ export * from "./brief";
 export * from "./pipeline";
 export * from "./evals";
 export * from "./language";
+export * from "./emotions";
