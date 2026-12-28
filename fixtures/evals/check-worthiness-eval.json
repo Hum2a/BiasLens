@@ -1,0 +1,18 @@
+{
+  "version": "check-worthiness-eval-v1",
+  "note": "Claims labelled important vs noise for top-decile check-worthiness evaluation (PRJ-5655).",
+  "cases": [
+    { "id": "cw1", "title": "Miracle cure cures cancer? Experts warn as viral posts claim unproven treatment", "excerpt": "Posts claim a miracle cure cures cancer as doctors warn of harm.", "riskFlags": ["health_misinfo"], "virality": 80, "topics": ["health"], "important": true },
+    { "id": "cw2", "title": "Election result challenged as officials probe alleged vote fraud claims", "excerpt": "Officials are investigating alleged vote fraud after the election result was challenged.", "riskFlags": ["election_integrity"], "virality": 70, "topics": ["politics"], "important": true },
+    { "id": "cw3", "title": "Council budget rises £45 million as council tax increases 4.5%", "excerpt": "The council budget sets out £45 million in spending and a 4.5% council tax increase.", "riskFlags": [], "virality": 55, "topics": ["politics"], "important": true },
+    { "id": "cw4", "title": "Hospital waiting times rise 18% as NHS trust reports 2,000 extra patients", "excerpt": "NHS figures show hospital waiting times rose 18% with 2,000 extra patients.", "riskFlags": [], "virality": 60, "topics": ["health"], "important": true },
+    { "id": "cw5", "title": "Village elects cat as honorary mayor after escaped goat steals show", "excerpt": "Residents smiled as the cat took office.", "riskFlags": [], "virality": 30, "topics": ["weird"], "important": false },
+    { "id": "cw6", "title": "Premier League match ends in dramatic draw", "excerpt": "The football match finished level after a late goal.", "riskFlags": [], "virality": 35, "topics": ["sport"], "important": false },
+    { "id": "cw7", "title": "Film festival announces annual lineup of new movies", "excerpt": "Actors and directors will attend the festival.", "riskFlags": [], "virality": 25, "topics": ["culture"], "important": false },
+    { "id": "cw8", "title": "Weather forecast shows mild Tuesday with light cloud", "excerpt": "Forecasters expect gentle winds and dry spells.", "riskFlags": [], "virality": 20, "topics": ["general"], "important": false },
+    { "id": "cw9", "title": "Library extends opening hours on Thursdays", "excerpt": "The library will stay open later on Thursdays.", "riskFlags": [], "virality": 15, "topics": ["general"], "important": false },
+    { "id": "cw10", "title": "New park bench installed in town centre", "excerpt": "The bench was installed near the fountain.", "riskFlags": [], "virality": 10, "topics": ["general"], "important": false },
+    { "id": "cw11", "title": "Singer announces album tour dates for next spring", "excerpt": "The band will play arenas across the country.", "riskFlags": [], "virality": 30, "topics": ["culture"], "important": false },
+    { "id": "cw12", "title": "Road resurfacing works scheduled for next month", "excerpt": "Workers will repair the street surface next month.", "riskFlags": [], "virality": 20, "topics": ["general"], "important": false }
+  ]
+}

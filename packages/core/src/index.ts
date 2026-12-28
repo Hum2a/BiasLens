@@ -27,3 +27,7 @@ export * from "./uncertainty";
 export * from "./ukCalendar";
 export * from "./personas";
 export * from "./overrides";
+export * from "./numericClaims";
+export * from "./checkWorthiness";
+export * from "./corroboration";
+export * from "./reliability";

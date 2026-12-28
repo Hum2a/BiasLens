@@ -1,12 +1,23 @@
 /** Token-bounded evidence pack per claim for MCP agents (PRJ-5668). */
-import type { Story, StoryCluster } from "@biaslens/shared";
+import { verdictTaxonomyAnnotation, type Story, type StoryCluster } from "@biaslens/shared";
 import { explainStoryLabels } from "./labels";
+import { buildIndependentCorroboration, type CorroborationOrigin } from "./corroboration";
 
 export const EVIDENCE_PACK_VERSION = "evidence-pack-v1";
 export const VERDICT_VERSION = "verdict-v1";
 export const EVIDENCE_PACK_TOKEN_BUDGET = 1200;
 
-export type VerdictStatus = "corroborated" | "single_source" | "unverified" | "disputed" | "corrected" | "retracted" | "satire";
+export type VerdictStatus =
+  | "corroborated"
+  | "supported"
+  | "single_source"
+  | "unverified"
+  | "disputed"
+  | "false"
+  | "missing_context"
+  | "corrected"
+  | "retracted"
+  | "satire";
 
 export interface EvidencePackCorrection {
   sourceId: string;
@@ -29,6 +40,18 @@ export interface EvidencePack {
     confidence: number;
     rationale: string;
     provenance: { version: string; rule: string; inputs: Record<string, unknown>; computedAt: string };
+    /** Verdict taxonomy annotation (supported/disputed/false/unverified/missing_context + criteria/re-review) PRJ-5667. */
+    taxonomy: {
+      version: string;
+      category: string;
+      label: string;
+      displayWording: string;
+      criteria: string;
+      requiredEvidence: string[];
+      reReviewAfterDays: number | null;
+      reviewDueAt: string | null;
+      firstClass: boolean;
+    };
   };
   factCheckLinks: { source: string; url: string | null; type: string; severity: string; note: string; publishedAt?: string }[];
   primaryEvidence: {
@@ -48,6 +71,8 @@ export interface EvidencePack {
     credits: number;
     sourceIds: string[];
     origins: { sourceId: string; sourceName: string; url: string; headline: string; publishedAt: string | null }[];
+    independentOriginCount: number;
+    independentOrigins: CorroborationOrigin[];
     syndicationGroups: {
       groupId: string;
       originAgency: string | null;
@@ -88,10 +113,8 @@ export function buildEvidencePack(input: {
   const factualMembers = members.filter((m) => !m.satire?.isSatire);
   const distinctSourceIds = [...new Set(factualMembers.map((m) => m.sourceId))];
   const syndicationGroups = input.cluster.syndicationGroups ?? [];
-  const sourceToGroup = new Map<string, string>();
-  for (const g of syndicationGroups) for (const sid of g.memberSourceIds) sourceToGroup.set(sid, g.groupId);
-  const corroborationTokens = new Set(distinctSourceIds.map((sid) => sourceToGroup.get(sid) ?? `src:${sid}`));
-  const corroborationCredits = input.story.satire?.isSatire ? 0 : corroborationTokens.size;
+  const independent = buildIndependentCorroboration(factualMembers, syndicationGroups, { sourceNameBySource: input.sourceNameBySource });
+  const corroborationCredits = input.story.satire?.isSatire ? 0 : independent.independentOriginCount;
   const corrections = input.corrections ?? [];
   const storyFlags = input.story.scores?.risk.flags ?? [];
   const riskTypes = [...new Set(storyFlags.map((f) => f.type))];
@@ -127,17 +150,21 @@ export function buildEvidencePack(input: {
     rationale = `Uncertainty flags fired (${uncertaintyFlags.join(", ")})${terms.length ? ` on terms: ${terms.slice(0, 4).join(", ")}` : ""}; treat claims as disputed until primary evidence confirms them.`;
   } else if (corroborationCredits <= 1) {
     status = "unverified";
-    label = corroborationCredits === 0 ? "Single-source / unverified" : "Single-source / unverified";
+    label = "Single-source / unverified";
     confidence = 0.7;
-    rationale =
-      distinctSourceIds.length > 1
-        ? `Syndicated wire copy: ${distinctSourceIds.length} outlets share one syndication group (${corroborationCredits} factual credit); no independent corroboration yet.`
-        : `Single-source story: only ${distinctSourceIds.length} factual source (${src(distinctSourceIds[0] ?? input.story.sourceId)}) covers it; no independent corroboration yet.`;
+    const syndicatedOrigin = independent.origins.some((o) => o.kind === "syndication_group");
+    if (distinctSourceIds.length > 1 && syndicatedOrigin) {
+      rationale = `Syndicated wire copy: ${distinctSourceIds.length} outlets share one independent origin (${corroborationCredits} credit); no independent corroboration yet.`;
+    } else if (distinctSourceIds.length > 1) {
+      rationale = `Single-origin coverage: ${distinctSourceIds.length} outlets belong to one ownership/copy origin (${independent.origins[0]?.ownerGroup ?? "shared owner"}; ${corroborationCredits} credit); no independent corroboration yet.`;
+    } else {
+      rationale = `Single-source story: only ${distinctSourceIds.length} factual source (${src(distinctSourceIds[0] ?? input.story.sourceId)}) covers it; no independent corroboration yet.`;
+    }
   } else {
     status = "corroborated";
     label = "Corroborated";
     confidence = Math.min(0.95, Math.round((0.55 + 0.1 * corroborationCredits) * 100) / 100);
-    rationale = `${corroborationCredits} independent corroboration credit(s) from ${distinctSourceIds.length} factual source(s): ${distinctSourceIds.map(src).join(", ")}.`;
+    rationale = `${corroborationCredits} independent origin(s) from ${distinctSourceIds.length} factual source(s): ${independent.origins.map((o) => o.sourceNames.join(" + ")).join("; ")}.`;
   }
   const verdict = {
     status,
@@ -146,10 +173,12 @@ export function buildEvidencePack(input: {
     rationale,
     provenance: {
       version: VERDICT_VERSION,
-      rule: "satire exclusion > retraction > correction > uncertainty risk flags > factual corroboration credits (syndication groups count once) > corroboration",
+      rule: "satire exclusion > retraction > correction > uncertainty risk flags > independent origin corroboration (ownership graph + syndication + copy detection) > corroboration",
       inputs: {
         distinctSources: distinctSourceIds.length,
         corroborationCredits,
+        independentOriginCount: independent.independentOriginCount,
+        origins: independent.origins.map((o) => ({ kind: o.kind, sources: o.sourceNames })),
         syndicationGroups: syndicationGroups.length,
         satire: Boolean(input.story.satire?.isSatire),
         riskFlags: uncertaintyFlags,
@@ -157,6 +186,7 @@ export function buildEvidencePack(input: {
       },
       computedAt: nowIso,
     },
+    taxonomy: verdictTaxonomyAnnotation(status, nowIso),
   };
 
   const factCheckLinks = corrections.map((c) => ({
@@ -233,7 +263,9 @@ export function buildEvidencePack(input: {
         credits: corroborationCredits,
         sourceIds: distinctSourceIds,
         origins: origins.slice(0, opts.originLimit),
-        syndicationGroups: syndicationGroups.slice(0, 4),
+        independentOriginCount: independent.independentOriginCount,
+        independentOrigins: independent.origins.slice(0, opts.originLimit),
+        syndicationGroups: syndicationGroups.slice(0, opts.originLimit),
         totalMembers: members.length,
       },
       stanceSplit,
@@ -255,6 +287,8 @@ export function buildEvidencePack(input: {
     { evidenceLimit: 4, excerptCap: 140, originLimit: 4, noteLimit: 4, truncated: true },
     { evidenceLimit: 3, excerptCap: 100, originLimit: 3, noteLimit: 3, truncated: true },
     { evidenceLimit: 2, excerptCap: 80, originLimit: 2, noteLimit: 2, truncated: true },
+    { evidenceLimit: 1, excerptCap: 60, originLimit: 1, noteLimit: 1, truncated: true },
+    { evidenceLimit: 1, excerptCap: 40, originLimit: 1, noteLimit: 0, truncated: true },
   ];
   let pack = buildPack(steps[0]);
   for (let i = 1; i < steps.length && pack.meta.estimatedTokens > budget; i++) pack = buildPack(steps[i]);

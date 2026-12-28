@@ -15,6 +15,7 @@ import { computeUkRelevance } from "./ukRelevance";
 import { computeLeanAxes } from "./leanAxes";
 import { buildSummaryVariants } from "./variants";
 import { buildClusterBullets } from "./bullets";
+import { findNumericConflicts } from "./numericClaims";
 
 export interface BriefOptions {
   story: Story;
@@ -310,6 +311,14 @@ export function buildMemeBrief(opts: BriefOptions): BuiltBrief {
     personas: story.personas,
     uncertainty: story.scores?.uncertainty,
     appliedOverrides: story.appliedOverrides,
+    numericClaims: story.numericClaims,
+    numericConflicts: findNumericConflicts(
+      opts.members
+        .filter((m) => m.numericClaims?.claims?.length)
+        .map((m) => ({ storyId: m.id, sourceId: m.sourceId, sourceName: opts.sourceNameBySource?.[m.sourceId] ?? m.sourceId, claims: m.numericClaims!.claims })),
+    ),
+    checkWorthiness: story.scores?.checkWorthiness,
+    corroboration: cluster.corroboration,
     suggestedFormats,
     risk: {
       level: riskLevel,

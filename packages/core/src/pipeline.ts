@@ -22,6 +22,8 @@ import { detectSatire } from "./satire";
 import { detectSyndication, buildSyndicationGroups, computeCorroborationCredits } from "./syndication";
 import { identifyUkCalendarHooks } from "./ukCalendar";
 import { computePersonas } from "./personas";
+import { extractNumericClaims } from "./numericClaims";
+import { buildIndependentCorroboration } from "./corroboration";
 
 export interface PipelineItem {
   item: FeedItem;
@@ -94,6 +96,8 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
   // UK calendar hooks (PRJ-5796) and relatability personas + absurdity subscale (PRJ-5758).
   const ukCalendarHooks = identifyUkCalendarHooks(title, excerpt);
   const personas = computePersonas(title, excerpt);
+  // Numeric claim normalisation with original spans + vague quantifiers (PRJ-5653).
+  const numericClaims = extractNumericClaims(title, excerpt);
   // Satire/parody classification (PRJ-5674) and syndication/wire-copy attribution (PRJ-5619).
   const satire = detectSatire({
     title,
@@ -163,6 +167,7 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
     syndication,
     ukCalendarHooks,
     personas,
+    numericClaims,
     topics,
     topicLabels: { version: topicClass.version, labels: topicClass.labels },
     sentiment,
@@ -262,6 +267,8 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
     const corr = computeCorroborationCredits(related, groupsForCluster);
     cluster.syndicationGroups = groupsForCluster;
     cluster.corroborationCredits = corr.credits;
+    // Independent corroboration over ownership graph + syndication groups + near-identical copy detection (PRJ-5664).
+    cluster.corroboration = buildIndependentCorroboration(related, groupsForCluster, { sourceNameBySource });
   }
   return { stories, clusters, duplicateGroups: groups, normalizationRejected: rejected };
 }

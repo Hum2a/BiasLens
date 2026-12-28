@@ -25,6 +25,7 @@ import {
   OVERRIDE_TARGET_TYPES,
   OVERRIDES_VERSION,
   MERGE_VERSION,
+  verdictTaxonomyAnnotation,
   pairKeyFor,
   type OverrideTargetType,
   type LabelOverrideRecord,
@@ -56,6 +57,8 @@ import {
   applyOverrides,
   expireOverrides,
   verdictOverrideFor,
+  computeReliabilityReport,
+  RELIABILITY_SAMPLE_DATASET,
 } from "@biaslens/core";
 import { buildSourceMaps, validateRegistry } from "@biaslens/ingestion";
 import { sha256Hex, idFromHash } from "@biaslens/core";
@@ -330,6 +333,10 @@ export class BiasLensService {
       ukCalendarHooks: undefined,
       personas: undefined,
       uncertainty: undefined,
+      numericClaims: undefined,
+      numericConflicts: undefined,
+      checkWorthiness: undefined,
+      corroboration: undefined,
     };
   }
 
@@ -374,6 +381,7 @@ export class BiasLensService {
         sourceRoles: cluster.sourceRoles ?? [],
         syndicationGroups: cluster.syndicationGroups ?? [],
         corroborationCredits: cluster.corroborationCredits ?? null,
+        corroboration: cluster.corroboration ?? null,
       };
     // Compact: trim scores/bias to the fields agents rank on (PRJ-5424 ~2k token budget for 10 items).
     return {
@@ -975,6 +983,9 @@ export class BiasLensService {
         summary: cluster.summaryStale ? null : (cluster.summary ?? null),
       },
       appliedOverrides: ovBrief.applied,
+      numericClaims: brief.numericClaims ?? story.numericClaims ?? null,
+      checkWorthiness: brief.checkWorthiness ?? story.scores?.checkWorthiness ?? null,
+      corroboration: brief.corroboration ?? cluster.corroboration ?? null,
       ...(mode === "full" ? { story: this.storyView(story, "full"), cluster: this.clusterView(cluster, "full") } : {}),
     };
   }
@@ -1602,6 +1613,9 @@ export class BiasLensService {
         ukCalendarHooks: story?.ukCalendarHooks ?? null,
         personas: story?.personas ?? null,
         uncertainty: (item as { uncertainty?: unknown }).uncertainty ?? null,
+        numericClaims: story?.numericClaims ?? null,
+        checkWorthiness: story?.scores?.checkWorthiness ?? null,
+        corroboration: cluster.corroboration ?? null,
         appliedOverrides: ovFeed.applied,
         confidence: cluster.confidence,
         bias: cluster.bias,
@@ -1989,7 +2003,7 @@ export class BiasLensService {
     const verdictOv = verdictOverrideFor(story, cluster, records, this.now());
     if (verdictOv) {
       const raw = verdictOv.value;
-      const allowed = ["corroborated", "single_source", "unverified", "disputed", "corrected", "retracted", "satire"];
+      const allowed = ["corroborated", "supported", "single_source", "unverified", "disputed", "false", "missing_context", "corrected", "retracted", "satire"];
       const status = typeof raw === "string" && allowed.includes(raw) ? (raw as typeof pack.verdict.status) : typeof (raw as { status?: unknown })?.status === "string" && allowed.includes(String((raw as { status: string }).status)) ? (String((raw as { status: string }).status) as typeof pack.verdict.status) : pack.verdict.status;
       const label = typeof raw === "string" ? `Editorial override: ${raw}` : typeof (raw as { label?: unknown })?.label === "string" ? String((raw as { label: string }).label) : `Editorial override: ${status}`;
       const rationale = typeof (raw as { rationale?: unknown })?.rationale === "string" ? String((raw as { rationale: string }).rationale) : `Editorial override by ${verdictOv.author}: ${verdictOv.reason}`;
@@ -1999,10 +2013,17 @@ export class BiasLensService {
         confidence: 0.9,
         rationale,
         provenance: { ...pack.verdict.provenance, rule: `${pack.verdict.provenance.rule}; editorial override applied (${verdictOv.overrideId})`, inputs: { ...pack.verdict.provenance.inputs, overrideId: verdictOv.overrideId } },
+        taxonomy: verdictTaxonomyAnnotation(status, this.now().toISOString()),
       };
       applied = [...applied, verdictOv];
     }
     return { ...pack, appliedOverrides: applied };
+  }
+
+  /** Inter-rater reliability report per label type (admin; PRJ-5722). */
+  async reliabilityReport(auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    return computeReliabilityReport(RELIABILITY_SAMPLE_DATASET, { generatedAt: this.now().toISOString() });
   }
 
   // ---------- Editorial label overrides (PRJ-5720) ----------
@@ -2050,7 +2071,7 @@ export class BiasLensService {
       if (typeof value !== "string" || !value.trim()) throw new ApiError(400, "VALIDATION_ERROR", `${targetType} override value must be a non-empty string`);
       value = value.trim();
     } else if (targetType === "verdict") {
-      const allowed = ["corroborated", "single_source", "unverified", "disputed", "corrected", "retracted", "satire"];
+      const allowed = ["corroborated", "supported", "single_source", "unverified", "disputed", "false", "missing_context", "corrected", "retracted", "satire"];
       if (typeof value !== "string" && (typeof value !== "object" || value === null)) throw new ApiError(400, "VALIDATION_ERROR", "verdict override value must be a status string or object");
       if (typeof value === "string" && !allowed.includes(value)) throw new ApiError(400, "VALIDATION_ERROR", `verdict status must be one of ${allowed.join(", ")}`);
       if (typeof value === "string") value = { status: value };
@@ -2532,7 +2553,8 @@ export class BiasLensService {
         const remainingMinutes = Math.round(((dueMs - nowMs) / 60000) * 100) / 100;
         const overdue = remainingMinutes < 0;
         const escalation = overdue ? "breached" : remainingMinutes <= targetMinutes * 0.25 ? "warning" : "ok";
-        const checkWorthiness = Math.min(100, Math.round(risk * 0.5 + virality * 0.35 + Math.min(15, flags.length * 5)));
+        const checkWorthiness =
+          story?.scores?.checkWorthiness?.score ?? Math.min(100, Math.round(risk * 0.5 + virality * 0.35 + Math.min(15, flags.length * 5)));
         return {
           clusterId: c.id,
           storyId: c.representativeArticleId,
@@ -2546,6 +2568,7 @@ export class BiasLensService {
           lastSeenAt: c.lastSeenAt,
           lane,
           checkWorthiness,
+          checkWorthinessReasons: story?.scores?.checkWorthiness?.reasons ?? [],
           sla: {
             version: slaVersion,
             lane,

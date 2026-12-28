@@ -123,6 +123,22 @@ export const UncertaintySchema = z.object({
 });
 export type ScoreInterval = z.infer<typeof IntervalSchema>;
 
+export const CheckWorthinessSchema = z.object({
+  version: z.string(),
+  score: z.number().min(0).max(100),
+  band: z.enum(["high", "medium", "low"]),
+  reasons: z.array(
+    z.object({
+      feature: z.enum(["checkability", "potential_harm", "novelty", "public_interest", "virality"]),
+      value: z.number().min(0).max(100),
+      weight: z.number().min(0).max(1),
+      contribution: z.number(),
+      evidence: z.array(z.string()),
+    }),
+  ),
+  provenance: z.object({ version: z.string(), rule: z.string(), computedAt: z.string().optional() }),
+});
+
 export const ScoreObjectSchema = z.object({
   rubricVersion: z.string(),
   computedAt: z.string().datetime(),
@@ -169,6 +185,8 @@ export const ScoreObjectSchema = z.object({
     .optional(),
   /** Confidence intervals and uncertainty (PRJ-5733). */
   uncertainty: UncertaintySchema.optional(),
+  /** Claim check-worthiness scoring with inspectable feature reasons (PRJ-5655). */
+  checkWorthiness: CheckWorthinessSchema.optional(),
   /** Separated freshness for event, article update and meme angle (PRJ-5785). */
   freshnessBreakdown: z
     .object({
@@ -247,6 +265,53 @@ export const AppliedOverrideSchema = z.object({
   author: z.string(),
   createdAt: z.string().datetime(),
   expiresAt: z.string().datetime().nullable(),
+});
+
+export const NumericClaimSchema = z.object({
+  kind: z.enum(["money", "percentage", "date", "quantity", "range", "number"]),
+  raw: z.string(),
+  field: z.enum(["headline", "excerpt"]),
+  start: z.number().int().min(0),
+  end: z.number().int().min(0),
+  canonical: z.string(),
+  value: z.number().optional(),
+  min: z.number().optional(),
+  max: z.number().optional(),
+  unit: z.string().optional(),
+  currency: z.string().optional(),
+});
+export const NumericClaimsSchema = z.object({
+  version: z.string(),
+  claims: z.array(NumericClaimSchema),
+  vague: z.array(z.object({ term: z.string(), field: z.enum(["headline", "excerpt"]), start: z.number().int().min(0), end: z.number().int().min(0) })),
+  count: z.number().int().min(0),
+});
+export const NumericConflictSchema = z.object({
+  version: z.string(),
+  conflicts: z.array(
+    z.object({
+      key: z.string(),
+      values: z.array(z.object({ storyId: z.string(), sourceId: z.string(), sourceName: z.string().optional(), raw: z.string(), value: z.number() })),
+    }),
+  ),
+});
+export const CorroborationSchema = z.object({
+  version: z.string(),
+  independentOriginCount: z.number().int().min(0),
+  distinctSources: z.number().int().min(0),
+  origins: z.array(
+    z.object({
+      originId: z.string(),
+      kind: z.enum(["syndication_group", "owner_group", "outlet"]),
+      ownerGroup: z.string(),
+      sourceIds: z.array(z.string()),
+      sourceNames: z.array(z.string()),
+      attribution: z.string().optional(),
+      storyIds: z.array(z.string()),
+      confidence: z.number().min(0).max(1),
+    }),
+  ),
+  provenance: z.object({ version: z.string(), rule: z.string() }),
 });
 
 export const StorySchema = z.object({
@@ -413,6 +478,8 @@ export const StorySchema = z.object({
   personas: RelatablePersonasSchema.optional(),
   /** Active editorial label overrides applied to this story (PRJ-5720). */
   appliedOverrides: z.array(AppliedOverrideSchema).optional(),
+  /** Normalised numeric claims + vague quantifiers (PRJ-5653). */
+  numericClaims: NumericClaimsSchema.optional(),
 });
 export type Story = z.infer<typeof StorySchema>;
 
@@ -536,6 +603,8 @@ export const StoryClusterSchema = z.object({
   bulletsStaleSince: z.string().datetime().nullable().optional(),
   /** Grounded summary variants for meme agents (PRJ-5647). */
   summaryVariants: SummaryVariantsSchema.optional(),
+  /** Independent corroboration origins (ownership graph + syndication groups + copy detection) (PRJ-5664). */
+  corroboration: CorroborationSchema.optional(),
   /** Satire/parody classification for the story (PRJ-5674). */
   satire: z
     .object({
@@ -837,6 +906,13 @@ export const MemeBriefSchema = z.object({
   personas: RelatablePersonasSchema.optional(),
   /** Confidence intervals for the bundle scores (PRJ-5733). */
   uncertainty: UncertaintySchema.optional(),
+  /** Normalised numeric claims + cross-source conflicts (PRJ-5653). */
+  numericClaims: NumericClaimsSchema.optional(),
+  numericConflicts: NumericConflictSchema.optional(),
+  /** Claim check-worthiness (PRJ-5655). */
+  checkWorthiness: CheckWorthinessSchema.optional(),
+  /** Independent corroboration origins (PRJ-5664). */
+  corroboration: CorroborationSchema.optional(),
   /** Active editorial label overrides applied to this bundle (PRJ-5720). */
   appliedOverrides: z.array(AppliedOverrideSchema).optional(),
   /** Misinformation/uncertainty labels explained from actually fired signals (PRJ-5678). */

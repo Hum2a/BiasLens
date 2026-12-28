@@ -1,0 +1,16 @@
+{
+  "version": "verdict-taxonomy-eval-v1",
+  "note": "Labelled scenarios mapping internal evidence-pack statuses/overrides to exactly one taxonomy verdict category (PRJ-5667).",
+  "cases": [
+    { "id": "vt1", "status": "corroborated", "expectedCategory": "supported" },
+    { "id": "vt2", "status": "supported", "expectedCategory": "supported" },
+    { "id": "vt3", "status": "disputed", "expectedCategory": "disputed" },
+    { "id": "vt4", "status": "false", "expectedCategory": "false" },
+    { "id": "vt5", "status": "unverified", "expectedCategory": "unverified" },
+    { "id": "vt6", "status": "single_source", "expectedCategory": "unverified" },
+    { "id": "vt7", "status": "missing_context", "expectedCategory": "missing_context" },
+    { "id": "vt8", "status": "corrected", "expectedCategory": "corrected" },
+    { "id": "vt9", "status": "retracted", "expectedCategory": "retracted" },
+    { "id": "vt10", "status": "satire", "expectedCategory": "satire" }
+  ]
+}
