@@ -100,6 +100,29 @@ const BiasScoreSchema = z.object({
   /** Separate topic lean / framing lean / institutional trust axes + neutral midpoint (PRJ-5737/5740/5743). */
   axes: LeanAxesSchema.optional(),
 });
+/** Confidence interval contract: low <= point <= high, confidence 0..1 (PRJ-5733). */
+export const IntervalSchema = z
+  .object({
+    point: z.number(),
+    low: z.number(),
+    high: z.number(),
+    confidence: z.number().min(0).max(1),
+    method: z.string().min(1),
+  })
+  .superRefine((v, ctx) => {
+    if (v.low > v.high) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "interval low must be <= high", path: ["low"] });
+    if (v.point < v.low || v.point > v.high) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "interval point must lie within [low, high]", path: ["point"] });
+  });
+export const UncertaintySchema = z.object({
+  version: z.string(),
+  bias: IntervalSchema,
+  virality: IntervalSchema,
+  memeability: IntervalSchema,
+  freshness: IntervalSchema,
+  risk: IntervalSchema,
+});
+export type ScoreInterval = z.infer<typeof IntervalSchema>;
+
 export const ScoreObjectSchema = z.object({
   rubricVersion: z.string(),
   computedAt: z.string().datetime(),
@@ -144,6 +167,8 @@ export const ScoreObjectSchema = z.object({
         .optional(),
     })
     .optional(),
+  /** Confidence intervals and uncertainty (PRJ-5733). */
+  uncertainty: UncertaintySchema.optional(),
   /** Separated freshness for event, article update and meme angle (PRJ-5785). */
   freshnessBreakdown: z
     .object({
@@ -165,6 +190,64 @@ export const ScoreObjectSchema = z.object({
 });
 export type ScoreObject = z.infer<typeof ScoreObjectSchema>;
 export type BiasScore = z.infer<typeof BiasScoreSchema>;
+
+export const UkCalendarHooksSchema = z.object({
+  version: z.string(),
+  score: z.number().min(0).max(100),
+  categories: z.array(z.string()),
+  hooks: z.array(
+    z.object({
+      category: z.string(),
+      term: z.string(),
+      label: z.string(),
+      weight: z.number(),
+      dateHint: z.string().nullable(),
+    }),
+  ),
+});
+
+export const PersonaEvidenceSpanSchema = z.object({
+  term: z.string(),
+  field: z.enum(["headline", "excerpt"]),
+  start: z.number().int().min(0),
+  end: z.number().int().min(0),
+  text: z.string(),
+  weight: z.number(),
+});
+
+export const RelatablePersonasSchema = z.object({
+  version: z.string(),
+  absurdity: z.object({ score: z.number().min(0).max(100), band: z.string(), evidence: z.array(PersonaEvidenceSpanSchema) }),
+  relatability: z.object({ score: z.number().min(0).max(100), band: z.string(), evidence: z.array(PersonaEvidenceSpanSchema) }),
+  personas: z.array(
+    z.object({
+      persona: z.enum(["commuter", "renter", "worker", "fan", "parent", "student"]),
+      label: z.string(),
+      score: z.number().min(0).max(100),
+      band: z.enum(["high", "medium", "low", "none"]),
+      evidence: z.array(PersonaEvidenceSpanSchema),
+    }),
+  ),
+  tags: z.array(z.enum(["commuter", "renter", "worker", "fan", "parent", "student"])),
+  topPersona: z.enum(["commuter", "renter", "worker", "fan", "parent", "student"]).nullable(),
+  combination: z.object({
+    version: z.string(),
+    rule: z.string(),
+    memeabilityContribution: z.number().min(0).max(100),
+    absurdityWeight: z.number(),
+    relatabilityWeight: z.number(),
+  }),
+});
+
+export const AppliedOverrideSchema = z.object({
+  overrideId: z.string(),
+  targetType: z.enum(["verdict", "cluster", "topics", "biasLabel"]),
+  value: z.unknown(),
+  reason: z.string(),
+  author: z.string(),
+  createdAt: z.string().datetime(),
+  expiresAt: z.string().datetime().nullable(),
+});
 
 export const StorySchema = z.object({
   id: z.string().regex(/^st_[a-z0-9]+$/),
@@ -324,6 +407,12 @@ export const StorySchema = z.object({
       provenance: z.object({ version: z.string(), rule: z.string() }),
     })
     .optional(),
+  /** UK calendar hooks (bank holidays, exams, football, weather, transport) (PRJ-5796). */
+  ukCalendarHooks: UkCalendarHooksSchema.optional(),
+  /** Relatability personas + absurdity/relatability subscales with evidence spans (PRJ-5758). */
+  personas: RelatablePersonasSchema.optional(),
+  /** Active editorial label overrides applied to this story (PRJ-5720). */
+  appliedOverrides: z.array(AppliedOverrideSchema).optional(),
 });
 export type Story = z.infer<typeof StorySchema>;
 
@@ -742,6 +831,14 @@ export const MemeBriefSchema = z.object({
     .optional(),
   /** Corroboration credits after collapsing syndication groups (PRJ-5619). */
   corroborationCredits: z.number().int().min(0).optional(),
+  /** UK calendar hooks (PRJ-5796). */
+  ukCalendarHooks: UkCalendarHooksSchema.optional(),
+  /** Relatability personas + absurdity/relatability subscales (PRJ-5758). */
+  personas: RelatablePersonasSchema.optional(),
+  /** Confidence intervals for the bundle scores (PRJ-5733). */
+  uncertainty: UncertaintySchema.optional(),
+  /** Active editorial label overrides applied to this bundle (PRJ-5720). */
+  appliedOverrides: z.array(AppliedOverrideSchema).optional(),
   /** Misinformation/uncertainty labels explained from actually fired signals (PRJ-5678). */
   labels: z
     .array(
@@ -823,6 +920,15 @@ export const RankedItemSchema = z.object({
   computedAt: z.string().datetime(),
   presetVersion: z.string(),
   weights: z.record(z.number()),
+  /** Propagated composite confidence interval + rank range (PRJ-5733). */
+  uncertainty: z
+    .object({
+      version: z.string(),
+      composite: IntervalSchema,
+      rankLow: z.number().int().min(1),
+      rankHigh: z.number().int().min(1),
+    })
+    .optional(),
   memberCount: z.number().int(),
   lifecycle: z.enum(CLUSTER_LIFECYCLES),
   topics: z.array(z.string()),

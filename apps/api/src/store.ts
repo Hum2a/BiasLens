@@ -11,6 +11,9 @@ import type {
   SharedQueueEvent,
   AgentProfile,
   CorrectionRecord,
+  ClusterMergeRecord,
+  CannotLinkRecord,
+  LabelOverrideRecord,
 } from "@biaslens/shared";
 
 export interface AuditEventRecord {
@@ -145,6 +148,17 @@ export interface Store {
   ): Promise<void>;
   getDailyUsage?(agent: string, day: string, metric: string): Promise<number>;
   incrementDailyUsage?(agent: string, day: string, metric: string): Promise<number>;
+  // Reversible cluster merges + cannot-links (PRJ-5622)
+  saveClusterMerge?(record: ClusterMergeRecord): Promise<void>;
+  updateClusterMerge?(mergeId: string, patch: Partial<ClusterMergeRecord>): Promise<void>;
+  getClusterMerge?(mergeId: string): Promise<ClusterMergeRecord | undefined>;
+  listClusterMerges?(): Promise<ClusterMergeRecord[]>;
+  saveCannotLink?(record: CannotLinkRecord): Promise<void>;
+  listCannotLinks?(): Promise<CannotLinkRecord[]>;
+  // Editorial label overrides (PRJ-5720)
+  saveLabelOverride?(record: LabelOverrideRecord): Promise<void>;
+  updateLabelOverride?(overrideId: string, patch: Partial<LabelOverrideRecord>): Promise<void>;
+  listLabelOverrides?(): Promise<LabelOverrideRecord[]>;
 }
 
 export class MemoryStore implements Store {
@@ -166,6 +180,9 @@ export class MemoryStore implements Store {
   private sharedQueueEvents: SharedQueueEvent[] = [];
   private auditEvents: AuditEventRecord[] = [];
   private corrections: CorrectionRecord[] = [];
+  private clusterMerges = new Map<string, ClusterMergeRecord>();
+  private cannotLinks = new Map<string, CannotLinkRecord>();
+  private labelOverrides = new Map<string, LabelOverrideRecord>();
 
   constructor(init?: { stories?: Story[]; clusters?: StoryCluster[]; apiKeys?: ApiKeyRecord[] }) {
     if (init?.stories) for (const s of init.stories) this.stories.set(s.id, { ...s });
@@ -525,6 +542,49 @@ export class MemoryStore implements Store {
     const c = this.clusters.get(clusterId);
     if (!c) return;
     this.clusters.set(clusterId, { ...c, ...patch });
+  }
+
+  async saveClusterMerge(record: ClusterMergeRecord): Promise<void> {
+    this.clusterMerges.set(record.mergeId, JSON.parse(JSON.stringify(record)));
+  }
+
+  async updateClusterMerge(mergeId: string, patch: Partial<ClusterMergeRecord>): Promise<void> {
+    const existing = this.clusterMerges.get(mergeId);
+    if (!existing) return;
+    this.clusterMerges.set(mergeId, JSON.parse(JSON.stringify({ ...existing, ...patch })));
+  }
+
+  async getClusterMerge(mergeId: string): Promise<ClusterMergeRecord | undefined> {
+    const r = this.clusterMerges.get(mergeId);
+    return r ? JSON.parse(JSON.stringify(r)) : undefined;
+  }
+
+  async listClusterMerges(): Promise<ClusterMergeRecord[]> {
+    return [...this.clusterMerges.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.mergeId.localeCompare(b.mergeId)).map((r) => JSON.parse(JSON.stringify(r)));
+  }
+
+  async saveCannotLink(record: CannotLinkRecord): Promise<void> {
+    this.cannotLinks.set(record.pairKey, { ...record });
+  }
+
+  async listCannotLinks(): Promise<CannotLinkRecord[]> {
+    return [...this.cannotLinks.values()].map((r) => ({ ...r }));
+  }
+
+  async saveLabelOverride(record: LabelOverrideRecord): Promise<void> {
+    this.labelOverrides.set(record.overrideId, JSON.parse(JSON.stringify(record)));
+  }
+
+  async updateLabelOverride(overrideId: string, patch: Partial<LabelOverrideRecord>): Promise<void> {
+    const existing = this.labelOverrides.get(overrideId);
+    if (!existing) return;
+    this.labelOverrides.set(overrideId, JSON.parse(JSON.stringify({ ...existing, ...patch })));
+  }
+
+  async listLabelOverrides(): Promise<LabelOverrideRecord[]> {
+    return [...this.labelOverrides.values()]
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.overrideId.localeCompare(b.overrideId))
+      .map((r) => JSON.parse(JSON.stringify(r)));
   }
 
   async getDailyUsage(agent: string, day: string, metric: string): Promise<number> {

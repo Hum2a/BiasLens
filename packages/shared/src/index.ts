@@ -14,3 +14,7 @@ export * from "./leanRubrics";
 export * from "./satire";
 export * from "./sourceRoles";
 export * from "./fallback";
+export * from "./personas";
+export * from "./ukCalendar";
+export * from "./overrides";
+export * from "./merges";

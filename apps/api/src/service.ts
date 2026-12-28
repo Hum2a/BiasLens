@@ -22,6 +22,13 @@ import {
   PRESET_FALLBACK_POLICY,
   PRESET_FALLBACK_VERSION,
   fallbackChainFor,
+  OVERRIDE_TARGET_TYPES,
+  OVERRIDES_VERSION,
+  MERGE_VERSION,
+  pairKeyFor,
+  type OverrideTargetType,
+  type LabelOverrideRecord,
+  type ClusterMergeRecord,
   type Claim,
   type Feedback,
   type MemeBrief,
@@ -46,6 +53,9 @@ import {
   buildClusterBullets,
   computeBulletsMaterialHash,
   BULLETS_VERSION,
+  applyOverrides,
+  expireOverrides,
+  verdictOverrideFor,
 } from "@biaslens/core";
 import { buildSourceMaps, validateRegistry } from "@biaslens/ingestion";
 import { sha256Hex, idFromHash } from "@biaslens/core";
@@ -265,6 +275,7 @@ export class BiasLensService {
         : null,
       topics: story.topics,
       lifecycle: story.lifecycle,
+      appliedOverrides: story.appliedOverrides ?? [],
     };
     if (mode === "full") return { ...base, ...story, sourceName: this.sourceName(story.sourceId), scores: story.scores };
     return {
@@ -316,6 +327,9 @@ export class BiasLensService {
       summaryVariants: undefined,
       satire: undefined,
       corroborationCredits: undefined,
+      ukCalendarHooks: undefined,
+      personas: undefined,
+      uncertainty: undefined,
     };
   }
 
@@ -665,7 +679,11 @@ export class BiasLensService {
 
   async getStory(id: string, raw: { mode?: Mode } = {}) {
     const mode: Mode = raw.mode === "full" ? "full" : "compact";
-    const { story, cluster, members } = await this.resolve(id);
+    const { story: baseStory, cluster: baseCluster, members } = await this.resolve(id);
+    const records = (await this.store.listLabelOverrides?.()) ?? [];
+    const ov = await this.applyStoryOverrides(baseStory, baseCluster, records);
+    const story = ov.story;
+    const cluster = ov.cluster ?? baseCluster;
     const memberViews = members.slice(0, mode === "full" ? 50 : 6).map((m) => ({
       id: m.id,
       title: m.title,
@@ -681,31 +699,14 @@ export class BiasLensService {
     const rawCorrections = await this.store.listCorrections({ clusterId: cluster.id, limit: 50 });
     const labels = explainStoryLabels(story, cluster);
     const evidencePack =
-      mode === "full"
-        ? buildEvidencePack({
-            story,
-            cluster,
-            members,
-            sourceNameBySource: this.maps.sourceNameBySource,
-            corrections: rawCorrections.map((c) => ({
-              sourceId: c.sourceId,
-              type: c.type,
-              severity: c.severity,
-              note: c.note,
-              correctedHeadline: c.correctedHeadline,
-              sourceUrl: c.sourceUrl,
-              publishedAt: c.publishedAt,
-            })),
-            labels,
-            now: this.now(),
-          })
-        : undefined;
+      mode === "full" ? this.buildPackWithOverrides(story, cluster, members, rawCorrections, records, 1200, ov.applied) : undefined;
     return {
       story: this.storyView(story, mode),
       cluster: this.clusterView(cluster, mode),
       members: memberViews,
       scores: mode === "full" ? story.scores : undefined,
       evidence: mode === "full" && story.scores ? { bias: story.scores.bias.signals, risk: story.scores.risk.flags } : undefined,
+      appliedOverrides: ov.applied,
       claim: await this.activeClaimView(story.id),
       provenance: {
         sourceUrl: story.url,
@@ -727,7 +728,11 @@ export class BiasLensService {
     const preset = (req.preset ?? opts.defaultPreset ?? "balanced") as keyof typeof PRESETS;
     if (!PRESETS[preset]) throw new ApiError(400, "VALIDATION_ERROR", `Unknown preset ${preset}`);
     if (this.kill.blockedPresets.includes(preset)) throw new ApiError(503, "KILL_SWITCH", `Preset ${preset} is temporarily blocked`);
-    const clusters = await this.store.listClusters();
+    const allClusters = await this.store.listClusters();
+    // Active merged source clusters are hidden from ranking/feed; members live in the target (PRJ-5622).
+    const activeMerges = (await this.store.listClusterMerges?.()) ?? [];
+    const mergedFrom = new Set(activeMerges.filter((m) => m.status === "active").map((m) => m.fromClusterId));
+    const clusters = mergedFrom.size ? allClusters.filter((c) => !mergedFrom.has(c.id)) : allClusters;
     const stories = await this.store.listStories();
     const ranked = rankClusters({
       clusters,
@@ -790,7 +795,11 @@ export class BiasLensService {
         }
           const active = await this.store.getActiveClaimForStory(item.storyId);
           if (active && active.agent !== auth?.agent) continue;
-          const { story, cluster, members } = await this.resolve(item.storyId);
+          const resolved = await this.resolve(item.storyId);
+          const ovPick = await this.applyStoryOverrides(resolved.story, resolved.cluster);
+          const story = ovPick.story;
+          const cluster = ovPick.cluster ?? resolved.cluster;
+          const members = resolved.members;
           const { brief } = buildMemeBrief({
             story,
             cluster,
@@ -918,7 +927,11 @@ export class BiasLensService {
 
   async getBrief(id: string, raw: { preset?: string; tone?: string; mode?: Mode } = {}, auth: AuthContext | null = null) {
     const mode: Mode = raw.mode === "full" ? "full" : "compact";
-    const { story, cluster, members } = await this.resolve(id);
+    const resolvedBrief = await this.resolve(id);
+    const ovBrief = await this.applyStoryOverrides(resolvedBrief.story, resolvedBrief.cluster);
+    const story = ovBrief.story;
+    const cluster = ovBrief.cluster ?? resolvedBrief.cluster;
+    const members = resolvedBrief.members;
     if ((cluster.scores?.risk ?? 0) >= 85) throw new ApiError(422, "UNSAFE_STORY", "Story is blocked by risk policy", { hint: "Pick another story." });
     const nowIso = this.now().toISOString();
     await this.expire(nowIso);
@@ -961,6 +974,7 @@ export class BiasLensService {
         staleSince: cluster.summaryStaleSince ?? null,
         summary: cluster.summaryStale ? null : (cluster.summary ?? null),
       },
+      appliedOverrides: ovBrief.applied,
       ...(mode === "full" ? { story: this.storyView(story, "full"), cluster: this.clusterView(cluster, "full") } : {}),
     };
   }
@@ -1538,12 +1552,16 @@ export class BiasLensService {
       list.push(correctionView(c, this.sourceName(c.sourceId)));
       correctionsByCluster.set(c.clusterId, list);
     }
+    const { records: overrideRecords } = expireOverrides((await this.store.listLabelOverrides?.()) ?? [], this.now());
     const items = [];
     for (const item of ranked.ranked.items.slice(0, 60)) {
-      const cluster = clusterById.get(item.clusterId);
-      if (!cluster) continue;
-      const members = cluster.articleIds.map((id) => storyById.get(id)).filter((s): s is Story => Boolean(s));
-      const story = members.find((m) => m.id === item.storyId) ?? members[0];
+      const rawCluster = clusterById.get(item.clusterId);
+      if (!rawCluster) continue;
+      const members = rawCluster.articleIds.map((id) => storyById.get(id)).filter((s): s is Story => Boolean(s));
+      const rawStory = members.find((m) => m.id === item.storyId) ?? members[0];
+      const ovFeed = applyOverrides(rawStory, rawCluster, overrideRecords, this.now());
+      const cluster = ovFeed.cluster ?? rawCluster;
+      const story = ovFeed.story;
       const match = parsedQuery.text ? explainClusterMatch(cluster, members, parsedQuery.text, this.maps.sourceNameBySource) : null;
       const clusterCorrections = correctionsByCluster.get(cluster.id) ?? [];
       items.push({
@@ -1581,6 +1599,10 @@ export class BiasLensService {
         sourceRoles: cluster.sourceRoles ?? [],
         syndicationGroups: cluster.syndicationGroups ?? [],
         corroborationCredits: cluster.corroborationCredits ?? null,
+        ukCalendarHooks: story?.ukCalendarHooks ?? null,
+        personas: story?.personas ?? null,
+        uncertainty: (item as { uncertainty?: unknown }).uncertainty ?? null,
+        appliedOverrides: ovFeed.applied,
         confidence: cluster.confidence,
         bias: cluster.bias,
         otherHeadlines: members
@@ -1915,7 +1937,38 @@ export class BiasLensService {
     const corrections = await this.store.listCorrections({ clusterId: cluster.id, limit: 20 });
     const budgetRaw = Number(raw.budgetTokens ?? raw.budget ?? 1200);
     const budgetTokens = Number.isFinite(budgetRaw) ? Math.min(2000, Math.max(300, Math.floor(budgetRaw))) : 1200;
-    return buildEvidencePack({
+    const records = (await this.store.listLabelOverrides?.()) ?? [];
+    const ov = await this.applyStoryOverrides(story, cluster, records);
+    return this.buildPackWithOverrides(ov.story, ov.cluster ?? cluster, members, corrections, records, budgetTokens, ov.applied);
+  }
+
+  private async applyStoryOverrides(story: Story, cluster: StoryCluster | undefined, records?: LabelOverrideRecord[]) {
+    const recs = records ?? ((await this.store.listLabelOverrides?.()) ?? []);
+    const res = applyOverrides(story, cluster, recs, this.now());
+    for (const r of res.newlyExpired) {
+      await this.store.updateLabelOverride?.(r.overrideId, { status: "expired", expiredAt: r.expiredAt ?? this.now().toISOString() });
+      await this.store.addAuditEvent({
+        ts: this.now().toISOString(),
+        actor: "system",
+        action: "label.override_expired",
+        targetType: r.storyId ? "story" : "cluster",
+        targetId: r.storyId ?? r.clusterId ?? "unknown",
+        meta: { overrideId: r.overrideId, targetType: r.targetType, expiresAt: r.expiresAt },
+      });
+    }
+    return res;
+  }
+
+  private buildPackWithOverrides(
+    story: Story,
+    cluster: StoryCluster,
+    members: Story[],
+    corrections: Awaited<ReturnType<Store["listCorrections"]>>,
+    records: LabelOverrideRecord[],
+    budgetTokens: number,
+    applied: ReturnType<typeof applyOverrides>["applied"],
+  ) {
+    const pack = buildEvidencePack({
       story,
       cluster,
       members,
@@ -1933,7 +1986,226 @@ export class BiasLensService {
       now: this.now(),
       budgetTokens,
     });
+    const verdictOv = verdictOverrideFor(story, cluster, records, this.now());
+    if (verdictOv) {
+      const raw = verdictOv.value;
+      const allowed = ["corroborated", "single_source", "unverified", "disputed", "corrected", "retracted", "satire"];
+      const status = typeof raw === "string" && allowed.includes(raw) ? (raw as typeof pack.verdict.status) : typeof (raw as { status?: unknown })?.status === "string" && allowed.includes(String((raw as { status: string }).status)) ? (String((raw as { status: string }).status) as typeof pack.verdict.status) : pack.verdict.status;
+      const label = typeof raw === "string" ? `Editorial override: ${raw}` : typeof (raw as { label?: unknown })?.label === "string" ? String((raw as { label: string }).label) : `Editorial override: ${status}`;
+      const rationale = typeof (raw as { rationale?: unknown })?.rationale === "string" ? String((raw as { rationale: string }).rationale) : `Editorial override by ${verdictOv.author}: ${verdictOv.reason}`;
+      pack.verdict = {
+        status,
+        label,
+        confidence: 0.9,
+        rationale,
+        provenance: { ...pack.verdict.provenance, rule: `${pack.verdict.provenance.rule}; editorial override applied (${verdictOv.overrideId})`, inputs: { ...pack.verdict.provenance.inputs, overrideId: verdictOv.overrideId } },
+      };
+      applied = [...applied, verdictOv];
+    }
+    return { ...pack, appliedOverrides: applied };
   }
+
+  // ---------- Editorial label overrides (PRJ-5720) ----------
+  async listLabelOverrides(raw: Record<string, unknown> = {}, auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    const records = (await this.store.listLabelOverrides?.()) ?? [];
+    const { records: updated, newlyExpired } = expireOverrides(records, this.now());
+    for (const r of newlyExpired) {
+      await this.store.updateLabelOverride?.(r.overrideId, { status: "expired", expiredAt: r.expiredAt ?? this.now().toISOString() });
+      await this.store.addAuditEvent({ ts: this.now().toISOString(), actor: "system", action: "label.override_expired", targetType: r.storyId ? "story" : "cluster", targetId: r.storyId ?? r.clusterId ?? "unknown", meta: { overrideId: r.overrideId, targetType: r.targetType, expiresAt: r.expiresAt } });
+    }
+    let items = updated;
+    if (typeof raw.status === "string") items = items.filter((r) => r.status === raw.status);
+    if (typeof raw.targetType === "string") items = items.filter((r) => r.targetType === raw.targetType);
+    if (typeof raw.storyId === "string") items = items.filter((r) => r.storyId === raw.storyId);
+    if (typeof raw.clusterId === "string") items = items.filter((r) => r.clusterId === raw.clusterId);
+    return {
+      version: OVERRIDES_VERSION,
+      items,
+      counts: { total: updated.length, active: updated.filter((r) => r.status === "active").length, expired: updated.filter((r) => r.status === "expired").length, revoked: updated.filter((r) => r.status === "revoked").length, newlyExpired: newlyExpired.length },
+    };
+  }
+
+  async createLabelOverride(raw: unknown, auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const targetType = body.targetType;
+    if (typeof targetType !== "string" || !(OVERRIDE_TARGET_TYPES as readonly string[]).includes(targetType)) {
+      throw new ApiError(400, "VALIDATION_ERROR", `targetType must be one of ${OVERRIDE_TARGET_TYPES.join(", ")}`);
+    }
+    const storyId = typeof body.storyId === "string" && body.storyId.trim() ? body.storyId.trim() : null;
+    const clusterId = typeof body.clusterId === "string" && body.clusterId.trim() ? body.clusterId.trim() : null;
+    if (!storyId && !clusterId) throw new ApiError(400, "VALIDATION_ERROR", "storyId or clusterId is required");
+    if (storyId && !(await this.store.getStory(storyId))) throw new ApiError(404, "NOT_FOUND", `Story ${storyId} not found`);
+    if (clusterId && !(await this.store.getCluster(clusterId))) throw new ApiError(404, "NOT_FOUND", `Cluster ${clusterId} not found`);
+    const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+    if (reason.length < 3) throw new ApiError(400, "VALIDATION_ERROR", "reason is required (min 3 chars)");
+    let value = body.value;
+    if (value === undefined || value === null || (typeof value === "string" && !value.trim())) throw new ApiError(400, "VALIDATION_ERROR", "value is required");
+    if (targetType === "topics") {
+      if (typeof value === "string") value = value.split(",").map((s) => s.trim()).filter(Boolean);
+      if (!Array.isArray(value) || !value.length || !value.every((v) => typeof v === "string")) throw new ApiError(400, "VALIDATION_ERROR", "topics override value must be a string or non-empty string array");
+      value = (value as string[]).map((s) => s.trim()).filter(Boolean);
+    } else if (targetType === "biasLabel" || targetType === "cluster") {
+      if (typeof value !== "string" || !value.trim()) throw new ApiError(400, "VALIDATION_ERROR", `${targetType} override value must be a non-empty string`);
+      value = value.trim();
+    } else if (targetType === "verdict") {
+      const allowed = ["corroborated", "single_source", "unverified", "disputed", "corrected", "retracted", "satire"];
+      if (typeof value !== "string" && (typeof value !== "object" || value === null)) throw new ApiError(400, "VALIDATION_ERROR", "verdict override value must be a status string or object");
+      if (typeof value === "string" && !allowed.includes(value)) throw new ApiError(400, "VALIDATION_ERROR", `verdict status must be one of ${allowed.join(", ")}`);
+      if (typeof value === "string") value = { status: value };
+    }
+    let expiresAt: string | null = null;
+    if (body.expiresAt !== undefined && body.expiresAt !== null && body.expiresAt !== "") {
+      if (typeof body.expiresAt !== "string" || !Number.isFinite(Date.parse(body.expiresAt))) throw new ApiError(400, "VALIDATION_ERROR", "expiresAt must be an ISO datetime");
+      if (Date.parse(body.expiresAt) <= this.now().getTime()) throw new ApiError(400, "VALIDATION_ERROR", "expiresAt must be in the future");
+      expiresAt = new Date(Date.parse(body.expiresAt)).toISOString();
+    }
+    const nowIso = this.now().toISOString();
+    const overrideId = "ov_" + idFromHash("ovr", `${targetType}|${storyId ?? ""}|${clusterId ?? ""}|${JSON.stringify(value)}|${nowIso}|${Math.random()}`, 12);
+    const record: LabelOverrideRecord = {
+      overrideId,
+      version: OVERRIDES_VERSION,
+      targetType: targetType as OverrideTargetType,
+      storyId,
+      clusterId,
+      value,
+      reason,
+      author: admin.agent,
+      createdAt: nowIso,
+      expiresAt,
+      status: "active",
+      provenance: { version: OVERRIDES_VERSION, rule: "editorial override with reason/author/timestamp + optional expiry; applied as constraint to views/evidence/ranking inputs; expired entries return to review queue" },
+    };
+    await this.store.saveLabelOverride?.(record);
+    await this.store.addAuditEvent({ ts: nowIso, actor: admin.agent, actorProfile: admin.profile ?? null, action: "label.override_created", targetType: storyId ? "story" : "cluster", targetId: storyId ?? clusterId ?? "unknown", meta: { overrideId, targetType, value, reason, expiresAt } });
+    return record;
+  }
+
+  async revokeLabelOverride(overrideId: string, raw: unknown, auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    const records = (await this.store.listLabelOverrides?.()) ?? [];
+    const existing = records.find((r) => r.overrideId === overrideId);
+    if (!existing) throw new ApiError(404, "NOT_FOUND", `Override ${overrideId} not found`);
+    if (existing.status !== "active") throw new ApiError(409, "NOT_ACTIVE", `Override ${overrideId} is ${existing.status}`);
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const nowIso = this.now().toISOString();
+    const patch = { status: "revoked" as const, revokedAt: nowIso, revokedBy: admin.agent };
+    await this.store.updateLabelOverride?.(overrideId, patch);
+    await this.store.addAuditEvent({ ts: nowIso, actor: admin.agent, actorProfile: admin.profile ?? null, action: "label.override_revoked", targetType: existing.storyId ? "story" : "cluster", targetId: existing.storyId ?? existing.clusterId ?? "unknown", meta: { overrideId, reason: typeof body.reason === "string" ? body.reason.trim().slice(0, 300) : null } });
+    return { ...existing, ...patch };
+  }
+
+  // ---------- Reversible cluster merges + cannot-links (PRJ-5622) ----------
+  async listClusterMerges(auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const merges = (await this.store.listClusterMerges?.()) ?? [];
+    const cannotLinks = (await this.store.listCannotLinks?.()) ?? [];
+    return {
+      version: MERGE_VERSION,
+      merges,
+      cannotLinks,
+      auditTrail: merges.map((m) => ({ mergeId: m.mergeId, from: m.fromClusterId, to: m.toClusterId, actor: m.actor, actorType: m.actorType, reason: m.reason, score: m.score, status: m.status, createdAt: m.createdAt, revertedAt: m.revertedAt ?? null, revertedBy: m.revertedBy ?? null })),
+    };
+  }
+
+  async mergeClusters(raw: unknown, auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const fromClusterId = typeof body.fromClusterId === "string" ? body.fromClusterId.trim() : "";
+    const toClusterId = typeof body.toClusterId === "string" ? body.toClusterId.trim() : "";
+    if (!fromClusterId || !toClusterId) throw new ApiError(400, "VALIDATION_ERROR", "fromClusterId and toClusterId are required");
+    if (fromClusterId === toClusterId) throw new ApiError(400, "VALIDATION_ERROR", "fromClusterId and toClusterId must differ");
+    const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+    if (reason.length < 3) throw new ApiError(400, "VALIDATION_ERROR", "reason is required (min 3 chars)");
+    const actorType = body.actorType === "rule" || body.actorType === "model" ? body.actorType : "human";
+    const score = typeof body.score === "number" && Number.isFinite(body.score) ? body.score : null;
+    if (!this.store.saveClusterMerge || !this.store.listClusterMerges) throw new ApiError(500, "INTERNAL_ERROR", "Store does not support cluster merges");
+    const [from, to] = await Promise.all([this.store.getCluster(fromClusterId), this.store.getCluster(toClusterId)]);
+    if (!from) throw new ApiError(404, "NOT_FOUND", `Cluster ${fromClusterId} not found`);
+    if (!to) throw new ApiError(404, "NOT_FOUND", `Cluster ${toClusterId} not found`);
+    const pairKey = pairKeyFor(fromClusterId, toClusterId);
+    const cannotLinks = (await this.store.listCannotLinks?.()) ?? [];
+    if (cannotLinks.some((c) => c.pairKey === pairKey)) {
+      const link = cannotLinks.find((c) => c.pairKey === pairKey)!;
+      throw new ApiError(409, "CANNOT_LINK", `Pair ${pairKey} is flagged cannot-link after a previous unmerge`, { hint: "Merged/unmerged pairs cannot be re-merged automatically; review the audit trail.", extra: { pairKey, cannotLink: link } });
+    }
+    const merges = await this.store.listClusterMerges();
+    const activeSame = merges.find((m) => m.status === "active" && m.pairKey === pairKey);
+    if (activeSame) throw new ApiError(409, "ALREADY_MERGED", `Clusters ${pairKey} already have an active merge ${activeSame.mergeId}`, { extra: { mergeId: activeSame.mergeId } });
+    const stories = await this.store.listStories();
+    const byId = new Map(stories.map((s) => [s.id, s]));
+    const movedStoryIds = from.articleIds.filter((id) => byId.has(id));
+    const priorStoryClusterIds: Record<string, string | null> = {};
+    const updatedStories: Story[] = [];
+    for (const id of movedStoryIds) {
+      const s = byId.get(id)!;
+      priorStoryClusterIds[id] = s.clusterId ?? null;
+      updatedStories.push({ ...s, clusterId: toClusterId });
+    }
+    const nowIso = this.now().toISOString();
+    const fromSnapshot = JSON.parse(JSON.stringify(from));
+    const toSnapshot = JSON.parse(JSON.stringify(to));
+    const mergedArticles = [...new Set([...to.articleIds, ...from.articleIds])];
+    const mergedSources = [...new Set([...to.sourceIds, ...from.sourceIds])];
+    const targetUpdated: StoryCluster = { ...to, articleIds: mergedArticles, sourceIds: mergedSources, summaryStale: true, bulletsStale: true, summaryStaleSince: to.summaryStale ? (to.summaryStaleSince ?? nowIso) : nowIso, bulletsStaleSince: to.bulletsStale ? (to.bulletsStaleSince ?? nowIso) : nowIso };
+    const sourceUpdated: StoryCluster = { ...from, lifecycle: "archived" };
+    await this.store.upsertStoriesAndClusters(updatedStories, [targetUpdated, sourceUpdated]);
+    const mergeId = "mg_" + idFromHash("mrg", `${fromClusterId}|${toClusterId}|${nowIso}|${Math.random()}`, 12);
+    const record: ClusterMergeRecord = {
+      mergeId,
+      version: MERGE_VERSION,
+      fromClusterId,
+      toClusterId,
+      pairKey,
+      reason,
+      score,
+      actor: admin.agent,
+      actorType,
+      note: typeof body.note === "string" ? body.note.trim().slice(0, 500) : null,
+      status: "active",
+      movedStoryIds,
+      priorStoryClusterIds,
+      fromSnapshot,
+      toSnapshot,
+      createdAt: nowIso,
+    };
+    await this.store.saveClusterMerge(record);
+    await this.store.addAuditEvent({ ts: nowIso, actor: admin.agent, actorProfile: admin.profile ?? null, action: "cluster.merged", targetType: "cluster", targetId: toClusterId, meta: { mergeId, fromClusterId, toClusterId, pairKey, reason, score, actorType, movedStoryIds } });
+    return { ...record, target: this.clusterView({ ...targetUpdated, summaryStale: true }, "compact") };
+  }
+
+  async unmergeClusters(mergeId: string, raw: unknown, auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    if (!this.store.getClusterMerge || !this.store.updateClusterMerge || !this.store.saveCannotLink) throw new ApiError(500, "INTERNAL_ERROR", "Store does not support cluster unmerge");
+    const record = await this.store.getClusterMerge(mergeId);
+    if (!record) throw new ApiError(404, "NOT_FOUND", `Merge ${mergeId} not found`);
+    if (record.status !== "active") throw new ApiError(409, "NOT_ACTIVE", `Merge ${mergeId} is already ${record.status}`);
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const stories = await this.store.listStories();
+    const byId = new Map(stories.map((s) => [s.id, s]));
+    const restoredStories: Story[] = [];
+    for (const id of record.movedStoryIds) {
+      const s = byId.get(id);
+      if (s) restoredStories.push({ ...s, clusterId: record.priorStoryClusterIds[id] ?? record.fromClusterId });
+    }
+    const restoredFrom = record.fromSnapshot as StoryCluster;
+    const restoredTo = record.toSnapshot as StoryCluster;
+    await this.store.upsertStoriesAndClusters(restoredStories, [restoredFrom, restoredTo]);
+    const nowIso = this.now().toISOString();
+    const patch: Partial<ClusterMergeRecord> = {
+      status: "reverted",
+      revertedAt: nowIso,
+      revertedBy: admin.agent,
+      revertReason: typeof body.reason === "string" ? body.reason.trim().slice(0, 300) : null,
+    };
+    await this.store.updateClusterMerge(mergeId, patch);
+    const cannotLink = { pairKey: record.pairKey, mergeId, createdAt: nowIso, createdBy: admin.agent };
+    await this.store.saveCannotLink(cannotLink);
+    await this.store.addAuditEvent({ ts: nowIso, actor: admin.agent, actorProfile: admin.profile ?? null, action: "cluster.unmerged", targetType: "cluster", targetId: record.fromClusterId, meta: { mergeId, fromClusterId: record.fromClusterId, toClusterId: record.toClusterId, pairKey: record.pairKey, restoredStoryIds: record.movedStoryIds, cannotLink: true, revertReason: patch.revertReason } });
+    return { ...record, ...patch, cannotLink };
+  }
+
 
   /** Windowed trending terms across clusters vs baseline (PRJ-5691). */
   async trendingTerms(raw: Record<string, unknown> = {}) {
@@ -2226,6 +2498,16 @@ export class BiasLensService {
     const now = this.now();
     const nowMs = now.getTime();
     const nowIso = now.toISOString();
+    // Expired overrides are marked expired and re-queued for review instead of silently lapsing (PRJ-5720).
+    const overrideAll = (await this.store.listLabelOverrides?.()) ?? [];
+    const { records: overrideRecords, newlyExpired: newlyExpiredOverrides } = expireOverrides(overrideAll, now);
+    for (const r of newlyExpiredOverrides) {
+      await this.store.updateLabelOverride?.(r.overrideId, { status: "expired", expiredAt: r.expiredAt ?? nowIso });
+      await this.store.addAuditEvent({ ts: nowIso, actor: "system", action: "label.override_expired", targetType: r.storyId ? "story" : "cluster", targetId: r.storyId ?? r.clusterId ?? "unknown", meta: { overrideId: r.overrideId, targetType: r.targetType, expiresAt: r.expiresAt } });
+    }
+    const overrideReviews = overrideRecords
+      .filter((r) => r.status === "expired")
+      .map((r) => ({ overrideId: r.overrideId, targetType: r.targetType, storyId: r.storyId, clusterId: r.clusterId, value: r.value, reason: r.reason, author: r.author, expiresAt: r.expiresAt, expiredAt: r.expiredAt ?? null, status: "expired", requiresReview: true, queuedAt: r.expiredAt ?? nowIso }));
     const envNum = (k: string, def: number) => {
       const n = Number(this.env[k] ?? def);
       return Number.isFinite(n) && n > 0 ? Math.floor(n) : def;
@@ -2315,7 +2597,9 @@ export class BiasLensService {
         blocked: flaggedClusters.filter((c) => c.risk >= 85).length,
         feedbackItems: feedbackItems.length,
         overdue: flaggedClusters.filter((c) => c.sla.overdue).length,
+        expiredOverrides: overrideReviews.length,
       },
+      overrideReviews,
       lanes,
       escalations: flaggedClusters
         .filter((c) => c.sla.overdue)
