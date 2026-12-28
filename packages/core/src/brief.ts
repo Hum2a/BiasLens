@@ -21,6 +21,83 @@ export interface BriefOptions {
   handoffId?: string | null;
   now?: Date;
   deepLinkBase?: string;
+  /** Optional scheduled-post target slot ISO (PRJ-5887). */
+  targetSlot?: string | null;
+}
+
+export interface HookTemplateContext {
+  headline: string;
+  sourceName: string;
+  spread?: number;
+  outlets?: number;
+  angleLabel?: string;
+}
+
+export type HookTemplate = NonNullable<MemeBrief["hookTemplates"]>[number];
+
+/** Hook-first caption template library keyed by meme format (PRJ-5895). */
+export const HOOK_TEMPLATE_LIBRARY: Record<string, { label: string; template: string }[]> = {
+  "headline-remix": [
+    { label: "Straight-face hook", template: "The headline says it all: {headline} (via {source})" },
+    { label: "Double-take hook", template: "Read it twice. Then read it a third time. The framing is the meme. ({source} via BiasLens)" },
+  ],
+  "two-panel-pov": [
+    { label: "Panel contrast", template: "Panel 1: the official line. Panel 2: the headline everyone actually read. Same story, different framing ({source} via BiasLens)." },
+  ],
+  "reaction-caption": [
+    { label: "Reaction hook", template: "When the news cycle writes its own punchline, you just add the caption. ({source} via BiasLens)" },
+  ],
+  "before-after": [
+    { label: "Before/after hook", template: "Before the coverage: calm. After the {source} headlines: chaos. Same story, different framing." },
+  ],
+  "lore-card": [
+    { label: "Lore hook", template: "Lore drop: the story everyone will cite in six months. Today's chapter via {source}." },
+  ],
+  "tier-list": [
+    { label: "Tier hook", template: "Tier list: headlines that did the most with the same facts. Today's contender via {source}." },
+  ],
+  chart: [
+    { label: "Chart hook", template: "The chart says enough: framing spread {spread}/100 across {outlets} outlet(s), via {source}." },
+  ],
+  "long-description": [
+    { label: "Long-read hook", template: "What actually happened: {headline} — via {source}. The facts, the framing, and why the spread is {spread}/100." },
+  ],
+};
+
+function fillHookTemplate(template: string, ctx: HookTemplateContext): string {
+  return template
+    .replace(/\{headline\}/g, ctx.headline)
+    .replace(/\{source\}/g, ctx.sourceName)
+    .replace(/\{spread\}/g, String(ctx.spread ?? 25))
+    .replace(/\{outlets\}/g, String(ctx.outlets ?? 1))
+    .replace(/\{angle\}/g, ctx.angleLabel ?? "framing");
+}
+
+/** Render hook-first caption templates for one format with brief data + guardrail validation (PRJ-5895). */
+export function renderHookTemplatesForFormat(format: string, ctx: HookTemplateContext): HookTemplate[] {
+  const defs = HOOK_TEMPLATE_LIBRARY[format] ?? HOOK_TEMPLATE_LIBRARY["headline-remix"];
+  const out: HookTemplate[] = [];
+  for (const def of defs) {
+    const text = fillHookTemplate(def.template, ctx).replace(/\s+/g, " ").trim();
+    const v = validateCaption(text, { allowSourceUrl: false });
+    const slots = [...new Set([...def.template.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))];
+    if (v.ok) out.push({ format, label: def.label, text, slots, passesGuardrails: true });
+  }
+  if (out.length === 0) {
+    const safe = `Same story, different headlines — the framing is the meme. (${ctx.sourceName} via BiasLens)`;
+    const v = validateCaption(safe, { allowSourceUrl: false });
+    out.push({ format, label: "Safe fallback hook", text: safe, slots: ["source"], passesGuardrails: v.ok });
+  }
+  return out.slice(0, 2);
+}
+
+/** Render templates for the brief's suggested formats (deduped, max 4 formats). */
+export function renderHookTemplates(formats: string[], ctx: HookTemplateContext): HookTemplate[] {
+  const out: HookTemplate[] = [];
+  for (const fmt of formats.slice(0, 4)) {
+    out.push(...renderHookTemplatesForFormat(fmt, ctx).slice(0, 1));
+  }
+  return out;
 }
 
 export interface BuiltBrief {
@@ -127,6 +204,13 @@ export function buildMemeBrief(opts: BriefOptions): BuiltBrief {
     }
   }
   const suggestedFormats = [...formatSet].slice(0, 5);
+  const hookTemplates = renderHookTemplates(suggestedFormats, {
+    headline: story.title,
+    sourceName,
+    spread: cluster.bias.spread,
+    outlets: cluster.sourceIds.length,
+    angleLabel: angles[0]?.label,
+  });
 
   const attributionLine = `Source: ${sourceName} — ${url}`;
   const sourceCredit = `Headline via ${sourceName}`;
@@ -184,6 +268,8 @@ export function buildMemeBrief(opts: BriefOptions): BuiltBrief {
     angles,
     facts,
     captionDrafts,
+    hookTemplates,
+    targetSlot: opts.targetSlot ?? null,
     suggestedFormats,
     risk: {
       level: riskLevel,

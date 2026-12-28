@@ -45,6 +45,8 @@ export type PickRequest = z.infer<typeof PickRequestSchema>;
 export const ClaimRequestSchema = z.object({
   intent: z.enum(["meme", "research", "other"]).optional(),
   ttlSeconds: z.number().int().min(60).max(14400).optional(),
+  /** Optional scheduled-post target slot: ISO with offset/Z or naive YYYY-MM-DDTHH:mm = Europe/London (PRJ-5887). */
+  targetSlot: z.string().max(80).optional(),
   idempotencyKey: z.string().max(200).optional(),
 });
 export type ClaimRequest = z.infer<typeof ClaimRequestSchema>;
@@ -70,6 +72,8 @@ export const HandoffRequestSchema = z.object({
   preset: z.enum(PRESET_NAMES).optional(),
   format: z.string().max(60).optional(),
   tone: z.string().max(60).optional(),
+  /** Optional scheduled-post target slot: ISO with offset/Z or naive YYYY-MM-DDTHH:mm = Europe/London (PRJ-5887). */
+  targetSlot: z.string().max(80).optional(),
 });
 export type HandoffRequest = z.infer<typeof HandoffRequestSchema>;
 

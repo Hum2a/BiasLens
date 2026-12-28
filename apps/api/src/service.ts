@@ -10,6 +10,9 @@ import {
   RankRequestSchema,
   SearchQuerySchema,
   PRESETS,
+  parseTargetSlot,
+  slotsConflict,
+  SLOT_CONFLICT_COOLDOWN_MINUTES,
   type Claim,
   type Feedback,
   type MemeBrief,
@@ -740,10 +743,22 @@ export class BiasLensService {
       const now = this.now();
       const nowIso = now.toISOString();
       await this.expire(nowIso);
+      let targetSlotIso: string | null = null;
+      let targetSlotLabel: string | null = null;
+      if (typeof req.targetSlot === "string" && req.targetSlot.trim()) {
+        const parsedSlot = parseTargetSlot(req.targetSlot, now);
+        if (!parsedSlot) {
+          throw new ApiError(400, "VALIDATION_ERROR", "Invalid targetSlot", {
+            hint: "Use ISO-8601 with offset/Z or YYYY-MM-DDTHH:mm interpreted as Europe/London, within the next 14 days.",
+          });
+        }
+        targetSlotIso = parsedSlot.iso;
+        targetSlotLabel = parsedSlot.londonLabel;
+      }
       const existing = await this.store.getActiveClaimForStory(story.id);
       if (existing) {
         if (existing.agent === a.agent) {
-          return { claimId: existing.claimId, storyId: story.id, clusterId: existing.clusterId, agent: existing.agent, status: existing.status, intent: existing.intent, expiresAt: existing.expiresAt, createdAt: existing.createdAt, reused: true };
+          return { claimId: existing.claimId, storyId: story.id, clusterId: existing.clusterId, agent: existing.agent, status: existing.status, intent: existing.intent, expiresAt: existing.expiresAt, createdAt: existing.createdAt, targetSlot: existing.targetSlot ?? null, reused: true };
         }
         throw new ApiError(409, "CLAIM_CONFLICT", "Story is already claimed by another agent", {
           hint: "Pick another story or wait for the claim to expire.",
@@ -756,6 +771,14 @@ export class BiasLensService {
         throw new ApiError(429, "CLAIM_QUOTA", `Agent has reached the active claim cap (${maxActive})`, { hint: "Release or complete existing claims first.", retryable: false });
       }
       await this.enforceDailyQuota(a.agent, "claim");
+      let slotWarning: string | undefined;
+      if (targetSlotIso) {
+        const activeClaims = await this.store.listActiveClaims();
+        const conflicts = activeClaims.filter((c) => c.storyId !== story.id && c.targetSlot && slotsConflict(c.targetSlot, targetSlotIso!));
+        if (conflicts.length > 0) {
+          slotWarning = `Slot conflict warning: ${conflicts.length} other queued claim${conflicts.length === 1 ? "" : "s"} within ${SLOT_CONFLICT_COOLDOWN_MINUTES} minutes of ${targetSlotLabel}. Consider a different slot.`;
+        }
+      }
       const ttl = Math.min(MAX_TTL_SECONDS, Math.max(60, req.ttlSeconds ?? DEFAULT_TTL_SECONDS));
       const claimId = idFromHash("clm", `${story.id}|${a.agent}|${now.getTime()}|${Math.random()}`, 12);
       const claim: Claim = {
@@ -769,6 +792,7 @@ export class BiasLensService {
         expiresAt: new Date(now.getTime() + ttl * 1000).toISOString(),
         releasedAt: null,
         idempotencyKey: key,
+        targetSlot: targetSlotIso,
       };
       try {
         await this.store.saveClaim(claim);
@@ -780,7 +804,20 @@ export class BiasLensService {
         throw err;
       }
       await this.recordDailyUsage(a.agent, "claim");
-      return { claimId, storyId: story.id, clusterId: cluster.id, agent: a.agent, status: claim.status, intent: claim.intent, expiresAt: claim.expiresAt, createdAt: claim.createdAt, reused: false };
+      return {
+        claimId,
+        storyId: story.id,
+        clusterId: cluster.id,
+        agent: a.agent,
+        status: claim.status,
+        intent: claim.intent,
+        expiresAt: claim.expiresAt,
+        createdAt: claim.createdAt,
+        targetSlot: targetSlotIso,
+        ...(targetSlotLabel ? { targetSlotLabel } : {}),
+        ...(slotWarning ? { slotWarning } : {}),
+        reused: false,
+      };
     });
   }
 
@@ -1032,6 +1069,28 @@ export class BiasLensService {
         if (claim.status !== "active") throw new ApiError(409, "CLAIM_NOT_ACTIVE", `Claim is ${claim.status}`, { hint: "Claim again or create a draft handoff without claimId." });
       }
       await this.enforceDailyQuota(a.agent, "handoff");
+      let targetSlotIso: string | null = null;
+      let targetSlotLabel: string | null = null;
+      if (typeof req.targetSlot === "string" && req.targetSlot.trim()) {
+        const parsedSlot = parseTargetSlot(req.targetSlot, now);
+        if (!parsedSlot) {
+          throw new ApiError(400, "VALIDATION_ERROR", "Invalid targetSlot", {
+            hint: "Use ISO-8601 with offset/Z or YYYY-MM-DDTHH:mm interpreted as Europe/London, within the next 14 days.",
+          });
+        }
+        targetSlotIso = parsedSlot.iso;
+        targetSlotLabel = parsedSlot.londonLabel;
+      }
+      let slotWarning: string | undefined;
+      if (targetSlotIso) {
+        const activeClaims = await this.store.listActiveClaims();
+        const conflicts = activeClaims.filter(
+          (c) => c.claimId !== claim?.claimId && c.storyId !== story.id && c.targetSlot && slotsConflict(c.targetSlot, targetSlotIso!),
+        );
+        if (conflicts.length > 0) {
+          slotWarning = `Slot conflict warning: ${conflicts.length} other queued claim${conflicts.length === 1 ? "" : "s"} within ${SLOT_CONFLICT_COOLDOWN_MINUTES} minutes of ${targetSlotLabel}. Consider a different slot.`;
+        }
+      }
       const preset = (req.preset && PRESETS[req.preset] ? req.preset : "meme-hunt") as keyof typeof PRESETS;
       const handoffId = idFromHash("ho", `${story.id}|${a.agent}|${now.getTime()}|${Math.random()}`, 12);
       const { brief, handoffPayload } = buildMemeBrief({
@@ -1044,6 +1103,7 @@ export class BiasLensService {
         handoffId,
         now: this.now(),
         deepLinkBase: this.deepLinkBase,
+        targetSlot: targetSlotIso,
       });
       const expiresAt = new Date(Math.min(Date.parse(brief.expiresAt), now.getTime() + 6 * 3600_000)).toISOString();
       const record: HandoffRecord = {
@@ -1055,6 +1115,7 @@ export class BiasLensService {
         agent: a.agent,
         preset,
         payload: handoffPayload,
+        targetSlot: targetSlotIso,
         createdAt: nowIso,
         expiresAt,
       };
@@ -1072,7 +1133,20 @@ export class BiasLensService {
         // Handoff is stored even if webhook fan-out fails.
       }
       await this.recordDailyUsage(a.agent, "handoff");
-      return { handoffId, briefId: brief.briefId, storyId: story.id, clusterId: cluster.id, claimId: claim?.claimId ?? null, deepLink: handoffPayload.deepLink, expiresAt, payload: handoffPayload, format: req.format ?? null };
+      return {
+        handoffId,
+        briefId: brief.briefId,
+        storyId: story.id,
+        clusterId: cluster.id,
+        claimId: claim?.claimId ?? null,
+        deepLink: handoffPayload.deepLink,
+        expiresAt,
+        payload: handoffPayload,
+        format: req.format ?? null,
+        targetSlot: targetSlotIso,
+        ...(targetSlotLabel ? { targetSlotLabel } : {}),
+        ...(slotWarning ? { slotWarning } : {}),
+      };
     });
   }
 
