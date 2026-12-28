@@ -245,6 +245,103 @@ export function maskOutletName(index: number): string {
   return `Outlet ${String.fromCharCode(65 + (index % 26))}`;
 }
 
+export const GROUP_BY_MODES = ["none", "time", "cluster", "source", "topic"] as const;
+export type GroupByMode = (typeof GROUP_BY_MODES)[number];
+
+export interface FeedGroup {
+  key: string;
+  label: string;
+  items: FeedItem[];
+}
+
+/** Group river cards by time, cluster, source or topic (PRJ-5942). "none" handled by caller. */
+export function groupFeedItems(items: FeedItem[], mode: GroupByMode, nowMs: number = Date.now()): FeedGroup[] {
+  if (mode === "none") return [{ key: "all", label: "", items }];
+  if (mode === "time") {
+    const buckets: Record<string, FeedItem[]> = { hour: [], today: [], week: [], old: [] };
+    for (const it of items) {
+      const t = it.publishedAt ? Date.parse(it.publishedAt) : NaN;
+      if (!Number.isFinite(t)) {
+        buckets.old.push(it);
+        continue;
+      }
+      const age = Math.max(0, nowMs - t);
+      if (age < 3600_000) buckets.hour.push(it);
+      else if (age < 24 * 3600_000) buckets.today.push(it);
+      else if (age < 7 * 86400_000) buckets.week.push(it);
+      else buckets.old.push(it);
+    }
+    return [
+      { key: "last-hour", label: "Last hour", items: buckets.hour },
+      { key: "today", label: "Today", items: buckets.today },
+      { key: "this-week", label: "This week", items: buckets.week },
+      { key: "older", label: "Older / time unknown", items: buckets.old },
+    ].filter((g) => g.items.length > 0);
+  }
+  const map = new Map<string, { label: string; items: FeedItem[] }>();
+  for (const it of items) {
+    let key: string;
+    let label: string;
+    if (mode === "cluster") {
+      key = it.clusterId;
+      label = it.headline;
+    } else if (mode === "source") {
+      key = it.sourceName;
+      label = it.sourceName;
+    } else {
+      key = (it.topics[0] ?? "general").toLowerCase();
+      label = key.charAt(0).toUpperCase() + key.slice(1);
+    }
+    const entry = map.get(key) ?? { label, items: [] };
+    entry.items.push(it);
+    map.set(key, entry);
+  }
+  const groups = [...map.entries()].map(([key, v]) => ({ key, label: v.label, items: v.items }));
+  if (mode === "cluster") return groups;
+  return groups.sort((a, b) => b.items.length - a.items.length || a.label.localeCompare(b.label));
+}
+
+/** Chronological purity mode (PRJ-5965): strict recency, no ranking applied. Undated items go last. */
+export function chronologicalSort(items: FeedItem[]): FeedItem[] {
+  return [...items].sort((a, b) => {
+    const ta = a.publishedAt ? Date.parse(a.publishedAt) : NaN;
+    const tb = b.publishedAt ? Date.parse(b.publishedAt) : NaN;
+    const fa = Number.isFinite(ta);
+    const fb = Number.isFinite(tb);
+    if (fa && fb && tb !== ta) return tb - ta;
+    if (fa !== fb) return fa ? -1 : 1;
+    return a.rank - b.rank || a.clusterId.localeCompare(b.clusterId);
+  });
+}
+
+export interface DiversityWarning {
+  topSource: string;
+  share: number;
+  uniqueSources: number;
+  message: string;
+}
+
+/** Anti-bubble guardrail (PRJ-5962): warn when view is dominated by one outlet or too few outlets. */
+export function diversityWarning(items: FeedItem[], opts: { minSources?: number; maxShare?: number } = {}): DiversityWarning | null {
+  if (items.length < 3) return null;
+  const minSources = opts.minSources ?? 3;
+  const maxShare = opts.maxShare ?? 0.5;
+  const counts = new Map<string, number>();
+  for (const it of items) counts.set(it.sourceName, (counts.get(it.sourceName) ?? 0) + 1);
+  const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const [topSource, topCount] = sorted[0];
+  const share = topCount / items.length;
+  if (sorted.length < minSources || share > maxShare) {
+    const pct = Math.round(share * 100);
+    const message =
+      sorted.length < minSources
+        ? `Only ${sorted.length} outlet${sorted.length === 1 ? "" : "s"} in this view (${topSource} has ${pct}%). Try clearing source filters or the Deep dive preset for wider coverage.`
+        : `${pct}% of stories in this view come from ${topSource}. Try the Deep dive preset or clear source filters for a wider mix.`;
+    return { topSource, share, uniqueSources: sorted.length, message };
+  }
+  return null;
+}
+
 export function uniqueFrom<T>(items: T[], key: (x: T) => string | undefined | null): string[] {
   const set = new Set<string>();
   for (const it of items) {

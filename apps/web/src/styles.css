@@ -237,6 +237,36 @@ select {
   max-width: none;
   margin: 0 0 0.75rem;
 }
+.banner--bubble {
+  background: var(--warn-soft);
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
+  max-width: none;
+  margin: 0 0 1rem;
+}
+.banner--bubble .card__actions {
+  margin-top: 0.45rem;
+}
+.river-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+.group-heading {
+  font-family: var(--font-headline);
+  font-size: 1.2rem;
+  margin: 0.4rem 0 -0.2rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.group-count {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--ink-faint);
+}
 .digest-list {
   margin: 0.4rem 0 0;
   padding-left: 1.2rem;
@@ -1024,6 +1054,27 @@ code {
   }
 }
 
+/* Reduced data / low-power mode (PRJ-6020): remove gradients, shadows and animated skeletons. */
+@media (prefers-reduced-data: reduce) {
+  .skeleton {
+    animation: none;
+    background: var(--paper-sunken);
+  }
+  .brand__mark,
+  .spectrum__track {
+    background: var(--ink-soft);
+  }
+  .card,
+  .controls,
+  .panel,
+  .onboarding {
+    box-shadow: none;
+  }
+  .site-header {
+    backdrop-filter: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1038,6 +1089,50 @@ code {
 @media (max-width: 640px) {
   .layout {
     padding: 0.75rem;
+  }
+  /* Mobile compare: stacked framing cards with sticky outlet headers (PRJ-6015). */
+  .compare thead {
+    display: none;
+  }
+  .compare,
+  .compare tbody,
+  .compare tr,
+  .compare th,
+  .compare td {
+    display: block;
+    width: 100%;
+  }
+  .compare tr {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    margin-bottom: 0.75rem;
+    background: var(--paper);
+    overflow: clip;
+  }
+  .compare th[scope="row"] {
+    position: sticky;
+    top: 3.9rem;
+    z-index: 2;
+    background: var(--paper-raised);
+    border-bottom: 1px solid var(--line);
+    font-size: 0.95rem;
+    padding: 0.6rem 0.65rem;
+  }
+  .compare td {
+    padding: 0.5rem 0.65rem;
+    border-bottom: 1px dashed var(--line);
+  }
+  .compare td:last-child {
+    border-bottom: none;
+  }
+  .compare td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ink-faint);
+    margin-bottom: 0.15rem;
   }
   .card {
     padding: 0.9rem;

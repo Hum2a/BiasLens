@@ -242,14 +242,14 @@ export function ClusterCompare({ item, onClose }: { item: FeedItem; onClose: () 
           <tbody>
             {rows.map((h, i) => (
               <tr key={`${h.url}-${i}`}>
-                <th scope="row">{blind ? maskOutletName(i) : h.sourceName}</th>
-                <td>
+                <th scope="row" data-label="Outlet">{blind ? maskOutletName(i) : h.sourceName}</th>
+                <td data-label="Headline">
                   <a href={h.url} target="_blank" rel="noopener noreferrer">
                     {h.headline}
                   </a>
                   {!blind && h.representative && <span className="tag">representative</span>}
                 </td>
-                <td>
+                <td data-label="Lean estimate">
                   {blind ? (
                     <span className="lean-pill" aria-label="Lean estimate hidden in blind mode">? ? ?</span>
                   ) : (
@@ -258,7 +258,7 @@ export function ClusterCompare({ item, onClose }: { item: FeedItem; onClose: () 
                     </>
                   )}
                 </td>
-                <td>{h.publishedAt ? formatRelativeTime(h.publishedAt) : "unknown"}</td>
+                <td data-label="Published">{h.publishedAt ? formatRelativeTime(h.publishedAt) : "unknown"}</td>
               </tr>
             ))}
           </tbody>
