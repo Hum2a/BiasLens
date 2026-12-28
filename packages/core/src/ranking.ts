@@ -138,7 +138,7 @@ export function factorValues(
   const derived = computeCueScores(rep.title, rep.excerpt);
   const tiers = cluster.sourceIds.map((id) => trustTierBySource?.[id] ?? 3);
   const bestTier = Math.min(...tiers);
-  const authority = clamp((6 - bestTier) * 20, 0, 100);
+  const authority = cluster.scores?.authority ?? clamp((6 - bestTier) * 20, 0, 100);
   const repScores = rep.scores;
   const confidence = repScores
     ? round2(

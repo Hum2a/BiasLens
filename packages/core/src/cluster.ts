@@ -1,4 +1,4 @@
-import type { ScoreObject, Story, StoryCluster, ClusterLifecycle } from "@biaslens/shared";
+import { inferSourceRole, type ScoreObject, type Story, type StoryCluster, type ClusterLifecycle } from "@biaslens/shared";
 import { extractEntitiesFromTexts, jaccard, tokenize } from "./text";
 import { idFromHash, clamp, round2, sha256Hex } from "./hash";
 import { scoreStory } from "./scoring";
@@ -351,6 +351,14 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
     const lastSeenAt = new Date(c.lastMs).toISOString();
     const derived = deriveClusterStatus(c.firstMs, c.lastMs, now.getTime(), distinctSourceIds.length, c.members);
 
+    // Source role weighting: primary > outlet > wire > aggregator > satire; combine with trust tier (PRJ-5790).
+    const sourceRoles = distinctSourceIds.map((id) => {
+      const inf = inferSourceRole({ sourceId: id, sourceName: opts.sourceNameBySource?.[id] });
+      return { sourceId: id, role: inf.role, roleName: inf.roleName, weight: inf.weight, matched: inf.matched };
+    });
+    const bestTier = Math.min(...distinctSourceIds.map((id) => opts.trustTierBySource?.[id] ?? 3));
+    const avgRoleWeight = sourceRoles.reduce((a, r) => a + r.weight, 0) / Math.max(1, sourceRoles.length);
+    const authority = clamp(Math.round(0.6 * ((6 - bestTier) * 20) + 0.4 * avgRoleWeight * 100), 0, 100);
     const bullets = buildClusterBullets(
       { id: clusterId, lifecycle: derived.lifecycle, sourceIds: distinctSourceIds, representativeArticleId: rep.id },
       c.members,
@@ -367,7 +375,8 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
       lastSeenAt,
       topics,
       bias: biasFinal,
-      scores: { virality, memeability, freshness, risk, diversity },
+      scores: { virality, memeability, freshness, risk, diversity, authority },
+      sourceRoles,
       lifecycle: derived.lifecycle,
       statusSince: derived.statusSince,
       statusSignals: derived.statusSignals,

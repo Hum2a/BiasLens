@@ -21,6 +21,8 @@
 | `fixtures/evals/sentiment-divergence.json` | 8 headline/excerpt cases | Expected `flagged` and `direction` (angry headline/neutral body, neutral/positive, aligned, no-excerpt) | Hand-labelled metadata-only excerpt cases (body = feed excerpt); (PRJ-5680). |
 | `fixtures/evals/emotion-framing.json` | 8 event-vs-framing cases | Expected framing (charge ≥ 30) and event severity (charge ≥ 20) flags | Hand-labelled anchored examples; framing/event precision & recall floors ≥ 0.85 (PRJ-5752). |
 | `fixtures/evals/lean-calibration.json` | 12 lean-axis cases (incl. 3 neutral) | Anchored targets for topic lean, framing lean and institutional trust (-90/0/90) | Hand-labelled synthetic headlines against leanRubrics anchors; MAE thresholds and midpoint calibration (PRJ-5737/5740/5743). |
+| `fixtures/evals/satire-eval.json` | 7 satire cases | Expected satire/borderline/kind labels for known satire sources, general-outlet cues and straight-news negatives | Hand-labelled fixture covering registry and article classifier behaviours (PRJ-5674). |
+| `fixtures/evals/syndication-eval.json` | 7 labelled pairs (4 syndicated, 3 independent) | Expected syndicated vs independent copies (agency credits/boilerplate/exact title+date) | Hand-labelled synthetic pairs; grouping precision gate >= 0.90 (PRJ-5619). |
 
 ## Labelling and adjudication process
 
@@ -49,6 +51,8 @@ Thresholds are enforced in tests (`packages/core/test/evals.test.ts`, `packages/
 | Sentiment divergence (`sentiment-divergence.json`) | exact flagged/direction on all cases (threshold ≥ 0.875) | `ner-topics-sentiment-emotions.test.ts` |
 | Event/framing emotion precision & recall (`emotion-framing.json`) | ≥ 0.85 both detectors | `ner-topics-sentiment-emotions.test.ts` |
 | Lean axes calibration (`lean-calibration.json`) | topic/framing/trust MAE ≤ 20; neutral midpoint error ≤ 8 | `lean-bullets-evidence-variants.test.ts` |
+| Satire classifier (`satire-eval.json`) | exact satire/borderline/kind labels; borderline confidence < 0.6 | `satire-sources-sla-fallback.test.ts` |
+| Syndication grouping (`syndication-eval.json`) | grouping precision ≥ 0.90 | `satire-sources-sla-fallback.test.ts` |
 
 ## Limitations
 

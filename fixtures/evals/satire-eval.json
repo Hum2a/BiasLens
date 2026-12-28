@@ -1,0 +1,69 @@
+{
+  "version": "satire-eval-v1",
+  "note": "Satire/parody classification fixture: known satire sources, explicit/general-outlet cues, borderline low-confidence and straight-news negatives.",
+  "cases": [
+    {
+      "id": "sat-onion",
+      "title": "Congress Passes Bill Requiring All Laws To Be Read Aloud By Area Man",
+      "excerpt": "Lawmakers said the new rule would improve transparency.",
+      "sourceId": "the-onion",
+      "sourceName": "The Onion",
+      "url": "https://www.theonion.com/congress-bill-1",
+      "expected": { "isSatire": true, "kind": "source_registry", "borderline": false }
+    },
+    {
+      "id": "sat-mash",
+      "title": "Britain Declares War On Tuesday",
+      "excerpt": "The nation has had enough.",
+      "sourceId": "the-daily-mash",
+      "sourceName": "The Daily Mash",
+      "url": "https://www.thedailymash.co.uk/news/britain-war-tuesday",
+      "expected": { "isSatire": true, "kind": "source_registry", "borderline": false }
+    },
+    {
+      "id": "sat-explicit",
+      "title": "Satire: Council announces plan to fix potholes with cheese",
+      "excerpt": "Officials said the plan is not real and is a parody.",
+      "sourceId": "bbc-news",
+      "sourceName": "BBC News",
+      "url": "https://www.bbc.co.uk/news/parody-cheese",
+      "expected": { "isSatire": true, "kind": "article_classifier", "borderline": false }
+    },
+    {
+      "id": "sat-template",
+      "title": "Local Man Wins Village Raffle, Everyone Agrees It Is A Sign Of Things To Come",
+      "excerpt": "Neighbours said they were unsurprised.",
+      "sourceId": "bbc-news",
+      "sourceName": "BBC News",
+      "url": "https://www.bbc.co.uk/news/raffle-man",
+      "expected": { "isSatire": true, "kind": "article_classifier", "borderline": false }
+    },
+    {
+      "id": "sat-borderline",
+      "title": "Local Man Wins Village raffle",
+      "excerpt": "The draw took place on Tuesday.",
+      "sourceId": "bbc-news",
+      "sourceName": "BBC News",
+      "url": "https://www.bbc.co.uk/news/raffle-local",
+      "expected": { "isSatire": false, "kind": "article_classifier", "borderline": true }
+    },
+    {
+      "id": "sat-straight",
+      "title": "Council publishes annual road maintenance budget",
+      "excerpt": "The council set out road spending plans for the next year.",
+      "sourceId": "bbc-news",
+      "sourceName": "BBC News",
+      "url": "https://www.bbc.co.uk/news/road-budget",
+      "expected": { "isSatire": false, "kind": "none", "borderline": false }
+    },
+    {
+      "id": "sat-reportedly",
+      "title": "Council reportedly to meet on Tuesday",
+      "excerpt": "The meeting is scheduled for 10am.",
+      "sourceId": "bbc-news",
+      "sourceName": "BBC News",
+      "url": "https://www.bbc.co.uk/news/reportedly-meet",
+      "expected": { "isSatire": false, "kind": "none", "borderline": false }
+    }
+  ]
+}

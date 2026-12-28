@@ -6,7 +6,7 @@ export const EVIDENCE_PACK_VERSION = "evidence-pack-v1";
 export const VERDICT_VERSION = "verdict-v1";
 export const EVIDENCE_PACK_TOKEN_BUDGET = 1200;
 
-export type VerdictStatus = "corroborated" | "single_source" | "unverified" | "disputed" | "corrected" | "retracted";
+export type VerdictStatus = "corroborated" | "single_source" | "unverified" | "disputed" | "corrected" | "retracted" | "satire";
 
 export interface EvidencePackCorrection {
   sourceId: string;
@@ -44,8 +44,18 @@ export interface EvidencePack {
   }[];
   corroboration: {
     distinctSources: number;
+    /** Factual corroboration credits after collapsing syndication groups (PRJ-5619). */
+    credits: number;
     sourceIds: string[];
     origins: { sourceId: string; sourceName: string; url: string; headline: string; publishedAt: string | null }[];
+    syndicationGroups: {
+      groupId: string;
+      originAgency: string | null;
+      memberStoryIds: string[];
+      memberSourceIds: string[];
+      attribution: string;
+      confidence: number;
+    }[];
     totalMembers: number;
   };
   stanceSplit: { left: number; centre: number; right: number; total: number; spread: number; median: number };
@@ -74,7 +84,14 @@ export function buildEvidencePack(input: {
   const budget = input.budgetTokens ?? EVIDENCE_PACK_TOKEN_BUDGET;
   const src = (id: string) => input.sourceNameBySource?.[id] ?? id;
   const members = input.members.length ? input.members : [input.story];
-  const distinctSourceIds = [...new Set(members.map((m) => m.sourceId))];
+  // Satire never corroborates a factual claim (PRJ-5674) and syndication groups count once (PRJ-5619).
+  const factualMembers = members.filter((m) => !m.satire?.isSatire);
+  const distinctSourceIds = [...new Set(factualMembers.map((m) => m.sourceId))];
+  const syndicationGroups = input.cluster.syndicationGroups ?? [];
+  const sourceToGroup = new Map<string, string>();
+  for (const g of syndicationGroups) for (const sid of g.memberSourceIds) sourceToGroup.set(sid, g.groupId);
+  const corroborationTokens = new Set(distinctSourceIds.map((sid) => sourceToGroup.get(sid) ?? `src:${sid}`));
+  const corroborationCredits = input.story.satire?.isSatire ? 0 : corroborationTokens.size;
   const corrections = input.corrections ?? [];
   const storyFlags = input.story.scores?.risk.flags ?? [];
   const riskTypes = [...new Set(storyFlags.map((f) => f.type))];
@@ -88,7 +105,12 @@ export function buildEvidencePack(input: {
   let confidence: number;
   let rationale: string;
   const terms = storyFlags.map((f) => f.term).filter((t): t is string => Boolean(t));
-  if (retraction) {
+  if (input.story.satire?.isSatire) {
+    status = "satire";
+    label = "Satire / parody";
+    confidence = 0.95;
+    rationale = `Satire/parody (${input.story.satire.kind}, confidence ${input.story.satire.confidence}); excluded from factual corroboration.`;
+  } else if (retraction) {
     status = "retracted";
     label = "Retracted";
     confidence = 0.95;
@@ -103,16 +125,19 @@ export function buildEvidencePack(input: {
     label = "Disputed / uncertain";
     confidence = 0.75;
     rationale = `Uncertainty flags fired (${uncertaintyFlags.join(", ")})${terms.length ? ` on terms: ${terms.slice(0, 4).join(", ")}` : ""}; treat claims as disputed until primary evidence confirms them.`;
-  } else if (distinctSourceIds.length <= 1) {
+  } else if (corroborationCredits <= 1) {
     status = "unverified";
-    label = "Single-source / unverified";
+    label = corroborationCredits === 0 ? "Single-source / unverified" : "Single-source / unverified";
     confidence = 0.7;
-    rationale = `Single-source story: only ${distinctSourceIds.length} source (${src(distinctSourceIds[0] ?? input.story.sourceId)}) covers it; no independent corroboration yet.`;
+    rationale =
+      distinctSourceIds.length > 1
+        ? `Syndicated wire copy: ${distinctSourceIds.length} outlets share one syndication group (${corroborationCredits} factual credit); no independent corroboration yet.`
+        : `Single-source story: only ${distinctSourceIds.length} factual source (${src(distinctSourceIds[0] ?? input.story.sourceId)}) covers it; no independent corroboration yet.`;
   } else {
     status = "corroborated";
     label = "Corroborated";
-    confidence = Math.min(0.95, Math.round((0.55 + 0.1 * distinctSourceIds.length) * 100) / 100);
-    rationale = `${distinctSourceIds.length} independent sources cover this story: ${distinctSourceIds.map(src).join(", ")}.`;
+    confidence = Math.min(0.95, Math.round((0.55 + 0.1 * corroborationCredits) * 100) / 100);
+    rationale = `${corroborationCredits} independent corroboration credit(s) from ${distinctSourceIds.length} factual source(s): ${distinctSourceIds.map(src).join(", ")}.`;
   }
   const verdict = {
     status,
@@ -121,8 +146,15 @@ export function buildEvidencePack(input: {
     rationale,
     provenance: {
       version: VERDICT_VERSION,
-      rule: "retraction > correction > uncertainty risk flags > single-source > corroboration",
-      inputs: { distinctSources: distinctSourceIds.length, riskFlags: uncertaintyFlags, corrections: corrections.map((c) => c.type) },
+      rule: "satire exclusion > retraction > correction > uncertainty risk flags > factual corroboration credits (syndication groups count once) > corroboration",
+      inputs: {
+        distinctSources: distinctSourceIds.length,
+        corroborationCredits,
+        syndicationGroups: syndicationGroups.length,
+        satire: Boolean(input.story.satire?.isSatire),
+        riskFlags: uncertaintyFlags,
+        corrections: corrections.map((c) => c.type),
+      },
       computedAt: nowIso,
     },
   };
@@ -136,11 +168,12 @@ export function buildEvidencePack(input: {
     publishedAt: c.publishedAt,
   }));
 
-  // Primary evidence: representative first, then earliest from each additional source.
-  const rep = members.find((m) => m.id === input.cluster.representativeArticleId) ?? input.story;
+  // Primary evidence: representative first, then earliest from each additional factual source.
+  const evidencePool = factualMembers.length ? factualMembers : members;
+  const rep = evidencePool.find((m) => m.id === input.cluster.representativeArticleId) ?? evidencePool[0] ?? input.story;
   const ordered: Story[] = [rep];
   const seenSources = new Set([rep.sourceId]);
-  const others = members.filter((m) => m.id !== rep.id).sort((a, b) => (a.publishedAt ?? a.fetchedAt).localeCompare(b.publishedAt ?? b.fetchedAt));
+  const others = evidencePool.filter((m) => m.id !== rep.id).sort((a, b) => (a.publishedAt ?? a.fetchedAt).localeCompare(b.publishedAt ?? b.fetchedAt));
   for (const m of others) {
     if (!seenSources.has(m.sourceId)) {
       ordered.push(m);
@@ -163,11 +196,11 @@ export function buildEvidencePack(input: {
     }));
 
   const origins = distinctSourceIds.map((sid) => {
-    const m = members.find((x) => x.sourceId === sid)!;
+    const m = factualMembers.find((x) => x.sourceId === sid) ?? members.find((x) => x.sourceId === sid)!;
     return { sourceId: sid, sourceName: src(sid), url: m.canonicalUrl || m.url, headline: m.title, publishedAt: m.publishedAt ?? null };
   });
 
-  const biasValues = members.map((m) => m.scores?.bias.score).filter((n): n is number => typeof n === "number");
+  const biasValues = (factualMembers.length ? factualMembers : members).map((m) => m.scores?.bias.score).filter((n): n is number => typeof n === "number");
   const stance = { left: 0, centre: 0, right: 0 };
   for (const v of biasValues) {
     if (v <= -15) stance.left++;
@@ -197,8 +230,10 @@ export function buildEvidencePack(input: {
       primaryEvidence: makeEvidence(opts.evidenceLimit, opts.excerptCap),
       corroboration: {
         distinctSources: distinctSourceIds.length,
+        credits: corroborationCredits,
         sourceIds: distinctSourceIds,
         origins: origins.slice(0, opts.originLimit),
+        syndicationGroups: syndicationGroups.slice(0, 4),
         totalMembers: members.length,
       },
       stanceSplit,

@@ -11,3 +11,6 @@ export * from "./http";
 export * from "./spend";
 export * from "./taxonomy";
 export * from "./leanRubrics";
+export * from "./satire";
+export * from "./sourceRoles";
+export * from "./fallback";
