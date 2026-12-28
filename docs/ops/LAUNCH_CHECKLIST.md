@@ -13,8 +13,8 @@
 - [ ] Auth tested: anonymous read works, writes require scope, kill switch works, rate limits on.
 - [ ] MCP flow tested end-to-end with an agent: pick → claim → brief → handoff → feedback; claim conflict + expiry verified.
 - [ ] Reader UI QA: desktop + mobile, dark/light, keyboard, screen reader spectrum labels, empty/error/stale states, Core Web Vitals budget (JS gzip ≤180 KB; built ~75 KB).
-- [ ] Legal docs reviewed: licensing posture, copyright, ToS, privacy notice/data map, takedown workflow, misinformation/safety, AI transparency, election rules; legal contact nominated (Humza #6).
-- [ ] Open decisions resolved or safe default confirmed: domain (#1), launch mode (#2), $0 spend (#3), label display (#9).
+- [ ] Legal docs reviewed: licensing posture, copyright, ToS, privacy notice/data map, takedown workflow, misinformation/safety, AI transparency, election rules; legal contact `biaslens@humza.website` (Humza #6).
+- [ ] Open decisions resolved by Humza 2026-12-28: domain `biaslens.humza.website` (#1), quiet agent-only launch (#2), $0 spend (#3), signed spectrum labels (#9).
 - [ ] Safety/evals: golden cluster F1 ≥0.80, bias anchor accuracy ≥0.70, meme safety set pass, prompt-injection pass, caption/voice guards pass, ranking explanations 100%.
 - [ ] Costs: $0 spend; free-tier headroom dashboard/health checks; alerts at 50/80/95% (fast-follow acceptable if manual check).
 - [ ] Kill switches/rollback tested: `/api/v1/admin/kill` disables writes; `wrangler rollback` documented.

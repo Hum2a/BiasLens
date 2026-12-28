@@ -1,0 +1,35 @@
+# Cost guardrails, budgets and free-tier alert thresholds
+
+- **Tickets:** PRJ-6099, PRJ-6100 (Humza decision 2026-12-28: **$0 paid spend**), PRJ-6098
+- **Status:** v1 policy; stable v1 has no paid add-ons and no paid AI.
+
+## Hard rules
+
+1. **$0 spend:** Cloudflare Workers, D1, R2, Queues, Cron and Static Assets must stay within free allowances. No Workers Paid, no paid Queues, no Vectorize/paid AI, no paid search/news APIs, no paid error tracking.
+2. **Paid AI hard-blocked in code:** `resolveAiSpendPolicy(env)` returns `paidAiAllowed: false, capUsdPerDay: 0` unless BOTH `AI_SPEND_APPROVED=true` and `AI_SPEND_CAP_USD>0` are set by operator after a written estimate + Humza approval. `AiSpendCircuitBreaker` enforces per-task and daily caps and resets daily. v1 deterministic scoring does not call any paid AI (`AI_FEATURES_ENABLED_V1=false`).
+3. **Any new paid feature/resource:** stop, write estimate in a ticket, ask Humza; only enable after explicit approval. Default answer is no.
+
+## Free-tier budget assumptions (verify in Cloudflare dashboard before deploying)
+
+| Service | Free allowance (2026) | v1 guardrail / trigger |
+| --- | --- | --- |
+| Workers requests | 100k/day | alert 50k/80k/95k; cache `/feed` at edge (`max-age=30, stale-while-revalidate=60`); skip unchanged feeds via ETag/304 |
+| D1 rows read | 5M/day | cache feed/cluster reads; no per-request full table scans at scale; alert 50/80/95% |
+| D1 rows written | 100k/day | batch ingestion writes; dedupe before insert; ingest ≤ ~2k new items/day |
+| D1 storage | 5 GB | retention sweeps (raw 30d, articles 180d, self-contained); alert at 4GB |
+| R2 storage | 10 GB | gzip raw payloads, 30-day expiry on `biaslens-raw`, exclude raw archive if needed; alert at 8GB |
+| Queues | 1M ops/month | keep queue fan-out optional; default cron sequential/low concurrency |
+| Cron Triggers | included | 1 cron every 10 min; batching per run |
+
+## Circuit breakers / kill switches
+
+- `INGESTION_ENABLED=false` / `MCP_WRITES_ENABLED=false` / `PRESET_BLOCKLIST` env or `POST /api/v1/admin/kill` with admin key.
+- `resolveAiSpendPolicy` + `AiSpendCircuitBreaker` (tested) for any future AI path.
+- Health endpoint exposes `killSwitches`, counts and freshness so operator can spot runaway ingestion/claims.
+- Request rate limits per agent/IP (claims 30/min, handoff 30/min, feedback 60/min, captions 120/min) with Retry-After; claim cap 10 active.
+- If any free allowance reaches **95%** or paid tier is required: disable ingestion/writes via kill switch, notify Humza, do not upgrade.
+
+## Scale triggers (ask Humza before any spend)
+
+- Workers requests > 80k/day consistently; D1 rows read > 4M/day; new items > 2k/day; R2 > 8 GB; DB > 4 GB.
+- Options then: batching/caching first, then present cost estimate vs alternatives (Workers Paid $5/mo etc.), default remain free/degraded.

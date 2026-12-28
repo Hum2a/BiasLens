@@ -28,4 +28,4 @@
 
 ## Takedown / correction
 
-If an outlet objects to name use or attribution, contact the legal contact (placeholder pending Humza decision #6); we will correct promptly and record the decision. Repeat/trademark complaints are escalated to Humza.
+If an outlet objects to name use or attribution, contact the legal contact `biaslens@humza.website`; we will correct promptly and record the decision. Repeat/trademark complaints are escalated to Humza.

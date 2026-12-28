@@ -25,7 +25,7 @@
 4. **Deletion:** scheduled cron performs retention sweeps, records counts (no content) in audit log. Backups (D1 Time Travel) age out per provider limits; restoration drills documented.
 5. **Corrections:** corrections/updates to article/cluster create new versions; old score versions kept for audit, invalidated in feed.
 6. **Secrets:** never in DB/logs; Cloudflare secrets / vault only; rotation documented in security runbook.
-7. **DSAR:** v1 has no human accounts; agent keys can be revoked/deleted by operator on request. Privacy contact = legal contact placeholder (open decision #6).
+7. **DSAR:** v1 has no human accounts; agent keys can be revoked/deleted by operator on request. Privacy contact = `biaslens@humza.website` (Humza decision 2026-12-28).
 
 ## Retention review triggers
 

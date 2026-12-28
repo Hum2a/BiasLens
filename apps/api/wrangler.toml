@@ -15,6 +15,11 @@ ALLOW_ANON_READ = "1"
 MEME_EDITOR_URL = "https://meme.humza.website/editor"
 ALLOWED_ORIGINS = "https://biaslens.humza.website,https://meme.humza.website"
 BOT_NAME = "BiasLensBot"
+LEGAL_CONTACT = "biaslens@humza.website"
+AI_SPEND_APPROVED = "false"
+AI_SPEND_CAP_USD = "0"
+MCP_WRITES_ENABLED = "true"
+INGESTION_ENABLED = "true"
 
 [[d1_databases]]
 binding = "DB"

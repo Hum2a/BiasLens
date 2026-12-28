@@ -19,7 +19,7 @@
 
 **Is AI used?** Not in v1 — zero paid AI, deterministic scoring/drafts. Any future LLM use requires spend approval, evals and disclosure.
 
-**How do I report a wrong label or takedown?** Use the legal contact (open decision #6); procedure in [TAKEDOWN_WORKFLOW.md](TAKEDOWN_WORKFLOW.md). Agents can `report_story_issue` / `submit_feedback`.
+**How do I report a wrong label or takedown?** Email the legal contact `biaslens@humza.website`; procedure in [TAKEDOWN_WORKFLOW.md](TAKEDOWN_WORKFLOW.md). Agents can `report_story_issue` / `submit_feedback`.
 
 ## Glossary
 

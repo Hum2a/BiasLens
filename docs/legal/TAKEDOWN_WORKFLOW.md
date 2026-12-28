@@ -1,11 +1,11 @@
 # Notice-and-takedown / correction workflow
 
 - **Ticket:** PRJ-6166 (also PRJ-6160, 6192 fast-follow)
-- **Status:** v1 procedure draft; legal owner/contact pending Humza decision #6. Not legal advice.
+- **Status:** v1 procedure; legal contact `biaslens@humza.website` (Humza decision 2026-12-28). Not legal advice.
 
 ## Who can submit
 
-Publishers, rights-holders, individuals named in a story, or their authorised agents. Send to the legal contact (placeholder `[LEGAL CONTACT]` until Humza nominates an alias; open decision #6).
+Publishers, rights-holders, individuals named in a story, or their authorised agents. Send to the legal contact at `biaslens@humza.website`.
 
 ## Required notice details
 

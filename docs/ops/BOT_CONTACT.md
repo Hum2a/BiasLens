@@ -14,9 +14,9 @@
 
 - Per-host minimum interval 2 s, concurrency ≤ 2 in v1; conditional GET (ETag/Last-Modified); timeout 10 s; max response 2 MB; max 3 redirects with SSRF re-validation; retries with exponential backoff and jitter; circuit breaker after 5 consecutive failures (15 min open).
 - Only `http`/`https`; private/link-local IPs and metadata hosts blocked before and after redirects.
-- Contact: placeholder pending Humza decision #6 (open decision list); contact page content will be updated when the legal/contact alias is nominated.
+- Contact: `biaslens@humza.website` (Humza decision 2026-12-28; mailbox setup is an operator step).
 
 ## Operator controls
 
 - Disable a feed in the registry seed/D1 (`enabled=false`) or set kill switch; robots-disallowed paths are never fetched.
-- For complaints/questions about crawling, contact the address above; we acknowledge within 2 business days and stop polling the affected source while investigating.
+- For complaints/questions about crawling, contact `biaslens@humza.website`; we acknowledge within 2 business days and stop polling the affected source while investigating.

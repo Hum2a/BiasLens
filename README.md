@@ -86,7 +86,9 @@ scripts/      Local pipeline runner and validation scripts
 
 - [PRD v1](docs/product/PRD.md)
 - [MVP scope](docs/product/MVP_SCOPE.md)
-- [Open decisions for Humza](docs/product/OPEN_DECISIONS.md)
+- [Open decisions for Humza — resolved](docs/product/OPEN_DECISIONS.md) · [Decision batch ADR 0005](docs/adr/0005-humza-decision-batch.md)
+- [Region scope (UK-first)](docs/product/REGION_SCOPE.md) · [Brand kit](docs/design/BRAND.md) · [Cost guardrails](docs/ops/COST_GUARDRAILS.md)
+- [Agent guide](docs/api/AGENT_GUIDE.md) · [Evals & fairness](docs/legal/EVALS_AND_FAIRNESS.md) · [Launch checklist](docs/ops/LAUNCH_CHECKLIST.md)
 - [Decision log & ADRs](docs/adr/0000-decision-log.md)
 - [Data model](docs/architecture/DATA_MODEL.md)
 - [Ranking spec](docs/architecture/RANKING.md)
