@@ -19,10 +19,12 @@ Before a feed can be `enabled: true`, the registry must record:
 
 | Publisher (ID) | Ownership type | Status | Licence | Paywall | Excerpt limit | Images | ToS/robots record | Notes / gaps |
 | --- | --- | --- | --- | --- | ---: | --- | --- | --- |
-| BBC News (`bbc-news`) | public | **Enabled** (4 RSS feeds) | open_feed | no | 280 | none | ToS checked 2026-12-28; robots checked | Public RSS; metadata/excerpt only; BBC attribution; no BBC images/logos in memes |
+| BBC News (`bbc-news`) | public | **Enabled** (8 RSS feeds incl. Scotland, Wales, Northern Ireland, England) | open_feed | no | 280 | none | ToS checked 2026-12-28; robots checked | Public RSS; metadata/excerpt only; BBC attribution; no BBC images/logos in memes |
 | The Guardian (`the-guardian`) | commercial | **Enabled** (3 RSS + Content API) | open_feed / api_key_free_tier | no | 280 | none | ToS checked 2026-12-28; robots checked / API | Guardian attribution required; API key via secret env `GUARDIAN_API_KEY`, skipped if absent; no commercial-use tier |
 | GDELT Project (`gdelt`) | nonprofit | **Enabled** (DOC 2.0) | api_free | no | 280 (title only in practice) | none | Terms checked 2026-12-28; API | Fair-use throttling; 15-min cadence; GDELT tone/themes only enrichment; publisher domain shown if available |
-| Al Jazeera English | state-funded | Disabled seed | open_feed | no | 280 | none | robots pending | Enable after live robots/ToS re-check and fixture |
+| Al Jazeera English (`al-jazeera-english`) | state-funded | **Enabled** (RSS all.xml) | open_feed | no | 280 | none | ToS checked 2026-12-28; robots checked (allows /xml) | Live-verified 2026-12-28 (25 items); metadata-only; no images/logos in memes |
+| NPR (`npr`) | nonprofit | **Enabled** (`feeds.npr.org/1001/rss.xml`) | open_feed | no | 280 | none | ToS checked 2026-12-28; feed-host robots 404 allow | Live-verified 2026-12-28 (10 items); metadata-only; no NPR images |
+| Sky News (`sky-news`) | commercial | **Enabled** (`feeds.skynews.com/feeds/rss/home.xml`) | open_feed | no | 280 | none | ToS checked 2026-12-28; robots 200 allows /feed | Live-verified 2026-12-28 (10 items); metadata-only; no Sky images |
 | CNN (`cnn`) | commercial | Disabled seed | unknown | no | 160 | none | robots pending | Legacy `rss.cnn.com` stale since Jan 2025; verify current feed |
 | NewsAPI.org | aggregator | Disabled seed | unknown | no | 160 | none | API | Free dev tier non-production/24h delayed; no API key stored |
 | The New York Times | commercial | Disabled seed | unknown | yes | 160 | none | API | API terms restrict caching/storage; metadata-only if ever enabled |
@@ -55,7 +57,8 @@ Additional plan-ticket candidates (PRJ-5529–5560: AP/Reuters/AFP/PA/dpa, UK re
 
 ## Live smoke log
 
-- **2026-12-28:** `npm run smoke:live` — 7 enabled feeds ok (BBC top/world/tech/sport, Guardian world/uk/politics; 271 raw items → 221 clusters, 218 ranked); Guardian Content API skipped (no `GUARDIAN_API_KEY` in env); GDELT returned HTTP 429 rate-limit/timeout from this shared egress IP during smoke (offline GDELT fixture + contract tests pass). Re-run before release; GDELT cadence stays 15 min with backoff.
+- **2026-12-28 (first run):** 7 enabled feeds ok (BBC top/world/tech/sport, Guardian world/uk/politics; 271 raw items → 221 clusters); GDELT 429/timeout from shared egress; Guardian API skipped without key.
+- **2026-12-28 (expanded sources):** `npm run smoke:live` — **14 enabled feeds ok** (BBC 8 incl. Scotland/Wales/NI/England, Guardian 3 RSS, Al Jazeera English, NPR, Sky News; **432 raw items → 341 clusters, 287 ranked**); Guardian Content API skipped (no key in env); GDELT timed out after retries from this egress (fixture + contract tests pass). Contract tests now cover all 16 enabled feeds (20 tests).
 
 ## Known gaps / follow-ups
 

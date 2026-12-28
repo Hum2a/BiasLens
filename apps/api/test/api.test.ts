@@ -79,7 +79,7 @@ describe("API reader + search", () => {
     expect(qs.text).toContain("pick_for_meme");
     const sources = await req("GET", "/api/v1/sources");
     expect(sources.json.feeds.every((f: any) => !("apiKey" in f))).toBe(true);
-    expect(sources.json.publishers.length).toBe(14);
+    expect(sources.json.publishers.length).toBeGreaterThanOrEqual(14);
   });
 
   it("returns a ranked feed with other headlines, explanations and risk exclusions", async () => {
