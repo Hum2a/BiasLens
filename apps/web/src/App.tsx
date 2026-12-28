@@ -5,6 +5,8 @@ import {
   SLIDER_FACTORS,
   buildFeedQuery,
   formatClock,
+  localeDirection,
+  nextFocusIndex,
   sliderDefaults,
   slidersToWeights,
   type FeedItem,
@@ -62,11 +64,60 @@ export default function App() {
 
   const [compareItem, setCompareItem] = useState<FeedItem | null>(null);
   const [briefItem, setBriefItem] = useState<FeedItem | null>(null);
+  const [focusedIndex, setFocusedIndex] = useState(0);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     store(THEME_KEY, theme);
   }, [theme]);
+
+  useEffect(() => {
+    const lang = typeof navigator !== "undefined" && navigator.language ? navigator.language : "en";
+    document.documentElement.lang = lang;
+    document.documentElement.dir = localeDirection(lang);
+  }, []);
+
+  // Keyboard-first river navigation (PRJ-5941): j/k move, o open, s send to meme, m compare, Esc close.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const items = feed?.items ?? [];
+      const key = e.key.toLowerCase();
+      if (key === "escape") {
+        setCompareItem(null);
+        setBriefItem(null);
+        return;
+      }
+      if (items.length === 0) return;
+      const current = Math.min(Math.max(focusedIndex, 0), items.length - 1);
+      if (key === "j") {
+        e.preventDefault();
+        setFocusedIndex(nextFocusIndex(current, 1, items.length));
+      } else if (key === "k") {
+        e.preventDefault();
+        setFocusedIndex(nextFocusIndex(current, -1, items.length));
+      } else if (key === "o") {
+        e.preventDefault();
+        window.open(items[current].url, "_blank", "noopener,noreferrer");
+      } else if (key === "s") {
+        e.preventDefault();
+        setBriefItem(items[current]);
+      } else if (key === "m") {
+        e.preventDefault();
+        const it = items[current];
+        if (it.otherHeadlines.length > 0 || it.memberCount > 1) setCompareItem(it);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [feed, focusedIndex]);
+
+  useEffect(() => {
+    const cards = document.querySelectorAll("[data-river-card]");
+    cards[focusedIndex]?.scrollIntoView({ block: "nearest" });
+  }, [focusedIndex]);
 
   useEffect(() => {
     const t = setTimeout(() => setQ(qInput), 300);
@@ -364,6 +415,9 @@ export default function App() {
                     Showing <strong>{feed.items.length}</strong> ranked {feed.items.length === 1 ? "story" : "stories"} for <strong>{presetConfig.label}</strong> · updated {formatClock(feed.generatedAt)} ·{" "}
                     {feed.excludedCount} excluded by risk/policy · personalisation off
                   </p>
+                  <p className="kbd-hint">
+                    Keyboard: <kbd>j</kbd>/<kbd>k</kbd> move · <kbd>o</kbd> open source · <kbd>s</kbd> send to meme queue · <kbd>m</kbd> compare coverage · <kbd>Esc</kbd> close panels
+                  </p>
                 </div>
                 {feed.items.length === 0 ? (
                   <div className="state state--empty">
@@ -388,13 +442,14 @@ export default function App() {
                   </div>
                 ) : (
                   <section className="river" aria-label="Ranked headline river">
-                    {feed.items.map((item) => (
+                    {feed.items.map((item, idx) => (
                       <RiverCard
                         key={item.clusterId}
                         item={item}
                         onCompare={setCompareItem}
                         onSendToMeme={setBriefItem}
                         activeBrief={briefItem?.storyId === item.storyId}
+                        focused={Math.min(focusedIndex, feed.items.length - 1) === idx}
                       />
                     ))}
                   </section>

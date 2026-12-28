@@ -185,6 +185,30 @@ export function buildFeedQuery(opts: {
   return p.toString();
 }
 
+/** Locale-aware number formatting (PRJ-6232). */
+export function formatNumber(value: number, locale?: string, options?: Intl.NumberFormatOptions): string {
+  try {
+    return new Intl.NumberFormat(locale, options).format(value);
+  } catch {
+    return String(value);
+  }
+}
+
+const RTL_LANGS = new Set(["ar", "he", "fa", "ur", "ps", "yi", "dv", "ku", "ckb"]);
+
+/** Text direction for a BCP-47 language tag (RTL readiness, PRJ-6232). */
+export function localeDirection(locale: string | undefined | null): "rtl" | "ltr" {
+  const base = (locale ?? "en").toLowerCase().split("-")[0];
+  return RTL_LANGS.has(base) ? "rtl" : "ltr";
+}
+
+/** Keyboard river navigation step (PRJ-5941): wraps at ends, clamps when list is empty. */
+export function nextFocusIndex(current: number, delta: number, count: number): number {
+  if (count <= 0) return -1;
+  if (current < 0 || current >= count) return delta > 0 ? 0 : count - 1;
+  return (current + delta + count) % count;
+}
+
 export function uniqueFrom<T>(items: T[], key: (x: T) => string | undefined | null): string[] {
   const set = new Set<string>();
   for (const it of items) {

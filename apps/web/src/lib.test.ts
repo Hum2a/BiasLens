@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { biasPlainLabel, biasSpectrumAria, biasToPercent, buildFeedQuery, confidenceLabel, formatRelativeTime, lifecycleLabel, riskTier, slidersToWeights } from "./lib";
+import { biasPlainLabel, biasSpectrumAria, biasToPercent, buildFeedQuery, confidenceLabel, formatNumber, formatRelativeTime, lifecycleLabel, localeDirection, nextFocusIndex, riskTier, slidersToWeights } from "./lib";
 
 describe("reader UI helpers", () => {
   it("maps signed bias to spectrum percent", () => {
@@ -54,6 +54,23 @@ describe("reader UI helpers", () => {
     expect(q).toContain("maxRisk=59");
     expect(q).toContain("weights=");
     expect(buildFeedQuery({ preset: "balanced" })).toBe("preset=balanced");
+  });
+
+  it("formats numbers/dates locale-aware and detects RTL languages (PRJ-6232)", () => {
+    expect(formatNumber(1234.5, "en-GB", { maximumFractionDigits: 1 })).toBe("1,234.5");
+    expect(formatNumber(1234.5, "de-DE", { maximumFractionDigits: 1 })).toBe("1.234,5");
+    expect(localeDirection("en-GB")).toBe("ltr");
+    expect(localeDirection("ar")).toBe("rtl");
+    expect(localeDirection("he-IL")).toBe("rtl");
+    expect(localeDirection(undefined)).toBe("ltr");
+  });
+
+  it("wraps keyboard river navigation (PRJ-5941)", () => {
+    expect(nextFocusIndex(0, 1, 5)).toBe(1);
+    expect(nextFocusIndex(4, 1, 5)).toBe(0);
+    expect(nextFocusIndex(0, -1, 5)).toBe(4);
+    expect(nextFocusIndex(-1, 1, 5)).toBe(0);
+    expect(nextFocusIndex(0, 1, 0)).toBe(-1);
   });
 
   it("normalises custom slider weights", () => {
