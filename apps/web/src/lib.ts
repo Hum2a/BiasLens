@@ -49,6 +49,20 @@ export interface FeedItem {
   attribution: string;
   /** Search match explanation when a text query is active (PRJ-5986). */
   match?: { terms: string[]; fields: { field: string; terms: string[] }[]; score: number } | null;
+  /** Source corrections/retractions attached to this cluster (PRJ-5980). */
+  correctionBadge?: "retracted" | "corrected" | null;
+  corrections?: {
+    id: string;
+    type: "correction" | "retraction";
+    severity: "minor" | "major" | "critical";
+    originalHeadline: string;
+    correctedHeadline: string | null;
+    note: string;
+    publishedAt: string;
+    responseTimeMinutes: number | null;
+    sourceName?: string;
+    links?: { cluster: string | null; correctionsForCluster: string | null; self: string };
+  }[];
 }
 
 /* ---------- Reading queue (PRJ-5993) ---------- */

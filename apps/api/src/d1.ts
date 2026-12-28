@@ -9,6 +9,7 @@ import type {
   WebhookSubscription,
   SharedQueueRecord,
   SharedQueueEvent,
+  CorrectionRecord,
 } from "@biaslens/shared";
 import type { ApiKeyRecord } from "./auth";
 import type { AuditEventRecord, HandoffRecord, IdempotencyRecord, Store } from "./store";
@@ -134,6 +135,25 @@ function rowToSharedQueueEvent(r: any): SharedQueueEvent {
     actor: r.actor ?? null,
     payload: typeof r.payload_json === "string" ? JSON.parse(r.payload_json) : (r.payload_json ?? {}),
     createdAt: r.created_at,
+  };
+}
+
+function rowToCorrection(r: any): CorrectionRecord {
+  return {
+    id: r.id,
+    sourceId: r.source_id,
+    clusterId: r.cluster_id ?? null,
+    storyId: r.story_id ?? null,
+    type: r.type,
+    severity: r.severity,
+    originalHeadline: r.original_headline,
+    correctedHeadline: r.corrected_headline ?? null,
+    note: r.note,
+    sourceUrl: r.source_url ?? null,
+    publishedAt: r.published_at,
+    detectedAt: r.detected_at,
+    responseTimeMinutes: r.response_time_minutes === null || r.response_time_minutes === undefined ? null : Number(r.response_time_minutes),
+    createdBy: r.created_by,
   };
 }
 
@@ -758,6 +778,63 @@ export class D1Store implements Store {
       .prepare(`INSERT INTO audit_events (ts, actor, action, target_type, target_id, meta_json, actor_profile_json) VALUES (?,?,?,?,?,?,?)`)
       .bind(ev.ts, ev.actor, ev.action, ev.targetType, ev.targetId, JSON.stringify(ev.meta ?? {}), ev.actorProfile ? JSON.stringify(ev.actorProfile) : null)
       .run();
+  }
+
+  async saveCorrection(rec: CorrectionRecord) {
+    await this.db
+      .prepare(
+        `INSERT INTO corrections (id,source_id,cluster_id,story_id,type,severity,original_headline,corrected_headline,note,source_url,published_at,detected_at,response_time_minutes,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      )
+      .bind(
+        rec.id,
+        rec.sourceId,
+        rec.clusterId,
+        rec.storyId,
+        rec.type,
+        rec.severity,
+        rec.originalHeadline,
+        rec.correctedHeadline,
+        rec.note,
+        rec.sourceUrl,
+        rec.publishedAt,
+        rec.detectedAt,
+        rec.responseTimeMinutes,
+        rec.createdBy,
+      )
+      .run();
+  }
+
+  async listCorrections(filter: { sourceId?: string; clusterId?: string; storyId?: string; type?: string; severity?: string; since?: string; limit?: number } = {}) {
+    const clauses: string[] = [];
+    const binds: unknown[] = [];
+    if (filter.sourceId) {
+      clauses.push("source_id = ?");
+      binds.push(filter.sourceId);
+    }
+    if (filter.clusterId) {
+      clauses.push("cluster_id = ?");
+      binds.push(filter.clusterId);
+    }
+    if (filter.storyId) {
+      clauses.push("story_id = ?");
+      binds.push(filter.storyId);
+    }
+    if (filter.type) {
+      clauses.push("type = ?");
+      binds.push(filter.type);
+    }
+    if (filter.severity) {
+      clauses.push("severity = ?");
+      binds.push(filter.severity);
+    }
+    if (filter.since) {
+      clauses.push("published_at >= ?");
+      binds.push(filter.since);
+    }
+    const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+    const lim = Math.min(Math.max(filter.limit ?? 100, 1), 500);
+    const { results } = await this.db.prepare(`SELECT * FROM corrections ${where} ORDER BY published_at DESC, id DESC LIMIT ?`).bind(...binds, lim).all<any>();
+    return results.map(rowToCorrection);
   }
 
   async listAuditEvents(limit = 100) {

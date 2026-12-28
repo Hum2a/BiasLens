@@ -6,5 +6,6 @@ export * from "./api";
 export * from "./events";
 export * from "./queue-share";
 export * from "./slots";
+export * from "./corrections";
 export * from "./http";
 export * from "./spend";

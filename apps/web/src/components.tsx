@@ -153,6 +153,11 @@ export function RiverCard({
         </span>
         <LifecycleBadge lifecycle={item.lifecycle} />
         <AttributionBadge kind="imported" />
+        {item.correctionBadge && (
+          <span className={`badge badge--${item.correctionBadge}`} role="note">
+            {item.correctionBadge === "retracted" ? "Retracted headline" : "Corrected headline"}
+          </span>
+        )}
         <span className="card__topic">{item.topics.slice(0, 2).join(" · ")}</span>
         {spread && <span className="badge badge--coverage">{item.otherHeadlines.length + 1} outlets</span>}
       </div>
@@ -178,6 +183,25 @@ export function RiverCard({
       <p className="card__summary">
         <HighlightedText text={item.summary} terms={item.match?.terms} />
       </p>
+      {item.corrections && item.corrections.length > 0 && (
+        <details className="card__corrections">
+          <summary>
+            {item.corrections.length} source {item.corrections.length === 1 ? "correction/retraction" : "corrections/retractions"}
+          </summary>
+          <ul>
+            {item.corrections.map((c) => (
+              <li key={c.id}>
+                <strong>{c.type}</strong> ({c.severity}) — {c.note}
+                {c.correctedHeadline ? ` Corrected headline: “${c.correctedHeadline}”` : ""}{" "}
+                <small>
+                  {c.sourceName ?? ""} · {formatRelativeTime(c.publishedAt)}
+                  {c.responseTimeMinutes !== null ? ` · response ${c.responseTimeMinutes} min` : ""}
+                </small>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       <div className="card__scores">
         <ScoreChip label="Meme potential" value={item.scores.memeability} suffix="/100" tone="accent" />
@@ -1051,6 +1075,18 @@ export function SourceHealth({ onBack }: { onBack: () => void }) {
   const [pipeline, setPipeline] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  const [corrections, setCorrections] = useState<any[]>([]);
+  const [corrType, setCorrType] = useState("");
+  const [corrSource, setCorrSource] = useState("");
+  useEffect(() => {
+    const params = new URLSearchParams({ limit: "100" });
+    if (corrType) params.set("type", corrType);
+    if (corrSource.trim()) params.set("sourceId", corrSource.trim());
+    fetch(`/api/v1/corrections?${params.toString()}`)
+      .then((r) => (r.ok ? r.json() : { items: [] }))
+      .then((j) => setCorrections(j.items ?? []))
+      .catch(() => setCorrections([]));
+  }, [corrType, corrSource, tick]);
   useEffect(() => {
     let cancelled = false;
     setError(null);
@@ -1133,6 +1169,64 @@ export function SourceHealth({ onBack }: { onBack: () => void }) {
               {pipeline.lastRun ? ` (${pipeline.lastRun.feedsOk} ok, ${pipeline.lastRun.feedsError} error, ${pipeline.lastRun.rawItems} raw → ${pipeline.lastRun.clusters} clusters)` : ""}. Queue: {pipeline.queue?.note}
             </p>
           )}
+          <section className="corrections-feed" aria-labelledby="corrections-title">
+            <h3 id="corrections-title">Source corrections &amp; retractions ({corrections.length})</h3>
+            <p className="panel__meta">Per-source and global correction feed linked to affected clusters (severity, response time, original/corrected headline). Retracted/corrected headlines are badged in the river and cluster dossier.</p>
+            <div className="corrections-feed__filters">
+              <label className="field">
+                <span>Type</span>
+                <select value={corrType} onChange={(e) => setCorrType(e.target.value)}>
+                  <option value="">All</option>
+                  <option value="correction">Corrections</option>
+                  <option value="retraction">Retractions</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>Source id</span>
+                <input type="text" value={corrSource} onChange={(e) => setCorrSource(e.target.value)} placeholder="e.g. bbc-news" />
+              </label>
+            </div>
+            {corrections.length === 0 ? (
+              <p className="panel__meta">No corrections or retractions recorded for this filter.</p>
+            ) : (
+              <ul className="corrections-list">
+                {corrections.map((c) => (
+                  <li key={c.id} className={`correction-item correction-item--${c.type}`}>
+                    <div className="correction-item__head">
+                      <span className={`badge badge--${c.type}`}>{c.type === "retraction" ? "Retraction" : "Correction"}</span>
+                      <span className={`badge badge--severity-${c.severity}`}>{c.severity}</span>
+                      <strong>{c.sourceName ?? c.sourceId}</strong>
+                      <small>
+                        {formatRelativeTime(c.publishedAt)}
+                        {c.responseTimeMinutes !== null ? ` · response ${c.responseTimeMinutes} min` : ""}
+                      </small>
+                    </div>
+                    <p className="correction-item__headline">
+                      Original: “{c.originalHeadline}”{c.correctedHeadline ? ` → Corrected: “${c.correctedHeadline}”` : ""}
+                    </p>
+                    <p>{c.note}</p>
+                    <div className="card__actions">
+                      {c.links?.cluster && (
+                        <a className="btn btn--ghost" href={c.links.cluster} target="_blank" rel="noopener noreferrer">
+                          <Icon name="cluster" size={14} /> Affected cluster dossier
+                        </a>
+                      )}
+                      {c.links?.correctionsForCluster && (
+                        <a className="btn btn--ghost" href={c.links.correctionsForCluster} target="_blank" rel="noopener noreferrer">
+                          Corrections for cluster (JSON)
+                        </a>
+                      )}
+                      {c.sourceUrl && (
+                        <a className="btn btn--ghost" href={c.sourceUrl} target="_blank" rel="noopener noreferrer">
+                          <Icon name="external" size={14} /> Source notice
+                        </a>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </>
       )}
     </section>
