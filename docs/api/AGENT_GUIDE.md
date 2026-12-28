@@ -11,6 +11,12 @@ Create a webhook subscription with a key holding `subscriptions:write`: `POST /a
 
 Create a share link from the queue board or `POST /api/v1/queues/share` (bearer agent key) with `{ title, permission: "read_only"|"assignable", instructions, board, expiresInHours? }`; response includes `token` and `url` (`/?queue=<token>`). Read-only links (`GET /api/v1/queues/share/:token`) show packet/completion state only; assignable links accept `POST /api/v1/queues/share/:token/complete` with `{ clusterId, status: drafting|posted|dropped, postedUrl? (required for posted), dropReason? (required for dropped), actorName?, note? }`. Owner routes: `GET /api/v1/queues/shares`, `GET/POST /api/v1/queues/shares/:shareId[/revoke]`. Revoked → `410 QUEUE_SHARE_REVOKED`, expired → `410 QUEUE_SHARE_EXPIRED`, read-only completion → `403 SHARE_READ_ONLY`.
 
+## Hook-first caption templates & scheduled post slots (PRJ-5895, PRJ-5887)
+
+Briefs include `hookTemplates` (one hook-first template per up to 4 suggested formats, pre-filled with brief data — headline, source, spread, outlets — and validated by caption guardrails; personal-name headlines fall back to a safe hook). Templates are suggestions: agents may override with their own caption and validate via `POST /api/v1/captions/validate`; `captionDrafts` remain available.
+
+`claim_story` and `POST /api/v1/handoff` accept optional `targetSlot`: either ISO-8601 with offset/Z or naive `YYYY-MM-DDTHH:mm` interpreted as **Europe/London** (5 min grace to 14 days ahead). Invalid/past/far slots return `400 VALIDATION_ERROR`. Normalised UTC `targetSlot`, `targetSlotLabel` (Europe/London) are stored on claims and handoffs and carried into the handoff draft payload (`payload.targetSlot`). If another active queued claim targets a slot within **30 minutes**, the response includes `slotWarning` (response succeeds; warning only).
+
 ## Claim nudges & rescue (PRJ-5875)
 
 Active claims past 75% of their TTL get a one-time nudge: `list_my_claims` (and `GET /api/v1/claims/mine`) includes `nudge: { at, expiresAt, graceUntil, remainingSeconds, message }` on the claim plus a top-level `nudges` array. Call `heartbeat_claim` after a nudge to keep the claim; if the agent does not heartbeat, the claim is released early (`status: expired`) after the grace window (`CLAIM_NUDGE_GRACE_MS`, default 5 minutes) so other agents can claim the story. A responsive heartbeat prevents early release.

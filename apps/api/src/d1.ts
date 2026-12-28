@@ -151,6 +151,7 @@ function rowToClaim(r: any): Claim {
     idempotencyKey: r.idempotency_key ?? null,
     nudgedAt: r.nudged_at ?? null,
     lastHeartbeatAt: r.last_heartbeat_at ?? null,
+    targetSlot: r.target_slot ?? null,
   };
 }
 
@@ -322,7 +323,7 @@ export class D1Store implements Store {
   async saveClaim(claim: Claim) {
     try {
       await this.db
-        .prepare(`INSERT INTO claims (claim_id,story_id,cluster_id,agent,intent,status,created_at,expires_at,released_at,idempotency_key,nudged_at,last_heartbeat_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .prepare(`INSERT INTO claims (claim_id,story_id,cluster_id,agent,intent,status,created_at,expires_at,released_at,idempotency_key,nudged_at,last_heartbeat_at,target_slot) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
         .bind(
           claim.claimId,
           claim.storyId,
@@ -336,6 +337,7 @@ export class D1Store implements Store {
           claim.idempotencyKey ?? null,
           claim.nudgedAt ?? null,
           claim.lastHeartbeatAt ?? null,
+          claim.targetSlot ?? null,
         )
         .run();
     } catch (err) {
@@ -346,8 +348,8 @@ export class D1Store implements Store {
 
   async updateClaim(claim: Claim) {
     await this.db
-      .prepare(`UPDATE claims SET status = ?, expires_at = ?, released_at = ?, nudged_at = ?, last_heartbeat_at = ? WHERE claim_id = ?`)
-      .bind(claim.status, claim.expiresAt, claim.releasedAt ?? null, claim.nudgedAt ?? null, claim.lastHeartbeatAt ?? null, claim.claimId)
+      .prepare(`UPDATE claims SET status = ?, expires_at = ?, released_at = ?, nudged_at = ?, last_heartbeat_at = ?, target_slot = ? WHERE claim_id = ?`)
+      .bind(claim.status, claim.expiresAt, claim.releasedAt ?? null, claim.nudgedAt ?? null, claim.lastHeartbeatAt ?? null, claim.targetSlot ?? null, claim.claimId)
       .run();
   }
 
@@ -406,8 +408,8 @@ export class D1Store implements Store {
 
   async addHandoff(h: HandoffRecord) {
     await this.db
-      .prepare(`INSERT INTO handoffs (handoff_id,brief_id,story_id,cluster_id,claim_id,agent,preset,payload_json,created_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?)`)
-      .bind(h.handoffId, h.briefId, h.storyId, h.clusterId, h.claimId, h.agent, h.preset, JSON.stringify(h.payload), h.createdAt, h.expiresAt)
+      .prepare(`INSERT INTO handoffs (handoff_id,brief_id,story_id,cluster_id,claim_id,agent,preset,payload_json,created_at,expires_at,target_slot) VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(h.handoffId, h.briefId, h.storyId, h.clusterId, h.claimId, h.agent, h.preset, JSON.stringify(h.payload), h.createdAt, h.expiresAt, h.targetSlot ?? null)
       .run();
   }
 
@@ -416,7 +418,7 @@ export class D1Store implements Store {
     if (!r) return undefined;
     return {
       handoffId: r.handoff_id, briefId: r.brief_id, storyId: r.story_id, clusterId: r.cluster_id, claimId: r.claim_id ?? null, agent: r.agent,
-      preset: r.preset, payload: JSON.parse(r.payload_json), createdAt: r.created_at, expiresAt: r.expires_at,
+      preset: r.preset, payload: JSON.parse(r.payload_json), targetSlot: r.target_slot ?? null, createdAt: r.created_at, expiresAt: r.expires_at,
     } as HandoffRecord;
   }
 

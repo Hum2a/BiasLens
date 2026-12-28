@@ -223,6 +223,8 @@ export const ClaimSchema = z.object({
   nudgedAt: z.string().datetime().nullable().optional(),
   /** Last heartbeat timestamp; heartbeats after nudgedAt prevent early grace release (PRJ-5875). */
   lastHeartbeatAt: z.string().datetime().nullable().optional(),
+  /** Optional scheduled-post target slot (UTC ISO; Europe/London intent parsed at claim time, PRJ-5887). */
+  targetSlot: z.string().datetime().nullable().optional(),
 });
 export type Claim = z.infer<typeof ClaimSchema>;
 
@@ -290,6 +292,16 @@ export const MemeBriefSchema = z.object({
     style: z.string(),
     passesGuardrails: z.boolean(),
   })),
+  /** Hook-first caption templates per suggested format, pre-filled from brief data (PRJ-5895). */
+  hookTemplates: z.array(z.object({
+    format: z.string(),
+    label: z.string(),
+    text: z.string().max(2200),
+    slots: z.array(z.string()),
+    passesGuardrails: z.boolean(),
+  })).optional(),
+  /** Optional scheduled-post target slot carried into the handoff draft payload (PRJ-5887). */
+  targetSlot: z.string().datetime().nullable().optional(),
   suggestedFormats: z.array(z.string()),
   risk: z.object({
     level: z.enum(["low", "medium", "high", "blocked"]),

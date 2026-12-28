@@ -5,5 +5,6 @@ export * from "./seeds";
 export * from "./api";
 export * from "./events";
 export * from "./queue-share";
+export * from "./slots";
 export * from "./http";
 export * from "./spend";

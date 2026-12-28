@@ -23,6 +23,7 @@ export interface HandoffRecord {
   agent: string;
   preset: string;
   payload: MemeBrief;
+  targetSlot?: string | null;
   createdAt: string;
   expiresAt: string;
 }
