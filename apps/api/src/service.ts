@@ -754,7 +754,7 @@ export class BiasLensService {
       for (const storyId of req.storyIds) {
         try {
           const res = await this.claimStory(storyId, { intent: req.intent, ttlSeconds: req.ttlSeconds }, a, null);
-          results.push({ storyId, ok: true, ...res });
+          results.push({ ...res, storyId, ok: true });
         } catch (err) {
           if (err instanceof ApiError) {
             results.push({ storyId, ok: false, error: err.toProblem() });

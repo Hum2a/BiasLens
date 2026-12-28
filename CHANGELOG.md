@@ -13,6 +13,15 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 - Reader UI (React + Vite): live river, compare coverage, bias spectrum, why-this-order, presets + custom weight sliders, filters, meme brief queue + context packet, onboarding, methodology hub, dark mode, skeleton/empty/error/stale states, accessible colour-blind-safe palette.
 - Legal/ops docs: licensing posture, copyright, ToS, privacy notice/data map, retention, takedown workflow, misinformation/safety, AI transparency, election rules, methodology/FAQ/glossary, source audit, bot contact, observability/alerting, backup/DR, secrets, deployment, launch checklist; eval datasets + tests for clustering, bias anchors, meme safety, prompt injection, attribution, snapshots.
 
+### Added after initial 1.0.0 merge (same day)
+- CLI `@biaslens/cli` 1.0.0 (search/pick/rank/get/brief/claim/feedback/handoff/caption validate/completions; retry/backoff policy).
+- TypeScript SDK `@biaslens/sdk` 1.0.0 (`BiasLensClient` with all REST methods, typed errors, retries/idempotency, `pickClaimAndBrief` helper) + `docs/api/SDK.md`, `docs/api/VERSIONING.md`.
+- Source health dashboard (`/api/v1/sources/health`, UI view), pipeline metrics (`/api/v1/health/pipeline`), synthetic checks (`npm run synthetic:checks`).
+- Expanded sources (Al Jazeera English, NPR, Sky News, BBC nations/regions) — 16 enabled feeds.
+- ETag/304 caching, bulk `get_stories`/`claim_batch` endpoints, admin API key management endpoints.
+- Reader live updates/pause/catch-up digest, density modes, quick actions, blind compare, caption angle picker, SEO/OG/RTL/keyboard nav.
+- Scheduled cron ingestion with due-feed scheduler, D1 feed state/fetch attempts/ingestion runs, admin ingest trigger.
+
 ### Known gaps / fast-follow
 - Cloudflare deployment/D1/R2 provisioning and nightly backup workflow need operator credentials (Humza).
 - Domain, launch mode, legal contact and legacy key rotation are Humza decisions (OPEN_DECISIONS.md #1–#10).
