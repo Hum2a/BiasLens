@@ -229,14 +229,25 @@ export class BiasLensService {
       firstSeenAt: cluster.firstSeenAt,
       lastSeenAt: cluster.lastSeenAt,
       topics: cluster.topics,
-      bias: cluster.bias,
-      scores: cluster.scores,
       lifecycle: cluster.lifecycle,
       confidence: cluster.confidence,
       summary: cluster.summary,
       memberCount: cluster.articleIds.length,
     };
-    return mode === "full" ? { ...base, articleIds: cluster.articleIds, biasSpread: cluster.bias.spread } : base;
+    if (mode === "full") return { ...base, bias: cluster.bias, biasSpread: cluster.bias.spread, scores: cluster.scores, articleIds: cluster.articleIds };
+    // Compact: trim scores/bias to the fields agents rank on (PRJ-5424 ~2k token budget for 10 items).
+    return {
+      ...base,
+      bias: { median: cluster.bias.median, min: cluster.bias.min, max: cluster.bias.max, spread: cluster.bias.spread },
+      scores: cluster.scores
+        ? {
+            memeability: cluster.scores.memeability,
+            risk: cluster.scores.risk,
+            virality: cluster.scores.virality,
+            freshness: cluster.scores.freshness,
+          }
+        : null,
+    };
   }
 
   private async activeClaimView(storyId: string) {
@@ -462,12 +473,52 @@ export class BiasLensService {
       const cluster = cand.cluster;
       const story = storyById.get(cluster.representativeArticleId);
       if (!story) continue;
-      items.push({
-        story: this.storyView(story, mode),
-        cluster: this.clusterView(cluster, mode),
-        claim: await this.activeClaimView(story.id),
-        ...(cand.match ? { match: cand.match } : {}),
-      });
+      const claim = await this.activeClaimView(story.id);
+      if (mode === "full") {
+        items.push({
+          story: this.storyView(story, "full"),
+          cluster: this.clusterView(cluster, "full"),
+          claim,
+          ...(cand.match ? { match: cand.match } : {}),
+        });
+      } else {
+        // Lean list view: keeps trust fields, lean summary and match explanation within the ~2k token/10 story budget (PRJ-5424).
+        items.push({
+          story: {
+            id: story.id,
+            title: story.title,
+            url: story.canonicalUrl || story.url,
+            sourceId: story.sourceId,
+            sourceName: this.sourceName(story.sourceId),
+            publishedAt: story.publishedAt ?? null,
+            fetchedAt: story.fetchedAt,
+            lifecycle: story.lifecycle,
+            attribution: story.rights?.attributionText ?? this.sourceName(story.sourceId),
+            scores: story.scores
+              ? {
+                  bias: story.scores.bias.score,
+                  biasConfidence: story.scores.bias.confidence,
+                  virality: story.scores.virality.score,
+                  memeability: story.scores.memeability.score,
+                  freshness: story.scores.freshness.score,
+                  risk: story.scores.risk.score,
+                  rubricVersion: story.scores.rubricVersion,
+                }
+              : null,
+          },
+          cluster: {
+            id: cluster.id,
+            summary: cluster.summary,
+            topics: cluster.topics,
+            sourceIds: cluster.sourceIds,
+            bias: { median: cluster.bias.median, spread: cluster.bias.spread },
+            confidence: cluster.confidence,
+            lastSeenAt: cluster.lastSeenAt,
+          },
+          claim,
+          ...(cand.match ? { match: cand.match } : {}),
+        });
+      }
     }
     const nextOffset = offset + page.length;
     const response: Record<string, unknown> = {

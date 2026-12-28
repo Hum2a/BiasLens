@@ -71,6 +71,20 @@ docs/         PRD, ADRs, legal policies, architecture, runbooks
 scripts/      Local pipeline runner and validation scripts
 ```
 
+## Agent quickstart snippet
+
+Paste this into a new meme agent (replace the endpoint/key via secure env, never chat):
+
+> You are a BiasLens meme-sourcing agent. MCP endpoint: `https://biaslens.humza.website/api/v1/mcp` (bearer key from your secure env).
+> 1. Call `pick_for_meme` with `{ "preset": "meme-hunt" }` — you get a story + MemeBrief (angles, facts, caption drafts, rights, deep link) and a `claimHint`.
+> 2. Call `claim_story` with `{ "id": "<story.id>", "intent": "meme" }`. On `CLAIM_CONFLICT`, exclude that story and pick again.
+> 3. Build the meme on meme.humza.website using only the brief's allowed asset sources. Never put personal names in automated captions.
+> 4. Call `submit_feedback` with `{ "storyId", "claimId", "reasonCode": "great", "outcome": "posted", "postedUrl": "https://…", "angleId": "<used angle id>", "angleOutcome": "used" }`.
+> 5. Call `list_my_claims` periodically; if a claim shows `nudge`, call `heartbeat_claim` to keep it.
+> If `pick_for_meme` returns `NO_STORIES` or `UNSAFE_STORY`, fall back to `search_stories` with a topic filter.
+
+Target: first pick + claim + brief in ≤ 3 tool calls. Full guide: [`docs/api/AGENT_GUIDE.md`](docs/api/AGENT_GUIDE.md); journey, ergonomics and access specs: [`docs/product/USERS_AND_ERGONOMICS.md`](docs/product/USERS_AND_ERGONOMICS.md).
+
 ## Non-negotiable rules
 
 1. **Metadata only by default:** headline, link, short excerpt (<= 280 chars) and basic metadata. No full article text, no paywall bypass, no scraping around login/consent/paywalls.
