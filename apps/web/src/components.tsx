@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import { MEMEABILITY_RISK_BLOCK_SCORE, MEMEABILITY_RISK_DEMOTE_SCORE, MEMEABILITY_RISK_DEMOTION, MEMEABILITY_WEIGHTS, PRESET_VERSION } from "@biaslens/shared";
 import { Icon, IconGallery, type IconName } from "./icons";
 import { AttributionBadge, AttributionLegend } from "./badges";
+import { CollectionsPanel, MemeQueueBoard } from "./queue";
 import {
   biasPlainLabel,
   biasSpectrumAria,
@@ -17,6 +19,7 @@ import {
   detectSavedItemChanges,
   highlightParts,
   normalizeReadingQueue,
+  memeabilityCalibration,
   previewPortableImport,
   readingQueueStats,
   reorderReadingQueue,
@@ -110,6 +113,9 @@ export function WhyOrder({ item }: { item: FeedItem }) {
         Preset <strong>{item.preset}</strong> ({item.presetVersion}) · composite {item.composite.toFixed(1)} · personalisation off · computed {formatClock(item.computedAt)}.
         {item.riskAdjustment.multiplier < 1 ? ` Risk demotion ×${item.riskAdjustment.multiplier}.` : ""}
       </p>
+      <button type="button" className="link-btn" onClick={() => window.dispatchEvent(new CustomEvent("biaslens:navigate", { detail: "methodology" }))}>
+        How scores work (memeability factors, weights &amp; calibration)
+      </button>
     </details>
   );
 }
@@ -643,6 +649,7 @@ export function SavedLibrary({
   const [alertOpts, setAlertOpts] = useState<string[]>(() => lsRead<string[]>("biaslens_saved_alert_opts", []));
   const [alertBatched, setAlertBatched] = useState<boolean>(() => lsRead<boolean>("biaslens_saved_alert_batched", true));
   const [changeDigest, setChangeDigest] = useState<ReturnType<typeof buildSavedChangeDigest> | null>(null);
+  const [savedTab, setSavedTab] = useState<"queue" | "board" | "collections">("queue");
 
   useEffect(() => {
     if (savedIds.length === 0) {
@@ -892,7 +899,22 @@ export function SavedLibrary({
       )}
       {!error && items === null && <div className="skeleton skeleton--line" />}
 
-      {!error && items && items.length > 0 && (
+      <nav className="saved-tabs" aria-label="Saved views">
+        <button type="button" className={`seg-btn ${savedTab === "queue" ? "is-active" : ""}`} aria-pressed={savedTab === "queue"} onClick={() => setSavedTab("queue")}>
+          <Icon name="bookmark" size={14} /> Reading queue &amp; saved
+        </button>
+        <button type="button" className={`seg-btn ${savedTab === "board" ? "is-active" : ""}`} aria-pressed={savedTab === "board"} onClick={() => setSavedTab("board")}>
+          <Icon name="grid" size={14} /> Meme queue board
+        </button>
+        <button type="button" className={`seg-btn ${savedTab === "collections" ? "is-active" : ""}`} aria-pressed={savedTab === "collections"} onClick={() => setSavedTab("collections")}>
+          <Icon name="cluster" size={14} /> Collections
+        </button>
+      </nav>
+
+      {!error && items && savedTab === "board" && <MemeQueueBoard items={items} savedIds={savedIds} />}
+      {!error && items && savedTab === "collections" && <CollectionsPanel items={items} savedIds={savedIds} />}
+
+      {!error && items && savedTab === "queue" && items.length > 0 && (
         <section className="reading-queue" aria-labelledby="reading-queue-title">
           <div className="reading-queue__head">
             <div className="reading-ring" role="img" aria-label={`Reading progress: ${stats.read} of ${stats.total} read (${stats.percent}%)`}>
@@ -974,13 +996,13 @@ export function SavedLibrary({
         </section>
       )}
 
-      {!error && items && items.length === 0 && (
+      {!error && items && savedTab === "queue" && items.length === 0 && (
         <div className="state state--empty">
           <h2>Nothing saved yet</h2>
           <p>Use the Save button on any river card (or import a BiasLens saved JSON bundle) to build your library.</p>
         </div>
       )}
-      {!error && items && items.length > 0 && (
+      {!error && items && savedTab === "queue" && items.length > 0 && (
         <>
           <h3 className="saved-list-title">All saved items ({savedIds.length})</h3>
           <ul className="saved-list">
@@ -1118,6 +1140,14 @@ export function SourceHealth({ onBack }: { onBack: () => void }) {
 }
 
 export function Methodology({ onBack }: { onBack: () => void }) {
+  const calibration = (() => {
+    try {
+      const board = JSON.parse(localStorage.getItem("biaslens_queue_board") ?? "{}");
+      return memeabilityCalibration(board ?? {});
+    } catch {
+      return memeabilityCalibration({});
+    }
+  })();
   return (
     <section className="panel methodology" aria-labelledby="methodology-title">
       <div className="panel__head">
@@ -1164,6 +1194,32 @@ export function Methodology({ onBack }: { onBack: () => void }) {
         BiasLens stores headlines, links and short excerpts (≤280 characters; ≤160 for paywalled/metadata-only sources) from permitted RSS/Atom feeds and official APIs (BBC, Guardian, GDELT in v1).
         It never stores full article text, never bypasses paywalls, and never uses publisher images in memes. Each source carries its licence/ToS/robots record; paywalled or licensed wire sources
         stay disabled until a written licence exists. AI spend is $0 in v1; scoring is deterministic.
+      </p>
+      <h3 id="memeability">Memeability explainability &amp; calibration</h3>
+      <p>
+        Meme potential is a transparent composite of five deterministic signals (live config in shared rubrics; scoring version <code>scores-v1</code>, preset profile <code>{PRESET_VERSION}</code>):
+      </p>
+      <ul>
+        <li><strong>Absurdity</strong> — {MEMEABILITY_WEIGHTS.absurdity * 100}% weight: absurdity/weird cues such as unusual animal/record/stunt words in headline/excerpt.</li>
+        <li><strong>Framing contrast</strong> — {MEMEABILITY_WEIGHTS.framingContrast * 100}% weight: 3× the cluster framing spread (how differently outlets headline the same story).</li>
+        <li><strong>Relatability</strong> — {MEMEABILITY_WEIGHTS.relatability * 100}% weight: everyday-life cues (commute, rent, work, weather, parents, students).</li>
+        <li><strong>Captionability</strong> — {MEMEABILITY_WEIGHTS.captionability * 100}% weight: punchy, quotable phrasing and reaction potential.</li>
+        <li><strong>Sensationalism</strong> — {MEMEABILITY_WEIGHTS.sensationalism * 100}% weight: sensational language cues (scaled so it helps virality but not outright clickbait).</li>
+      </ul>
+      <p>
+        <strong>Risk modifiers:</strong> risk ≥ {MEMEABILITY_RISK_BLOCK_SCORE} forces meme potential to 0 (never returned for memes); risk {MEMEABILITY_RISK_DEMOTE_SCORE}–{MEMEABILITY_RISK_BLOCK_SCORE - 1} multiplies it by {MEMEABILITY_RISK_DEMOTION} (demoted and needs <code>allowRisky</code>/human review). Confidence starts at 0.35 and rises with absurdity ≥40, cluster spread known, and captionability ≥60 (max 0.85).
+      </p>
+      <h4>Known failure modes (honest limits)</h4>
+      <ul>
+        <li>Keyword/cue heuristics miss sarcasm, irony, subtle cultural references and image-only jokes.</li>
+        <li>Absurdity cues can over-score tragedy-adjacent phrasing; risk rules catch many but not all cases — human review remains required for risk 60–84.</li>
+        <li>Framing contrast depends on multi-outlet clusters; single-source stories use a default spread of 25 and may be under- or over-scored.</li>
+        <li>Non-English headlines and regional slang have weaker cue coverage; scores should be read with confidence.</li>
+        <li>Memeability estimates "potential" from headline/excerpt metadata only, not whether a specific audience will find it funny.</li>
+        <li>Outcome feedback is sparse and self-selected; posted-vs-dropped averages are directional, not causal.</li>
+      </ul>
+      <p>
+        <strong>Recent calibration (local):</strong> {calibration.note} {calibration.postedCount > 0 || calibration.droppedCount > 0 ? `Posted: ${calibration.postedCount} (mean predicted ${calibration.postedAvg ?? "n/a"}); dropped: ${calibration.droppedCount} (mean predicted ${calibration.droppedAvg ?? "n/a"}); delta ${calibration.delta ?? "n/a"}.` : ""} Ranking-level precision@10 and calibration-set evaluation are specified in <code>docs/product/METRICS_ROADMAP_RISK.md</code>.
       </p>
       <h3>Attribution badges</h3>
       <AttributionLegend />

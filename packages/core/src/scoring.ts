@@ -8,6 +8,10 @@ import {
   RIGHT_CUES,
   RISK_RULES,
   RUBRIC_VERSION,
+  MEMEABILITY_WEIGHTS,
+  MEMEABILITY_RISK_BLOCK_SCORE,
+  MEMEABILITY_RISK_DEMOTE_SCORE,
+  MEMEABILITY_RISK_DEMOTION,
   SENSATIONALISM_CUES,
   TOPIC_HALF_LIVES_HOURS,
   TOPIC_TAXONOMY,
@@ -251,15 +255,15 @@ export function scoreStory(input: ScoreInput, now: Date = new Date()): ScoreObje
 
   const contrastScore = clamp(Math.round((input.clusterSpread ?? 25) * 3), 0, 100);
   let meme = Math.round(
-    0.3 * derived.absurdity +
-      0.25 * contrastScore +
-      0.2 * derived.relatability +
-      0.15 * derived.captionability +
-      0.1 * derived.sensationalism,
+    MEMEABILITY_WEIGHTS.absurdity * derived.absurdity +
+      MEMEABILITY_WEIGHTS.framingContrast * contrastScore +
+      MEMEABILITY_WEIGHTS.relatability * derived.relatability +
+      MEMEABILITY_WEIGHTS.captionability * derived.captionability +
+      MEMEABILITY_WEIGHTS.sensationalism * derived.sensationalism,
   );
   meme = clamp(meme, 0, 100);
-  if (risk.score >= 85) meme = 0;
-  else if (risk.score >= 60) meme = Math.round(meme * 0.5);
+  if (risk.score >= MEMEABILITY_RISK_BLOCK_SCORE) meme = 0;
+  else if (risk.score >= MEMEABILITY_RISK_DEMOTE_SCORE) meme = Math.round(meme * MEMEABILITY_RISK_DEMOTION);
   const memeSignals: ScoreSignal[] = [];
   if (derived.absurdity >= 40) memeSignals.push({ type: "absurdity", value: derived.absurdity });
   if (contrastScore >= 40) memeSignals.push({ type: "framing_contrast", value: contrastScore });

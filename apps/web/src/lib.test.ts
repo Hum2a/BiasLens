@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PRESETS, PREVIOUS_RANKING_PROFILE, RANKING_CHANGELOG } from "@biaslens/shared";
-import { ALERT_INTERVALS_MS, SAVED_ALERT_THRESHOLDS, applyPortableImport, biasPlainLabel, biasSpectrumAria, biasToPercent, buildFeedQuery, buildPortableBundle, buildSavedChangeDigest, chronologicalSort, confidenceLabel, createSavedSearch, describeSavedSearch, detectSavedItemChanges, diffFeedItems, diversityWarning, dueSavedSearchAlerts, findBeat, formatNumber, formatRelativeTime, groupFeedItems, highlightParts, isTextSize, lifecycleLabel, localeDirection, maskOutletName, markSavedSearchAlertRun, nextFocusIndex, normalizeReadingQueue, previousProfileWeights, previewPortableImport, readingQueueStats, removeSavedSearch, reorderReadingQueue, restoreSavedSearch, riskTier, savedSearchAlertPreview, savedSearchMatchesItems, savedSearchQuery, setSavedSearchAlert, slidersToWeights, snapshotSavedItem, textSizeStep, BEATS, TEXT_SIZE_LABELS, type FeedItem } from "./lib";
+import { ALERT_INTERVALS_MS, SAVED_ALERT_THRESHOLDS, QUEUE_COLUMNS, addToCollection, applyPortableImport, assignQueueCard, biasPlainLabel, biasSpectrumAria, biasToPercent, buildFeedQuery, buildPortableBundle, buildSavedChangeDigest, chronologicalSort, collectionShareUrl, collectionSpectrum, confidenceLabel, createCollection, createSavedSearch, decodeCollectionShare, describeSavedSearch, detectSavedItemChanges, diffFeedItems, diversityWarning, dueSavedSearchAlerts, encodeCollectionShare, findBeat, formatNumber, formatRelativeTime, groupFeedItems, highlightParts, isTextSize, lifecycleLabel, localeDirection, maskOutletName, markSavedSearchAlertRun, memeabilityCalibration, moveQueueCard, nextFocusIndex, normalizeQueueBoard, normalizeReadingQueue, previousProfileWeights, previewPortableImport, queueBoardStats, queueCardAgeTint, readingQueueStats, removeFromCollection, removeSavedSearch, reorderReadingQueue, restoreSavedSearch, riskTier, savedSearchAlertPreview, savedSearchMatchesItems, savedSearchQuery, setCollectionVisibility, setSavedSearchAlert, slidersToWeights, snapshotSavedItem, textSizeStep, updateCollectionNote, BEATS, TEXT_SIZE_LABELS, type FeedItem } from "./lib";
 
 describe("reader UI helpers", () => {
   it("maps signed bias to spectrum percent", () => {
@@ -304,6 +304,101 @@ describe("reader UI helpers", () => {
     expect(d.mode).toBe("digest");
     expect(d.summary).toContain("batched digest");
     expect(buildSavedChangeDigest([grew, other], ["cl_cat", "cl_other"], false).mode).toBe("individual");
+  });
+
+  it("runs the meme queue board: columns, keyboard move rules, assignee, ageing, calibration (PRJ-5994, PRJ-5974)", () => {
+    const now = new Date("2026-12-28T12:00:00Z");
+    expect(QUEUE_COLUMNS.map((c) => c.id)).toEqual(["candidate", "drafting", "posted", "dropped"]);
+    let board = normalizeQueueBoard(["cl_a", "cl_b"], { cl_a: { clusterId: "cl_a", column: "drafting", assignee: "agent", postedUrl: null, dropReason: null, addedAt: "2026-12-28T08:00:00Z", updatedAt: "2026-12-28T08:00:00Z", memeability: 80, risk: 20 } }, { cl_b: { memeability: 40, risk: 65 } }, now);
+    expect(Object.keys(board)).toEqual(["cl_a", "cl_b"]);
+    expect(board.cl_b).toMatchObject({ column: "candidate", assignee: "unassigned", memeability: 40, risk: 65 });
+    expect(normalizeQueueBoard(["cl_a"], board, {}, now).cl_b).toBeUndefined();
+    // move between columns
+    const r1 = moveQueueCard(board, "cl_b", "drafting", { now });
+    expect(r1.error).toBeUndefined();
+    board = r1.board;
+    expect(board.cl_b.column).toBe("drafting");
+    // dropping requires a reason
+    const badDrop = moveQueueCard(board, "cl_b", "dropped", { now });
+    expect(badDrop.error).toMatch(/reason/i);
+    expect(badDrop.board.cl_b.column).toBe("drafting");
+    const drop = moveQueueCard(board, "cl_b", "dropped", { reason: "  stale  ", now: new Date(now.getTime() + 1000) });
+    expect(drop.error).toBeUndefined();
+    expect(drop.board.cl_b).toMatchObject({ column: "dropped", dropReason: "stale" });
+    // posted requires valid http(s) URL
+    const noUrl = moveQueueCard(board, "cl_a", "posted", { now });
+    expect(noUrl.error).toMatch(/link/i);
+    const badUrl = moveQueueCard(board, "cl_a", "posted", { postedUrl: "javascript:alert(1)", now });
+    expect(badUrl.error).toMatch(/link/i);
+    const posted = moveQueueCard(board, "cl_a", "posted", { postedUrl: "https://meme.humza.website/p/1", now });
+    expect(posted.error).toBeUndefined();
+    expect(posted.board.cl_a.postedUrl).toBe("https://meme.humza.website/p/1");
+    // moving back clears dropped reason
+    expect(moveQueueCard(drop.board, "cl_b", "candidate", { now }).board.cl_b.dropReason).toBeNull();
+    // assignee visible
+    const assigned = assignQueueCard(posted.board, "cl_b", "human", now);
+    expect(assigned.cl_b.assignee).toBe("human");
+    const withDrop = moveQueueCard(posted.board, "cl_b", "dropped", { reason: "stale", now });
+    expect(queueBoardStats(withDrop.board)).toEqual({ counts: { candidate: 0, drafting: 0, posted: 1, dropped: 1 }, total: 2, postedRate: 0.5 });
+    // ageing tint thresholds
+    expect(queueCardAgeTint({ updatedAt: "2026-12-28T11:00:00Z" }, now).level).toBe("fresh");
+    expect(queueCardAgeTint({ updatedAt: "2026-12-28T08:00:00Z" }, now)).toMatchObject({ level: "aging", label: "Aging 4h" });
+    expect(queueCardAgeTint({ updatedAt: "2026-12-27T22:00:00Z" }, now)).toMatchObject({ level: "stale", label: "Stale 14h" });
+    expect(queueCardAgeTint({ updatedAt: "2026-12-26T12:00:00Z" }, now)).toMatchObject({ level: "cold", label: "Cold 2d" });
+    // local memeability calibration posted vs dropped
+    const cal = memeabilityCalibration({ a: { ...withDrop.board.cl_a, memeability: 80 }, b: { ...withDrop.board.cl_b, memeability: 40 } });
+    expect(cal.postedCount).toBe(1);
+    expect(cal.droppedCount).toBe(1);
+    expect(cal.postedAvg).toBe(80);
+    expect(cal.droppedAvg).toBe(40);
+    expect(cal.delta).toBe(40);
+    expect(cal.note).toContain("Local queue calibration");
+    expect(memeabilityCalibration({}).note).toContain("Not enough");
+  });
+
+  it("curates collections with notes, explicit visibility, spectrum summary and public share link (PRJ-5995)", () => {
+    const now = new Date("2026-12-28T12:00:00Z");
+    let col = createCollection("  Local elections  ", ["cl_1", "cl_2", "cl_1"], now, "col_test");
+    expect(col.title).toBe("Local elections");
+    expect(col.visibility).toBe("private"); // private by default
+    expect(col.items.length).toBe(2);
+    expect(collectionShareUrl(col)).toBeNull(); // no public link while private
+    col = addToCollection(col, "cl_3", now);
+    expect(col.items.length).toBe(3);
+    expect(addToCollection(col, "cl_1", now)).toBe(col);
+    col = updateCollectionNote(col, "cl_2", "Good compare example", now);
+    expect(col.items.find((i) => i.clusterId === "cl_2")!.note).toBe("Good compare example");
+    col = removeFromCollection(col, "cl_3", now);
+    expect(col.items.length).toBe(2);
+    const pub = setCollectionVisibility(col, "public", now);
+    expect(pub.visibility).toBe("public");
+    const url = collectionShareUrl(pub, "https://biaslens.humza.website")!;
+    expect(url).toContain("?collection=");
+    const token = url.split("?collection=")[1];
+    expect(decodeCollectionShare(token)).toEqual(pub);
+    expect(decodeCollectionShare(token)).toEqual({ ...pub, visibility: "public" });
+    expect(decodeCollectionShare("not-a-valid-token")).toBeNull();
+    expect(setCollectionVisibility(pub, "private").visibility).toBe("private");
+    // spectrum computed from member clusters
+    const mk = (id: string, median: number, spread: number, source: string): FeedItem => ({
+      rank: 1, clusterId: id, storyId: `st_${id}`, headline: `H ${id}`, sourceName: source, url: `https://x.test/${id}`, publishedAt: null,
+      preset: "balanced", composite: 50, scores: { bias: median, biasConfidence: 0.5, biasSpread: spread, virality: 30, memeability: 50, freshness: 80, risk: 10, diversity: 0 },
+      explanation: "", contributions: [], riskAdjustment: { included: true, multiplier: 1 }, computedAt: "", presetVersion: "", weights: {}, memberCount: 1, lifecycle: "developing", topics: ["politics"],
+      summary: "", confidence: 0.5, bias: { median, min: median, max: median, spread, bySource: {} }, otherHeadlines: [], storyScores: null, rights: null, attribution: source,
+    });
+    const spec = collectionSpectrum(col, [mk("cl_1", -20, 10, "BBC News"), mk("cl_2", 30, 30, "The Guardian")]);
+    expect(spec.storyCount).toBe(2);
+    expect(spec.outletCount).toBe(2);
+    expect(spec.medianBias).toBe(5); // average of -20 and 30 = 5 -> balanced-ish
+    expect(spec.minBias).toBe(-20);
+    expect(spec.maxBias).toBe(30);
+    expect(spec.avgSpread).toBe(20);
+    expect(spec.left).toBe(1);
+    expect(spec.right).toBe(1);
+    expect(spec.centre).toBe(0);
+    expect(spec.label).toContain("balanced coverage");
+    expect(collectionSpectrum(col, [mk("cl_1", -30, 20, "BBC News"), mk("cl_2", -20, 20, "The Guardian")]).label).toContain("left-leaning coverage");
+    expect(collectionSpectrum(col, []).storyCount).toBe(0);
   });
 
   it("normalises custom slider weights", () => {

@@ -139,6 +139,18 @@ export const PREVIOUS_RANKING_PROFILE: {
   },
 };
 
+/** Memeability composite weights (single source of truth for scoring + explainability page, PRJ-5974). */
+export const MEMEABILITY_WEIGHTS = {
+  absurdity: 0.3,
+  framingContrast: 0.25,
+  relatability: 0.2,
+  captionability: 0.15,
+  sensationalism: 0.1,
+} as const;
+export const MEMEABILITY_RISK_BLOCK_SCORE = 85;
+export const MEMEABILITY_RISK_DEMOTE_SCORE = 60;
+export const MEMEABILITY_RISK_DEMOTION = 0.5;
+
 export const TOPIC_HALF_LIVES_HOURS: Record<string, number> = {
   breaking: 6,
   politics: 12,
