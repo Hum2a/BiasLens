@@ -10,6 +10,9 @@ import {
   RankRequestSchema,
   SearchQuerySchema,
   PRESETS,
+  CreateCorrectionRequestSchema,
+  correctionView,
+  type CorrectionRecord,
   parseTargetSlot,
   slotsConflict,
   SLOT_CONFLICT_COOLDOWN_MINUTES,
@@ -567,6 +570,7 @@ export class BiasLensService {
         attribution: story.rights.attributionText ?? this.sourceName(story.sourceId),
       },
       membersTruncated: members.length > memberViews.length,
+      corrections: (await this.store.listCorrections({ clusterId: cluster.id, limit: 50 })).map((c) => correctionView(c, this.sourceName(c.sourceId))),
     };
   }
 
@@ -1250,6 +1254,13 @@ export class BiasLensService {
     const ranked = await this.rankInternal({ preset, filters, weights, limit: 60 }, { allowRisky: raw.allowRisky === "1" || raw.allowRisky === "true" });
     const clusterById = new Map(ranked.clusters.map((c) => [c.id, c]));
     const storyById = new Map(ranked.stories.map((s) => [s.id, s]));
+    const correctionsByCluster = new Map<string, ReturnType<typeof correctionView>[]>();
+    for (const c of await this.store.listCorrections({ limit: 500 })) {
+      if (!c.clusterId) continue;
+      const list = correctionsByCluster.get(c.clusterId) ?? [];
+      list.push(correctionView(c, this.sourceName(c.sourceId)));
+      correctionsByCluster.set(c.clusterId, list);
+    }
     const items = [];
     for (const item of ranked.ranked.items.slice(0, 60)) {
       const cluster = clusterById.get(item.clusterId);
@@ -1257,9 +1268,12 @@ export class BiasLensService {
       const members = cluster.articleIds.map((id) => storyById.get(id)).filter((s): s is Story => Boolean(s));
       const story = members.find((m) => m.id === item.storyId) ?? members[0];
       const match = parsedQuery.text ? explainClusterMatch(cluster, members, parsedQuery.text, this.maps.sourceNameBySource) : null;
+      const clusterCorrections = correctionsByCluster.get(cluster.id) ?? [];
       items.push({
         ...item,
         ...(match ? { match } : {}),
+        corrections: clusterCorrections,
+        correctionBadge: clusterCorrections.some((c) => c.type === "retraction") ? "retracted" : clusterCorrections.length > 0 ? "corrected" : null,
         summary: cluster.summary,
         confidence: cluster.confidence,
         bias: cluster.bias,
@@ -1434,6 +1448,118 @@ export class BiasLensService {
       activeClaims: claims.length,
       subscriptions: subscriptions.length,
       now: this.now().toISOString(),
+    };
+  }
+
+  /** Record a publisher correction/retraction linked to a cluster/story (PRJ-5980, admin only). */
+  async createCorrection(raw: unknown, auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    const req = this.parse(CreateCorrectionRequestSchema, raw ?? {});
+    if (!req.clusterId && !req.storyId) throw new ApiError(400, "VALIDATION_ERROR", "clusterId or storyId is required");
+    const story = req.storyId ? await this.store.getStory(req.storyId) : undefined;
+    if (req.storyId && !story) throw new ApiError(404, "NOT_FOUND", `Story ${req.storyId} not found`);
+    const clusterId = req.clusterId ?? story?.clusterId ?? null;
+    if (!clusterId) throw new ApiError(400, "VALIDATION_ERROR", "clusterId could not be resolved");
+    const cluster = await this.store.getCluster(clusterId);
+    if (!cluster) throw new ApiError(404, "NOT_FOUND", `Cluster ${clusterId} not found`);
+    if (story && story.clusterId !== cluster.id) throw new ApiError(400, "VALIDATION_ERROR", "storyId does not belong to clusterId");
+    const now = this.now();
+    const nowIso = now.toISOString();
+    let publishedAtIso = nowIso;
+    if (req.publishedAt) {
+      const t = Date.parse(req.publishedAt);
+      if (!Number.isFinite(t)) throw new ApiError(400, "VALIDATION_ERROR", "publishedAt must be a valid ISO date-time");
+      if (t > now.getTime() + 5 * 60_000) throw new ApiError(400, "VALIDATION_ERROR", "publishedAt cannot be in the future");
+      publishedAtIso = new Date(t).toISOString();
+    }
+    const repStory = story ?? (await this.store.getStory(cluster.representativeArticleId));
+    const originalHeadline = repStory?.title ?? cluster.representativeHeadline;
+    let responseTimeMinutes: number | null = null;
+    if (repStory?.publishedAt) {
+      const pub = Date.parse(repStory.publishedAt);
+      const corr = Date.parse(publishedAtIso);
+      if (Number.isFinite(pub) && Number.isFinite(corr) && corr >= pub) responseTimeMinutes = Math.round((corr - pub) / 60_000);
+    }
+    const id = idFromHash("cor", `${cluster.id}|${req.sourceId}|${req.type}|${nowIso}|${Math.random()}`, 14);
+    const record: CorrectionRecord = {
+      id,
+      sourceId: req.sourceId,
+      clusterId: cluster.id,
+      storyId: req.storyId ?? repStory?.id ?? null,
+      type: req.type,
+      severity: req.severity,
+      originalHeadline,
+      correctedHeadline: req.correctedHeadline?.trim() || null,
+      note: req.note.trim(),
+      sourceUrl: req.sourceUrl ?? null,
+      publishedAt: publishedAtIso,
+      detectedAt: nowIso,
+      responseTimeMinutes,
+      createdBy: admin.agent,
+    };
+    await this.store.saveCorrection(record);
+    await this.store.addAuditEvent({
+      ts: nowIso,
+      actor: admin.agent,
+      actorProfile: admin.profile ?? null,
+      action: "correction.create",
+      targetType: "cluster",
+      targetId: cluster.id,
+      meta: { correctionId: id, type: record.type, severity: record.severity, sourceId: record.sourceId },
+    });
+    return correctionView(record, this.sourceName(record.sourceId));
+  }
+
+  /** Public correction/retraction feed, filterable by source/cluster/story/type/severity/since (PRJ-5980). */
+  async listCorrections(raw: Record<string, unknown> = {}) {
+    const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+    const limit = Math.min(200, Math.max(1, Number(raw.limit ?? 100) || 100));
+    const sinceRaw = str(raw.since);
+    let since: string | undefined;
+    if (sinceRaw) {
+      const t = Date.parse(sinceRaw);
+      if (!Number.isFinite(t)) throw new ApiError(400, "VALIDATION_ERROR", "since must be a valid ISO date-time");
+      since = new Date(t).toISOString();
+    }
+    const type = str(raw.type);
+    if (type && type !== "correction" && type !== "retraction") throw new ApiError(400, "VALIDATION_ERROR", "type must be correction or retraction");
+    const severity = str(raw.severity);
+    if (severity && !["minor", "major", "critical"].includes(severity)) throw new ApiError(400, "VALIDATION_ERROR", "severity must be minor, major or critical");
+    const filter = {
+      sourceId: str(raw.sourceId),
+      clusterId: str(raw.clusterId),
+      storyId: str(raw.storyId),
+      type,
+      severity,
+      since,
+      limit,
+    };
+    const records = await this.store.listCorrections(filter);
+    const items = records.map((r) => correctionView(r, this.sourceName(r.sourceId)));
+    const responseTimes = records.map((r) => r.responseTimeMinutes).filter((n): n is number => typeof n === "number");
+    return {
+      items,
+      count: items.length,
+      filters: {
+        sourceId: filter.sourceId ?? null,
+        clusterId: filter.clusterId ?? null,
+        storyId: filter.storyId ?? null,
+        type: type ?? null,
+        severity: severity ?? null,
+        since: since ?? null,
+        limit,
+      },
+      summary: {
+        corrections: records.filter((r) => r.type === "correction").length,
+        retractions: records.filter((r) => r.type === "retraction").length,
+        critical: records.filter((r) => r.severity === "critical").length,
+        avgResponseTimeMinutes: responseTimes.length > 0 ? Math.round(responseTimes.reduce((s, n) => s + n, 0) / responseTimes.length) : null,
+      },
+      links: {
+        // Bidirectional navigation: each item.links.cluster/story points to the dossier, and correctionsForCluster points here.
+        note: "item.links.cluster -> /api/v1/stories/:clusterId; /api/v1/corrections?clusterId=:id lists corrections for that cluster.",
+        self: "/api/v1/corrections",
+      },
     };
   }
 

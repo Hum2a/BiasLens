@@ -164,6 +164,7 @@ export function createApp(opts: CreateAppOptions) {
     return c.text(xml, 200, { "Content-Type": "application/xml; charset=utf-8", "Content-Disposition": 'inline; filename="biaslens-sources.opml"' });
   });
   app.get("/api/v1/sources/health", async (c) => sendCached(c, await service.sourceHealth(), { maxAge: 30, swr: 60 }));
+  app.get("/api/v1/corrections", async (c) => sendCached(c, await service.listCorrections(c.req.query()), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/health/pipeline", async (c) => sendCached(c, await service.pipelineHealth(), { maxAge: 30, swr: 60 }));
 
   const legalContact = env.LEGAL_CONTACT ?? "biaslens@humza.website";
@@ -423,6 +424,13 @@ export function createApp(opts: CreateAppOptions) {
     const auth = await authOf(c);
     const body = await readJson(c);
     return c.json(await service.rotateApiKey(c.req.param("id"), body, auth), 201);
+  });
+
+  app.post("/api/v1/admin/corrections", async (c) => {
+    const auth = await authOf(c);
+    rateLimit(c, auth, "corrections", 30);
+    const body = await readJson(c);
+    return c.json(await service.createCorrection(body, auth), 201);
   });
 
   app.get("/api/v1/admin/audit", async (c) => {

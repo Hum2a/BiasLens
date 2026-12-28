@@ -10,6 +10,7 @@ import type {
   SharedQueueRecord,
   SharedQueueEvent,
   AgentProfile,
+  CorrectionRecord,
 } from "@biaslens/shared";
 
 export interface AuditEventRecord {
@@ -99,6 +100,10 @@ export interface Store {
   addAuditEvent(ev: AuditEventRecord): Promise<void>;
   listAuditEvents(limit?: number): Promise<AuditEventRecord[]>;
 
+  // Publisher corrections / retractions (PRJ-5980)
+  saveCorrection(rec: CorrectionRecord): Promise<void>;
+  listCorrections(filter?: { sourceId?: string; clusterId?: string; storyId?: string; type?: string; severity?: string; since?: string; limit?: number }): Promise<CorrectionRecord[]>;
+
   addHandoff(record: HandoffRecord): Promise<void>;
   getHandoff(handoffId: string): Promise<HandoffRecord | undefined>;
 
@@ -138,6 +143,7 @@ export class MemoryStore implements Store {
   private sharedQueues = new Map<string, SharedQueueRecord>();
   private sharedQueueEvents: SharedQueueEvent[] = [];
   private auditEvents: AuditEventRecord[] = [];
+  private corrections: CorrectionRecord[] = [];
 
   constructor(init?: { stories?: Story[]; clusters?: StoryCluster[]; apiKeys?: ApiKeyRecord[] }) {
     if (init?.stories) for (const s of init.stories) this.stories.set(s.id, { ...s });
@@ -357,6 +363,24 @@ export class MemoryStore implements Store {
 
   async listAuditEvents(limit = 100) {
     return this.auditEvents.slice(-Math.min(Math.max(limit, 1), 500)).map((e) => JSON.parse(JSON.stringify(e)));
+  }
+
+  async saveCorrection(rec: CorrectionRecord) {
+    this.corrections.push(JSON.parse(JSON.stringify(rec)));
+  }
+
+  async listCorrections(filter: { sourceId?: string; clusterId?: string; storyId?: string; type?: string; severity?: string; since?: string; limit?: number } = {}) {
+    const lim = Math.min(Math.max(filter.limit ?? 100, 1), 500);
+    return this.corrections
+      .filter((c) => !filter.sourceId || c.sourceId === filter.sourceId)
+      .filter((c) => !filter.clusterId || c.clusterId === filter.clusterId)
+      .filter((c) => !filter.storyId || c.storyId === filter.storyId)
+      .filter((c) => !filter.type || c.type === filter.type)
+      .filter((c) => !filter.severity || c.severity === filter.severity)
+      .filter((c) => !filter.since || c.publishedAt >= filter.since)
+      .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || b.id.localeCompare(a.id))
+      .slice(0, lim)
+      .map((c) => JSON.parse(JSON.stringify(c)));
   }
 
   async addHandoff(record: HandoffRecord) {
