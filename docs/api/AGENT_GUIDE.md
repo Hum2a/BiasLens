@@ -27,6 +27,8 @@
 | One good story fast | `pick_for_meme` | Applies preset, risk gates, claim awareness and returns a ready brief |
 | Browse or search | `search_stories` | Filters (`q`, topic, source, bias range, minMeme, maxRisk), cursor pagination |
 | Everything about one story/cluster | `get_story` | Dossier incl. all outlet headlines, provenance, rights, claim state |
+| Dossiers for several ids at once | `get_stories` | Up to 50 ids; per-id errors isolated |
+| Claim several stories at once | `claim_batch` | Up to 20 ids; per-story claimed/reused/conflict results |
 | A ranked list to choose yourself | `rank_stories` | Full explanation/contributions per item; custom weights |
 | Brief without handoff | `meme_brief` | Angles/facts/captions/risks/rights, no handoff record |
 | Lock a story while drafting | `claim_story` (alias `reserve_story`) | Time-boxed claim; 409 gives holder + expiry |

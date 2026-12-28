@@ -72,3 +72,25 @@ export const CaptionValidateRequestSchema = z.object({
   text: z.string().min(1).max(5000),
   sourceUrl: z.string().url().optional(),
 });
+
+export const GetStoriesBatchSchema = z.object({
+  ids: z.array(z.string().min(1).max(120)).min(1).max(50),
+  mode: z.enum(["compact", "full"]).optional(),
+});
+export type GetStoriesBatchRequest = z.infer<typeof GetStoriesBatchSchema>;
+
+export const ClaimBatchSchema = z.object({
+  storyIds: z.array(z.string().min(1).max(120)).min(1).max(20),
+  intent: z.enum(["meme", "research", "other"]).optional(),
+  ttlSeconds: z.number().int().min(60).max(14400).optional(),
+  idempotencyKey: z.string().max(200).optional(),
+});
+export type ClaimBatchRequest = z.infer<typeof ClaimBatchSchema>;
+
+export const AdminIssueKeySchema = z.object({
+  agent: z.string().min(1).max(64).regex(/^[a-zA-Z0-9._-]+$/),
+  scopes: z.array(z.string().min(1).max(40)).min(1).max(10),
+  expiresInDays: z.number().int().min(1).max(3650).optional(),
+  label: z.string().max(80).optional(),
+});
+export type AdminIssueKeyRequest = z.infer<typeof AdminIssueKeySchema>;

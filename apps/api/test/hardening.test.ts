@@ -1,0 +1,157 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { SOURCE_REGISTRY_SEED, type Feed, type FeedItem, type Publisher } from "@biaslens/shared";
+import { parseFeedXml, parseGdeltResponse } from "@biaslens/ingestion";
+import { runPipeline } from "@biaslens/core";
+import { createApp } from "../src/app";
+import { MemoryStore } from "../src/store";
+import { makeApiKeyRecord } from "../src/auth";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+const fixture = (p: string) => readFileSync(path.join(root, "fixtures", p), "utf8");
+
+async function setup() {
+  const now = () => new Date("2026-12-28T12:30:00Z");
+  const bySource = Object.fromEntries(SOURCE_REGISTRY_SEED.publishers.map((p) => [p.id, p]));
+  const bbcFeed = SOURCE_REGISTRY_SEED.feeds.find((f) => f.id === "bbc-news-world-rss")!;
+  const guardianFeed = SOURCE_REGISTRY_SEED.feeds.find((f) => f.id === "guardian-world-rss")!;
+  const gdeltFeed = SOURCE_REGISTRY_SEED.feeds.find((f) => f.id === "gdelt-doc")!;
+  const raw: { item: FeedItem; feed: Feed; publisher: Publisher | undefined }[] = [];
+  for (const item of parseFeedXml(fixture("rss/bbc-world.xml"), bbcFeed.url)) raw.push({ item, feed: bbcFeed, publisher: bySource[bbcFeed.sourceId] });
+  for (const item of parseFeedXml(fixture("rss/guardian-atom.xml"), guardianFeed.url)) raw.push({ item, feed: guardianFeed, publisher: bySource[guardianFeed.sourceId] });
+  for (const item of parseGdeltResponse(fixture("gdelt.json"))) raw.push({ item, feed: gdeltFeed, publisher: bySource[gdeltFeed.sourceId] });
+  const pipeline = runPipeline(raw, { now: now(), publishers: SOURCE_REGISTRY_SEED.publishers, feeds: SOURCE_REGISTRY_SEED.feeds });
+  const meme = await makeApiKeyRecord({ agent: "meme-agent", scopes: ["stories:read", "stories:claim", "feedback:write", "handoff:write"], key: "bl_live_meme_hardening_secret_01" });
+  const other = await makeApiKeyRecord({ agent: "other-agent", scopes: ["stories:read", "stories:claim"], key: "bl_live_other_hardening_secret_2" });
+  const admin = await makeApiKeyRecord({ agent: "opencode", scopes: ["admin", "stories:read"], key: "bl_live_admin_hardening_secret_03" });
+  const keys = [meme.record, other.record, admin.record];
+  const store = new MemoryStore({ stories: pipeline.stories, clusters: pipeline.clusters, apiKeys: keys });
+  const app = createApp({ store, env: { RATE_LIMIT_DISABLED: "1" }, now, apiKeys: keys });
+  const req = async (method: string, p: string, opts: { key?: string; body?: unknown; headers?: Record<string, string> } = {}) => {
+    const headers: Record<string, string> = { ...(opts.headers ?? {}) };
+    if (opts.key) headers.Authorization = `Bearer ${opts.key}`;
+    let body: string | undefined;
+    if (opts.body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      body = JSON.stringify(opts.body);
+    }
+    const res = await app.request(p, { method, headers, body });
+    const text = await res.text();
+    let json: any = null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      json = text;
+    }
+    return { status: res.status, headers: res.headers, json, text };
+  };
+  return { req, pipeline, keys: { meme: meme.plaintext!, other: other.plaintext!, admin: admin.plaintext! } };
+}
+
+describe("ETag / cache headers (PRJ-5853)", () => {
+  it("returns ETag + Cache-Control and 304 on matching If-None-Match", async () => {
+    const { req } = await setup();
+    const r1 = await req("GET", "/api/v1/feed?preset=meme-hunt");
+    expect(r1.status).toBe(200);
+    const etag = r1.headers.get("etag");
+    expect(etag).toMatch(/^"[a-f0-9]{32}"$/);
+    expect(r1.headers.get("cache-control")).toContain("public, max-age=30");
+    expect(r1.headers.get("cache-control")).toContain("stale-while-revalidate=60");
+    const r2 = await req("GET", "/api/v1/feed?preset=meme-hunt", { headers: { "If-None-Match": etag! } });
+    expect(r2.status).toBe(304);
+    expect(r2.text).toBe("");
+    expect(r2.headers.get("etag")).toBe(etag);
+    const r3 = await req("GET", "/api/v1/feed?preset=meme-hunt", { headers: { "If-None-Match": '"other"' } });
+    expect(r3.status).toBe(200);
+    const health = await req("GET", "/api/v1/health");
+    expect(health.headers.get("etag")).toBeTruthy();
+    expect((await req("GET", "/api/v1/health", { headers: { "If-None-Match": health.headers.get("etag")! } })).status).toBe(304);
+  });
+
+  it("marks authenticated responses private, no-store", async () => {
+    const { req, keys } = await setup();
+    const r = await req("GET", "/api/v1/claims/mine", { key: keys.meme });
+    expect(r.status).toBe(200);
+    expect(r.headers.get("cache-control")).toBe("private, no-store");
+  });
+});
+
+describe("bulk endpoints get_stories + claim_batch (PRJ-5854)", () => {
+  it("get_stories returns per-id dossiers with isolated errors (REST + MCP)", async () => {
+    const { req, pipeline } = await setup();
+    const cat = pipeline.clusters.find((c) => c.representativeHeadline.toLowerCase().includes("cat"))!;
+    const budget = pipeline.clusters.find((c) => c.representativeHeadline.toLowerCase().includes("chancellor"))!;
+    const res = await req("POST", "/api/v1/stories/batch", { body: { ids: [cat.id, "st_missing", budget.id], mode: "compact" } });
+    expect(res.status).toBe(200);
+    expect(res.json.requested).toBe(3);
+    expect(res.json.ok).toBe(2);
+    expect(res.json.items[0].ok).toBe(true);
+    expect(res.json.items[0].story.id).toBe(cat.representativeArticleId);
+    expect(res.json.items[1].ok).toBe(false);
+    expect(res.json.items[1].error.code).toBe("NOT_FOUND");
+    expect(res.json.items[2].ok).toBe(true);
+    const mcp = await req("POST", "/api/v1/mcp", { body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_stories", arguments: { ids: [cat.id] } } } });
+    expect(mcp.json.result.isError).toBe(false);
+    expect(mcp.json.result.structuredContent.items[0].ok).toBe(true);
+    const tooMany = await req("POST", "/api/v1/stories/batch", { body: { ids: Array.from({ length: 51 }, (_, i) => `st_x${i}`) } });
+    expect(tooMany.status).toBe(400);
+  });
+
+  it("claim_batch isolates conflicts, supports idempotency and MCP parity", async () => {
+    const { req, keys, pipeline } = await setup();
+    const active = pipeline.clusters.filter((c) => c.lifecycle !== "archived" && (c.scores?.risk ?? 0) < 60);
+    const a = active[0];
+    const b = active[1];
+    const first = await req("POST", `/api/v1/stories/${a.id}/claim`, { key: keys.other, body: {} });
+    expect(first.status).toBe(200);
+    const batch = await req("POST", "/api/v1/claims/batch", { key: keys.meme, headers: { "Idempotency-Key": "batch-1" }, body: { storyIds: [a.id, b.id], intent: "meme", ttlSeconds: 900 } });
+    expect(batch.status).toBe(200);
+    expect(batch.json.requested).toBe(2);
+    expect(batch.json.claimed).toBe(1);
+    expect(batch.json.failed).toBe(1);
+    expect(batch.json.results[0].ok).toBe(false);
+    expect(batch.json.results[0].error.code).toBe("CLAIM_CONFLICT");
+    expect(batch.json.results[1].ok).toBe(true);
+    expect(batch.json.results[1].claimId).toMatch(/^clm_/);
+    const replay = await req("POST", "/api/v1/claims/batch", { key: keys.meme, headers: { "Idempotency-Key": "batch-1" }, body: { storyIds: [a.id, b.id], intent: "meme", ttlSeconds: 900 } });
+    expect(replay.json.results[1].claimId).toBe(batch.json.results[1].claimId);
+    const mcp = await req("POST", "/api/v1/mcp", { key: keys.meme, body: { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "claim_batch", arguments: { storyIds: [a.id] } } } });
+    expect(mcp.json.result.isError).toBe(false);
+    expect(mcp.json.result.structuredContent.failed).toBe(1);
+  });
+});
+
+describe("API key admin management (PRJ-6108)", () => {
+  it("issues scoped expiring keys, lists without secrets, and revokes", async () => {
+    const { req, keys } = await setup();
+    const denied = await req("POST", "/api/v1/admin/keys", { key: keys.meme, body: { agent: "new-agent", scopes: ["stories:read"] } });
+    expect(denied.status).toBe(403);
+    const badScope = await req("POST", "/api/v1/admin/keys", { key: keys.admin, body: { agent: "new-agent", scopes: ["superuser"] } });
+    expect(badScope.status).toBe(400);
+    const issued = await req("POST", "/api/v1/admin/keys", { key: keys.admin, body: { agent: "new-agent", scopes: ["stories:read", "stories:claim"], expiresInDays: 7 } });
+    expect(issued.status).toBe(201);
+    const newKey: string = issued.json.plaintextKey;
+    expect(newKey).toMatch(/^bl_live_/);
+    expect(issued.json.key.id).toBeTruthy();
+    expect(issued.json.key.expiresAt).toBeTruthy();
+    expect(JSON.stringify(issued.json.key)).not.toContain(newKey);
+    expect(issued.json.key.hash).toBeUndefined();
+    const mine = await req("GET", "/api/v1/claims/mine", { key: newKey });
+    expect(mine.status).toBe(200);
+    const list = await req("GET", "/api/v1/admin/keys", { key: keys.admin });
+    expect(list.status).toBe(200);
+    expect(list.text).not.toContain(newKey);
+    expect(list.json.items.every((k: any) => k.hash === undefined && k.plaintextKey === undefined)).toBe(true);
+    expect(list.json.items.find((k: any) => k.id === issued.json.key.id).active).toBe(true);
+    const revoke = await req("DELETE", `/api/v1/admin/keys/${issued.json.key.id}`, { key: keys.admin });
+    expect(revoke.status).toBe(200);
+    expect(revoke.json.revokedAt).toBeTruthy();
+    const after = await req("GET", "/api/v1/claims/mine", { key: newKey });
+    expect(after.status).toBe(401);
+    const list2 = await req("GET", "/api/v1/admin/keys", { key: keys.admin });
+    expect(list2.json.items.find((k: any) => k.id === issued.json.key.id).active).toBe(false);
+    expect((await req("DELETE", "/api/v1/admin/keys/key_unknown", { key: keys.admin })).status).toBe(404);
+  });
+});

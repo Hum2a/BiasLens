@@ -19,14 +19,21 @@
 | `pick_for_meme` | `POST /api/v1/pick` | One-call best story + draft brief + claim | `{ preset?, filters?, allowRisky?, excludeStoryIds?, mode?, agentContext? }` | `{ story, cluster, brief, ranking, claimHint }` compact by default |
 | `search_stories` | `GET /api/v1/stories` | Find stories/clusters by text/filters | `{ q?, topic?, sourceId?, preset?, since?, until?, limit?, cursor?, mode? }` | `{ items[], nextCursor, total }` |
 | `get_story` | `GET /api/v1/stories/:id` | Full dossier for a story or `cl_` cluster | `{ id, mode?, version? }` | story/cluster, sources, scores, evidence, provenance, claims summary |
+| `get_stories` | `POST /api/v1/stories/batch` | Bulk dossiers for up to 50 ids; per-id errors isolated | `{ ids[], mode? }` | `{ items: [{ id, ok, ...dossier | error }], requested, ok }` |
 | `rank_stories` | `POST /api/v1/rank` | Ranked list with explanations | `{ preset?, weights?, filters?, limit?, mode?, explain? }` | `{ preset, weights, items[] }` |
 | `meme_brief` | `GET /api/v1/stories/:id/brief` | Structured creative brief | `{ id, preset?, tone?, mode? }` | `MemeBrief v1` + handoff payload |
 | `claim_story` (alias `reserve_story`) | `POST /api/v1/stories/:id/claim` | Time-boxed claim/reserve | `{ id, intent?, ttlSeconds?, idempotencyKey? }` | `{ claimId, expiresAt, status, storyId, agent }` or 409 with current holder |
+| `claim_batch` | `POST /api/v1/claims/batch` | Bulk claim up to 20 stories; per-story results (claimed/reused/conflict), outer Idempotency-Key | `{ storyIds[], intent?, ttlSeconds?, idempotencyKey? }` | `{ results[], requested, claimed, reused, failed }` |
 | `release_story` | `POST /api/v1/claims/:claimId/release` | Release claim early | `{ claimId }` | `{ claimId, status: "released" }` |
 | `list_my_claims` | `GET /api/v1/claims/mine` | Active/recent claims for caller | `{ status?, includeExpired? }` | `{ items[] }` |
 | `submit_feedback` | `POST /api/v1/feedback` | Outcome/rejection feedback | `{ storyId, claimId?, reasonCode, outcome?, postedUrl?, note? }` | `{ feedbackId, recorded }` |
 | `health_check` | `GET /api/v1/health` | Freshness, sources, queue, DB, kill switches | `{}` | `{ status, freshness, sources: {ok,stale,down}, version }` |
 | (alias) `meme_brief` handoff | `POST /api/v1/handoff` | Create handoff record + deep link | `{ storyId, claimId?, briefId, format? }` | `{ handoffId, deepLink, expiresAt, payload }` |
+
+## Caching & admin keys (PRJ-5853, PRJ-6108)
+
+- Public GET reads (`/feed`, `/stories`, `/stories/:id`, `/sources`, `/sources/health`, `/health`, `/openapi.json`) return `ETag` + `Cache-Control` (`public, max-age=…, stale-while-revalidate=…`) and honour `If-None-Match` → `304`. Responses to requests with `Authorization` are forced `Cache-Control: private, no-store`.
+- Admin key management (admin scope only): `POST /api/v1/admin/keys` `{agent, scopes, expiresInDays?, label?}` issues a scoped key (plaintext returned once, hash stored), `GET /api/v1/admin/keys` lists metadata without hash/plaintext, `DELETE /api/v1/admin/keys/:id` revokes by id/prefix.
 
 ## Error codes
 
