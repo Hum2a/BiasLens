@@ -25,6 +25,8 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Bundle performance budget
+        run: npm run check:bundle
       - name: Demo pipeline smoke (offline fixtures)
         run: npm run demo:pipeline -- --quiet
       - name: Secret scan (basic)

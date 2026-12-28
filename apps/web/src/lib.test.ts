@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { biasPlainLabel, biasSpectrumAria, biasToPercent, buildFeedQuery, confidenceLabel, diffFeedItems, formatNumber, formatRelativeTime, lifecycleLabel, localeDirection, maskOutletName, nextFocusIndex, riskTier, slidersToWeights, type FeedItem } from "./lib";
+import { biasPlainLabel, biasSpectrumAria, biasToPercent, buildFeedQuery, chronologicalSort, confidenceLabel, diffFeedItems, diversityWarning, formatNumber, formatRelativeTime, groupFeedItems, lifecycleLabel, localeDirection, maskOutletName, nextFocusIndex, riskTier, slidersToWeights, type FeedItem } from "./lib";
 
 describe("reader UI helpers", () => {
   it("maps signed bias to spectrum percent", () => {
@@ -89,6 +89,30 @@ describe("reader UI helpers", () => {
     expect(diffFeedItems(cur, cur).totalChanged).toBe(0);
     expect(maskOutletName(0)).toBe("Outlet A");
     expect(maskOutletName(2)).toBe("Outlet C");
+  });
+
+  it("groups by time/cluster/source/topic, sorts chronologically and warns on echo chambers (PRJ-5942/5965/5962)", () => {
+    const make = (id: string, source: string, topic: string, publishedAt: string | null, rank = 1): FeedItem => ({
+      rank, clusterId: id, storyId: `st_${id}`, headline: `Headline ${id}`, sourceName: source, url: `https://example/${id}`, publishedAt,
+      preset: "balanced", composite: 50, scores: { bias: 0, biasConfidence: 0.25, biasSpread: 0, virality: 40, memeability: 50, freshness: 80, risk: 5, diversity: 0 },
+      explanation: "", contributions: [], riskAdjustment: { included: true, multiplier: 1 }, computedAt: "", presetVersion: "", weights: {}, memberCount: 1, lifecycle: "developing", topics: [topic],
+      summary: "", confidence: 0.5, bias: { median: 0, min: 0, max: 0, spread: 0, bySource: {} }, otherHeadlines: [], storyScores: null, rights: null, attribution: source,
+    });
+    const now = Date.parse("2026-12-28T12:00:00Z");
+    const items = [make("a", "BBC News", "politics", "2026-12-28T11:30:00Z", 2), make("b", "The Guardian", "world", "2026-12-27T11:30:00Z", 1), make("c", "NPR", "politics", "2026-12-20T11:30:00Z", 3), make("d", "BBC News", "politics", null, 4)];
+    const byTime = groupFeedItems(items, "time", now);
+    expect(byTime.map((g) => g.key)).toEqual(["last-hour", "this-week", "older"]);
+    expect(byTime[0].items.map((i) => i.clusterId)).toEqual(["a"]);
+    expect(groupFeedItems(items, "source")[0].label).toBe("BBC News");
+    expect(groupFeedItems(items, "source")[0].items.length).toBe(2);
+    expect(groupFeedItems(items, "topic").map((g) => g.key)).toEqual(["politics", "world"]);
+    expect(groupFeedItems(items, "cluster").length).toBe(4);
+    expect(groupFeedItems(items, "none")[0].items.length).toBe(4);
+    expect(chronologicalSort(items).map((i) => i.clusterId)).toEqual(["a", "b", "c", "d"]);
+    // diversity warning: all BBC in view -> warn; balanced 3 sources -> null
+    expect(diversityWarning([items[0], items[3], make("e", "BBC News", "weird", "2026-12-28T10:00:00Z")])?.topSource).toBe("BBC News");
+    expect(diversityWarning([items[0], items[1], items[2]])).toBe(null);
+    expect(diversityWarning(items.slice(0, 2))).toBe(null); // too few items to judge
   });
 
   it("normalises custom slider weights", () => {

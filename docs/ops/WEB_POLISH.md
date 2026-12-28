@@ -1,7 +1,16 @@
 # Reader web polish: SEO, social cards, localisation, keyboard and live river controls
 
-- **Tickets:** PRJ-6230, PRJ-6231, PRJ-6232, PRJ-5941, PRJ-5937, PRJ-5938, PRJ-5940, PRJ-5944, PRJ-5955, PRJ-5971
+- **Tickets:** PRJ-6230, PRJ-6231, PRJ-6232, PRJ-5941, PRJ-5937, PRJ-5938, PRJ-5940, PRJ-5944, PRJ-5955, PRJ-5971, PRJ-5942, PRJ-5965, PRJ-5962, PRJ-6015, PRJ-6020, PRJ-6229
 - **Status:** v1, 2026-12-28
+
+## River grouping, chronological purity, anti-bubble warning (PRJ-5942, PRJ-5965, PRJ-5962)
+
+- **Group by**: None (ranked list) / Time (Last hour, Today, This week, Older/unknown) / Cluster / Source / Topic; persisted in `biaslens_group_by`; headings show group count; keyboard focus order matches grouped display.
+- **Chronological (no ranking)** toggle: sorts visible stories strictly by `publishedAt` desc (undated last), bypasses preset ranking, shows an explicit "Chronological purity mode" note; persisted `biaslens_chrono`.
+- **Echo-chamber check** banner (`diversityWarning`): appears for views with 3+ stories when fewer than 3 outlets or >50% from one outlet; offers "Try Deep dive", "Clear source filter", "Unhide sources".
+- **Mobile compare** (PRJ-6015): under 640px the compare table becomes stacked framing cards with sticky outlet headers (`th[scope=row]`) and `data-label` rows.
+- **Reduced data / save-data** (PRJ-6020): CSS `prefers-reduced-data` removes gradients/shadows/skeleton animation; JS respects `navigator.connection.saveData` (defaults to Scan density and paused live updates).
+- **Performance budget** (PRJ-6229): `scripts/check-bundle-size.mjs` + `npm run check:bundle` enforced in CI after Build; budgets in `docs/ops/PERFORMANCE_BUDGET.md` (JS ≤180 KB gzip, CSS ≤30 KB, HTML ≤10 KB, total ≤220 KB).
 
 ## Live river updates, pause and catch-up digest (PRJ-5937, PRJ-5940)
 

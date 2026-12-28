@@ -2,17 +2,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PRESETS as SHARED_PRESETS } from "@biaslens/shared";
 import {
   DENSITY_MODES,
+  GROUP_BY_MODES,
   PRESETS,
   SLIDER_FACTORS,
   buildFeedQuery,
+  chronologicalSort,
   diffFeedItems,
+  diversityWarning,
   formatClock,
+  groupFeedItems,
   localeDirection,
   nextFocusIndex,
   sliderDefaults,
   slidersToWeights,
   type FeedItem,
   type FeedResponse,
+  type GroupByMode,
   type HealthResponse,
   type RiverDensity,
 } from "./lib";
@@ -69,11 +74,17 @@ export default function App() {
   const [briefItem, setBriefItem] = useState<FeedItem | null>(null);
   const [focusedIndex, setFocusedIndex] = useState(0);
 
+  const saveDataPreferred = typeof navigator !== "undefined" && (navigator as unknown as { connection?: { saveData?: boolean } }).connection?.saveData === true;
   const [density, setDensity] = useState<RiverDensity>(() => {
     const d = readStored("biaslens_density");
-    return (DENSITY_MODES as readonly string[]).includes(d ?? "") ? (d as RiverDensity) : "standard";
+    return (DENSITY_MODES as readonly string[]).includes(d ?? "") ? (d as RiverDensity) : saveDataPreferred ? "scan" : "standard";
   });
-  const [livePaused, setLivePaused] = useState(false);
+  const [groupBy, setGroupBy] = useState<GroupByMode>(() => {
+    const g = readStored("biaslens_group_by");
+    return (GROUP_BY_MODES as readonly string[]).includes(g ?? "") ? (g as GroupByMode) : "none";
+  });
+  const [chronological, setChronological] = useState<boolean>(() => readStored("biaslens_chrono") === "1");
+  const [livePaused, setLivePaused] = useState<boolean>(() => saveDataPreferred);
   const [pendingFeed, setPendingFeed] = useState<FeedResponse | null>(null);
   const [catchUp, setCatchUp] = useState<{ items: FeedItem[]; changed: number; feed: FeedResponse } | null>(null);
   const [savedIds, setSavedIds] = useState<string[]>(() => {
@@ -113,6 +124,14 @@ export default function App() {
   }, [hiddenSources]);
 
   useEffect(() => {
+    store("biaslens_group_by", groupBy);
+  }, [groupBy]);
+
+  useEffect(() => {
+    store("biaslens_chrono", chronological ? "1" : "0");
+  }, [chronological]);
+
+  useEffect(() => {
     document.documentElement.dataset.theme = theme;
     store(THEME_KEY, theme);
   }, [theme]);
@@ -130,7 +149,9 @@ export default function App() {
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const allItems = feed?.items ?? [];
-      const items = allItems.filter((i) => !hiddenSources.includes(i.sourceName) && (!savedOnly || savedIds.includes(i.clusterId)));
+      const filtered = allItems.filter((i) => !hiddenSources.includes(i.sourceName) && (!savedOnly || savedIds.includes(i.clusterId)));
+      const sorted = chronological ? chronologicalSort(filtered) : filtered;
+      const items = groupBy === "none" ? sorted : groupFeedItems(sorted, groupBy).flatMap((g) => g.items);
       const key = e.key.toLowerCase();
       if (key === "escape") {
         setCompareItem(null);
@@ -159,7 +180,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [feed, focusedIndex, hiddenSources, savedOnly, savedIds]);
+  }, [feed, focusedIndex, hiddenSources, savedOnly, savedIds, chronological, groupBy]);
 
   useEffect(() => {
     const cards = document.querySelectorAll("[data-river-card]");
@@ -282,6 +303,11 @@ export default function App() {
     [feed, hiddenSources, savedOnly, savedIds],
   );
   const pendingDiff = useMemo(() => (feed && pendingFeed ? diffFeedItems(feed.items, pendingFeed.items) : null), [feed, pendingFeed]);
+  const sortedVisible = useMemo(() => (chronological ? chronologicalSort(visibleItems) : visibleItems), [visibleItems, chronological]);
+  const groups = useMemo(() => (groupBy === "none" ? null : groupFeedItems(sortedVisible, groupBy)), [sortedVisible, groupBy]);
+  const orderedItems = useMemo(() => (groups ? groups.flatMap((g) => g.items) : sortedVisible), [groups, sortedVisible]);
+  const focusedClusterId = orderedItems[Math.min(focusedIndex, Math.max(0, orderedItems.length - 1))]?.clusterId;
+  const bubble = useMemo(() => diversityWarning(orderedItems), [orderedItems]);
 
   const applyPending = () => {
     if (pendingFeed) {
@@ -339,6 +365,22 @@ export default function App() {
   const hideSource = (item: FeedItem) => {
     setHiddenSources((prev) => (prev.includes(item.sourceName) ? prev : [...prev, item.sourceName]));
   };
+
+  const renderCard = (item: FeedItem) => (
+    <RiverCard
+      key={item.clusterId}
+      item={item}
+      onCompare={setCompareItem}
+      onSendToMeme={setBriefItem}
+      activeBrief={briefItem?.storyId === item.storyId}
+      focused={focusedClusterId === item.clusterId}
+      saved={savedIds.includes(item.clusterId)}
+      copied={shareCopiedId === item.clusterId}
+      onToggleSave={toggleSave}
+      onShare={shareItem}
+      onHideSource={hideSource}
+    />
+  );
 
   return (
     <>
@@ -441,6 +483,16 @@ export default function App() {
                   </select>
                 </label>
                 <label className="field">
+                  <span>Group by</span>
+                  <select value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupByMode)}>
+                    <option value="none">None (ranked list)</option>
+                    <option value="time">Time</option>
+                    <option value="cluster">Cluster</option>
+                    <option value="source">Source</option>
+                    <option value="topic">Topic</option>
+                  </select>
+                </label>
+                <label className="field">
                   <span>Topic</span>
                   <select value={topic} onChange={(e) => setTopic(e.target.value)}>
                     <option value="">All topics</option>
@@ -474,6 +526,10 @@ export default function App() {
                   <input type="checkbox" checked={savedOnly} onChange={(e) => setSavedOnly(e.target.checked)} />
                   <span>Saved only ({savedIds.length})</span>
                 </label>
+                <label className="checkbox" title="Strict recency order; preset ranking is bypassed">
+                  <input type="checkbox" checked={chronological} onChange={(e) => setChronological(e.target.checked)} />
+                  <span>Chronological (no ranking)</span>
+                </label>
                 <div className="filter-bar__actions">
                   <button type="submit" className="btn btn--primary">
                     Search
@@ -487,7 +543,15 @@ export default function App() {
                 </div>
               </form>
               <p className="preset-desc">
-                <strong>{presetConfig.label}:</strong> {presetConfig.description} {customWeights ? " Custom weights active." : ""}
+                {chronological ? (
+                  <>
+                    <strong>Chronological purity mode:</strong> stories are ordered by publish time only; the {presetConfig.label} ranking is bypassed.
+                  </>
+                ) : (
+                  <>
+                    <strong>{presetConfig.label}:</strong> {presetConfig.description} {customWeights ? " Custom weights active." : ""}
+                  </>
+                )}
               </p>
               <div className="density-row">
                 <span className="density-row__label">River density:</span>
@@ -618,6 +682,26 @@ export default function App() {
                     Keyboard: <kbd>j</kbd>/<kbd>k</kbd> move · <kbd>o</kbd> open source · <kbd>s</kbd> send to meme queue · <kbd>m</kbd> compare coverage · <kbd>Esc</kbd> close panels
                   </p>
                 </div>
+                {bubble && visibleItems.length > 0 && (
+                  <div className="banner banner--bubble" role="status">
+                    <strong>Echo-chamber check:</strong> {bubble.message}{" "}
+                    <div className="card__actions">
+                      <button type="button" className="btn btn--ghost" onClick={() => setPreset("deep-dive")}>
+                        Try Deep dive
+                      </button>
+                      {sourceId && (
+                        <button type="button" className="btn btn--ghost" onClick={() => setSourceId("")}>
+                          Clear source filter
+                        </button>
+                      )}
+                      {hiddenSources.length > 0 && (
+                        <button type="button" className="btn btn--ghost" onClick={() => setHiddenSources([])}>
+                          Unhide sources
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
                 {visibleItems.length === 0 ? (
                   <div className="state state--empty">
                     <h2>No stories match these filters</h2>
@@ -656,22 +740,17 @@ export default function App() {
                     </div>
                   </div>
                 ) : (
-                  <section className={`river river--${density}`} aria-label="Ranked headline river">
-                    {visibleItems.map((item, idx) => (
-                      <RiverCard
-                        key={item.clusterId}
-                        item={item}
-                        onCompare={setCompareItem}
-                        onSendToMeme={setBriefItem}
-                        activeBrief={briefItem?.storyId === item.storyId}
-                        focused={Math.min(focusedIndex, visibleItems.length - 1) === idx}
-                        saved={savedIds.includes(item.clusterId)}
-                        copied={shareCopiedId === item.clusterId}
-                        onToggleSave={toggleSave}
-                        onShare={shareItem}
-                        onHideSource={hideSource}
-                      />
-                    ))}
+                  <section className={`river river--${density} ${groupBy !== "none" ? "river--grouped" : ""}`} aria-label="Ranked headline river">
+                    {groups
+                      ? groups.map((group) => (
+                          <section className="river-group" key={group.key} aria-labelledby={`river-group-${group.key}`}>
+                            <h3 className="group-heading" id={`river-group-${group.key}`}>
+                              {group.label} <span className="group-count">{group.items.length}</span>
+                            </h3>
+                            {group.items.map(renderCard)}
+                          </section>
+                        ))
+                      : orderedItems.map(renderCard)}
                   </section>
                 )}
               </>
