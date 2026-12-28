@@ -56,6 +56,11 @@ export const MCP_TOOLS: McpToolDef[] = [
     inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string" }, mode: { type: "string", enum: ["compact", "full"], default: "compact" } } },
   },
   {
+    name: "get_stories",
+    description: "Bulk get dossiers for up to 50 story/cluster ids in one call; per-id errors are isolated. Same data as get_story.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["ids"], properties: { ids: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 50 }, mode: { type: "string", enum: ["compact", "full"], default: "compact" } } },
+  },
+  {
     name: "rank_stories",
     description: "Rank story clusters under a preset/weights and return explanations/contributions. Use for custom presets or when you need the ranked list rather than one pick.",
     inputSchema: { type: "object", additionalProperties: false, properties: { preset: { type: "string" }, weights: { type: "object", additionalProperties: { type: "number", minimum: 0, maximum: 1 } }, filters: filterSchema, limit: { type: "integer", minimum: 1, maximum: 100, default: 20 }, mode: { type: "string", enum: ["compact", "full"], default: "compact" }, explain: { type: "boolean", default: true } } },
@@ -74,6 +79,11 @@ export const MCP_TOOLS: McpToolDef[] = [
     name: "reserve_story",
     description: "Alias of claim_story: reserve a story for a time-boxed claim. Same semantics and schemas.",
     inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string" }, intent: { type: "string", enum: ["meme", "research", "other"], default: "meme" }, ttlSeconds: { type: "integer", minimum: 60, maximum: 14400 }, idempotencyKey: { type: "string" } } },
+  },
+  {
+    name: "claim_batch",
+    description: "Bulk claim up to 20 stories in one call; returns per-story claimed/reused/error results (conflicts isolated, does not abort). Requires stories:claim scope; Idempotency-Key supported.",
+    inputSchema: { type: "object", additionalProperties: false, required: ["storyIds"], properties: { storyIds: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 20 }, intent: { type: "string", enum: ["meme", "research", "other"], default: "meme" }, ttlSeconds: { type: "integer", minimum: 60, maximum: 14400 }, idempotencyKey: { type: "string" } } },
   },
   {
     name: "release_story",
@@ -167,6 +177,9 @@ export async function handleMcpRequest(body: unknown, service: BiasLensService, 
       case "get_story":
         result = await service.getStory(asString(args.id), { mode: args.mode === "full" ? "full" : "compact" });
         break;
+      case "get_stories":
+        result = await service.getStoriesBatch(args);
+        break;
       case "rank_stories":
         result = await service.rankStories(args);
         break;
@@ -178,6 +191,11 @@ export async function handleMcpRequest(body: unknown, service: BiasLensService, 
         const storyId = asString(args.id ?? args.storyId);
         const idem = headerIdemKey ?? (typeof args.idempotencyKey === "string" ? args.idempotencyKey : null);
         result = await service.claimStory(storyId, args, auth, idem);
+        break;
+      }
+      case "claim_batch": {
+        const idem = headerIdemKey ?? (typeof args.idempotencyKey === "string" ? args.idempotencyKey : null);
+        result = await service.claimStoriesBatch(args, auth, idem);
         break;
       }
       case "release_story":

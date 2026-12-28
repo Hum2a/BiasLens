@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import { SOURCE_REGISTRY_SEED, corsHeaders, securityHeaders, type SourceRegistry } from "@biaslens/shared";
 import { ApiError, validationError } from "./errors";
 import { authenticateRequest, loadApiKeysFromEnv, type ApiKeyRecord, type AuthContext } from "./auth";
+import { sha256Hex } from "@biaslens/core";
 import type { SafeFetcher } from "@biaslens/ingestion";
 import { BiasLensService } from "./service";
 import { runIngestion } from "./ingest";
@@ -37,6 +38,20 @@ function checkRate(c: Context, auth: AuthContext | null, bucket: string, limit: 
     const retryAfter = Math.max(1, Math.ceil((cur.resetAt - now) / 1000));
     throw new ApiError(429, "RATE_LIMITED", `Rate limit exceeded for ${bucket}`, { hint: `Retry after ${retryAfter}s`, retryable: true, retryAfter });
   }
+}
+
+/** ETag + Cache-Control responder for public GET reads (PRJ-5853). Supports If-None-Match -> 304. */
+function sendCached(c: Context, data: unknown, opts: { maxAge: number; swr?: number }) {
+  const body = JSON.stringify(data);
+  const etag = `"${sha256Hex(body).slice(0, 32)}"`;
+  const cacheControl = `public, max-age=${opts.maxAge}${opts.swr !== undefined ? `, stale-while-revalidate=${opts.swr}` : ""}`;
+  c.header("Cache-Control", cacheControl);
+  c.header("ETag", etag);
+  const inm = c.req.header("if-none-match");
+  if (inm && inm.split(",").map((s) => s.trim()).includes(etag)) {
+    return c.body(null, 304);
+  }
+  return c.body(body, 200, { "Content-Type": "application/json; charset=utf-8" });
 }
 
 async function readJson(c: Context): Promise<unknown> {
@@ -94,6 +109,8 @@ export function createApp(opts: CreateAppOptions) {
     }
     await next();
     c.header("X-Request-Id", requestId);
+    // Never let shared caches store responses to authenticated requests.
+    if (c.req.header("authorization")) c.header("Cache-Control", "private, no-store");
     for (const [k, v] of Object.entries(securityHeaders())) c.header(k, v);
     for (const [k, v] of Object.entries(cors)) c.header(k, v);
   });
@@ -121,17 +138,17 @@ export function createApp(opts: CreateAppOptions) {
   }
 
   // ---------- System ----------
-  app.get("/api/v1/health", async (c) => c.json(await service.health()));
-  app.get("/api/v1/status", async (c) => c.json(await service.health()));
+  app.get("/api/v1/health", async (c) => sendCached(c, await service.health(), { maxAge: 10, swr: 30 }));
+  app.get("/api/v1/status", async (c) => sendCached(c, await service.health(), { maxAge: 10, swr: 30 }));
   app.get("/api/v1/openapi.json", (c) => {
     const url = new URL(c.req.url);
-    return c.json(buildOpenApi(url.origin));
+    return sendCached(c, buildOpenApi(url.origin), { maxAge: 3600, swr: 86400 });
   });
   app.get("/llms.txt", (c) => c.text(quickstartText(new URL(c.req.url).origin), 200, { "Content-Type": "text/markdown; charset=utf-8" }));
   app.get("/api/v1/quickstart", (c) => c.text(quickstartText(new URL(c.req.url).origin), 200, { "Content-Type": "text/markdown; charset=utf-8" }));
-  app.get("/api/v1/sources", async (c) => c.json(await service.listSources()));
-  app.get("/api/v1/sources/health", async (c) => c.json(await service.sourceHealth()));
-  app.get("/api/v1/health/pipeline", async (c) => c.json(await service.pipelineHealth()));
+  app.get("/api/v1/sources", async (c) => sendCached(c, await service.listSources(), { maxAge: 300, swr: 600 }));
+  app.get("/api/v1/sources/health", async (c) => sendCached(c, await service.sourceHealth(), { maxAge: 30, swr: 60 }));
+  app.get("/api/v1/health/pipeline", async (c) => sendCached(c, await service.pipelineHealth(), { maxAge: 30, swr: 60 }));
 
   const legalContact = env.LEGAL_CONTACT ?? "biaslens@humza.website";
   const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] as string);
@@ -146,7 +163,7 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/feed", async (c) => {
     const query: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(c.req.query())) query[k] = v;
-    return c.json(await service.feed(query));
+    return sendCached(c, await service.feed(query), { maxAge: 30, swr: 60 });
   });
 
   // ---------- Agents / REST parity ----------
@@ -154,12 +171,17 @@ export function createApp(opts: CreateAppOptions) {
     const auth = await authOf(c);
     const q: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(c.req.query())) q[k] = v;
-    return c.json(await service.searchStories(q, auth));
+    return sendCached(c, await service.searchStories(q, auth), { maxAge: 30, swr: 60 });
+  });
+
+  app.post("/api/v1/stories/batch", async (c) => {
+    const body = await readJson(c);
+    return c.json(await service.getStoriesBatch(body));
   });
 
   app.get("/api/v1/stories/:id", async (c) => {
     const mode = c.req.query("mode") === "full" ? "full" : "compact";
-    return c.json(await service.getStory(c.req.param("id"), { mode }));
+    return sendCached(c, await service.getStory(c.req.param("id"), { mode }), { maxAge: 30, swr: 60 });
   });
 
   app.get("/api/v1/stories/:id/brief", async (c) => {
@@ -196,6 +218,14 @@ export function createApp(opts: CreateAppOptions) {
   app.post("/api/v1/stories/:id/claim", (c) => claimHandler(c, c.req.param("id")));
   app.post("/api/v1/stories/:id/reserve", (c) => claimHandler(c, c.req.param("id")));
   app.post("/api/v1/reserve/:id", (c) => claimHandler(c, c.req.param("id")));
+
+  app.post("/api/v1/claims/batch", async (c) => {
+    const auth = await authOf(c);
+    if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Batch claiming requires an API key");
+    checkRate(c, auth, "claim", 30);
+    const body = await readJson(c);
+    return c.json(await service.claimStoriesBatch(body, auth, c.req.header("idempotency-key") ?? null));
+  });
 
   app.get("/api/v1/claims/mine", async (c) => {
     const auth = await authOf(c);
@@ -257,6 +287,20 @@ export function createApp(opts: CreateAppOptions) {
       maxFeeds: typeof body.maxFeeds === "number" ? body.maxFeeds : undefined,
     });
     return c.json({ ok: true, summary });
+  });
+
+  app.post("/api/v1/admin/keys", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(await service.issueApiKey(body, auth), 201);
+  });
+  app.get("/api/v1/admin/keys", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.listApiKeys(auth));
+  });
+  app.delete("/api/v1/admin/keys/:id", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.revokeApiKey(c.req.param("id"), auth));
   });
 
   app.post("/api/v1/admin/kill", async (c) => {

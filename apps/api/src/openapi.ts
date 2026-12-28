@@ -129,6 +129,19 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
       "/api/v1/captions/validate": {
         post: { tags: ["Agents"], summary: "Validate caption guardrails", requestBody: { required: true, content: json({ type: "object", required: ["text"], properties: { text: { type: "string" }, sourceUrl: { type: "string", format: "uri" } } }) }, responses: { "200": { description: "Validation result", content: json({ type: "object" }) } } },
       },
+      "/api/v1/stories/batch": {
+        post: { tags: ["Agents"], summary: "Bulk get_stories (up to 50 ids, per-id errors isolated)", requestBody: { required: true, content: json({ type: "object", required: ["ids"], properties: { ids: { type: "array", items: { type: "string" }, maxItems: 50 }, mode: { type: "string", enum: ["compact", "full"] } } }) }, responses: { "200": { description: "Per-id dossiers", content: json({ type: "object" }) }, "400": errResp } },
+      },
+      "/api/v1/claims/batch": {
+        post: { tags: ["Claims"], summary: "Bulk claim_batch (up to 20 story ids, per-story results, Idempotency-Key supported)", security: [{ bearerAuth: [] }], parameters: [{ name: "Idempotency-Key", in: "header", schema: { type: "string" } }], requestBody: { required: true, content: json({ type: "object", required: ["storyIds"], properties: { storyIds: { type: "array", items: { type: "string" }, maxItems: 20 }, intent: { type: "string", enum: ["meme", "research", "other"] }, ttlSeconds: { type: "integer", minimum: 60, maximum: 14400 } } }) }, responses: { "200": { description: "Per-story results", content: json({ type: "object" }) }, "401": errResp, "403": errResp } },
+      },
+      "/api/v1/admin/keys": {
+        get: { tags: ["System"], summary: "List API key metadata (admin scope; never hashes/plaintext)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Keys", content: json({ type: "object" }) }, "403": errResp } },
+        post: { tags: ["System"], summary: "Issue scoped API key (admin scope; plaintext returned once)", security: [{ bearerAuth: [] }], requestBody: { required: true, content: json({ type: "object", required: ["agent", "scopes"], properties: { agent: { type: "string" }, scopes: { type: "array", items: { type: "string" } }, expiresInDays: { type: "integer", minimum: 1, maximum: 3650 }, label: { type: "string" } } }) }, responses: { "201": { description: "Created key (plaintext once)", content: json({ type: "object" }) }, "403": errResp } },
+      },
+      "/api/v1/admin/keys/{id}": {
+        delete: { tags: ["System"], summary: "Revoke API key by id or prefix (admin scope)", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Revoked", content: json({ type: "object" }) }, "404": errResp } },
+      },
       "/api/v1/mcp": {
         post: {
           tags: ["Agents"],

@@ -1,7 +1,10 @@
 import {
+  AdminIssueKeySchema,
   CaptionValidateRequestSchema,
+  ClaimBatchSchema,
   ClaimRequestSchema,
   FeedbackRequestSchema,
+  GetStoriesBatchSchema,
   HandoffRequestSchema,
   PickRequestSchema,
   RankRequestSchema,
@@ -21,7 +24,7 @@ import { buildMemeBrief, rankClusters, effectiveWeights } from "@biaslens/core";
 import { buildSourceMaps, validateRegistry } from "@biaslens/ingestion";
 import { sha256Hex, idFromHash } from "@biaslens/core";
 import { ApiError, validationError } from "./errors";
-import { requireAuth, requireScope, type AuthContext } from "./auth";
+import { ALL_SCOPES, makeApiKeyRecord, requireAuth, requireScope, type AuthContext } from "./auth";
 import type { HandoffRecord, Store } from "./store";
 
 export interface ServiceDeps {
@@ -718,6 +721,100 @@ export class BiasLensService {
       excludedCount: ranked.ranked.excludedCount,
       items,
     };
+  }
+
+  /** Bulk get_stories (PRJ-5854): returns per-id dossiers, errors isolated per id (max 50). */
+  async getStoriesBatch(raw: unknown) {
+    const req = this.parse(GetStoriesBatchSchema, raw ?? {});
+    const mode: Mode = req.mode === "full" ? "full" : "compact";
+    const items: unknown[] = [];
+    for (const id of req.ids) {
+      try {
+        const dossier = await this.getStory(id, { mode });
+        items.push({ id, ok: true, ...dossier });
+      } catch (err) {
+        if (err instanceof ApiError) {
+          items.push({ id, ok: false, error: err.toProblem() });
+        } else {
+          items.push({ id, ok: false, error: new ApiError(500, "INTERNAL_ERROR", "Unexpected error").toProblem() });
+        }
+      }
+    }
+    return { items, requested: req.ids.length, ok: items.filter((x) => (x as { ok: boolean }).ok).length };
+  }
+
+  /** Bulk claim (PRJ-5854): per-story results (claimed/reused/error), max 20; outer Idempotency-Key supported. */
+  async claimStoriesBatch(raw: unknown, auth: AuthContext | null, idemKey?: string | null) {
+    this.assertWritesEnabled();
+    const a = requireScope(auth, "stories:claim");
+    const req = this.parse(ClaimBatchSchema, raw ?? {});
+    const key = idemKey ?? req.idempotencyKey ?? null;
+    return this.idempotent("claim_batch", key, req, async () => {
+      const results: unknown[] = [];
+      for (const storyId of req.storyIds) {
+        try {
+          const res = await this.claimStory(storyId, { intent: req.intent, ttlSeconds: req.ttlSeconds }, a, null);
+          results.push({ storyId, ok: true, ...res });
+        } catch (err) {
+          if (err instanceof ApiError) {
+            results.push({ storyId, ok: false, error: err.toProblem() });
+          } else {
+            results.push({ storyId, ok: false, error: new ApiError(500, "INTERNAL_ERROR", "Unexpected error").toProblem() });
+          }
+        }
+      }
+      const claimed = results.filter((r) => (r as { ok: boolean; reused?: boolean }).ok && !(r as { reused?: boolean }).reused).length;
+      const reused = results.filter((r) => (r as { ok: boolean; reused?: boolean }).ok && (r as { reused?: boolean }).reused).length;
+      const failed = results.length - claimed - reused;
+      return { results, requested: req.storyIds.length, claimed, reused, failed };
+    });
+  }
+
+  private requireAdmin(auth: AuthContext | null): AuthContext {
+    const a = requireAuth(auth);
+    if (!a.scopes.includes("admin")) throw new ApiError(403, "FORBIDDEN_SCOPE", "admin scope required");
+    return a;
+  }
+
+  /** Admin API key management (PRJ-6108): issue a scoped, expiring key; plaintext returned once. */
+  async issueApiKey(raw: unknown, auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    const req = this.parse(AdminIssueKeySchema, raw ?? {});
+    const allowed = new Set<string>(ALL_SCOPES);
+    for (const s of req.scopes) {
+      if (!allowed.has(s)) throw new ApiError(400, "VALIDATION_ERROR", `Unknown scope: ${s}`, { hint: `Allowed scopes: ${ALL_SCOPES.join(", ")}` });
+    }
+    const expiresAt = req.expiresInDays ? new Date(this.now().getTime() + req.expiresInDays * 86400_000).toISOString() : null;
+    const { record, plaintext } = await makeApiKeyRecord({ agent: req.agent, scopes: req.scopes, expiresAt });
+    record.createdAt = this.now().toISOString();
+    await this.store.saveApiKey(record);
+    return {
+      key: { id: record.id, agent: record.agent, prefix: record.prefix, scopes: record.scopes, expiresAt: record.expiresAt, createdAt: record.createdAt, label: req.label ?? null },
+      plaintextKey: plaintext,
+      issuedBy: admin.agent,
+      warning: "Plaintext key is returned once; store it in a secret vault, never commit or log it.",
+    };
+  }
+
+  async listApiKeys(auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    void admin;
+    const keys = await this.store.listApiKeys();
+    return {
+      items: keys.map((k) => ({ id: k.id, agent: k.agent, prefix: k.prefix, scopes: k.scopes, createdAt: k.createdAt ?? null, expiresAt: k.expiresAt ?? null, revokedAt: k.revokedAt ?? null, active: !k.revokedAt && (!k.expiresAt || Date.parse(k.expiresAt) > this.now().getTime()) })),
+      count: keys.length,
+    };
+  }
+
+  async revokeApiKey(id: string, auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    const keys = await this.store.listApiKeys();
+    const key = keys.find((k) => k.id === id || k.prefix === id);
+    if (!key) throw new ApiError(404, "NOT_FOUND", `API key ${id} not found`);
+    if (key.revokedAt) return { id: key.id, agent: key.agent, prefix: key.prefix, revokedAt: key.revokedAt, alreadyRevoked: true };
+    const revokedAt = this.now().toISOString();
+    await this.store.saveApiKey({ ...key, revokedAt });
+    return { id: key.id, agent: key.agent, prefix: key.prefix, revokedAt, alreadyRevoked: false, revokedBy: admin.agent };
   }
 
   async health() {
