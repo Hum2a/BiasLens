@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { biasPlainLabel, biasSpectrumAria, biasToPercent, buildFeedQuery, confidenceLabel, formatRelativeTime, lifecycleLabel, riskTier, slidersToWeights } from "./lib";
+
+describe("reader UI helpers", () => {
+  it("maps signed bias to spectrum percent", () => {
+    expect(biasToPercent(-100)).toBe(0);
+    expect(biasToPercent(0)).toBe(50);
+    expect(biasToPercent(100)).toBe(100);
+    expect(biasToPercent(250)).toBe(100);
+    expect(biasToPercent(-250)).toBe(0);
+  });
+
+  it("formats relative time and handles missing timestamps", () => {
+    const now = Date.parse("2026-12-28T12:30:00Z");
+    expect(formatRelativeTime("2026-12-28T12:29:40Z", now)).toBe("just now");
+    expect(formatRelativeTime("2026-12-28T12:00:00Z", now)).toBe("30m ago");
+    expect(formatRelativeTime("2026-12-28T09:30:00Z", now)).toBe("3h ago");
+    expect(formatRelativeTime("2026-12-26T12:30:00Z", now)).toBe("2d ago");
+    expect(formatRelativeTime(null, now)).toBe("time unknown");
+  });
+
+  it("labels bias direction and confidence in plain English", () => {
+    expect(biasPlainLabel(0)).toBe("near centre");
+    expect(biasPlainLabel(-12)).toBe("slightly left-leaning");
+    expect(biasPlainLabel(35)).toBe("moderately right-leaning");
+    expect(biasPlainLabel(-75)).toBe("strongly left-leaning");
+    expect(confidenceLabel(0.25)).toContain("low confidence");
+    expect(confidenceLabel(0.5)).toContain("medium");
+    expect(confidenceLabel(0.8)).toContain("higher");
+  });
+
+  it("provides accessible spectrum description with text labels", () => {
+    const aria = biasSpectrumAria({ sourceName: "BBC News", scores: { bias: -32, biasConfidence: 0.5, biasSpread: 40, virality: 50, memeability: 60, freshness: 80, risk: 10, diversity: 0 } });
+    expect(aria).toContain("BBC News");
+    expect(aria).toContain("left");
+    expect(aria).toContain("not a verdict");
+  });
+
+  it("tiers risk and labels lifecycle", () => {
+    expect(riskTier(5).level).toBe("low");
+    expect(riskTier(45).level).toBe("medium");
+    expect(riskTier(70).level).toBe("high");
+    expect(riskTier(90).level).toBe("blocked");
+    expect(lifecycleLabel("breaking")).toBe("Breaking");
+    expect(lifecycleLabel("settled")).toBe("Settled");
+  });
+
+  it("builds feed query strings with filters and custom weights", () => {
+    const q = buildFeedQuery({ preset: "meme-hunt", q: " cat ", topic: "weird", minMeme: 40, hideRisky: true, weights: { memeability: 0.6 } });
+    expect(q).toContain("preset=meme-hunt");
+    expect(q).toContain("q=cat");
+    expect(q).toContain("topic=weird");
+    expect(q).toContain("minMeme=40");
+    expect(q).toContain("maxRisk=59");
+    expect(q).toContain("weights=");
+    expect(buildFeedQuery({ preset: "balanced" })).toBe("preset=balanced");
+  });
+
+  it("normalises custom slider weights", () => {
+    const w = slidersToWeights({ freshness: 0.3, virality: 0.25, memeability: 0.2, diversity: 0.15, riskInverse: 0.05 }, { freshness: 50, memeability: 150, riskInverse: -10 });
+    expect(w.freshness).toBe(0.5);
+    expect(w.memeability).toBe(1);
+    expect(w.riskInverse).toBe(0);
+    expect(w.virality).toBe(0.25);
+  });
+});

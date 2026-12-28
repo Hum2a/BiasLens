@@ -1,0 +1,195 @@
+/** Pure helpers for the reader UI (unit-tested without a DOM). */
+
+export interface FeedItem {
+  rank: number;
+  clusterId: string;
+  storyId: string;
+  headline: string;
+  sourceName: string;
+  url: string;
+  publishedAt: string | null;
+  preset: string;
+  composite: number;
+  scores: {
+    bias: number;
+    biasConfidence: number;
+    biasSpread: number;
+    virality: number;
+    memeability: number;
+    freshness: number;
+    risk: number;
+    diversity: number;
+  };
+  explanation: string;
+  contributions: { factor: string; raw: number; normalised: number; weight: number; contribution: number }[];
+  riskAdjustment: { included: boolean; multiplier: number; reason?: string };
+  computedAt: string;
+  presetVersion: string;
+  weights: Record<string, number>;
+  memberCount: number;
+  lifecycle: "breaking" | "developing" | "settled" | "archived" | "takedown" | "quarantined";
+  topics: string[];
+  summary: string;
+  confidence: number;
+  bias: { median: number; min: number; max: number; spread: number; bySource: Record<string, number> };
+  otherHeadlines: { storyId: string; sourceId: string; sourceName: string; headline: string; url: string; publishedAt: string | null; bias: number | null }[];
+  storyScores: {
+    biasSignals: { type: string; term?: string; direction?: number; weight?: number; evidence?: string }[];
+    riskFlags: { type: string; term?: string; weight?: number }[];
+    sensitiveness: number;
+  } | null;
+  rights: { licenceStatus: string; excerptLimit: number; imageRights: string; paywall: boolean; attributionText?: string } | null;
+  attribution: string;
+}
+
+export interface FeedResponse {
+  preset: string;
+  weights: Record<string, number>;
+  presetVersion: string;
+  generatedAt: string;
+  excludedCount: number;
+  items: FeedItem[];
+}
+
+export interface HealthResponse {
+  status: string;
+  freshness: { latestFetchedAt: string | null; lagMinutes: number | null; stale: boolean; targetMinutes: number };
+  counts: { stories: number; clusters: number; activeClaims: number };
+  killSwitches: { ingestionEnabled: boolean; mcpWritesEnabled: boolean; blockedPresets: string[] };
+}
+
+export const PRESETS: { id: string; label: string; description: string }[] = [
+  { id: "balanced", label: "Balanced", description: "Fresh, spread across sources, a little meme potential, low risk." },
+  { id: "breaking", label: "Breaking", description: "Newest stories with fastest pickup." },
+  { id: "meme-hunt", label: "Meme hunt", description: "Best stories to turn into a meme right now." },
+  { id: "lore-drop", label: "Lore drop", description: "Fandom and deep-cut lore potential." },
+  { id: "shitpost", label: "Shitpost", description: "Absurd, fast and chaotic — risk-capped." },
+  { id: "wholesome", label: "Wholesome", description: "Uplifting stories with low risk." },
+  { id: "safe-viral", label: "Safe viral", description: "Viral and memeable but aggressively risk-capped." },
+  { id: "deep-dive", label: "Deep dive", description: "Wide, diverse coverage to compare across outlets." },
+];
+
+export const SLIDER_FACTORS = [
+  { id: "freshness", label: "Freshness" },
+  { id: "virality", label: "Buzz" },
+  { id: "memeability", label: "Meme potential" },
+  { id: "diversity", label: "Source diversity" },
+  { id: "riskInverse", label: "Low risk" },
+] as const;
+
+export function formatRelativeTime(iso: string | null | undefined, nowMs: number = Date.now()): string {
+  if (!iso) return "time unknown";
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return "time unknown";
+  const diff = Math.max(0, nowMs - t);
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+}
+
+export function formatClock(iso: string | null | undefined): string {
+  if (!iso) return "unknown";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "unknown";
+  return d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+/** Map signed bias (-100..100) to 0..100 position on the spectrum. */
+export function biasToPercent(score: number): number {
+  return Math.max(0, Math.min(100, ((score + 100) / 200) * 100));
+}
+
+export function biasPlainLabel(score: number): string {
+  const abs = Math.abs(score);
+  if (abs < 8) return "near centre";
+  const dir = score < 0 ? "left-leaning" : "right-leaning";
+  if (abs < 25) return `slightly ${dir}`;
+  if (abs < 55) return `moderately ${dir}`;
+  return `strongly ${dir}`;
+}
+
+export function confidenceLabel(c: number): string {
+  if (c < 0.35) return "low confidence — seeded estimate";
+  if (c < 0.65) return "medium confidence";
+  return "higher confidence";
+}
+
+export function riskTier(risk: number): { label: string; level: "low" | "medium" | "high" | "blocked" } {
+  if (risk >= 85) return { label: "Blocked", level: "blocked" };
+  if (risk >= 60) return { label: "Needs review", level: "high" };
+  if (risk >= 30) return { label: "Caution", level: "medium" };
+  return { label: "Low risk", level: "low" };
+}
+
+export function lifecycleLabel(lifecycle: string): string {
+  switch (lifecycle) {
+    case "breaking":
+      return "Breaking";
+    case "developing":
+      return "Developing";
+    case "settled":
+      return "Settled";
+    case "archived":
+      return "Archived";
+    case "takedown":
+      return "Removed";
+    case "quarantined":
+      return "Quarantined";
+    default:
+      return lifecycle;
+  }
+}
+
+export function biasSpectrumAria(item: Pick<FeedItem, "sourceName" | "scores">): string {
+  const { bias, biasConfidence, biasSpread } = item.scores;
+  const dir = bias < 0 ? "left" : bias > 0 ? "right" : "centre";
+  return `Lean estimate for ${item.sourceName}: ${Math.abs(Math.abs(bias))} out of 100 toward the ${dir} (${biasPlainLabel(bias)}), ${confidenceLabel(biasConfidence)}. Framing spread ${biasSpread} of 100. Estimate only, not a verdict.`;
+}
+
+export function sliderDefaults(weights: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const f of SLIDER_FACTORS) out[f.id] = Math.round((weights[f.id] ?? 0) * 100);
+  return out;
+}
+
+/** Turn slider percentages into weights object; includes any preset-only factors at their preset values. */
+export function slidersToWeights(presetWeights: Record<string, number>, sliders: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = { ...presetWeights };
+  for (const f of SLIDER_FACTORS) {
+    if (typeof sliders[f.id] === "number") out[f.id] = Math.max(0, Math.min(100, sliders[f.id])) / 100;
+  }
+  return out;
+}
+
+export function buildFeedQuery(opts: {
+  preset: string;
+  q?: string;
+  topic?: string;
+  sourceId?: string;
+  minMeme?: number;
+  hideRisky?: boolean;
+  weights?: Record<string, number> | null;
+}): string {
+  const p = new URLSearchParams();
+  p.set("preset", opts.preset);
+  if (opts.q?.trim()) p.set("q", opts.q.trim());
+  if (opts.topic) p.set("topic", opts.topic);
+  if (opts.sourceId) p.set("sourceId", opts.sourceId);
+  if (opts.minMeme && opts.minMeme > 0) p.set("minMeme", String(opts.minMeme));
+  if (opts.hideRisky) p.set("maxRisk", "59");
+  if (opts.weights) p.set("weights", JSON.stringify(opts.weights));
+  return p.toString();
+}
+
+export function uniqueFrom<T>(items: T[], key: (x: T) => string | undefined | null): string[] {
+  const set = new Set<string>();
+  for (const it of items) {
+    const v = key(it);
+    if (v) set.add(v);
+  }
+  return [...set].sort((a, b) => a.localeCompare(b));
+}
