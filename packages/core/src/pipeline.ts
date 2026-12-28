@@ -8,7 +8,7 @@ import {
   type StoryCluster,
 } from "@biaslens/shared";
 import { canonicalizeUrl } from "./url";
-import { computeContentHash, dedupeStories, type DedupeGroup, type DedupeOptions } from "./dedupe";
+import { buildDedupeKeys, computeContentHash, dedupeStories, type DedupeGroup, type DedupeOptions } from "./dedupe";
 import { simhash64 } from "./text";
 import { classifyTopics } from "./scoring";
 import { clusterStories, type ClusterOptions } from "./cluster";
@@ -78,7 +78,9 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
     clockSkewSuspected,
   };
   const topics = classifyTopics(`${title} ${excerpt ?? ""}`);
-  const id = idFromHash("st", `${feed.sourceId}|${canonicalUrl || `${feed.id}|${guid ?? title}`}`, 16);
+  // Stable identity: prefer source-scoped GUID over URL so URL changes/tracking variants keep the same story id (PRJ-5590).
+  const dedupeKeys = buildDedupeKeys({ sourceId: feed.sourceId, guid, canonicalUrl, title, publishedAt });
+  const id = idFromHash("st", `${feed.sourceId}|${dedupeKeys.guid ?? dedupeKeys.url}`, 16);
   const contentHash = computeContentHash(title, excerpt, publishedAt);
   const simhash = simhash64(`${title} ${excerpt ?? ""}`);
 
@@ -91,6 +93,7 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
     url,
     canonicalUrl,
     guid,
+    dedupeKeys,
     author,
     publishedAt,
     fetchedAt: now.toISOString(),

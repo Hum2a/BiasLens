@@ -1,0 +1,26 @@
+{
+  "version": "emotions-calibration-v1",
+  "note": "Hand-labelled English headlines for emotion subscale evaluation (fictional examples; no real persons).",
+  "samples": [
+    { "id": "e1", "label": "outrage", "title": "MPs slam minister over shameful scandal: 'unacceptable betrayal'" },
+    { "id": "e2", "label": "outrage", "title": "Furious residents blast council in furious backlash row" },
+    { "id": "e3", "label": "outrage", "title": "Outrage as trust fails: disgraceful conduct condemned" },
+    { "id": "e4", "label": "fear", "title": "Emergency warning as flood threat sparks panic" },
+    { "id": "e5", "label": "fear", "title": "Terrified families face crisis as chaos spreads: danger alert" },
+    { "id": "e6", "label": "fear", "title": "Security threat triggers alarm and dread ahead of summit" },
+    { "id": "e7", "label": "joy", "title": "Village celebrates festival reunion with happy smiles and joy" },
+    { "id": "e8", "label": "joy", "title": "Team wins cup: fans cheer triumph and victory parade" },
+    { "id": "e9", "label": "joy", "title": "Wedding delight as community celebrates happy celebration" },
+    { "id": "e10", "label": "disgust", "title": "Disgusting rotten filth found at restaurant: revolting scenes" },
+    { "id": "e11", "label": "disgust", "title": "Sickening and vile abuse called grotesque and repulsive" },
+    { "id": "e12", "label": "disgust", "title": "Gross nauseating mess leaves residents disgusted" },
+    { "id": "e13", "label": "awe", "title": "Stunning breathtaking aurora captivates skywatchers in awe" },
+    { "id": "e14", "label": "awe", "title": "Spectacular historic comet puts on unprecedented show" },
+    { "id": "e15", "label": "awe", "title": "Incredible extraordinary discovery leaves scientists amazed" },
+    { "id": "e16", "label": "schadenfreude", "title": "Karma: rival mocked after embarrassing blunder fails on stage" },
+    { "id": "e17", "label": "schadenfreude", "title": "Awkward meltdown humiliated coach caught in embarrassing fail" },
+    { "id": "e18", "label": "schadenfreude", "title": "Oops: critics ridicule error after humiliating blunder" },
+    { "id": "e19", "label": "neutral", "title": "Council publishes annual road maintenance budget" },
+    { "id": "e20", "label": "neutral", "title": "Committee schedules meeting for next Tuesday morning" }
+  ]
+}

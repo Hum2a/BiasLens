@@ -92,6 +92,17 @@ export const ScoreObjectSchema = z.object({
     confidence: z.number().min(0).max(1),
     flags: z.array(ScoreSignalSchema),
   }),
+  /** Dominant-emotion subscale scores on every scored headline (PRJ-5750). */
+  emotions: z
+    .object({
+      dominant: z.enum(["outrage", "fear", "joy", "disgust", "awe", "schadenfreude"]).nullable(),
+      scores: z.record(z.number().min(0).max(100)),
+      confidence: z.number().min(0).max(1),
+      cappedForUncertainty: z.boolean().optional(),
+      rubricVersion: z.string(),
+      evidence: z.array(z.object({ emotion: z.string(), term: z.string(), weight: z.number() })).optional(),
+    })
+    .optional(),
 });
 export type ScoreObject = z.infer<typeof ScoreObjectSchema>;
 export type BiasScore = z.infer<typeof BiasScoreSchema>;
@@ -105,6 +116,14 @@ export const StorySchema = z.object({
   url: z.string().url(),
   canonicalUrl: z.string().url(),
   guid: z.string().nullable().optional(),
+  /** Stable cross-feed deduplication keys (PRJ-5590): hashed source+guid, canonical URL and title+date. */
+  dedupeKeys: z
+    .object({
+      guid: z.string().nullable(),
+      url: z.string(),
+      titleDate: z.string(),
+    })
+    .optional(),
   author: z.string().nullable().optional(),
   publishedAt: z.string().datetime().nullable().optional(),
   fetchedAt: z.string().datetime(),

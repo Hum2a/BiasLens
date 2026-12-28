@@ -11,6 +11,7 @@ import type {
   SharedQueueEvent,
   CorrectionRecord,
 } from "@biaslens/shared";
+import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
 import type { AuditEventRecord, HandoffRecord, IdempotencyRecord, Store } from "./store";
 
@@ -36,6 +37,13 @@ function rowToStory(r: any): Story {
     url: r.url,
     canonicalUrl: r.canonical_url,
     guid: r.guid ?? null,
+    dedupeKeys: buildDedupeKeys({
+      sourceId: r.source_id,
+      guid: r.guid ?? null,
+      canonicalUrl: r.canonical_url,
+      title: r.title,
+      publishedAt: r.published_at ?? null,
+    }),
     author: r.author ?? null,
     publishedAt: r.published_at ?? null,
     fetchedAt: r.fetched_at,

@@ -30,3 +30,32 @@
 
 - **1.0.0 (2026-12-28):** initial new-build release — API `/v1` (REST + MCP), MemeBrief `1.0`, rubrics `scores-v1`/`lean-v1`, presets `presets-v1`, CLI 1.0.0, TS SDK 1.0.0, D1 schema `0001_init`.
 - Process: every PR updates root `CHANGELOG.md` (Unreleased/next); deprecations announced in docs + `Sunset`/`Deprecation` headers ≥30 days ahead; release tags `vX.Y.Z` on master; never rewrite master history.
+- **Enforcement (PRJ-5935):** `npm run check:changelog` runs in CI on every push/PR. Any change touching `packages/shared/src/schemas.ts`, `schemas/*.json`, `packages/core/src/brief.ts`, `apps/api/src/app.ts`, `apps/api/src/mcp.ts` or `migrations/*.sql` fails unless `CHANGELOG.md` is updated in the same change; any `migrations/*.sql` change also requires an entry in the Migration notes below.
+
+### Release notes checklist (per API/brief version)
+
+Publish with each tagged release (`vX.Y.Z`):
+
+1. API surface added/changed/removed (REST paths, MCP tools, request/response fields) and whether it is additive within `/v1` or requires `/v2`.
+2. `MemeBrief` contract version (`1.0`, etc.), rubric versions (`scores-v1`, `lean-v1`, `emotions-v1`), preset version (`presets-v1`) and any eval/golden fixture updates.
+3. D1 migration(s) applied by `deploy.yml`, expand/contract compatibility window, and rollback/forward-fix note.
+4. SDK/CLI versions and compatibility matrix row updates.
+5. Deprecations with `Sunset`/`Deprecation` dates (≥30 days notice).
+
+## Migration notes
+
+D1 migrations run automatically from `migrations/*.sql` during `deploy.yml` (`wrangler d1 migrations apply`) before the Worker deploy. Policy: additive/expand first (`ALTER TABLE ... ADD COLUMN` with null/default), keep the Worker compatible with the previous schema, and contract only in a later release. D1 has no down-migrations: rollback is a forward fix plus Worker rollback to the previous version (new columns stay in place, ignored by old code).
+
+| Migration | Change | Compatible API / brief | Notes |
+| --- | --- | --- | --- |
+| `0001_init` | Base tables: articles, story_clusters, cluster_articles, claims, feedback, api_keys, idempotency, usage | `/api/v1`, MemeBrief 1.0 | Initial schema; all later changes are additive. |
+| `0002_daily_usage` | Daily per-key usage counters | `/api/v1` | Additive; old Worker ignores table. |
+| `0003_claim_rescue_feedback_angles` | Claim rescue/heartbeat, feedback angle fields | `/api/v1` | Additive nullable columns; feedback fields optional. |
+| `0004_webhooks_subscriptions` | Webhook subscriptions + delivery/event tables | `/api/v1` | Additive; subscriptions endpoints optional for consumers. |
+| `0005_queue_shares` | Shared queue links, events | `/api/v1` | Additive; public `/?queue=<token>` handoff page reads new API. |
+| `0006_scheduled_post_slots` | `target_slot` on claims/handoffs | `/api/v1`, MemeBrief 1.0 | Optional field; DST-aware Europe/London validation in API. |
+| `0007_agent_profiles_audit` | Key profile columns + admin audit table | `/api/v1` | `/api/v1/me` and `/api/v1/admin/audit` additive. |
+| `0008_corrections_feed` | Corrections/retractions table | `/api/v1` | `/api/v1/corrections` + dossier `corrections` additive; old snapshots unaffected. |
+| `0009_provenance_language_status` | Story provenance/language columns, cluster `status_since`/`status_signals_json` | `/api/v1`, MemeBrief 1.0 | Additive optional fields (`provenance`, language fields, `statusSince`/`statusSignals`, brief `clusterStatus`). |
+
+**Pending/upcoming migrations:** record each new migration here in the same PR (CI enforces `docs/api/VERSIONING.md` changes alongside `migrations/*.sql`).

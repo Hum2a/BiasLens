@@ -42,6 +42,13 @@ Helpers `detectCharset`, `decodeTextBytes` and `decodeResponseBytes` are exporte
 - API: `GET /api/v1/sources/opml` (enabled feeds; `?includeDisabled=1` for all; `application/xml`, cache 5 min).
 - CLI helper: `npm run opml -- export [out.opml] [--all]` and `npm run opml -- import <in.opml> [--write]` (without `--write` it is a dry run; `--write` appends disabled drafts to `data/source-registry.seed.json`).
 
+## Recorded fixtures, golden outputs & dedupe keys (PRJ-5611, PRJ-5590)
+
+- Recorded offline fixtures live in `fixtures/` (`rss/bbc-world.xml`, `rss/guardian-atom.xml`, `rss/generic-rss.xml`, `rss/rdf.xml`, `jsonfeed.json`, `news-sitemap.xml`, `gdelt.json`, `guardian-api.json`); no live network is needed to run the parser suite.
+- Golden parser outputs are committed at `fixtures/evals/golden-parse.json` (8 entries / 30 items). Regenerate deliberately with `npm run fixtures:update-golden` and review the diff; `packages/core/test/golden-fixtures.test.ts` asserts exact golden matches, repeat-parse determinism, `FeedItemSchema` validity (UTC `Z` timestamps, excerpt ≤280) and normalisation to `StorySchema` with language, attribution and rights/metadata caps.
+- Normalised stories carry deterministic `dedupeKeys { guid, url, titleDate }`: `guid` = hash(sourceId + trimmed/lowercased guid) or null, `url` = hash(canonical URL with tracking params stripped), `titleDate` = hash(normalised title + publish date). Story IDs use the source-scoped GUID before URL so URL slug/query changes keep IDs stable; cross-feed dedupe unions on canonical URL, guid, title+date (≥4 tokens only) and content hash. D1 re-derives keys on read (no extra migration needed).
+- Crawler identity: `USER_AGENT = BiasLensBot/1.0 (+https://biaslens.humza.website/bot)` is sent by `SafeFetcher` on every request; `/bot`, `/robots.txt`, `/security.txt` and `docs/ops/BOT_CONTACT.md` document the contact flow (tests in `apps/api/test/bot-identity.test.ts`).
+
 ## Tests
 
-`packages/ingestion/test/ingestion.test.ts` covers: RDF fixture, entity decoding, JSON Feed parse + fetchFeed kind=json, news sitemap + sitemap index + DTD rejection, OPML round-trip/import/rejection, charset detection/decoding (windows-1252 end-to-end), gzip/deflate decompression; `packages/shared/test/captions.test.ts` covers entity/markup cleaning; `apps/api/test/hardening.test.ts` covers the OPML export endpoint.
+`packages/ingestion/test/ingestion.test.ts` covers: RDF fixture, entity decoding, JSON Feed parse + fetchFeed kind=json, news sitemap + sitemap index + DTD rejection, OPML round-trip/import/rejection, charset detection/decoding (windows-1252 end-to-end), gzip/deflate decompression; `packages/shared/test/captions.test.ts` covers entity/markup cleaning; `apps/api/test/hardening.test.ts` covers the OPML export endpoint; `packages/core/test/golden-fixtures.test.ts` covers golden parser contracts; `packages/core/test/guid-dedupe.test.ts` covers GUID stability and cross-feed collapse.
