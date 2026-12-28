@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { parseFeedXml, parseGdeltResponse, parseGuardianResponse, validateRegistry } from "../src/index";
+import { SOURCE_REGISTRY_SEED } from "@biaslens/shared";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+const fixture = (p: string) => readFileSync(path.join(root, "fixtures", p), "utf8");
+const NOW = new Date("2026-12-28T12:30:00Z");
+
+describe("source feed contract tests (PRJ-6150)", () => {
+  const enabled = SOURCE_REGISTRY_SEED.feeds.filter((f) => f.enabled);
+  it("has at least one contract fixture for every enabled feed kind", () => {
+    const kinds = new Set(enabled.map((f) => f.kind));
+    expect(kinds.has("rss")).toBe(true);
+    expect(kinds.has("gdelt")).toBe(true);
+    expect(kinds.has("guardian")).toBe(true);
+  });
+
+  for (const feed of enabled) {
+    it(`parses a fixture for enabled feed ${feed.id} (${feed.kind})`, () => {
+      let items;
+      if (feed.sourceId === "bbc-news") items = parseFeedXml(fixture("rss/bbc-world.xml"), feed.url);
+      else if (feed.kind === "rss" && feed.sourceId === "the-guardian") items = parseFeedXml(fixture("rss/guardian-atom.xml"), feed.url);
+      else if (feed.kind === "guardian") items = parseGuardianResponse(fixture("guardian-api.json")).items;
+      else if (feed.kind === "gdelt") items = parseGdeltResponse(fixture("gdelt.json"));
+      else throw new Error(`no fixture mapping for ${feed.id}`);
+      expect(items.length).toBeGreaterThan(0);
+      for (const it of items) {
+        expect(it.title.length).toBeGreaterThan(0);
+        expect(it.url).toMatch(/^https?:\/\//);
+        expect((it.excerpt ?? "").length).toBeLessThanOrEqual(280);
+      }
+    });
+  }
+});
+
+describe("licence expiry workflow (PRJ-5491)", () => {
+  const base = SOURCE_REGISTRY_SEED.feeds.find((f) => f.enabled)!;
+  it("fails validation when an enabled feed licence is expired", () => {
+    const registry = { ...SOURCE_REGISTRY_SEED, feeds: [{ ...base, id: "expired-enabled", licenceExpiresAt: "2026-12-01T00:00:00.000Z" }] };
+    const res = validateRegistry(registry, NOW);
+    expect(res.ok).toBe(false);
+    expect(res.errors.some((e) => e.includes("expired"))).toBe(true);
+  });
+  it("warns for enabled feed expiring within 14 days", () => {
+    const registry = { ...SOURCE_REGISTRY_SEED, feeds: [{ ...base, id: "expiring-soon", licenceExpiresAt: "2027-01-05T00:00:00.000Z" }] };
+    const res = validateRegistry(registry, NOW);
+    expect(res.ok).toBe(true);
+    expect(res.warnings.some((w) => w.includes("expires within 14 days"))).toBe(true);
+  });
+  it("warns (not error) for expired disabled feed and keeps polling off", () => {
+    const disabled = SOURCE_REGISTRY_SEED.feeds.find((f) => !f.enabled)!;
+    const registry = { ...SOURCE_REGISTRY_SEED, feeds: [{ ...disabled, licenceExpiresAt: "2026-12-01T00:00:00.000Z" }] };
+    const res = validateRegistry(registry, NOW);
+    expect(res.ok).toBe(true);
+    expect(res.warnings.some((w) => w.includes("keep disabled"))).toBe(true);
+  });
+});

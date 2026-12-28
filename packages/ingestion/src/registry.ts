@@ -33,7 +33,13 @@ export function validateRegistry(registry: SourceRegistry, now: Date = new Date(
     feedIds.add(f.id);
     if (!publisherIds.has(f.sourceId)) errors.push(`feed ${f.id} references unknown publisher ${f.sourceId}`);
     if (f.excerptLimit > 280) errors.push(`feed ${f.id} excerptLimit ${f.excerptLimit} exceeds 280`);
-    if (!f.enabled) continue;
+    if (!f.enabled) {
+      if (f.licenceExpiresAt) {
+        const exp = Date.parse(f.licenceExpiresAt);
+        if (Number.isFinite(exp) && exp <= now.getTime()) warnings.push(`disabled feed ${f.id} licence expired at ${f.licenceExpiresAt}; keep disabled and review stored items`);
+      }
+      continue;
+    }
     if (f.licenceStatus === "unknown") errors.push(`enabled feed ${f.id} has unknown licence`);
     if (f.licenceStatus === "metadata_only" || f.licenceStatus === "licensed_wire") errors.push(`enabled feed ${f.id} has metadata-only/licensed_wire licence`);
     if (f.paywall) errors.push(`enabled feed ${f.id} is paywalled; must be disabled or metadata-only`);
@@ -43,6 +49,14 @@ export function validateRegistry(registry: SourceRegistry, now: Date = new Date(
     if (f.tosCheckedAt) {
       const t = Date.parse(f.tosCheckedAt);
       if (Number.isFinite(t) && (now.getTime() - t) / 86400_000 > 365) warnings.push(`feed ${f.id} ToS check older than 1 year`);
+    }
+    if (f.licenceExpiresAt) {
+      const exp = Date.parse(f.licenceExpiresAt);
+      if (Number.isFinite(exp)) {
+        const daysLeft = (exp - now.getTime()) / 86400_000;
+        if (daysLeft <= 0) errors.push(`enabled feed ${f.id} licence expired at ${f.licenceExpiresAt}; polling must stop`);
+        else if (daysLeft <= 14) warnings.push(`feed ${f.id} licence expires within 14 days (${f.licenceExpiresAt})`);
+      }
     }
     if (f.imageRights !== "none") warnings.push(`feed ${f.id} has imageRights=${f.imageRights}; ensure licence record exists`);
   }

@@ -175,6 +175,8 @@ export const FeedSchema = z.object({
   attributionText: z.string(),
   tosUrl: z.string().url().optional(),
   tosCheckedAt: z.string().optional(),
+  licenceCheckedAt: z.string().optional(),
+  licenceExpiresAt: z.string().datetime().optional(),
   robotsStatus: z.string(),
   region: z.string(),
   language: z.string(),
