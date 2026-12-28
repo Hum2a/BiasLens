@@ -93,16 +93,18 @@ export function RiverCard({
   onCompare,
   onSendToMeme,
   activeBrief,
+  focused,
 }: {
   item: FeedItem;
   onCompare: (item: FeedItem) => void;
   onSendToMeme: (item: FeedItem) => void;
   activeBrief: boolean;
+  focused?: boolean;
 }) {
   const risk = riskTier(item.scores.risk);
   const spread = item.otherHeadlines.length > 0;
   return (
-    <article className="card" aria-labelledby={`headline-${item.storyId}`}>
+    <article className={`card ${focused ? "card--focused" : ""}`} data-river-card aria-labelledby={`headline-${item.storyId}`} aria-current={focused ? "true" : undefined}>
       <div className="card__top">
         <span className="rank" aria-label={`Rank ${item.rank} under ${item.preset}`}>
           #{item.rank}
