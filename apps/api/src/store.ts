@@ -1,5 +1,7 @@
 import type { Claim, Feedback, MemeBrief, Story, StoryCluster } from "@biaslens/shared";
+import type { FeedFetchResult, FeedSyncState } from "@biaslens/ingestion";
 import type { ApiKeyRecord } from "./auth";
+import type { IngestionRunSummary } from "./ingest";
 
 export interface HandoffRecord {
   handoffId: string;
@@ -52,6 +54,11 @@ export interface Store {
   findApiKeyByPrefix(prefix: string): Promise<ApiKeyRecord | undefined>;
   saveApiKey(rec: ApiKeyRecord): Promise<void>;
   listApiKeys(): Promise<ApiKeyRecord[]>;
+
+  // Optional ingestion persistence hooks (D1Store + MemoryStore implement these)
+  getFeedStates?(): Promise<Record<string, FeedSyncState>>;
+  saveFeedResult?(feedId: string, result: FeedFetchResult): Promise<void>;
+  saveIngestionRun?(run: IngestionRunSummary): Promise<void>;
 }
 
 export class MemoryStore implements Store {
@@ -62,6 +69,8 @@ export class MemoryStore implements Store {
   private handoffs = new Map<string, HandoffRecord>();
   private idempotency = new Map<string, IdempotencyRecord>();
   private apiKeys = new Map<string, ApiKeyRecord>();
+  private feedStates = new Map<string, FeedSyncState>();
+  private ingestionRuns: IngestionRunSummary[] = [];
 
   constructor(init?: { stories?: Story[]; clusters?: StoryCluster[]; apiKeys?: ApiKeyRecord[] }) {
     if (init?.stories) for (const s of init.stories) this.stories.set(s.id, { ...s });
@@ -180,5 +189,31 @@ export class MemoryStore implements Store {
 
   async listApiKeys() {
     return [...this.apiKeys.values()].map((k) => ({ ...k }));
+  }
+
+  async getFeedStates(): Promise<Record<string, FeedSyncState>> {
+    return Object.fromEntries([...this.feedStates.entries()].map(([k, v]) => [k, { ...v }]));
+  }
+
+  async saveFeedResult(feedId: string, result: FeedFetchResult): Promise<void> {
+    const prev = this.feedStates.get(feedId);
+    const ok = result.status === "ok" || result.status === "not_modified";
+    this.feedStates.set(feedId, {
+      feedId,
+      etag: result.etag ?? prev?.etag ?? null,
+      lastModified: result.lastModified ?? prev?.lastModified ?? null,
+      lastSuccessAt: ok ? result.fetchedAt : prev?.lastSuccessAt ?? null,
+      lastErrorAt: result.status === "error" ? result.fetchedAt : prev?.lastErrorAt ?? null,
+      consecutiveFailures: ok ? 0 : result.status === "error" ? (prev?.consecutiveFailures ?? 0) + 1 : prev?.consecutiveFailures ?? 0,
+    });
+  }
+
+  async saveIngestionRun(run: IngestionRunSummary): Promise<void> {
+    this.ingestionRuns.push({ ...run });
+    if (this.ingestionRuns.length > 200) this.ingestionRuns.splice(0, this.ingestionRuns.length - 200);
+  }
+
+  async listIngestionRuns(): Promise<IngestionRunSummary[]> {
+    return this.ingestionRuns.map((r) => ({ ...r }));
   }
 }
