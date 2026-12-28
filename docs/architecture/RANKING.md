@@ -10,7 +10,9 @@
 - `memeability`: 0–100 (absurdity/incongruity, contrast across outlets, relatability, captionability, format fit), capped by risk.
 - `freshness`: 0–100 from exponential decay: `100 * 0.5^(ageHours / halfLife)`.
 - `risk`: 0–100 (higher risk). Hard gates: ≥85 excluded from picks/safe presets; 60–84 demoted & flagged.
-- `diversity`: cluster attribute 0–100 (distinct publishers, ownership types, lean spread).
+- `diversity`: cluster attribute 0–100 (distinct publishers, ownership types, lean spread). Single-source clusters score 0; multi-source = `min(100, 20×ownershipTypes + 15×min(3,publishers-1) + spread)`.
+- `authority`: source trust tier mapped 1→100, 2→80, 3→60, 4→40, 5→20 (best tier in cluster).
+- `absurdity` / `fandom` / `positivity`: deterministic cue scores from `computeCueScores` in `packages/core/src/scoring.ts`.
 - `confidence`: 0–1 per score; low confidence shrinks extreme claims.
 
 ## Freshness half-lives (PRJ-5781, 5439)
@@ -44,16 +46,18 @@ All scores include `confidence`, `signals`/`flags` evidence, `rubricVersion`, `c
 
 ## Preset weights (sum = 1.0 unless noted)
 
-| Preset | freshness | virality | memeability | diversity | risk handling | Other |
-| --- | ---: | ---: | ---: | ---: | --- | --- |
-| `balanced` | 0.30 | 0.25 | 0.20 | 0.15 | risk ≥60 demote ×0.6; ≥85 exclude | confidence penalty 0.10 applied to meme/viral extremes |
-| `breaking` | 0.50 | 0.35 | 0.10 | 0.05 | exclude ≥85 | max age 12 h preferred |
-| `meme-hunt` | 0.20 | 0.25 | 0.45 | 0.10 | risk ≥60 ×0.5; ≥85 exclude | — |
-| `lore-drop` | 0.20 | 0.10 | 0.35 | 0.10 | exclude ≥85 | fandom/topic depth 0.25 (cues for anime/games/sci-fi/fantasy/sport lore) |
-| `shitpost` | 0.20 | 0.25 | 0.40 (absurdity-weighted) | 0.00 | risk inverse 0.15; ≥75 ×0.4; ≥85 exclude | — |
-| `wholesome` | 0.20 | 0.15 | 0.25 | 0.05 | risk inverse 0.20; ≥50 ×0.4; ≥85 exclude | positivity 0.15 |
-| `safe-viral` | 0.20 | 0.25 | 0.30 | 0.00 | risk inverse 0.25; ≥60 ×0.3; ≥85 exclude | — |
-| `deep-dive` | 0.20 | 0.20 | 0.10 | 0.35 (cluster breadth) | exclude ≥85 | source authority 0.15 |
+Exact v1 weights in `packages/shared/src/rubrics.ts` (`PRESETS`, `presets-v1`); weights are normalised to sum 1.0:
+
+| Preset | freshness | virality | memeability | diversity | riskInverse | Other factors | Risk handling |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| `balanced` | 0.30 | 0.25 | 0.20 | 0.15 | 0.05 | confidence 0.05 | ≥60 demote ×0.6; ≥85 exclude |
+| `breaking` | 0.50 | 0.35 | 0.10 | 0.05 | — | — | ≥60 ×0.6; ≥85 exclude |
+| `meme-hunt` | 0.20 | 0.25 | 0.45 | 0.10 | — | — | ≥60 ×0.5; ≥85 exclude |
+| `lore-drop` | 0.20 | 0.10 | 0.35 | 0.10 | — | fandom 0.25 | ≥60 ×0.5; ≥85 exclude |
+| `shitpost` | 0.20 | 0.25 | — | — | 0.15 | absurdity 0.40 | ≥60 ×0.4; ≥85 exclude |
+| `wholesome` | 0.20 | — | 0.25 | — | 0.20 | positivity 0.35 | ≥50 ×0.4; ≥85 exclude |
+| `safe-viral` | 0.20 | 0.25 | 0.30 | — | 0.25 | — | ≥60 ×0.3; ≥85 exclude |
+| `deep-dive` | 0.20 | 0.20 | 0.10 | 0.35 | — | authority 0.15 | ≥60 ×0.6; ≥85 exclude |
 
 Custom overrides: client may pass `weights` (each 0..1) for presets; clamped; risk inverse minimum 0.10 for safety presets; `riskMax` optional (max 84); weights normalised to sum 1. `allowRisky` default false.
 

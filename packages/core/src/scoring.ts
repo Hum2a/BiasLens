@@ -141,13 +141,18 @@ export function computeFreshness(
     };
   }
   const ageHours = Math.max(0, (now.getTime() - baseMs) / 3600_000);
-  const score = clamp(Math.round(100 * Math.pow(0.5, ageHours / halfLife)), 0, 100);
+  let score = clamp(Math.round(100 * Math.pow(0.5, ageHours / halfLife)), 0, 100);
+  const hasPublished = Number.isFinite(publishedMs);
+  if (!hasPublished) {
+    // Missing published timestamp: fall back to fetchedAt but cap freshness & lower confidence.
+    score = Math.min(score, 50);
+  }
   return {
     score,
-    confidence: Number.isFinite(publishedMs) ? 0.9 : 0.5,
+    confidence: hasPublished ? 0.9 : 0.3,
     ageHours: round2(ageHours),
     halfLife,
-    signal: { type: "age_hours", value: round2(ageHours), halfLife },
+    signal: { type: "age_hours", value: round2(ageHours), halfLife, evidence: hasPublished ? undefined : "missing published_at (using fetched_at)" },
   };
 }
 
