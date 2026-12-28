@@ -1,0 +1,490 @@
+import { useEffect, useState } from "react";
+import {
+  biasPlainLabel,
+  biasSpectrumAria,
+  biasToPercent,
+  confidenceLabel,
+  formatClock,
+  formatRelativeTime,
+  lifecycleLabel,
+  riskTier,
+  type FeedItem,
+} from "./lib";
+
+export function Spectrum({
+  bias,
+  spread,
+  confidence,
+  ariaLabel,
+  compact,
+}: {
+  bias: number;
+  spread?: number;
+  confidence?: number;
+  ariaLabel: string;
+  compact?: boolean;
+}) {
+  const marker = biasToPercent(bias);
+  const left = spread !== undefined ? biasToPercent(bias - spread) : undefined;
+  const width = spread !== undefined && left !== undefined ? biasToPercent(bias + spread) - left : undefined;
+  return (
+    <div className={`spectrum ${compact ? "spectrum--compact" : ""}`} role="img" aria-label={ariaLabel}>
+      <div className="spectrum__track">
+        {left !== undefined && width !== undefined && width > 0 && <div className="spectrum__spread" style={{ left: `${left}%`, width: `${width}%` }} />}
+        <div className="spectrum__tick spectrum__tick--left" />
+        <div className="spectrum__tick spectrum__tick--center" />
+        <div className="spectrum__tick spectrum__tick--right" />
+        <div className="spectrum__marker" style={{ left: `${marker}%` }} />
+      </div>
+      <div className="spectrum__labels" aria-hidden="true">
+        <span>Left-leaning</span>
+        <span>Centre</span>
+        <span>Right-leaning</span>
+      </div>
+    </div>
+  );
+}
+
+export function ScoreChip({ label, value, suffix = "", tone }: { label: string; value: number | string; suffix?: string; tone?: string }) {
+  return (
+    <span className={`chip ${tone ? `chip--${tone}` : ""}`}>
+      <span className="chip__label">{label}</span>
+      <strong className="chip__value">
+        {value}
+        {suffix}
+      </strong>
+    </span>
+  );
+}
+
+export function LifecycleBadge({ lifecycle }: { lifecycle: string }) {
+  return <span className={`badge badge--${lifecycle}`}>{lifecycleLabel(lifecycle)}</span>;
+}
+
+export function WhyOrder({ item }: { item: FeedItem }) {
+  const maxContribution = Math.max(0.0001, ...item.contributions.map((c) => c.contribution));
+  return (
+    <details className="why">
+      <summary>Why this order?</summary>
+      <p className="why__text">{item.explanation}</p>
+      <div className="why__bars">
+        {item.contributions.map((c) => (
+          <div className="why__row" key={c.factor}>
+            <span className="why__factor">{c.factor}</span>
+            <div className="why__bar-track" aria-hidden="true">
+              <div className="why__bar" style={{ width: `${Math.max(2, (c.contribution / maxContribution) * 100)}%` }} />
+            </div>
+            <span className="why__num">
+              {c.normalised.toFixed(0)} × {(c.weight * 100).toFixed(0)}% = {c.contribution.toFixed(1)}
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className="why__meta">
+        Preset <strong>{item.preset}</strong> ({item.presetVersion}) · composite {item.composite.toFixed(1)} · personalisation off · computed {formatClock(item.computedAt)}.
+        {item.riskAdjustment.multiplier < 1 ? ` Risk demotion ×${item.riskAdjustment.multiplier}.` : ""}
+      </p>
+    </details>
+  );
+}
+
+export function RiverCard({
+  item,
+  onCompare,
+  onSendToMeme,
+  activeBrief,
+}: {
+  item: FeedItem;
+  onCompare: (item: FeedItem) => void;
+  onSendToMeme: (item: FeedItem) => void;
+  activeBrief: boolean;
+}) {
+  const risk = riskTier(item.scores.risk);
+  const spread = item.otherHeadlines.length > 0;
+  return (
+    <article className="card" aria-labelledby={`headline-${item.storyId}`}>
+      <div className="card__top">
+        <span className="rank" aria-label={`Rank ${item.rank} under ${item.preset}`}>
+          #{item.rank}
+        </span>
+        <LifecycleBadge lifecycle={item.lifecycle} />
+        <span className="card__topic">{item.topics.slice(0, 2).join(" · ")}</span>
+        {spread && <span className="badge badge--coverage">{item.otherHeadlines.length + 1} outlets</span>}
+      </div>
+      <h2 className="card__headline" id={`headline-${item.storyId}`}>
+        <a href={item.url} target="_blank" rel="noopener noreferrer">
+          {item.headline}
+        </a>
+      </h2>
+      <p className="card__provenance">
+        <span className="card__source">{item.sourceName}</span>
+        <span aria-hidden="true"> · </span>
+        <time dateTime={item.publishedAt ?? undefined} title={item.publishedAt ? formatClock(item.publishedAt) : "published time unknown"}>
+          Published {item.publishedAt ? formatRelativeTime(item.publishedAt) : "time unknown"}
+        </time>
+        <span aria-hidden="true"> · </span>
+        <span title="When BiasLens fetched the feed item">Fetched {formatClock(item.computedAt)}</span>
+      </p>
+      <p className="card__summary">{item.summary}</p>
+
+      <div className="card__scores">
+        <ScoreChip label="Meme potential" value={item.scores.memeability} suffix="/100" tone="accent" />
+        <ScoreChip label="Freshness" value={item.scores.freshness} suffix="/100" />
+        <ScoreChip label="Buzz" value={item.scores.virality} suffix="/100" />
+        <ScoreChip label="Risk" value={item.scores.risk} suffix="/100" tone={risk.level !== "low" ? "warn" : undefined} />
+        <ScoreChip label="Lean estimate" value={item.scores.bias > 0 ? `+${item.scores.bias}` : `${item.scores.bias}`} />
+      </div>
+
+      <Spectrum
+        bias={item.scores.bias}
+        spread={spread ? item.bias.spread : undefined}
+        confidence={item.scores.biasConfidence}
+        ariaLabel={biasSpectrumAria(item)}
+      />
+      <p className="card__spectrum-note">
+        <strong>{biasPlainLabel(item.scores.bias)}</strong> · {confidenceLabel(item.scores.biasConfidence)}
+        {spread ? ` · framing spread ${item.bias.spread}/100 across ${item.otherHeadlines.length + 1} outlets` : ""} · <em>estimate, not a verdict</em>
+      </p>
+
+      {risk.level !== "low" && (
+        <div className={`risk-note risk-note--${risk.level}`} role="note">
+          <strong>{risk.label}</strong> (risk {item.scores.risk}/100).{" "}
+          {risk.level === "high" ? "Needs review; stories 60–84 require allowRisky / human approval and are demoted in safe presets." : "Caution; check flags before making a meme."}
+          {item.storyScores?.riskFlags?.length ? (
+            <span className="risk-note__flags"> Flags: {[...new Set(item.storyScores.riskFlags.map((f) => f.type))].join(", ")}</span>
+          ) : null}
+        </div>
+      )}
+
+      <div className="card__actions">
+        {(spread || item.memberCount > 1) && (
+          <button type="button" className="btn btn--ghost" onClick={() => onCompare(item)} aria-label={`Compare coverage for ${item.headline}`}>
+            Compare coverage ({item.otherHeadlines.length + 1})
+          </button>
+        )}
+        <button type="button" className="btn btn--primary" onClick={() => onSendToMeme(item)} aria-pressed={activeBrief}>
+          {activeBrief ? "Brief open" : "Send to meme queue"}
+        </button>
+      </div>
+      <WhyOrder item={item} />
+    </article>
+  );
+}
+
+export function ClusterCompare({ item, onClose }: { item: FeedItem; onClose: () => void }) {
+  const all = [
+    { sourceName: item.sourceName, headline: item.headline, url: item.url, bias: item.scores.bias, confidence: item.scores.biasConfidence, publishedAt: item.publishedAt, representative: true },
+    ...item.otherHeadlines.map((h) => ({ sourceName: h.sourceName, headline: h.headline, url: h.url, bias: h.bias ?? 0, confidence: null as number | null, publishedAt: h.publishedAt, representative: false })),
+  ];
+  const spread = item.bias.spread;
+  const disagreement = spread >= 45 ? "High framing disagreement" : spread >= 20 ? "Moderate framing disagreement" : "Broadly similar framing";
+  return (
+    <section className="panel cluster-panel" aria-labelledby="cluster-panel-title">
+      <div className="panel__head">
+        <div>
+          <p className="eyebrow">One story, every framing</p>
+          <h2 id="cluster-panel-title">{item.headline}</h2>
+        </div>
+        <button type="button" className="btn btn--ghost" onClick={onClose} aria-label="Close coverage comparison">
+          Close
+        </button>
+      </div>
+      <p className="panel__meta">
+        {all.length} outlets · cluster confidence {(item.confidence * 100).toFixed(0)}% · {disagreement} (spread {spread}/100) · cluster {item.clusterId}
+      </p>
+      <Spectrum bias={item.bias.median} spread={spread} confidence={item.scores.biasConfidence} ariaLabel={`Framing spectrum for this cluster: median lean estimate ${item.bias.median}, spread ${spread} out of 100 across ${all.length} outlets.`} />
+      <div className="compare-wrap">
+        <table className="compare">
+          <caption className="sr-only">Headlines covering the same story, side by side</caption>
+          <thead>
+            <tr>
+              <th scope="col">Outlet</th>
+              <th scope="col">Headline</th>
+              <th scope="col">Lean estimate</th>
+              <th scope="col">Published</th>
+            </tr>
+          </thead>
+          <tbody>
+            {all
+              .slice()
+              .sort((a, b) => a.bias - b.bias)
+              .map((h, i) => (
+                <tr key={`${h.url}-${i}`}>
+                  <th scope="row">{h.sourceName}</th>
+                  <td>
+                    <a href={h.url} target="_blank" rel="noopener noreferrer">
+                      {h.headline}
+                    </a>
+                    {h.representative && <span className="tag">representative</span>}
+                  </td>
+                  <td>
+                    <span className="lean-pill">{h.bias > 0 ? `+${h.bias}` : h.bias}</span> <small>{biasPlainLabel(h.bias)}</small>
+                  </td>
+                  <td>{h.publishedAt ? formatRelativeTime(h.publishedAt) : "unknown"}</td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="panel__note">
+        Lean estimates are directional framing estimates with confidence, not verdicts on truth. Spread shows how far apart the outlets' framing is. <strong>What's missing?</strong>{" "}
+        Check the source links — BiasLens never stores full article text.
+      </p>
+    </section>
+  );
+}
+
+interface BriefResponse {
+  brief: {
+    briefId: string;
+    headline: string;
+    angles: { id: string; label: string; description: string; safety: string }[];
+    facts: { text: string; citation: { sourceId: string; url: string; field: string } }[];
+    captionDrafts: { text: string; style: string; passesGuardrails: boolean }[];
+    suggestedFormats: string[];
+    risk: { level: string; flags: string[]; requiresReview: boolean; allowRiskyRequired: boolean };
+    rights: { headlineUse: string; excerptMaxChars: number; imageRights: string; allowedAssetSources: string[] };
+    attributionLine: string;
+    sourceCredit: string;
+    altText: string;
+    deepLink?: string;
+    provenance: { storyId: string; clusterId: string; briefId: string; claimId: string | null; handoffId: string | null; rubricVersion: string; preset: string };
+    expiresAt: string;
+  };
+  claim: { claimId: string; expiresAt: string; agent: string } | null;
+}
+
+export function BriefDrawer({ item, onClose }: { item: FeedItem; onClose: () => void }) {
+  const [data, setData] = useState<BriefResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  const [overrideReason, setOverrideReason] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    setData(null);
+    setError(null);
+    fetch(`/api/v1/stories/${encodeURIComponent(item.storyId)}/brief?preset=${encodeURIComponent(item.preset)}`)
+      .then(async (r) => {
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.detail ?? j.title ?? `Request failed (${r.status})`);
+        return j as BriefResponse;
+      })
+      .then((j) => {
+        if (!cancelled) setData(j);
+      })
+      .catch((e) => {
+        if (!cancelled) setError((e as Error).message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [item.storyId, item.preset]);
+
+  const copy = async (label: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(label);
+      setTimeout(() => setCopied(null), 2000);
+    } catch {
+      setCopied("copy failed — select and copy manually");
+    }
+  };
+
+  const contextPacket = data
+    ? {
+        ...data.brief,
+        preset: item.preset,
+        clusterId: item.clusterId,
+        sourceUrl: item.url,
+        overrideReason: data.brief.risk.allowRiskyRequired && overrideReason.trim() ? overrideReason.trim() : undefined,
+        note: "Attach this packet to the meme queue; include attributionLine and sourceCredit; automated captions must contain no personal names.",
+      }
+    : null;
+
+  return (
+    <section className="panel brief-panel" aria-labelledby="brief-panel-title" aria-live="polite">
+      <div className="panel__head">
+        <div>
+          <p className="eyebrow">Meme queue packet · MemeBrief v1</p>
+          <h2 id="brief-panel-title">{item.headline}</h2>
+        </div>
+        <button type="button" className="btn btn--ghost" onClick={onClose} aria-label="Close meme brief">
+          Close
+        </button>
+      </div>
+      {error && (
+        <div className="state state--error" role="alert">
+          Could not load brief: {error}. <button type="button" className="btn btn--ghost" onClick={() => setError(null)}>Dismiss</button>
+        </div>
+      )}
+      {!data && !error && (
+        <div className="skeleton-lines" aria-label="Loading brief">
+          <div className="skeleton skeleton--line" />
+          <div className="skeleton skeleton--line" />
+          <div className="skeleton skeleton--line skeleton--short" />
+        </div>
+      )}
+      {data && contextPacket && (
+        <>
+          {data.brief.risk.allowRiskyRequired && (
+            <div className="risk-note risk-note--high" role="alert">
+              <strong>Needs human review.</strong> This story has risk {item.scores.risk}/100 ({data.brief.risk.flags.join(", ") || "sensitive"}). Record an override reason before
+              queueing; never use risk ≥ 85.
+              <label className="override-label">
+                Override reason (required for queue packet)
+                <input type="text" value={overrideReason} onChange={(e) => setOverrideReason(e.target.value)} placeholder="e.g. human approved, framing-contrast explainer only" />
+              </label>
+            </div>
+          )}
+          <div className="brief-grid">
+            <div>
+              <h3>Angles</h3>
+              <ul className="plain-list">
+                {data.brief.angles.map((a) => (
+                  <li key={a.id}>
+                    <strong>{a.label}</strong> <span className={`tag tag--${a.safety}`}>{a.safety}</span>
+                    <br />
+                    <small>{a.description}</small>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h3>Facts (cited)</h3>
+              <ul className="plain-list">
+                {data.brief.facts.map((f, i) => (
+                  <li key={i}>
+                    {f.text}{" "}
+                    <a href={f.citation.url} target="_blank" rel="noopener noreferrer">
+                      source
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              <h3>Suggested formats</h3>
+              <p className="tag-row">
+                {data.brief.suggestedFormats.map((f) => (
+                  <span className="tag" key={f}>
+                    {f}
+                  </span>
+                ))}
+              </p>
+            </div>
+            <div>
+              <h3>Caption drafts (guardrail-checked)</h3>
+              <ul className="plain-list">
+                {data.brief.captionDrafts.map((c, i) => (
+                  <li key={i}>
+                    <span className="tag">{c.style}</span> {c.text}
+                  </li>
+                ))}
+              </ul>
+              <p className="panel__note">No personal names · label satire/commentary · no defamatory claims · include source credit.</p>
+            </div>
+            <div>
+              <h3>Rights &amp; credit</h3>
+              <ul className="plain-list">
+                <li>
+                  Attribution: <code>{data.brief.attributionLine}</code>
+                </li>
+                <li>Image rights: {data.brief.rights.imageRights === "none" ? "no publisher images — use original/CC0/generated assets only" : data.brief.rights.imageRights}</li>
+                <li>Allowed assets: {data.brief.rights.allowedAssetSources.join(", ")}</li>
+                <li>Alt text: {data.brief.altText}</li>
+                <li>Brief expires {formatClock(data.brief.expiresAt)}</li>
+              </ul>
+            </div>
+          </div>
+          <div className="card__actions">
+            {data.brief.deepLink && (
+              <a className="btn btn--primary" href={data.brief.deepLink} target="_blank" rel="noopener noreferrer">
+                Open in meme editor
+              </a>
+            )}
+            <button type="button" className="btn btn--ghost" onClick={() => copy("packet", JSON.stringify(contextPacket, null, 2))}>
+              {copied === "packet" ? "Context packet copied" : "Copy meme queue packet"}
+            </button>
+            <button type="button" className="btn btn--ghost" onClick={() => copy("credit", data.brief.attributionLine)}>
+              {copied === "credit" ? "Credit copied" : "Copy attribution"}
+            </button>
+          </div>
+          {copied === "copy failed — select and copy manually" && <p role="status">Clipboard unavailable — select the packet text manually.</p>}
+        </>
+      )}
+    </section>
+  );
+}
+
+export function Onboarding({ onDismiss }: { onDismiss: () => void }) {
+  return (
+    <aside className="onboarding" aria-label="How to read BiasLens">
+      <div>
+        <strong>New here?</strong> BiasLens groups the same story across outlets and shows <em>estimates</em> of lean, not verdicts.
+      </div>
+      <ul>
+        <li>
+          <strong>Lean estimate</strong> is a signed −100 (left) to +100 (right) guess from framing cues and a low-confidence outlet seed. The bar shows confidence and the range across outlets.
+        </li>
+        <li>
+          <strong>Meme potential</strong>, <strong>freshness</strong>, <strong>buzz</strong> and <strong>risk</strong> are 0–100. Risk 60+ needs review; 85+ is blocked.
+        </li>
+      </ul>
+      <button type="button" className="btn btn--ghost" onClick={onDismiss}>
+        Got it — hide
+      </button>
+    </aside>
+  );
+}
+
+export function Methodology({ onBack }: { onBack: () => void }) {
+  return (
+    <section className="panel methodology" aria-labelledby="methodology-title">
+      <div className="panel__head">
+        <div>
+          <p className="eyebrow">Methodology hub</p>
+          <h2 id="methodology-title">How BiasLens scores and orders stories</h2>
+        </div>
+        <button type="button" className="btn btn--ghost" onClick={onBack}>
+          Back to river
+        </button>
+      </div>
+      <h3>Bias / lean estimate (signed −100 … +100)</h3>
+      <p>
+        A directional estimate of how left- or right-leaning the <em>framing</em> of a headline is, not the truth of a claim or anyone's personal politics. It combines a low-confidence outlet seed
+        prior (at most 25%) with matched framing cues in the headline/excerpt (e.g. "tax relief" vs "slash benefits"). Every score shows confidence and the matched evidence. With no cues, the
+        score stays near zero with low confidence. The seeded outlet table maps Left ≈ −60, Centre 0, Right ≈ +60 and is labelled "seeded estimate" until better multi-source ratings exist.
+      </p>
+      <p>
+        The spectrum uses a colour-blind-safe blue → grey → amber palette with text labels, so you never have to rely on colour. Framing spread shows how far apart outlets covering the same
+        story are; high spread means the same facts are being framed very differently.
+      </p>
+      <h3>Other scores (0–100)</h3>
+      <ul>
+        <li>
+          <strong>Freshness</strong> halves every few hours depending on topic (breaking 6h, politics/sport 12h, tech 18h, evergreen 48h). Missing published times are capped at 50 with low confidence.
+        </li>
+        <li>
+          <strong>Buzz (virality)</strong> rewards multiple independent outlets, recency and headline excitement cues.
+        </li>
+        <li>
+          <strong>Meme potential</strong> blends absurdity, framing contrast, relatability, captionability and sensationalism, capped by risk.
+        </li>
+        <li>
+          <strong>Risk</strong> flags defamation/legal, graphic violence, self-harm, hate targeting, election/health misinformation and sensitive topics. 60–84 is demoted/needs review; 85+ is blocked.
+        </li>
+      </ul>
+      <h3>Ranking and "Why this order?"</h3>
+      <p>
+        Each preset (Balanced, Breaking, Meme hunt, Lore drop, Shitpost, Wholesome, Safe viral, Deep dive) combines these factors with fixed, versioned weights (shown in "Why this order?" with
+        every contribution). Ranking is non-personalised by default. You can tune the sliders; custom weights are clamped and normalised, and safe presets always keep a risk floor.
+      </p>
+      <h3>Sources, rights and honesty</h3>
+      <p>
+        BiasLens stores headlines, links and short excerpts (≤280 characters; ≤160 for paywalled/metadata-only sources) from permitted RSS/Atom feeds and official APIs (BBC, Guardian, GDELT in v1).
+        It never stores full article text, never bypasses paywalls, and never uses publisher images in memes. Each source carries its licence/ToS/robots record; paywalled or licensed wire sources
+        stay disabled until a written licence exists. AI spend is $0 in v1; scoring is deterministic.
+      </p>
+      <p className="panel__note">Full docs: docs/product/PRD.md, docs/legal/OUTLET_BIAS_METHODOLOGY.md, docs/legal/SOURCE_AUDIT.md, docs/legal/LICENSING_POSTURE.md in the GitHub repo.</p>
+    </section>
+  );
+}

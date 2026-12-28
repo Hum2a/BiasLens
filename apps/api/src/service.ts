@@ -665,7 +665,21 @@ export class BiasLensService {
     for (const k of ["q", "topic", "sourceId", "since", "until", "minBias", "maxBias", "minMeme", "maxRisk", "lifecycle"]) {
       if (raw[k] !== undefined && raw[k] !== "") filters[k] = raw[k];
     }
-    const ranked = await this.rankInternal({ preset, filters, limit: 60 }, { allowRisky: raw.allowRisky === "1" || raw.allowRisky === "true" });
+    let weights: Record<string, number> | undefined;
+    if (raw.weights !== undefined && raw.weights !== "") {
+      try {
+        const parsed = typeof raw.weights === "string" ? JSON.parse(raw.weights) : raw.weights;
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("bad weights");
+        const clean: Record<string, number> = {};
+        for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+          if (typeof v === "number" && Number.isFinite(v)) clean[k] = v;
+        }
+        weights = clean;
+      } catch {
+        throw new ApiError(400, "VALIDATION_ERROR", "weights must be a JSON object of factor -> number");
+      }
+    }
+    const ranked = await this.rankInternal({ preset, filters, weights, limit: 60 }, { allowRisky: raw.allowRisky === "1" || raw.allowRisky === "true" });
     const clusters = await this.store.listClusters();
     const clusterById = new Map(clusters.map((c) => [c.id, c]));
     const items = [];
