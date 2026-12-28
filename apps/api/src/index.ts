@@ -4,6 +4,7 @@ import { D1Store, type D1Like } from "./d1";
 import { runIngestion } from "./ingest";
 import { MemoryStore } from "./store";
 import { WebhookService } from "./webhooks";
+import type { RawArchiveBucket } from "./archive";
 
 export interface WorkerEnv {
   DB?: D1Like;
@@ -15,7 +16,8 @@ export interface WorkerEnv {
 export default {
   async fetch(request: Request, env: WorkerEnv, ctx: unknown): Promise<Response> {
     const store = env.DB ? new D1Store(env.DB, SOURCE_REGISTRY_SEED) : new MemoryStore();
-    const app = createApp({ store, env: env as Record<string, string | undefined> });
+    const archiveBucket = env.RAW ? (env.RAW as RawArchiveBucket) : undefined;
+    const app = createApp({ store, env: env as Record<string, string | undefined>, archiveBucket });
     return app.fetch(request, env as never, ctx as never);
   },
 
@@ -31,6 +33,7 @@ export default {
         registry: SOURCE_REGISTRY_SEED,
         env: env as Record<string, string | undefined>,
         forceAll: false,
+        archiveBucket: env.RAW ? (env.RAW as RawArchiveBucket) : undefined,
         onNewClusters: (clusters, stories) => webhooks.dispatchNewClusters(clusters, stories),
       });
       const webhookSummary = await webhooks.processDue();

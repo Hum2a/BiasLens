@@ -14,6 +14,11 @@ import type {
   ClusterMergeRecord,
   CannotLinkRecord,
   LabelOverrideRecord,
+  RawArchiveRecord,
+  AgentCostEvent,
+  AgentJobKillRecord,
+  IncidentRecord,
+  IncidentUpdateRecord,
 } from "@biaslens/shared";
 
 export interface AuditEventRecord {
@@ -159,6 +164,28 @@ export interface Store {
   saveLabelOverride?(record: LabelOverrideRecord): Promise<void>;
   updateLabelOverride?(overrideId: string, patch: Partial<LabelOverrideRecord>): Promise<void>;
   listLabelOverrides?(): Promise<LabelOverrideRecord[]>;
+
+  // Raw payload archive metadata (PRJ-6089)
+  saveRawArchive(rec: RawArchiveRecord): Promise<void>;
+  getRawArchive(contentHash: string): Promise<RawArchiveRecord | undefined>;
+  listRawArchive(): Promise<RawArchiveRecord[]>;
+  deleteRawArchive(contentHash: string): Promise<void>;
+  linkRawArchive(contentHash: string, articleId: string): Promise<void>;
+  listRawArchiveLinks(contentHash?: string): Promise<{ contentHash: string; articleId: string }[]>;
+
+  // Agent cost analytics + runaway-job kill switch (PRJ-6210)
+  addCostEvent(ev: AgentCostEvent): Promise<void>;
+  listCostEvents(opts?: { day?: string; agent?: string; jobId?: string }): Promise<AgentCostEvent[]>;
+  saveJobKill(rec: AgentJobKillRecord): Promise<void>;
+  listJobKills(): Promise<AgentJobKillRecord[]>;
+
+  // Incidents / status page (PRJ-6217)
+  saveIncident(rec: IncidentRecord): Promise<void>;
+  getIncident(incidentId: string): Promise<IncidentRecord | undefined>;
+  listIncidents(): Promise<IncidentRecord[]>;
+  addIncidentUpdate(rec: IncidentUpdateRecord): Promise<void>;
+  updateIncidentUpdate(updateId: string, patch: Partial<IncidentUpdateRecord>): Promise<void>;
+  listIncidentUpdates(incidentId?: string): Promise<IncidentUpdateRecord[]>;
 }
 
 export class MemoryStore implements Store {
@@ -183,6 +210,12 @@ export class MemoryStore implements Store {
   private clusterMerges = new Map<string, ClusterMergeRecord>();
   private cannotLinks = new Map<string, CannotLinkRecord>();
   private labelOverrides = new Map<string, LabelOverrideRecord>();
+  private rawArchive = new Map<string, RawArchiveRecord>();
+  private rawArchiveLinks: { contentHash: string; articleId: string }[] = [];
+  private costEvents: AgentCostEvent[] = [];
+  private jobKills = new Map<string, AgentJobKillRecord>();
+  private incidents = new Map<string, IncidentRecord>();
+  private incidentUpdates = new Map<string, IncidentUpdateRecord>();
 
   constructor(init?: { stories?: Story[]; clusters?: StoryCluster[]; apiKeys?: ApiKeyRecord[] }) {
     if (init?.stories) for (const s of init.stories) this.stories.set(s.id, { ...s });
@@ -596,5 +629,87 @@ export class MemoryStore implements Store {
     const next = (this.dailyUsage.get(key) ?? 0) + 1;
     this.dailyUsage.set(key, next);
     return next;
+  }
+
+  async saveRawArchive(rec: RawArchiveRecord): Promise<void> {
+    if (this.rawArchive.has(rec.contentHash)) return; // same payload stored once
+    this.rawArchive.set(rec.contentHash, { ...rec });
+  }
+
+  async getRawArchive(contentHash: string): Promise<RawArchiveRecord | undefined> {
+    const r = this.rawArchive.get(contentHash);
+    return r ? { ...r } : undefined;
+  }
+
+  async listRawArchive(): Promise<RawArchiveRecord[]> {
+    return [...this.rawArchive.values()].sort((a, b) => b.fetchedAt.localeCompare(a.fetchedAt) || a.contentHash.localeCompare(b.contentHash)).map((r) => ({ ...r }));
+  }
+
+  async deleteRawArchive(contentHash: string): Promise<void> {
+    this.rawArchive.delete(contentHash);
+    this.rawArchiveLinks = this.rawArchiveLinks.filter((l) => l.contentHash !== contentHash);
+  }
+
+  async linkRawArchive(contentHash: string, articleId: string): Promise<void> {
+    if (!this.rawArchiveLinks.some((l) => l.contentHash === contentHash && l.articleId === articleId)) {
+      this.rawArchiveLinks.push({ contentHash, articleId });
+    }
+  }
+
+  async listRawArchiveLinks(contentHash?: string): Promise<{ contentHash: string; articleId: string }[]> {
+    return this.rawArchiveLinks.filter((l) => !contentHash || l.contentHash === contentHash).map((l) => ({ ...l }));
+  }
+
+  async addCostEvent(ev: AgentCostEvent): Promise<void> {
+    if (this.costEvents.some((e) => e.eventId === ev.eventId)) return; // idempotent event recording
+    this.costEvents.push(JSON.parse(JSON.stringify(ev)));
+    if (this.costEvents.length > 5000) this.costEvents.splice(0, this.costEvents.length - 5000);
+  }
+
+  async listCostEvents(opts: { day?: string; agent?: string; jobId?: string } = {}): Promise<AgentCostEvent[]> {
+    return this.costEvents
+      .filter((e) => !opts.day || e.day === opts.day)
+      .filter((e) => !opts.agent || e.agent === opts.agent)
+      .filter((e) => !opts.jobId || e.jobId === opts.jobId)
+      .sort((a, b) => a.ts.localeCompare(b.ts) || a.eventId.localeCompare(b.eventId))
+      .map((e) => JSON.parse(JSON.stringify(e)));
+  }
+
+  async saveJobKill(rec: AgentJobKillRecord): Promise<void> {
+    this.jobKills.set(rec.jobId, { ...rec });
+  }
+
+  async listJobKills(): Promise<AgentJobKillRecord[]> {
+    return [...this.jobKills.values()].sort((a, b) => b.killedAt.localeCompare(a.killedAt) || a.jobId.localeCompare(b.jobId)).map((r) => ({ ...r }));
+  }
+
+  async saveIncident(rec: IncidentRecord): Promise<void> {
+    this.incidents.set(rec.incidentId, JSON.parse(JSON.stringify(rec)));
+  }
+
+  async getIncident(incidentId: string): Promise<IncidentRecord | undefined> {
+    const r = this.incidents.get(incidentId);
+    return r ? JSON.parse(JSON.stringify(r)) : undefined;
+  }
+
+  async listIncidents(): Promise<IncidentRecord[]> {
+    return [...this.incidents.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.incidentId.localeCompare(b.incidentId)).map((r) => JSON.parse(JSON.stringify(r)));
+  }
+
+  async addIncidentUpdate(rec: IncidentUpdateRecord): Promise<void> {
+    this.incidentUpdates.set(rec.updateId, JSON.parse(JSON.stringify(rec)));
+  }
+
+  async updateIncidentUpdate(updateId: string, patch: Partial<IncidentUpdateRecord>): Promise<void> {
+    const existing = this.incidentUpdates.get(updateId);
+    if (!existing) return;
+    this.incidentUpdates.set(updateId, JSON.parse(JSON.stringify({ ...existing, ...patch })));
+  }
+
+  async listIncidentUpdates(incidentId?: string): Promise<IncidentUpdateRecord[]> {
+    return [...this.incidentUpdates.values()]
+      .filter((u) => !incidentId || u.incidentId === incidentId)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.updateId.localeCompare(b.updateId))
+      .map((u) => JSON.parse(JSON.stringify(u)));
   }
 }

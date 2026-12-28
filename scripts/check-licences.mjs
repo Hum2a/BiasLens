@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * Open-source licence audit + NOTICE generator (PRJ-6167).
  * Scans package-lock entries / installed package.json metadata, classifies licences and keeps NOTICE in sync.
@@ -101,7 +100,9 @@ export function scanLicences(rootDir) {
   const notice = buildNotice(unique);
   const noticePath = path.join(rootDir, "NOTICE");
   const noticeExists = existsSync(noticePath);
-  const noticeUpToDate = noticeExists && readFileSync(noticePath, "utf8") === notice;
+  // Normalise line endings so the check passes on Windows CRLF checkouts and Linux CI alike.
+  const eol = (s) => s.replace(/\r\n/g, "\n");
+  const noticeUpToDate = noticeExists && eol(readFileSync(noticePath, "utf8")) === eol(notice);
   return {
     version: "licence-audit-v1",
     total: unique.length,

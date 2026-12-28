@@ -29,6 +29,10 @@
 - Request rate limits per agent/IP (claims 30/min, handoff 30/min, feedback 60/min, captions 120/min) with Retry-After; claim cap 10 active.
 - If any free allowance reaches **95%** or paid tier is required: disable ingestion/writes via kill switch, notify Humza, do not upgrade.
 
+## Agent cost analytics (PRJ-6210)
+
+- `POST /api/v1/agents/cost/events` records per-agent/job token usage and cost; the admin dashboard (`GET /api/v1/admin/cost/dashboard?day=…`) reports daily totals, 80% budget alerts, per-job budget/anomaly alerts, cheaper-model fallback rules and the runaway-job kill switch (`AGENT_JOB_MAX_EVENTS`, `POST /api/v1/admin/cost/kill`). Under the default $0 policy any recorded paid spend raises `zero_spend_violation` and forces deterministic fallback. See `docs/ops/AGENT_COST_ANALYTICS.md`.
+
 ## Scale triggers (ask Humza before any spend)
 
 - Workers requests > 80k/day consistently; D1 rows read > 4M/day; new items > 2k/day; R2 > 8 GB; DB > 4 GB.

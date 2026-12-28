@@ -18,11 +18,15 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
       - name: Licence audit & NOTICE check
         run: npm run check:licences
+      - name: Dependency vulnerability scan (SCA; blocks criticals)
+        run: npm run check:vulns
+      - name: SBOM up to date (CycloneDX 1.5)
+        run: npm run check:sbom
       - name: Typecheck
         run: npm run typecheck
       - name: Changelog & migration notes (schema/API/MCP changes)

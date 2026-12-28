@@ -25,6 +25,9 @@ export interface FeedFetchResult {
   fetchedAt: string;
   latencyMs?: number;
   robotsReason?: string;
+  /** Raw response body captured for the content-addressed R2 archive (PRJ-6089); never persisted in feed state. */
+  rawBody?: string;
+  rawContentType?: string | null;
 }
 
 export interface FetchFeedOptions {
@@ -68,6 +71,7 @@ export async function fetchFeed(
     const cond = opts.state ?? {};
     let res: FetchedText;
     let items: FeedItem[] = [];
+    let lastResponse: FetchedText | null = null;
 
     if (feed.kind === "rss" || feed.kind === "atom") {
       res = await fetcher.fetchText(feed.url, {
@@ -79,6 +83,7 @@ export async function fetchFeed(
       if (res.notModified) {
         return { ...base, status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
       }
+      lastResponse = res;
       items = parseFeedXml(res.body, res.url || feed.url);
     } else if (feed.kind === "json") {
       res = await fetcher.fetchText(feed.url, {
@@ -90,6 +95,7 @@ export async function fetchFeed(
       if (res.notModified) {
         return { ...base, status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
       }
+      lastResponse = res;
       items = parseJsonFeed(res.body, res.url || feed.url);
     } else if (feed.kind === "sitemap") {
       res = await fetcher.fetchText(feed.url, {
@@ -101,6 +107,7 @@ export async function fetchFeed(
       if (res.notModified) {
         return { ...base, status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
       }
+      lastResponse = res;
       items = parseNewsSitemap(res.body, res.url || feed.url);
     } else if (feed.kind === "gdelt") {
       const url = buildGdeltUrl(feed.url, { query: feed.query ?? "politics OR business OR technology OR sport", maxRecords: 50, timespan: "1d" });
@@ -113,6 +120,7 @@ export async function fetchFeed(
       if (res.notModified) {
         return { ...base, status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
       }
+      lastResponse = res;
       items = parseGdeltResponse(res.body);
     } else if (feed.kind === "guardian") {
       const key = feed.keyEnv ? env[feed.keyEnv] : undefined;
@@ -127,6 +135,7 @@ export async function fetchFeed(
       if (res.notModified) {
         return { ...base, status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
       }
+      lastResponse = res;
       items = parseGuardianResponse(res.body).items;
     } else {
       return { ...base, status: "unsupported" };
@@ -147,6 +156,7 @@ export async function fetchFeed(
       lastModified: res.lastModified ?? null,
       httpStatus: res.status,
       latencyMs: now() - started,
+      ...(lastResponse ? { rawBody: lastResponse.body, rawContentType: lastResponse.contentType ?? null } : {}),
     };
   } catch (err) {
     if (err instanceof FetchError) {

@@ -151,6 +151,52 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
       "/api/v1/admin/review/{clusterId}": {
         post: { tags: ["System"], summary: "Apply moderation decision clear|quarantine|takedown with reason (admin scope)", security: [{ bearerAuth: [] }], parameters: [{ name: "clusterId", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: json({ type: "object", required: ["action", "reason"], properties: { action: { type: "string", enum: ["clear", "quarantine", "takedown"] }, reason: { type: "string", minLength: 3 } } }) }, responses: { "200": { description: "Decision applied", content: json({ type: "object" }) }, "400": errResp, "403": errResp, "404": errResp } },
       },
+      "/api/v1/status/incidents": {
+        get: { tags: ["System"], summary: "Public status page data: components, active incidents, published updates, templates (PRJ-6217)", responses: { "200": { description: "Status", content: json({ type: "object" }) } } },
+      },
+      "/status": {
+        get: { tags: ["System"], summary: "Public HTML status page (PRJ-6217)", responses: { "200": { description: "Status page HTML" } } },
+      },
+      "/status.xml": {
+        get: { tags: ["System"], summary: "Status page incident updates RSS feed (PRJ-6217)", responses: { "200": { description: "RSS 2.0 feed" } } },
+      },
+      "/api/v1/agents/cost/events": {
+        post: {
+          tags: ["Agents"],
+          summary: "Record per-agent/job model token usage & cost; returns budget alerts, fallback rule and kill-switch state (PRJ-6210)",
+          security: [{ bearerAuth: [] }],
+          requestBody: { required: true, content: json({ type: "object", properties: { jobId: { type: "string" }, runId: { type: "string" }, task: { type: "string" }, model: { type: "string" }, provider: { type: "string" }, inputTokens: { type: "integer", minimum: 0 }, outputTokens: { type: "integer", minimum: 0 }, usd: { type: "number", minimum: 0 } } }) },
+          responses: { "201": { description: "Recorded or blocked", content: json({ type: "object" }) }, "400": errResp, "401": errResp },
+        },
+      },
+      "/api/v1/admin/cost/dashboard": {
+        get: { tags: ["System"], summary: "Daily agent cost dashboard: byAgent/byJob/byModel totals, alerts, fallback rules, kill switch (admin scope, PRJ-6210)", security: [{ bearerAuth: [] }], parameters: [{ name: "day", in: "query", schema: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" } }], responses: { "200": { description: "Cost dashboard", content: json({ type: "object" }) }, "401": errResp, "403": errResp } },
+      },
+      "/api/v1/admin/cost/kill": {
+        post: { tags: ["System"], summary: "Kill or clear the runaway-job kill switch for a job id (admin scope, PRJ-6210)", security: [{ bearerAuth: [] }], requestBody: { required: true, content: json({ type: "object", required: ["jobId"], properties: { jobId: { type: "string" }, kill: { type: "boolean" }, reason: { type: "string" } } }) }, responses: { "200": { description: "Kill switch updated", content: json({ type: "object" }) }, "400": errResp, "403": errResp } },
+      },
+      "/api/v1/admin/archive": {
+        get: { tags: ["System"], summary: "List raw archive metadata + linked article ids (admin scope, PRJ-6089)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Archive list", content: json({ type: "object" }) }, "401": errResp, "403": errResp } },
+      },
+      "/api/v1/admin/archive/{hash}": {
+        get: { tags: ["System"], summary: "Archive metadata, or raw=1 to restore/decompress payload for replay (admin scope, PRJ-6089)", security: [{ bearerAuth: [] }], parameters: [{ name: "hash", in: "path", required: true, schema: { type: "string", pattern: "^[a-f0-9]{64}$" } }, { name: "raw", in: "query", schema: { type: "string", enum: ["1"] } }], responses: { "200": { description: "Archive entry", content: json({ type: "object" }) }, "401": errResp, "403": errResp, "404": errResp } },
+      },
+      "/api/v1/admin/archive/purge": {
+        post: { tags: ["System"], summary: "Retention sweep: delete expired archive objects from R2 and metadata from D1 (admin scope, PRJ-6089)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Purge result", content: json({ type: "object" }) }, "403": errResp, "503": errResp } },
+      },
+      "/api/v1/admin/incidents": {
+        get: { tags: ["System"], summary: "List incidents with drafts and approvals (admin scope, PRJ-6217)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Incidents", content: json({ type: "object" }) }, "403": errResp } },
+        post: { tags: ["System"], summary: "Create incident + draft initial update from template (admin scope, PRJ-6217)", security: [{ bearerAuth: [] }], requestBody: { required: true, content: json({ type: "object", required: ["type", "title"], properties: { type: { type: "string", enum: ["outage", "correction", "breach", "moderation_error"] }, title: { type: "string" }, severity: { type: "string", enum: ["sev1", "sev2", "sev3"] }, affected: { type: ["array", "string"] }, details: { type: "string" }, summary: { type: "string" }, message: { type: "string" } } }) }, responses: { "201": { description: "Incident + draft update", content: json({ type: "object" }) }, "400": errResp, "403": errResp } },
+      },
+      "/api/v1/admin/incidents/{id}": {
+        get: { tags: ["System"], summary: "Incident detail with updates and pending approvals (admin scope, PRJ-6217)", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Incident", content: json({ type: "object" }) }, "404": errResp } },
+      },
+      "/api/v1/admin/incidents/{id}/updates": {
+        post: { tags: ["System"], summary: "Add draft incident update rendered from template (admin scope, PRJ-6217)", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: false, content: json({ type: "object", properties: { status: { type: "string", enum: ["investigating", "identified", "monitoring", "resolved"] }, details: { type: "string" }, message: { type: "string" } } }) }, responses: { "201": { description: "Draft update", content: json({ type: "object" }) }, "404": errResp } },
+      },
+      "/api/v1/admin/incidents/{id}/updates/{updateId}/approve": {
+        post: { tags: ["System"], summary: "Approve one role in the incident chain; publishes when all roles approved (admin scope, PRJ-6217)", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "updateId", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: json({ type: "object", required: ["role"], properties: { role: { type: "string" }, approver: { type: "string" }, note: { type: "string" } } }) }, responses: { "200": { description: "Approval recorded", content: json({ type: "object" }) }, "400": errResp, "404": errResp, "409": errResp } },
+      },
       "/api/v1/mcp": {
         post: {
           tags: ["Agents"],

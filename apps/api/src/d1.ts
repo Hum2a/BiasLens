@@ -13,6 +13,15 @@ import type {
   ClusterMergeRecord,
   CannotLinkRecord,
   LabelOverrideRecord,
+  RawArchiveRecord,
+  AgentCostEvent,
+  AgentJobKillRecord,
+  IncidentRecord,
+  IncidentUpdateRecord,
+  IncidentType,
+  IncidentSeverity,
+  IncidentStatus,
+  IncidentApproval,
 } from "@biaslens/shared";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
@@ -80,6 +89,8 @@ function rowToStory(r: any): Story {
     ...(r.numeric_claims_json ? { numericClaims: JSON.parse(r.numeric_claims_json) } : {}),
     ...(r.fandom_json ? { fandom: JSON.parse(r.fandom_json) } : {}),
     ...(r.novelty_json ? { novelty: JSON.parse(r.novelty_json) } : {}),
+    ...(r.ownership_json ? { ownership: JSON.parse(r.ownership_json) } : {}),
+    ...(r.raw_hash ? { rawHash: r.raw_hash } : {}),
   };
 }
 
@@ -246,9 +257,9 @@ export class D1Store implements Store {
     const now = s.fetchedAt;
     await this.db
       .prepare(
-        `INSERT INTO articles (id,source_id,feed_id,title,excerpt,url,canonical_url,guid,author,published_at,fetched_at,updated_at,language,topics_json,entities_json,rights_json,content_hash,simhash,cluster_id,duplicate_of,lifecycle,scores_json,explanation_json,created_at,updated_at_ts,first_seen_at,last_seen_at,language_confidence,language_low_confidence,language_method,provenance_json,geo_json,translation_json,uk_relevance_json,topic_labels_json,sentiment_json,satire_json,syndication_json,uk_calendar_hooks_json,personas_json,numeric_claims_json,fandom_json,novelty_json)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-         ON CONFLICT(id) DO UPDATE SET title=excluded.title, excerpt=excluded.excerpt, cluster_id=excluded.cluster_id, duplicate_of=excluded.duplicate_of, lifecycle=excluded.lifecycle, scores_json=excluded.scores_json, explanation_json=excluded.explanation_json, updated_at_ts=excluded.updated_at_ts, last_seen_at=excluded.last_seen_at, language_confidence=excluded.language_confidence, language_low_confidence=excluded.language_low_confidence, language_method=excluded.language_method, provenance_json=excluded.provenance_json, geo_json=excluded.geo_json, translation_json=excluded.translation_json, uk_relevance_json=excluded.uk_relevance_json, entities_json=excluded.entities_json, topic_labels_json=excluded.topic_labels_json, sentiment_json=excluded.sentiment_json, satire_json=excluded.satire_json, syndication_json=excluded.syndication_json, uk_calendar_hooks_json=excluded.uk_calendar_hooks_json, personas_json=excluded.personas_json, numeric_claims_json=excluded.numeric_claims_json, fandom_json=excluded.fandom_json, novelty_json=excluded.novelty_json`,
+        `INSERT INTO articles (id,source_id,feed_id,title,excerpt,url,canonical_url,guid,author,published_at,fetched_at,updated_at,language,topics_json,entities_json,rights_json,content_hash,simhash,cluster_id,duplicate_of,lifecycle,scores_json,explanation_json,created_at,updated_at_ts,first_seen_at,last_seen_at,language_confidence,language_low_confidence,language_method,provenance_json,geo_json,translation_json,uk_relevance_json,topic_labels_json,sentiment_json,satire_json,syndication_json,uk_calendar_hooks_json,personas_json,numeric_claims_json,fandom_json,novelty_json,ownership_json,raw_hash)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(id) DO UPDATE SET title=excluded.title, excerpt=excluded.excerpt, cluster_id=excluded.cluster_id, duplicate_of=excluded.duplicate_of, lifecycle=excluded.lifecycle, scores_json=excluded.scores_json, explanation_json=excluded.explanation_json, updated_at_ts=excluded.updated_at_ts, last_seen_at=excluded.last_seen_at, language_confidence=excluded.language_confidence, language_low_confidence=excluded.language_low_confidence, language_method=excluded.language_method, provenance_json=excluded.provenance_json, geo_json=excluded.geo_json, translation_json=excluded.translation_json, uk_relevance_json=excluded.uk_relevance_json, entities_json=excluded.entities_json, topic_labels_json=excluded.topic_labels_json, sentiment_json=excluded.sentiment_json, satire_json=excluded.satire_json, syndication_json=excluded.syndication_json, uk_calendar_hooks_json=excluded.uk_calendar_hooks_json, personas_json=excluded.personas_json, numeric_claims_json=excluded.numeric_claims_json, fandom_json=excluded.fandom_json, novelty_json=excluded.novelty_json, ownership_json=excluded.ownership_json, raw_hash=excluded.raw_hash`,
       )
       .bind(
         s.id, s.sourceId, s.feedId, s.title, s.excerpt ?? null, s.url, s.canonicalUrl, s.guid ?? null, s.author ?? null, s.publishedAt ?? null, s.fetchedAt, s.updatedAt ?? null,
@@ -261,6 +272,7 @@ export class D1Store implements Store {
         s.ukCalendarHooks ? JSON.stringify(s.ukCalendarHooks) : null, s.personas ? JSON.stringify(s.personas) : null,
         s.numericClaims ? JSON.stringify(s.numericClaims) : null,
         s.fandom ? JSON.stringify(s.fandom) : null, s.novelty ? JSON.stringify(s.novelty) : null,
+        s.ownership ? JSON.stringify(s.ownership) : null, s.rawHash ?? null,
       )
       .run();
   }
@@ -304,9 +316,9 @@ export class D1Store implements Store {
     }
     await this.db
       .prepare(
-        `INSERT INTO story_clusters (id,representative_headline,representative_article_id,source_ids_json,first_seen_at,last_seen_at,topics_json,bias_json,scores_json,lifecycle,confidence,summary,created_at,updated_at,status_since,status_signals_json,summary_as_of,summary_version,summary_material_hash,summary_stale,summary_stale_since,keyphrases_json,topic_counts_json,bullets_json,bullets_as_of,bullets_version,bullets_material_hash,bullets_stale,bullets_stale_since,summary_variants_json,source_roles_json,syndication_groups_json,corroboration_credits,corroboration_json,angle_novelty_json)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-         ON CONFLICT(id) DO UPDATE SET representative_headline=excluded.representative_headline, representative_article_id=excluded.representative_article_id, source_ids_json=excluded.source_ids_json, last_seen_at=excluded.last_seen_at, topics_json=excluded.topics_json, bias_json=excluded.bias_json, scores_json=excluded.scores_json, lifecycle=excluded.lifecycle, confidence=excluded.confidence, summary=excluded.summary, updated_at=excluded.updated_at, status_since=excluded.status_since, status_signals_json=excluded.status_signals_json, summary_as_of=excluded.summary_as_of, summary_version=excluded.summary_version, summary_material_hash=excluded.summary_material_hash, summary_stale=excluded.summary_stale, summary_stale_since=excluded.summary_stale_since, keyphrases_json=excluded.keyphrases_json, topic_counts_json=excluded.topic_counts_json, bullets_json=excluded.bullets_json, bullets_as_of=excluded.bullets_as_of, bullets_version=excluded.bullets_version, bullets_material_hash=excluded.bullets_material_hash, bullets_stale=excluded.bullets_stale, bullets_stale_since=excluded.bullets_stale_since, summary_variants_json=excluded.summary_variants_json, source_roles_json=excluded.source_roles_json, syndication_groups_json=excluded.syndication_groups_json, corroboration_credits=excluded.corroboration_credits, corroboration_json=excluded.corroboration_json, angle_novelty_json=excluded.angle_novelty_json`,
+        `INSERT INTO story_clusters (id,representative_headline,representative_article_id,source_ids_json,first_seen_at,last_seen_at,topics_json,bias_json,scores_json,lifecycle,confidence,summary,created_at,updated_at,status_since,status_signals_json,summary_as_of,summary_version,summary_material_hash,summary_stale,summary_stale_since,keyphrases_json,topic_counts_json,bullets_json,bullets_as_of,bullets_version,bullets_material_hash,bullets_stale,bullets_stale_since,summary_variants_json,source_roles_json,syndication_groups_json,corroboration_credits,corroboration_json,angle_novelty_json,syndication_graph_json)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(id) DO UPDATE SET representative_headline=excluded.representative_headline, representative_article_id=excluded.representative_article_id, source_ids_json=excluded.source_ids_json, last_seen_at=excluded.last_seen_at, topics_json=excluded.topics_json, bias_json=excluded.bias_json, scores_json=excluded.scores_json, lifecycle=excluded.lifecycle, confidence=excluded.confidence, summary=excluded.summary, updated_at=excluded.updated_at, status_since=excluded.status_since, status_signals_json=excluded.status_signals_json, summary_as_of=excluded.summary_as_of, summary_version=excluded.summary_version, summary_material_hash=excluded.summary_material_hash, summary_stale=excluded.summary_stale, summary_stale_since=excluded.summary_stale_since, keyphrases_json=excluded.keyphrases_json, topic_counts_json=excluded.topic_counts_json, bullets_json=excluded.bullets_json, bullets_as_of=excluded.bullets_as_of, bullets_version=excluded.bullets_version, bullets_material_hash=excluded.bullets_material_hash, bullets_stale=excluded.bullets_stale, bullets_stale_since=excluded.bullets_stale_since, summary_variants_json=excluded.summary_variants_json, source_roles_json=excluded.source_roles_json, syndication_groups_json=excluded.syndication_groups_json, corroboration_credits=excluded.corroboration_credits, corroboration_json=excluded.corroboration_json, angle_novelty_json=excluded.angle_novelty_json, syndication_graph_json=excluded.syndication_graph_json`,
       )
       .bind(
         c.id, c.representativeHeadline, c.representativeArticleId, JSON.stringify(c.sourceIds), c.firstSeenAt, c.lastSeenAt, JSON.stringify(c.topics),
@@ -322,6 +334,7 @@ export class D1Store implements Store {
         c.corroborationCredits ?? null,
         c.corroboration ? JSON.stringify(c.corroboration) : null,
         c.angleNovelty ? JSON.stringify(c.angleNovelty) : null,
+        c.syndicationGraph ? JSON.stringify(c.syndicationGraph) : null,
       )
       .run();
     for (const articleId of c.articleIds) {
@@ -388,6 +401,7 @@ export class D1Store implements Store {
       ...(r.corroboration_credits !== null && r.corroboration_credits !== undefined ? { corroborationCredits: Number(r.corroboration_credits) } : {}),
       ...(r.corroboration_json ? { corroboration: JSON.parse(r.corroboration_json) } : {}),
       ...(r.angle_novelty_json ? { angleNovelty: JSON.parse(r.angle_novelty_json) } : {}),
+      ...(r.syndication_graph_json ? { syndicationGraph: JSON.parse(r.syndication_graph_json) } : {}),
     };
   }
 
@@ -1057,4 +1071,207 @@ export class D1Store implements Store {
       meta: r.meta_json ? JSON.parse(r.meta_json) : {},
     })) as AuditEventRecord[];
   }
+
+  // ---- Raw payload archive metadata (PRJ-6089) ----
+  async saveRawArchive(rec: RawArchiveRecord) {
+    await this.db
+      .prepare(
+        `INSERT OR IGNORE INTO raw_archive (content_hash, feed_id, r2_key, fetched_at, expires_at, bytes, source_id, content_type, encoding, original_bytes)
+         VALUES (?,?,?,?,?,?,?,?,?,?)`,
+      )
+      .bind(rec.contentHash, rec.feedId, rec.r2Key, rec.fetchedAt, rec.expiresAt, rec.bytes, rec.sourceId, rec.contentType, rec.encoding, rec.originalBytes)
+      .run();
+  }
+
+  async getRawArchive(contentHash: string) {
+    const r = await this.db.prepare(`SELECT * FROM raw_archive WHERE content_hash = ?`).bind(contentHash).first<any>();
+    return r ? rowToRawArchive(r) : undefined;
+  }
+
+  async listRawArchive() {
+    const { results } = await this.db.prepare(`SELECT * FROM raw_archive ORDER BY fetched_at DESC, content_hash ASC`).all<any>();
+    return results.map(rowToRawArchive);
+  }
+
+  async deleteRawArchive(contentHash: string) {
+    await this.db.prepare(`DELETE FROM raw_archive_links WHERE content_hash = ?`).bind(contentHash).run();
+    await this.db.prepare(`DELETE FROM raw_archive WHERE content_hash = ?`).bind(contentHash).run();
+  }
+
+  async linkRawArchive(contentHash: string, articleId: string) {
+    await this.db.prepare(`INSERT OR IGNORE INTO raw_archive_links (content_hash, article_id) VALUES (?,?)`).bind(contentHash, articleId).run();
+  }
+
+  async listRawArchiveLinks(contentHash?: string) {
+    const { results } = contentHash
+      ? await this.db.prepare(`SELECT content_hash, article_id FROM raw_archive_links WHERE content_hash = ?`).bind(contentHash).all<any>()
+      : await this.db.prepare(`SELECT content_hash, article_id FROM raw_archive_links`).all<any>();
+    return results.map((r: any) => ({ contentHash: r.content_hash, articleId: r.article_id }));
+  }
+
+  // ---- Agent cost analytics + job kills (PRJ-6210) ----
+  async addCostEvent(ev: AgentCostEvent) {
+    await this.db
+      .prepare(
+        `INSERT OR IGNORE INTO agent_cost_events (event_id, ts, day, agent, job_id, run_id, task, provider, model, input_tokens, output_tokens, usd, meta_json)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      )
+      .bind(ev.eventId, ev.ts, ev.day, ev.agent, ev.jobId, ev.runId, ev.task, ev.provider, ev.model, ev.inputTokens, ev.outputTokens, ev.usd, ev.meta ? JSON.stringify(ev.meta) : null)
+      .run();
+  }
+
+  async listCostEvents(opts: { day?: string; agent?: string; jobId?: string } = {}) {
+    const clauses: string[] = [];
+    const binds: unknown[] = [];
+    if (opts.day) {
+      clauses.push("day = ?");
+      binds.push(opts.day);
+    }
+    if (opts.agent) {
+      clauses.push("agent = ?");
+      binds.push(opts.agent);
+    }
+    if (opts.jobId) {
+      clauses.push("job_id = ?");
+      binds.push(opts.jobId);
+    }
+    const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+    const { results } = await this.db.prepare(`SELECT * FROM agent_cost_events ${where} ORDER BY ts ASC, event_id ASC`).bind(...binds).all<any>();
+    return results.map(rowToCostEvent);
+  }
+
+  async saveJobKill(rec: AgentJobKillRecord) {
+    await this.db
+      .prepare(
+        `INSERT INTO agent_job_kills (job_id, killed_at, reason, killed_by, active) VALUES (?,?,?,?,?)
+         ON CONFLICT(job_id) DO UPDATE SET killed_at=excluded.killed_at, reason=excluded.reason, killed_by=excluded.killed_by, active=excluded.active`,
+      )
+      .bind(rec.jobId, rec.killedAt, rec.reason, rec.killedBy, rec.active ? 1 : 0)
+      .run();
+  }
+
+  async listJobKills() {
+    const { results } = await this.db.prepare(`SELECT * FROM agent_job_kills ORDER BY killed_at DESC, job_id ASC`).all<any>();
+    return results.map((r: any) => ({ jobId: r.job_id, killedAt: r.killed_at, reason: r.reason, killedBy: r.killed_by, active: Boolean(r.active) })) as AgentJobKillRecord[];
+  }
+
+  // ---- Incidents / status page (PRJ-6217) ----
+  async saveIncident(rec: IncidentRecord) {
+    await this.db
+      .prepare(
+        `INSERT INTO incidents (incident_id, type, severity, status, title, summary, affected_json, approval_chain_json, created_at, updated_at, resolved_at, created_by, meta_json)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(incident_id) DO UPDATE SET type=excluded.type, severity=excluded.severity, status=excluded.status, title=excluded.title, summary=excluded.summary, affected_json=excluded.affected_json, approval_chain_json=excluded.approval_chain_json, updated_at=excluded.updated_at, resolved_at=excluded.resolved_at, meta_json=excluded.meta_json`,
+      )
+      .bind(rec.incidentId, rec.type, rec.severity, rec.status, rec.title, rec.summary, JSON.stringify(rec.affected), JSON.stringify(rec.approvalChain), rec.createdAt, rec.updatedAt, rec.resolvedAt, rec.createdBy, rec.meta ? JSON.stringify(rec.meta) : null)
+      .run();
+  }
+
+  async getIncident(incidentId: string) {
+    const r = await this.db.prepare(`SELECT * FROM incidents WHERE incident_id = ?`).bind(incidentId).first<any>();
+    return r ? rowToIncident(r) : undefined;
+  }
+
+  async listIncidents() {
+    const { results } = await this.db.prepare(`SELECT * FROM incidents ORDER BY created_at DESC, incident_id ASC`).all<any>();
+    return results.map(rowToIncident);
+  }
+
+  async addIncidentUpdate(rec: IncidentUpdateRecord) {
+    await this.db
+      .prepare(
+        `INSERT INTO incident_updates (update_id, incident_id, status, message, author, approvals_json, publish_state, created_at, published_at)
+         VALUES (?,?,?,?,?,?,?,?,?)`,
+      )
+      .bind(rec.updateId, rec.incidentId, rec.status, rec.message, rec.author, JSON.stringify(rec.approvals), rec.publishState, rec.createdAt, rec.publishedAt)
+      .run();
+  }
+
+  async updateIncidentUpdate(updateId: string, patch: Partial<IncidentUpdateRecord>) {
+    const existing = await this.db.prepare(`SELECT * FROM incident_updates WHERE update_id = ?`).bind(updateId).first<any>();
+    if (!existing) return;
+    const cur = rowToIncidentUpdate(existing);
+    const next: IncidentUpdateRecord = {
+      ...cur,
+      ...patch,
+      approvals: patch.approvals ?? cur.approvals,
+    };
+    await this.db
+      .prepare(`UPDATE incident_updates SET status = ?, message = ?, approvals_json = ?, publish_state = ?, published_at = ? WHERE update_id = ?`)
+      .bind(next.status, next.message, JSON.stringify(next.approvals), next.publishState, next.publishedAt, updateId)
+      .run();
+  }
+
+  async listIncidentUpdates(incidentId?: string) {
+    const { results } = incidentId
+      ? await this.db.prepare(`SELECT * FROM incident_updates WHERE incident_id = ? ORDER BY created_at ASC, update_id ASC`).bind(incidentId).all<any>()
+      : await this.db.prepare(`SELECT * FROM incident_updates ORDER BY created_at ASC, update_id ASC`).all<any>();
+    return results.map(rowToIncidentUpdate);
+  }
+}
+
+function rowToRawArchive(r: any): RawArchiveRecord {
+  return {
+    contentHash: r.content_hash,
+    feedId: r.feed_id,
+    sourceId: r.source_id ?? null,
+    r2Key: r.r2_key,
+    fetchedAt: r.fetched_at,
+    expiresAt: r.expires_at,
+    bytes: Number(r.bytes ?? 0),
+    originalBytes: Number(r.original_bytes ?? r.bytes ?? 0),
+    contentType: r.content_type ?? null,
+    encoding: r.encoding === "identity" ? "identity" : "gzip",
+    createdAt: r.fetched_at,
+  };
+}
+
+function rowToCostEvent(r: any): AgentCostEvent {
+  return {
+    eventId: r.event_id,
+    ts: r.ts,
+    day: r.day,
+    agent: r.agent,
+    jobId: r.job_id ?? null,
+    runId: r.run_id ?? null,
+    task: r.task ?? null,
+    provider: r.provider ?? "",
+    model: r.model ?? "",
+    inputTokens: Number(r.input_tokens ?? 0),
+    outputTokens: Number(r.output_tokens ?? 0),
+    usd: Number(r.usd ?? 0),
+    ...(r.meta_json ? { meta: JSON.parse(r.meta_json) } : {}),
+  };
+}
+
+function rowToIncident(r: any): IncidentRecord {
+  return {
+    incidentId: r.incident_id,
+    type: r.type as IncidentType,
+    severity: r.severity as IncidentSeverity,
+    status: r.status as IncidentStatus,
+    title: r.title,
+    summary: r.summary,
+    affected: JSON.parse(r.affected_json ?? "[]"),
+    approvalChain: JSON.parse(r.approval_chain_json ?? "[]"),
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+    resolvedAt: r.resolved_at ?? null,
+    createdBy: r.created_by,
+    ...(r.meta_json ? { meta: JSON.parse(r.meta_json) } : {}),
+  };
+}
+
+function rowToIncidentUpdate(r: any): IncidentUpdateRecord {
+  return {
+    updateId: r.update_id,
+    incidentId: r.incident_id,
+    status: r.status as IncidentStatus,
+    message: r.message,
+    author: r.author,
+    approvals: JSON.parse(r.approvals_json ?? "[]") as IncidentApproval[],
+    publishState: r.publish_state === "published" ? "published" : "pending_approval",
+    createdAt: r.created_at,
+    publishedAt: r.published_at ?? null,
+  };
 }

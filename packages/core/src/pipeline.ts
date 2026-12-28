@@ -1,4 +1,5 @@
 import {
+  inferOwnershipGroup,
   sanitizeText,
   sanitizeUrl,
   type Feed,
@@ -19,7 +20,7 @@ import { classifyTopicsDetailed } from "./topics";
 import { extractNamedEntities } from "./ner";
 import { computeSentimentDivergence } from "./sentiment";
 import { detectSatire } from "./satire";
-import { detectSyndication, buildSyndicationGroups, computeCorroborationCredits } from "./syndication";
+import { detectSyndication, buildSyndicationGroups, buildSyndicationGraph, computeCorroborationCredits } from "./syndication";
 import { identifyUkCalendarHooks } from "./ukCalendar";
 import { computePersonas } from "./personas";
 import { extractNumericClaims } from "./numericClaims";
@@ -140,6 +141,13 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
     quoteWithCare: translated,
     quoteVerification: (translated ? "unverified_translation" : "verbatim_source_language") as "unverified_translation" | "verbatim_source_language",
   };
+  // Publisher ownership resolved from the dated graph with provenance (PRJ-5707); deterministic on re-ingest.
+  const ownership = inferOwnershipGroup({
+    sourceId: feed.sourceId,
+    sourceName: publisher?.name ?? feed.sourceId,
+    publisherOwnership: publisher?.ownership ?? null,
+    at: now,
+  });
   // Stable identity: prefer source-scoped GUID over URL so URL changes/tracking variants keep the same story id (PRJ-5590).
   const dedupeKeys = buildDedupeKeys({ sourceId: feed.sourceId, guid, canonicalUrl, title, publishedAt });
   const id = idFromHash("st", `${feed.sourceId}|${dedupeKeys.guid ?? dedupeKeys.url}`, 16);
@@ -176,6 +184,8 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
     personas,
     numericClaims,
     fandom,
+    ownership,
+    rawHash: item.rawHash ?? null,
     topics,
     topicLabels: { version: topicClass.version, labels: topicClass.labels },
     sentiment,
@@ -232,6 +242,7 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
   const feeds = opts.feeds ?? [];
   const trustTierBySource: Record<string, number> = {};
   const ownershipTypeBySource: Record<string, string> = {};
+  const publisherOwnershipBySource: Record<string, string> = {};
   const sourceNameBySource: Record<string, string> = {};
   for (const p of [...publishers, ...feeds.map((f) => ({ id: f.sourceId, name: f.attributionText, trustTier: 3, ownershipType: f.region }))]) {
     if (trustTierBySource[p.id] === undefined) trustTierBySource[p.id] = p.id === undefined ? 3 : ((p as { trustTier?: number }).trustTier ?? 3);
@@ -242,6 +253,7 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
   for (const p of publishers) {
     trustTierBySource[p.id] = p.trustTier;
     ownershipTypeBySource[p.id] = p.ownershipType;
+    publisherOwnershipBySource[p.id] = p.ownership;
     sourceNameBySource[p.id] = p.name;
   }
 
@@ -275,8 +287,15 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
     const corr = computeCorroborationCredits(related, groupsForCluster);
     cluster.syndicationGroups = groupsForCluster;
     cluster.corroborationCredits = corr.credits;
-    // Independent corroboration over ownership graph + syndication groups + near-identical copy detection (PRJ-5664).
-    cluster.corroboration = buildIndependentCorroboration(related, groupsForCluster, { sourceNameBySource });
+    // Syndication relationships (agency -> member outlets) exposed on the cluster (PRJ-5707).
+    cluster.syndicationGraph = buildSyndicationGraph(groupsForCluster);
+    // Independent corroboration over dated ownership graph + syndication groups + near-identical copy detection (PRJ-5664, PRJ-5707).
+    try {
+      cluster.corroboration = buildIndependentCorroboration(related, groupsForCluster, { sourceNameBySource, publisherOwnershipBySource });
+    } catch {
+      // Enrichment failure must never block ingestion: leave corroboration absent so headline-only ranking still works.
+      cluster.corroboration = undefined;
+    }
   }
   // Corpus novelty per story vs recent batch headlines (PRJ-5778) and new-angle vs rehashed per cluster (PRJ-5779).
   for (const s of stories) {

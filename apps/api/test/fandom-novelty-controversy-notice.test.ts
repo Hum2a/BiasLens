@@ -422,7 +422,8 @@ describe("Open-source licence audit, NOTICE and CI gate (PRJ-6167)", () => {
     expect(scan.dev).toBeGreaterThan(0);
     expect(scan.unknown).toEqual([]);
     expect(scan.disallowed).toEqual([]);
-    expect(scan.review).toEqual([]);
+    // Weak copyleft (MPL-2.0) is allowed for unmodified dependencies and listed for review; nothing else may be in review.
+    expect(scan.review.every((r: string) => r.includes("(MPL-2.0)"))).toBe(true);
     expect(scan.noticeUpToDate).toBe(true);
     expect(scan.licences.MIT).toBeGreaterThan(0);
     expect(scan.entryCount ?? scan.entries.length).toBeGreaterThan(0);

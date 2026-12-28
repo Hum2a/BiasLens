@@ -330,6 +330,10 @@ export const CorroborationSchema = z.object({
       attribution: z.string().optional(),
       storyIds: z.array(z.string()),
       confidence: z.number().min(0).max(1),
+      /** Ownership graph provenance for owner-collapsed origins (PRJ-5707). */
+      ownershipSource: z.string().optional(),
+      effectiveFrom: z.string().optional(),
+      effectiveTo: z.string().nullable().optional(),
     }),
   ),
   provenance: z.object({ version: z.string(), rule: z.string() }),
@@ -387,6 +391,34 @@ export const AngleNoveltySchema = z.object({
   evidence: z.array(z.string()),
   provenance: z.object({ version: z.string(), rule: z.string(), computedAt: z.string() }),
 });
+export const OwnershipSchema = z.object({
+  version: z.string(),
+  groupId: z.string(),
+  groupName: z.string(),
+  matched: z.string().nullable(),
+  effectiveFrom: z.string(),
+  effectiveTo: z.string().nullable(),
+  source: z.string(),
+  asOf: z.string().datetime(),
+});
+
+export const SyndicationGraphEdgeSchema = z.object({
+  groupId: z.string(),
+  agency: z.string().nullable(),
+  sourceIds: z.array(z.string()),
+  storyIds: z.array(z.string()),
+  attribution: z.string(),
+  confidence: z.number().min(0).max(1),
+});
+
+export const SyndicationGraphSchema = z.object({
+  version: z.string(),
+  edges: z.array(SyndicationGraphEdgeSchema),
+  agencyOutlets: z.record(z.array(z.string())),
+  provenance: z.object({ version: z.string(), rule: z.string() }),
+});
+export type SyndicationGraph = z.infer<typeof SyndicationGraphSchema>;
+
 export const StorySchema = z.object({
   id: z.string().regex(/^st_[a-z0-9]+$/),
   sourceId: z.string().min(1),
@@ -557,6 +589,10 @@ export const StorySchema = z.object({
   fandom: FandomRelevanceSchema.optional(),
   /** Corpus novelty score with per-category half-life decay + resurfacing (PRJ-5778). */
   novelty: NoveltySchema.optional(),
+  /** Publisher owner resolved from the dated ownership graph with provenance (PRJ-5707). */
+  ownership: OwnershipSchema.optional(),
+  /** Content-addressed SHA-256 of the raw feed payload this article was parsed from (PRJ-6089). */
+  rawHash: z.string().regex(/^[a-f0-9]{64}$/).nullable().optional(),
 });
 export type Story = z.infer<typeof StorySchema>;
 
@@ -682,6 +718,8 @@ export const StoryClusterSchema = z.object({
   summaryVariants: SummaryVariantsSchema.optional(),
   /** Independent corroboration origins (ownership graph + syndication groups + copy detection) (PRJ-5664). */
   corroboration: CorroborationSchema.optional(),
+  /** Syndication relationships (wire agency -> member outlets) for the cluster (PRJ-5707). */
+  syndicationGraph: SyndicationGraphSchema.optional(),
   /** New-angle vs rehashed classification for the cluster vs recent coverage (PRJ-5779). */
   angleNovelty: AngleNoveltySchema.optional(),
   /** Satire/parody classification for the story (PRJ-5674). */
@@ -763,6 +801,8 @@ export const FeedItemSchema = z.object({
   author: z.string().nullable().optional(),
   categories: z.array(z.string()).optional(),
   language: z.string().optional(),
+  /** Content hash of the raw archived payload this item came from (PRJ-6089). */
+  rawHash: z.string().regex(/^[a-f0-9]{64}$/).nullable().optional(),
 });
 export type FeedItem = z.infer<typeof FeedItemSchema>;
 

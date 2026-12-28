@@ -1,0 +1,20 @@
+{
+  "version": "ownership-eval-v1",
+  "note": "Dated publisher ownership graph: expected owner group per source at a point in time (PRJ-5707).",
+  "cases": [
+    { "id": "own1", "sourceId": "daily-express", "sourceName": "Daily Express", "at": "2017-06-01T00:00:00Z", "expectedGroupId": "northern-shell", "expectedGroupName": "Northern & Shell" },
+    { "id": "own2", "sourceId": "daily-express", "sourceName": "Daily Express", "at": "2018-02-25T23:59:59Z", "expectedGroupId": "northern-shell", "expectedGroupName": "Northern & Shell" },
+    { "id": "own3", "sourceId": "daily-express", "sourceName": "Daily Express", "at": "2018-02-26T00:00:00Z", "expectedGroupId": "reach", "expectedGroupName": "Reach plc" },
+    { "id": "own4", "sourceId": "daily-express", "sourceName": "Daily Express", "at": "2026-12-28T00:00:00Z", "expectedGroupId": "reach", "expectedGroupName": "Reach plc" },
+    { "id": "own5", "sourceId": "daily-mirror", "sourceName": "Daily Mirror", "at": "2020-06-01T00:00:00Z", "expectedGroupId": "reach", "expectedGroupName": "Reach plc" },
+    { "id": "own6", "sourceId": "the-guardian", "sourceName": "The Guardian", "at": "2026-12-28T00:00:00Z", "expectedGroupId": "guardian-media-group", "expectedGroupName": "Guardian Media Group" },
+    { "id": "own7", "sourceId": "observer", "sourceName": "The Observer", "at": "2026-12-28T00:00:00Z", "expectedGroupId": "guardian-media-group", "expectedGroupName": "Guardian Media Group" },
+    { "id": "own8", "sourceId": "the-sun", "sourceName": "The Sun", "at": "2026-12-28T00:00:00Z", "expectedGroupId": "news-uk", "expectedGroupName": "News UK" },
+    { "id": "own9", "sourceId": "the-times", "sourceName": "The Times", "at": "2026-12-28T00:00:00Z", "expectedGroupId": "news-uk", "expectedGroupName": "News UK" },
+    { "id": "own10", "sourceId": "bbc-news", "sourceName": "BBC News", "at": "2026-12-28T00:00:00Z", "expectedGroupId": "bbc", "expectedGroupName": "BBC" },
+    { "id": "own11", "sourceId": "bbc-world", "sourceName": "BBC World", "at": "2026-12-28T00:00:00Z", "expectedGroupId": "bbc", "expectedGroupName": "BBC" },
+    { "id": "own12", "sourceId": "daily-mail", "sourceName": "Daily Mail", "at": "2026-12-28T00:00:00Z", "expectedGroupId": "dmg-media", "expectedGroupName": "DMG Media" },
+    { "id": "own13", "sourceId": "metro-uk", "sourceName": "Metro", "at": "2026-12-28T00:00:00Z", "expectedGroupId": "dmg-media", "expectedGroupName": "DMG Media" },
+    { "id": "own14", "sourceId": "unmapped-local-blog", "sourceName": "Unmapped Local Blog", "at": "2026-12-28T00:00:00Z", "expectedGroupId": "independent:unmapped-local-blog", "expectedGroupName": "Unmapped Local Blog" }
+  ]
+}

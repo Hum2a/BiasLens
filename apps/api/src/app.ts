@@ -12,6 +12,7 @@ import { MCP_SERVER_INFO, MCP_TOOLS, handleMcpRequest } from "./mcp";
 import { buildOpenApi } from "./openapi";
 import { TokenBucketLimiter } from "./rate-limit";
 import type { Store } from "./store";
+import type { RawArchiveBucket } from "./archive";
 
 export interface CreateAppOptions {
   store: Store;
@@ -26,6 +27,8 @@ export interface CreateAppOptions {
   fetchImpl?: FetchLike;
   /** Optional DNS resolver override to simulate webhook DNS rebinding checks. */
   resolveHost?: HostResolver;
+  /** Private R2-compatible bucket for the content-addressed raw payload archive (PRJ-6089). */
+  archiveBucket?: RawArchiveBucket;
 }
 
 /** ETag + Cache-Control responder for public GET reads (PRJ-5853). Supports If-None-Match -> 304. */
@@ -63,6 +66,7 @@ export function createApp(opts: CreateAppOptions) {
     deepLinkBase: opts.deepLinkBase,
     fetchImpl: opts.fetchImpl,
     resolveHost: opts.resolveHost,
+    archiveBucket: opts.archiveBucket,
   });
   const queueShares = new QueueShareService({ store: opts.store, now: opts.now });
   const envKeysPromise = loadApiKeysFromEnv(env).catch(() => [] as ApiKeyRecord[]);
@@ -395,6 +399,7 @@ export function createApp(opts: CreateAppOptions) {
       fetcher: opts.ingestionFetcher,
       forceAll: body.forceAll !== false,
       maxFeeds: typeof body.maxFeeds === "number" ? body.maxFeeds : undefined,
+      archiveBucket: opts.archiveBucket,
       onNewClusters: async (clusters, stories) => {
         dispatched = await service.dispatchNewClusters(clusters, stories);
         return dispatched;
@@ -509,6 +514,108 @@ export function createApp(opts: CreateAppOptions) {
     if (typeof body.mcpWrites === "boolean") service.kill.mcpWritesEnabled = body.mcpWrites;
     if (Array.isArray(body.blockedPresets)) service.kill.blockedPresets = body.blockedPresets.filter((x): x is string => typeof x === "string");
     return c.json({ ok: true, killSwitches: service.kill });
+  });
+
+  // ---------- Raw payload archive admin (PRJ-6089) ----------
+  app.get("/api/v1/admin/archive", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.listArchive(auth));
+  });
+  app.post("/api/v1/admin/archive/purge", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.purgeArchive(auth));
+  });
+  app.get("/api/v1/admin/archive/:hash", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.getArchive(c.req.param("hash"), { raw: c.req.query("raw") === "1" }, auth));
+  });
+
+  // ---------- Agent cost analytics + runaway-job kill switch (PRJ-6210) ----------
+  app.post("/api/v1/agents/cost/events", async (c) => {
+    const auth = await authOf(c);
+    rateLimit(c, auth, "cost", 240);
+    const body = await readJson(c);
+    return c.json(await service.recordCostEvent(body, auth, c.req.header("idempotency-key") ?? null), 201);
+  });
+  app.get("/api/v1/admin/cost/dashboard", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.costDashboard(c.req.query() as Record<string, unknown>, auth));
+  });
+  app.post("/api/v1/admin/cost/kill", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(await service.killJob(body, auth));
+  });
+
+  // ---------- Status page + incident communications (PRJ-6217) ----------
+  app.get("/api/v1/status/incidents", async (c) => sendCached(c, await service.publicStatus(), { maxAge: 10, swr: 30 }));
+  app.get("/status", async (c) => {
+    const s = await service.publicStatus();
+    const esc = (v: unknown) => escapeHtml(String(v ?? ""));
+    const color = (st: string) => (st === "operational" ? "#15803d" : st === "degraded" ? "#a16207" : "#b91c1c");
+    const componentRows = s.components
+      .map(
+        (comp) =>
+          `<li style="display:flex;justify-content:space-between;gap:1rem;padding:.55rem 0;border-bottom:1px solid #e5e7eb"><span><strong>${esc(comp.name)}</strong><br><small>${esc(comp.detail)}</small></span><span style="color:${color(comp.status)};font-weight:600">${esc(comp.status)}</span></li>`,
+      )
+      .join("");
+    const incidentBlocks = s.activeIncidents.length
+      ? s.activeIncidents
+          .map((inc) => {
+            const updates = inc.publishedUpdates.length
+              ? inc.publishedUpdates
+                  .map((u) => `<li><strong>${esc(u.status)}</strong> — ${esc(u.message)} <small>(${esc(u.publishedAt ?? u.createdAt)})</small></li>`)
+                  .join("")
+              : `<li><em>Awaiting approved public update.</em></li>`;
+            return `<section style="border:1px solid #e5e7eb;border-radius:8px;padding:1rem;margin:1rem 0"><h3>${esc(inc.title)}</h3><p><small>${esc(inc.type)} · ${esc(inc.severity)} · ${esc(inc.status)} · started ${esc(inc.createdAt)}</small></p><ul>${updates}</ul></section>`;
+          })
+          .join("")
+      : `<p>No active incidents.</p>`;
+    const recent = s.recentUpdates.length
+      ? s.recentUpdates.map((u) => `<li><strong>${esc(u.publishedAt)}</strong> — ${esc(u.incidentTitle ?? u.incidentId)} [${esc(u.status)}]: ${esc(u.message)}</li>`).join("")
+      : `<li>No published incident updates yet.</li>`;
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BiasLens status</title><meta name="description" content="BiasLens service status and incident updates"></head><body style="font-family:system-ui;max-width:48rem;margin:2.5rem auto;padding:0 1rem;line-height:1.5;color:#111"><header><h1>BiasLens status</h1><p style="font-size:1.2rem;color:${color(s.status)};font-weight:700">${esc(s.statusLabel)}</p><small>Generated ${esc(s.generatedAt)} · <a href="/api/v1/status/incidents">JSON</a> · <a href="/status.xml">RSS</a> · Contact <a href="mailto:${esc(s.contact)}">${esc(s.contact)}</a></small></header><h2>Components</h2><ul style="list-style:none;padding:0">${componentRows}</ul><h2>Active incidents</h2>${incidentBlocks}<h2>Recent updates</h2><ul>${recent}</ul><footer style="margin-top:2rem;color:#6b7280"><small>BiasLens status page v${esc(s.version)}. Incident updates are published only after the approval chain completes. Subscribe via <a href="/status.xml">RSS</a>.</small></footer></body></html>`;
+    c.header("Cache-Control", "public, max-age=10, stale-while-revalidate=30");
+    return c.html(html);
+  });
+  app.get("/status.xml", async (c) => {
+    const s = await service.publicStatus();
+    const esc = (v: unknown) => escapeHtml(String(v ?? ""));
+    const items = s.recentUpdates
+      .map(
+        (u) =>
+          `<item><title>${esc(`${u.incidentTitle ?? u.incidentId} — ${u.status}`)}</title><description>${esc(u.message)}</description><pubDate>${esc(new Date(u.publishedAt ?? s.generatedAt).toUTCString())}</pubDate><guid isPermaLink="false">${esc(u.updateId)}</guid></item>`,
+      )
+      .join("");
+    c.header("Cache-Control", "public, max-age=10");
+    return c.text(
+      `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>BiasLens status updates</title><link>https://biaslens.humza.website/status</link><description>Incident communications for BiasLens</description><lastBuildDate>${esc(new Date(s.generatedAt).toUTCString())}</lastBuildDate>${items}</channel></rss>`,
+      200,
+      { "Content-Type": "application/rss+xml; charset=utf-8" },
+    );
+  });
+  app.get("/api/v1/admin/incidents", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.listIncidents(auth));
+  });
+  app.post("/api/v1/admin/incidents", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(await service.createIncident(body, auth), 201);
+  });
+  app.get("/api/v1/admin/incidents/:id", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.getIncidentAdmin(c.req.param("id"), auth));
+  });
+  app.post("/api/v1/admin/incidents/:id/updates", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(await service.addIncidentUpdate(c.req.param("id"), body, auth), 201);
+  });
+  app.post("/api/v1/admin/incidents/:id/updates/:updateId/approve", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(await service.approveIncidentUpdate(c.req.param("id"), c.req.param("updateId"), body, auth));
   });
 
   // ---------- MCP JSON-RPC ----------

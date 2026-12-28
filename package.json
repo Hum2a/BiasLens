@@ -25,20 +25,25 @@
     "check:bundle": "node scripts/check-bundle-size.mjs",
     "check:licences": "node scripts/check-licences.mjs",
     "licences:write": "node scripts/check-licences.mjs --write",
+    "check:vulns": "node scripts/check-vulns.mjs",
+    "status:drill": "tsx scripts/status-drill.ts",
+    "check:sbom": "node scripts/generate-sbom.mjs --check --out sbom.cdx.json",
+    "sbom:write": "node scripts/generate-sbom.mjs --out sbom.cdx.json",
     "dev:web": "npm --workspace @biaslens/web run dev",
     "dev:api": "npm --workspace @biaslens/api run dev",
     "rotate:api-keys": "tsx scripts/rotate-api-keys.ts",
     "rotate:cloudflare-deploy-token": "node scripts/rotate-cloudflare-deploy-token.mjs"
   },
   "devDependencies": {
-    "@types/node": "22.10.2",
-    "ajv": "8.17.1",
+    "@types/node": "22.20.8",
+    "ajv": "8.21.0",
     "ajv-formats": "3.0.1",
-    "tsx": "4.19.2",
+    "tsx": "4.23.16",
     "typescript": "5.7.2",
-    "vitest": "2.1.8"
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   }
 }

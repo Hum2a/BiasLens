@@ -16,6 +16,9 @@ export interface CorroborationOrigin {
   attribution?: string;
   storyIds: string[];
   confidence: number;
+  ownershipSource?: string;
+  effectiveFrom?: string;
+  effectiveTo?: string | null;
 }
 
 export interface CorroborationResult {
@@ -24,6 +27,16 @@ export interface CorroborationResult {
   distinctSources: number;
   origins: CorroborationOrigin[];
   provenance: { version: string; rule: string };
+}
+
+export interface CorroborationOptions {
+  sourceNameBySource?: Record<string, string>;
+  /** Explicit owner overrides keyed by source id (legacy callers). */
+  ownershipBySource?: Record<string, string>;
+  /** Publisher ownership field (e.g. "Reach plc") used when a sourceId is not mapped directly. */
+  publisherOwnershipBySource?: Record<string, string>;
+  /** Timestamp used to resolve dated ownership edges per source (defaults to earliest member story time). */
+  ownershipAsOfBySource?: Record<string, string>;
 }
 
 function copySimilarity(a: Story, b: Story): number {
@@ -40,13 +53,26 @@ function copySimilarity(a: Story, b: Story): number {
 export function buildIndependentCorroboration(
   stories: Story[],
   syndicationGroups: SyndicationGroup[],
-  opts: { sourceNameBySource?: Record<string, string>; ownershipBySource?: Record<string, string> } = {},
+  opts: CorroborationOptions = {},
 ): CorroborationResult {
   const srcName = (sid: string) => opts.sourceNameBySource?.[sid] ?? sid;
   const factual = stories.filter((s) => !s.satire?.isSatire);
   const sourceIds = [...new Set(factual.map((s) => s.sourceId))];
   // Map source -> contributor key + metadata
-  const contrib = new Map<string, { key: string; kind: CorroborationOrigin["kind"]; ownerGroup: string; attribution?: string; confidence: number; storyIds: Set<string> }>();
+  const contrib = new Map<
+    string,
+    {
+      key: string;
+      kind: CorroborationOrigin["kind"];
+      ownerGroup: string;
+      attribution?: string;
+      confidence: number;
+      storyIds: Set<string>;
+      ownershipSource?: string;
+      effectiveFrom?: string;
+      effectiveTo?: string | null;
+    }
+  >();
   const assigned = new Set<string>();
   // 1) Syndication groups (collapse all member sources into one origin)
   for (const g of syndicationGroups) {
@@ -100,15 +126,35 @@ export function buildIndependentCorroboration(
       }
     }
   }
-  // 3) Ownership graph: outlets sharing an owner collapse to one origin; single-source owners stay one outlet origin
+  // 3) Ownership graph: outlets sharing an owner collapse to one origin; single-source owners stay one outlet origin.
+  // Dated edges (PRJ-5707): each source is resolved at the time of its earliest story (publishedAt/fetchedAt)
+  // so historical ownership changes (e.g. Daily Express before/after 2018) respect effective dates.
   const ownerBuckets = new Map<string, string[]>();
-  const ownerNames = new Map<string, string>();
+  const ownerMeta = new Map<string, { groupName: string; ownershipSource?: string; effectiveFrom?: string; effectiveTo?: string | null }>();
   for (const sid of sourceIds) {
     if (assigned.has(sid)) continue;
+    const sourceStories = factual.filter((s) => s.sourceId === sid);
+    const defaultAt = sourceStories
+      .map((s) => s.publishedAt ?? s.fetchedAt)
+      .filter((x): x is string => Boolean(x))
+      .sort()[0];
+    const asOf = opts.ownershipAsOfBySource?.[sid] ?? defaultAt;
     const owner = opts.ownershipBySource?.[sid]
       ? { groupId: opts.ownershipBySource[sid], groupName: opts.ownershipBySource[sid] }
-      : inferOwnershipGroup({ sourceId: sid, sourceName: srcName(sid) });
-    ownerNames.set(owner.groupId, owner.groupName);
+      : inferOwnershipGroup({
+          sourceId: sid,
+          sourceName: srcName(sid),
+          publisherOwnership: opts.publisherOwnershipBySource?.[sid],
+          at: asOf,
+        });
+    if (!ownerMeta.has(owner.groupId)) {
+      ownerMeta.set(owner.groupId, {
+        groupName: owner.groupName,
+        ownershipSource: "source" in owner ? (owner as { source?: string }).source : undefined,
+        effectiveFrom: "effectiveFrom" in owner ? (owner as { effectiveFrom?: string }).effectiveFrom : undefined,
+        effectiveTo: "effectiveTo" in owner ? (owner as { effectiveTo?: string | null }).effectiveTo : undefined,
+      });
+    }
     const arr = ownerBuckets.get(owner.groupId) ?? [];
     arr.push(sid);
     ownerBuckets.set(owner.groupId, arr);
@@ -116,15 +162,19 @@ export function buildIndependentCorroboration(
   for (const [ownerId, sids] of ownerBuckets.entries()) {
     const kind: CorroborationOrigin["kind"] = sids.length > 1 ? "owner_group" : "outlet";
     const key = `own:${ownerId}`;
+    const meta = ownerMeta.get(ownerId);
     for (const sid of sids) {
       const stIds = new Set(factual.filter((s) => s.sourceId === sid).map((s) => s.id));
       contrib.set(sid, {
         key,
         kind,
-        ownerGroup: ownerNames.get(ownerId) ?? ownerId,
-        attribution: kind === "owner_group" ? `Shared ownership (${ownerNames.get(ownerId) ?? ownerId})` : undefined,
+        ownerGroup: meta?.groupName ?? ownerId,
+        attribution: kind === "owner_group" ? `Shared ownership (${meta?.groupName ?? ownerId})` : undefined,
         confidence: kind === "owner_group" ? 0.8 : 0.9,
         storyIds: stIds,
+        ...(meta?.ownershipSource ? { ownershipSource: meta.ownershipSource } : {}),
+        ...(meta?.effectiveFrom ? { effectiveFrom: meta.effectiveFrom } : {}),
+        ...(meta && meta.effectiveTo !== undefined ? { effectiveTo: meta.effectiveTo } : {}),
       });
     }
   }
@@ -144,6 +194,9 @@ export function buildIndependentCorroboration(
         ...(c.attribution ? { attribution: c.attribution } : {}),
         storyIds: [],
         confidence: c.confidence,
+        ...(c.ownershipSource ? { ownershipSource: c.ownershipSource } : {}),
+        ...(c.effectiveFrom ? { effectiveFrom: c.effectiveFrom } : {}),
+        ...(c.effectiveTo !== undefined ? { effectiveTo: c.effectiveTo } : {}),
       };
       byKey.set(c.key, origin);
     }
