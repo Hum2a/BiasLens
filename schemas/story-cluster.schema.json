@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://biaslens.humza.website/schemas/story-cluster.schema.json",
+  "title": "BiasLens StoryCluster v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "representativeHeadline", "representativeArticleId", "articleIds", "sourceIds", "firstSeenAt", "lastSeenAt", "topics", "bias", "lifecycle", "confidence", "summary"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^cl_[a-z0-9]+$" },
+    "representativeHeadline": { "type": "string", "minLength": 1, "maxLength": 500 },
+    "representativeArticleId": { "type": "string", "pattern": "^st_[a-z0-9]+$" },
+    "articleIds": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^st_[a-z0-9]+$" } },
+    "sourceIds": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "firstSeenAt": { "type": "string", "format": "date-time" },
+    "lastSeenAt": { "type": "string", "format": "date-time" },
+    "topics": { "type": "array", "items": { "type": "string" } },
+    "bias": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["median", "min", "max", "spread", "bySource"],
+      "properties": {
+        "median": { "type": "number", "minimum": -100, "maximum": 100 },
+        "min": { "type": "number", "minimum": -100, "maximum": 100 },
+        "max": { "type": "number", "minimum": -100, "maximum": 100 },
+        "spread": { "type": "number", "minimum": 0, "maximum": 100 },
+        "bySource": { "type": "object", "additionalProperties": { "type": "number", "minimum": -100, "maximum": 100 } }
+      }
+    },
+    "scores": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "virality": { "type": "number", "minimum": 0, "maximum": 100 },
+        "memeability": { "type": "number", "minimum": 0, "maximum": 100 },
+        "freshness": { "type": "number", "minimum": 0, "maximum": 100 },
+        "risk": { "type": "number", "minimum": 0, "maximum": 100 },
+        "diversity": { "type": "number", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "lifecycle": { "type": "string", "enum": ["breaking", "developing", "settled", "archived", "takedown", "quarantined"] },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+    "summary": { "type": "string" }
+  }
+}

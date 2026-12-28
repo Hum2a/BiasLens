@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://biaslens.humza.website/schemas/score.schema.json",
+  "title": "BiasLens ScoreObject v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["rubricVersion", "computedAt", "inputsHash", "bias", "virality", "memeability", "freshness", "risk"],
+  "properties": {
+    "rubricVersion": { "type": "string", "minLength": 1 },
+    "computedAt": { "type": "string", "format": "date-time" },
+    "inputsHash": { "type": "string", "minLength": 8 },
+    "bias": { "$ref": "#/$defs/bias" },
+    "virality": { "$ref": "#/$defs/score" },
+    "memeability": { "$ref": "#/$defs/score" },
+    "freshness": { "$ref": "#/$defs/score" },
+    "sensationalism": { "$ref": "#/$defs/score" },
+    "risk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["score", "confidence", "flags"],
+      "properties": {
+        "score": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "flags": { "type": "array", "items": { "$ref": "#/$defs/signal" } }
+      }
+    }
+  },
+  "$defs": {
+    "signal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "type": "string" },
+        "term": { "type": "string" },
+        "direction": { "type": "number", "minimum": -1, "maximum": 1 },
+        "weight": { "type": "number", "minimum": 0, "maximum": 1 },
+        "evidence": { "type": "string" },
+        "value": { "type": "number" },
+        "halfLife": { "type": "number" }
+      }
+    },
+    "score": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["score", "confidence"],
+      "properties": {
+        "score": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "signals": { "type": "array", "items": { "$ref": "#/$defs/signal" } }
+      }
+    },
+    "bias": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["score", "confidence", "label", "signals"],
+      "properties": {
+        "score": { "type": "integer", "minimum": -100, "maximum": 100 },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "label": { "type": "string" },
+        "signals": { "type": "array", "items": { "$ref": "#/$defs/signal" } }
+      }
+    }
+  }
+}

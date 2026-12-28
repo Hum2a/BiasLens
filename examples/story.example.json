@@ -1,0 +1,41 @@
+{
+  "id": "st_demo0001",
+  "sourceId": "bbc-news",
+  "feedId": "bbc-news-world-rss",
+  "title": "Village elects cat as honorary mayor",
+  "excerpt": "Residents of a small village have elected a cat as their honorary mayor in a ceremony watched by dozens.",
+  "url": "https://www.bbc.co.uk/news/world-demo-cat-mayor",
+  "canonicalUrl": "https://bbc.co.uk/news/world-demo-cat-mayor",
+  "guid": "demo-guid-1",
+  "author": null,
+  "publishedAt": "2026-12-28T10:00:00Z",
+  "fetchedAt": "2026-12-28T10:12:00Z",
+  "updatedAt": null,
+  "language": "en",
+  "topics": ["weird", "world"],
+  "entities": [],
+  "rights": {
+    "licenceStatus": "open_feed",
+    "excerptLimit": 280,
+    "imageRights": "none",
+    "attributionText": "BBC News",
+    "paywall": false
+  },
+  "contentHash": "1111111111111111111111111111111111111111111111111111111111111111",
+  "simhash": "0000000000000001",
+  "clusterId": "cl_demo0001",
+  "duplicateOf": null,
+  "lifecycle": "active",
+  "scores": {
+    "rubricVersion": "scores-v1",
+    "computedAt": "2026-12-28T10:12:05Z",
+    "inputsHash": "sha256:demo",
+    "bias": { "score": 0, "confidence": 0.25, "label": "Lean estimate", "signals": [{ "type": "outlet_prior", "direction": 0, "weight": 0.25, "evidence": "seeded estimate" }] },
+    "virality": { "score": 52, "confidence": 0.5, "signals": [] },
+    "memeability": { "score": 78, "confidence": 0.55, "signals": [] },
+    "freshness": { "score": 91, "confidence": 0.9, "signals": [{ "type": "age_hours", "value": 0.2, "halfLife": 18 }] },
+    "sensationalism": { "score": 20, "confidence": 0.5, "signals": [] },
+    "risk": { "score": 5, "confidence": 0.7, "flags": [] }
+  },
+  "explanation": ["Example fixture for schema validation"]
+}

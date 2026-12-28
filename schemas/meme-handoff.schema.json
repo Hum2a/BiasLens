@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://biaslens.humza.website/schemas/meme-handoff.schema.json",
+  "title": "BiasLens MemeBrief + Handoff v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contractVersion", "briefId", "storyId", "clusterId", "generatedAt", "expiresAt", "headline", "source", "framing", "scores", "angles", "facts", "captionDrafts", "suggestedFormats", "risk", "rights", "attributionLine", "sourceCredit", "altText", "provenance", "captionPolicy"],
+  "properties": {
+    "contractVersion": { "const": "1.0" },
+    "briefId": { "type": "string", "pattern": "^br_[a-z0-9]+$" },
+    "storyId": { "type": "string", "pattern": "^st_[a-z0-9]+$" },
+    "clusterId": { "type": "string", "pattern": "^cl_[a-z0-9]+$" },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "expiresAt": { "type": "string", "format": "date-time" },
+    "headline": { "type": "string", "minLength": 1, "maxLength": 500 },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sourceId", "name", "url", "attributionLine"],
+      "properties": {
+        "sourceId": { "type": "string" },
+        "name": { "type": "string" },
+        "url": { "type": "string", "format": "uri", "pattern": "^https?://" },
+        "attributionLine": { "type": "string", "minLength": 1 }
+      }
+    },
+    "excerpt": { "type": ["string", "null"], "maxLength": 280 },
+    "framing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bias", "confidence", "spread", "otherHeadlines"],
+      "properties": {
+        "bias": { "type": "number", "minimum": -100, "maximum": 100 },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "spread": { "type": "number", "minimum": 0, "maximum": 100 },
+        "otherHeadlines": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["sourceName", "headline", "url"],
+            "properties": { "sourceName": { "type": "string" }, "headline": { "type": "string" }, "url": { "type": "string", "format": "uri" } }
+          }
+        }
+      }
+    },
+    "scores": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["virality", "memeability", "freshness", "risk"],
+      "properties": {
+        "virality": { "type": "number", "minimum": 0, "maximum": 100 },
+        "memeability": { "type": "number", "minimum": 0, "maximum": 100 },
+        "freshness": { "type": "number", "minimum": 0, "maximum": 100 },
+        "risk": { "type": "number", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "angles": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "label", "description", "safety"],
+        "properties": {
+          "id": { "type": "string" },
+          "label": { "type": "string" },
+          "description": { "type": "string" },
+          "safety": { "type": "string", "enum": ["safe", "caution", "satire"] }
+        }
+      }
+    },
+    "facts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "citation"],
+        "properties": {
+          "text": { "type": "string" },
+          "citation": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["sourceId", "url", "field"],
+            "properties": { "sourceId": { "type": "string" }, "url": { "type": "string", "format": "uri" }, "field": { "type": "string", "enum": ["headline", "excerpt"] } }
+          }
+        }
+      }
+    },
+    "captionDrafts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "style", "passesGuardrails"],
+        "properties": {
+          "text": { "type": "string", "maxLength": 2200 },
+          "style": { "type": "string" },
+          "passesGuardrails": { "type": "boolean" }
+        }
+      }
+    },
+    "suggestedFormats": { "type": "array", "items": { "type": "string" } },
+    "risk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "flags", "requiresReview", "allowRiskyRequired"],
+      "properties": {
+        "level": { "type": "string", "enum": ["low", "medium", "high", "blocked"] },
+        "flags": { "type": "array", "items": { "type": "string" } },
+        "requiresReview": { "type": "boolean" },
+        "allowRiskyRequired": { "type": "boolean" }
+      }
+    },
+    "rights": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["headlineUse", "excerptMaxChars", "imageRights", "allowedAssetSources"],
+      "properties": {
+        "headlineUse": { "type": "string", "enum": ["quote_with_attribution"] },
+        "excerptMaxChars": { "type": "integer", "minimum": 0, "maximum": 280 },
+        "imageRights": { "type": "string", "enum": ["none", "unknown", "licensed", "cc0", "owned", "generated"] },
+        "allowedAssetSources": { "type": "array", "items": { "type": "string", "enum": ["original", "cc0", "licensed", "owned", "generated"] } }
+      }
+    },
+    "attributionLine": { "type": "string", "minLength": 1 },
+    "sourceCredit": { "type": "string", "minLength": 1 },
+    "altText": { "type": "string", "minLength": 1 },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["storyId", "clusterId", "briefId", "claimId", "handoffId", "rubricVersion", "preset"],
+      "properties": {
+        "storyId": { "type": "string" },
+        "clusterId": { "type": "string" },
+        "briefId": { "type": "string" },
+        "claimId": { "type": ["string", "null"] },
+        "handoffId": { "type": ["string", "null"] },
+        "rubricVersion": { "type": "string" },
+        "preset": { "type": "string" }
+      }
+    },
+    "deepLink": { "type": "string", "format": "uri" },
+    "captionPolicy": { "type": "string", "minLength": 1 },
+    "handoffId": { "type": ["string", "null"] }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "id": "cl_demo0001",
+  "representativeHeadline": "Village elects cat as honorary mayor",
+  "representativeArticleId": "st_demo0001",
+  "articleIds": ["st_demo0001", "st_demo0002"],
+  "sourceIds": ["bbc-news", "the-guardian"],
+  "firstSeenAt": "2026-12-28T10:00:00Z",
+  "lastSeenAt": "2026-12-28T10:20:00Z",
+  "topics": ["weird", "world"],
+  "bias": {
+    "median": -18,
+    "min": -30,
+    "max": 0,
+    "spread": 30,
+    "bySource": { "bbc-news": 0, "the-guardian": -30 }
+  },
+  "scores": { "virality": 56, "memeability": 80, "freshness": 91, "risk": 5, "diversity": 55 },
+  "lifecycle": "breaking",
+  "confidence": 0.72,
+  "summary": "A village has elected a cat as honorary mayor, according to BBC News and The Guardian."
+}

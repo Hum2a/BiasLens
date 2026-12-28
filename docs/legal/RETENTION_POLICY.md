@@ -1,0 +1,34 @@
+# Data retention and storage policy
+
+- **Ticket:** PRJ-5404 (also supports PRJ-6115, 6174)
+- **Status:** v1, 2026-12-28
+
+## What we store
+
+| Data | Store | Default retention | Notes |
+| --- | --- | --- | --- |
+| Raw feed/API payload (gzipped) | R2 `biaslens-raw` | **30 days** (then delete) | Content-addressed; no full article bodies beyond feed content; can disable raw archive in config |
+| Normalised article record (title, excerpt <=280 chars, URL, timestamps, source, rights) | D1 `articles` | **180 days** active + archive; then purge or aggregate | Takedown deletes/marks immediately |
+| Story cluster + scores + explanations | D1 `clusters`, `scores` | **365 days** | Needed for trends/evals; no personal data |
+| Source registry + licence/ToS audit | D1 `sources`, `source_audit` | Life of project + 2 years | Evidence of compliance |
+| Claims | D1 `claims` | 180 days after expiry/release | Agent ID, story, TTL, intent; no personal data |
+| Feedback / meme outcomes | D1 `feedback` | 365 days | No personal names in captions; posted URLs public |
+| API keys | D1 `api_keys` | Until revoked + 90 days audit | Only SHA-256 hash + prefix + metadata; never plaintext |
+| Request/error logs | Cloudflare logs / D1 `audit_events` | **30 days** (PII-scrubbed) | No keys, no IP in app logs; request ID only |
+| Moderation/takedown records | D1 `moderation_events` | 2 years | Minimal legal record |
+
+## Rules
+
+1. **No full-text storage:** excerpt is truncated to source limit (default 280 chars, paywall 160) at ingestion; raw payload archiving is optional and short-lived (30 days) for debugging/replay; it is never served publicly.
+2. **No personal profiling:** no user accounts or political-opinion profiles in v1; no ad tech; no cross-site tracking. Anonymous UI metrics only if aggregate and privacy-preserving.
+3. **Takedown/expiry:** disabling a source or licence expiry immediately stops polling and flags stored items for review; takedown purges served content within 5 business days (faster where required).
+4. **Deletion:** scheduled cron performs retention sweeps, records counts (no content) in audit log. Backups (D1 Time Travel) age out per provider limits; restoration drills documented.
+5. **Corrections:** corrections/updates to article/cluster create new versions; old score versions kept for audit, invalidated in feed.
+6. **Secrets:** never in DB/logs; Cloudflare secrets / vault only; rotation documented in security runbook.
+7. **DSAR:** v1 has no human accounts; agent keys can be revoked/deleted by operator on request. Privacy contact = legal contact placeholder (open decision #6).
+
+## Retention review triggers
+
+- Source licence expired/disabled → flag items older than 30 days for purge review.
+- Takedown notice → immediate purge/hide; audit retained.
+- Quarterly operator review of storage sizes against free-tier limits (5 GB D1, 10 GB R2).
