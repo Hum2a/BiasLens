@@ -51,6 +51,19 @@ export interface FeedItem {
   match?: { terms: string[]; fields: { field: string; terms: string[] }[]; score: number } | null;
 }
 
+/** Attribution badge system (PRJ-6005): shape + text label, never colour alone. */
+export const ATTRIBUTION_BADGES = [
+  { kind: "agent", label: "Agent", shape: "diamond", description: "Selected or drafted by an automation agent" },
+  { kind: "human", label: "Human", shape: "circle", description: "Added or curated by a person" },
+  { kind: "human-verified", label: "Human-verified", shape: "shield", description: "Reviewed and approved by a person" },
+  { kind: "imported", label: "Imported", shape: "square", description: "Headline metadata imported from a publisher feed" },
+] as const;
+export type AttributionKind = (typeof ATTRIBUTION_BADGES)[number]["kind"];
+
+export function attributionMeta(kind: AttributionKind) {
+  return ATTRIBUTION_BADGES.find((b) => b.kind === kind)!;
+}
+
 export interface HighlightPart {
   text: string;
   hit: boolean;

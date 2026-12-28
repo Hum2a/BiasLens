@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Icon, IconGallery, type IconName } from "./icons";
+import { AttributionBadge, AttributionLegend } from "./badges";
 import {
   biasPlainLabel,
   biasSpectrumAria,
@@ -136,6 +138,7 @@ export function RiverCard({
           #{item.rank}
         </span>
         <LifecycleBadge lifecycle={item.lifecycle} />
+        <AttributionBadge kind="imported" />
         <span className="card__topic">{item.topics.slice(0, 2).join(" · ")}</span>
         {spread && <span className="badge badge--coverage">{item.otherHeadlines.length + 1} outlets</span>}
       </div>
@@ -202,7 +205,7 @@ export function RiverCard({
         </button>
         {onToggleSave && (
           <button type="button" className="btn btn--ghost" onClick={() => onToggleSave(item)} aria-pressed={Boolean(saved)} aria-label={`${saved ? "Remove from" : "Save"} ${item.headline}`}>
-            {saved ? "★ Saved" : "☆ Save"}
+            <Icon name={saved ? "bookmarkFilled" : "bookmark"} size={15} /> {saved ? "Saved" : "Save"}
           </button>
         )}
         {onShare && (
@@ -372,7 +375,9 @@ export function BriefDrawer({ item, onClose }: { item: FeedItem; onClose: () => 
     <section className="panel brief-panel" aria-labelledby="brief-panel-title" aria-live="polite">
       <div className="panel__head">
         <div>
-          <p className="eyebrow">Meme queue packet · MemeBrief v1</p>
+          <p className="eyebrow">
+            Meme queue packet · MemeBrief v1 <AttributionBadge kind="agent" label="Agent brief" />
+          </p>
           <h2 id="brief-panel-title">{item.headline}</h2>
         </div>
         <button type="button" className="btn btn--ghost" onClick={onClose} aria-label="Close meme brief">
@@ -512,6 +517,9 @@ export function Onboarding({ onDismiss }: { onDismiss: () => void }) {
           <strong>Meme potential</strong>, <strong>freshness</strong>, <strong>buzz</strong> and <strong>risk</strong> are 0–100. Risk 60+ needs review; 85+ is blocked.
         </li>
       </ul>
+      <div className="onboarding__legend">
+        <AttributionLegend compact />
+      </div>
       <button type="button" className="btn btn--ghost" onClick={onDismiss}>
         Got it — hide
       </button>
@@ -722,7 +730,8 @@ export function SavedLibrary({
                     {st.title}
                   </a>
                   <div className="health-card__meta">
-                    {st.sourceName ?? st.sourceId} · {st.topics?.join(", ") ?? ""} · meme {sc.memeability ?? "?"} · risk {sc.risk ?? "?"} · lean {sc.bias ?? "?"}
+                    {st.sourceName ?? st.sourceId} · {st.topics?.join(", ") ?? ""} · meme {sc.memeability ?? "?"} · risk {sc.risk ?? "?"} · lean {sc.bias ?? "?"}{" "}
+                    <AttributionBadge kind="human" label="Human · saved locally" />
                   </div>
                 </div>
                 <button type="button" className="btn btn--ghost" onClick={() => onRemove(id)} aria-label={`Remove ${st.title} from saved`}>
@@ -878,6 +887,10 @@ export function Methodology({ onBack }: { onBack: () => void }) {
         It never stores full article text, never bypasses paywalls, and never uses publisher images in memes. Each source carries its licence/ToS/robots record; paywalled or licensed wire sources
         stay disabled until a written licence exists. AI spend is $0 in v1; scoring is deterministic.
       </p>
+      <h3>Attribution badges</h3>
+      <AttributionLegend />
+      <h3>Icon set</h3>
+      <IconGallery />
       <p className="panel__note">Full docs: docs/product/PRD.md, docs/legal/OUTLET_BIAS_METHODOLOGY.md, docs/legal/SOURCE_AUDIT.md, docs/legal/LICENSING_POSTURE.md in the GitHub repo.</p>
     </section>
   );
