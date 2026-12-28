@@ -778,7 +778,7 @@ export class D1Store implements Store {
   async listSharedQueueEvents(shareId: string, limit = 100) {
     const lim = Math.min(Math.max(limit, 1), 500);
     const { results } = await this.db
-      .prepare(`SELECT * FROM (SELECT * FROM shared_queue_events WHERE share_id = ? ORDER BY created_at DESC, id DESC LIMIT ?) ORDER BY created_at ASC, id ASC`)
+      .prepare(`SELECT * FROM (SELECT rowid AS seq, * FROM shared_queue_events WHERE share_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?) ORDER BY created_at ASC, seq ASC`)
       .bind(shareId, lim)
       .all<any>();
     return results.map(rowToSharedQueueEvent);

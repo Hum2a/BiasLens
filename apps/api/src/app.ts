@@ -156,6 +156,7 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/llms.txt", (c) => c.text(quickstartText(new URL(c.req.url).origin), 200, { "Content-Type": "text/markdown; charset=utf-8" }));
   app.get("/api/v1/quickstart", (c) => c.text(quickstartText(new URL(c.req.url).origin), 200, { "Content-Type": "text/markdown; charset=utf-8" }));
   app.get("/api/v1/sources", async (c) => sendCached(c, await service.listSources(), { maxAge: 300, swr: 600 }));
+  app.get("/api/v1/presets", async (c) => sendCached(c, await service.presets(), { maxAge: 300, swr: 600 }));
   // OPML subscription bundle export (PRJ-5504): enabled registry feeds, metadata-only.
   app.get("/api/v1/sources/opml", (c) => {
     const includeDisabled = c.req.query("includeDisabled") === "1";

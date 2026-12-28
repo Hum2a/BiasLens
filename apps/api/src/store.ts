@@ -351,7 +351,7 @@ export class MemoryStore implements Store {
   async listSharedQueueEvents(shareId: string, limit = 100) {
     return this.sharedQueueEvents
       .filter((e) => e.shareId === shareId)
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt)) // stable: preserves insertion order for same-millisecond events
       .slice(-Math.min(Math.max(limit, 1), 500))
       .map((e) => JSON.parse(JSON.stringify(e)));
   }
