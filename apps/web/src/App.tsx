@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PRESETS as SHARED_PRESETS } from "@biaslens/shared";
 import {
+  BEATS,
   DENSITY_MODES,
   GROUP_BY_MODES,
   PRESETS,
   SLIDER_FACTORS,
   TEXT_SIZE_LABELS,
   buildFeedQuery,
+  findBeat,
   isTextSize,
   textSizeStep,
   chronologicalSort,
@@ -20,6 +22,7 @@ import {
   slidersToWeights,
   type FeedItem,
   type FeedResponse,
+  type BeatBundle,
   type GroupByMode,
   type HealthResponse,
   type RiverDensity,
@@ -69,6 +72,9 @@ export default function App() {
   const [minMeme, setMinMeme] = useState(0);
   const [hideRisky, setHideRisky] = useState(false);
   const [sliders, setSliders] = useState<Record<string, number> | null>(null);
+  const [sort, setSort] = useState<string>(() => readStored("biaslens_sort") ?? "");
+  const [beatId, setBeatId] = useState<string | null>(null);
+  const activeBeat = findBeat(beatId);
 
   const [feed, setFeed] = useState<FeedResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -229,8 +235,8 @@ export default function App() {
   const customWeights = sliders ? slidersToWeights(presetWeights, sliders) : null;
 
   const query = useMemo(
-    () => buildFeedQuery({ preset, q, topic: topic || undefined, sourceId: sourceId || undefined, minMeme, hideRisky, weights: customWeights }),
-    [preset, q, topic, sourceId, minMeme, hideRisky, customWeights],
+    () => buildFeedQuery({ preset, q, topic: topic || undefined, sourceId: sourceId || undefined, minMeme, hideRisky, weights: customWeights, sort: sort || undefined }),
+    [preset, q, topic, sourceId, minMeme, hideRisky, customWeights, sort],
   );
 
   useEffect(() => {
@@ -315,6 +321,10 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    store("biaslens_sort", sort);
+  }, [sort]);
+
   const clearFilters = useCallback(() => {
     setQInput("");
     setQ("");
@@ -323,7 +333,25 @@ export default function App() {
     setMinMeme(0);
     setHideRisky(false);
     setSliders(null);
+    setSort("");
+    setBeatId(null);
   }, []);
+
+  const markCustom = () => {
+    if (beatId) setBeatId(null);
+  };
+
+  const applyBeat = (beat: BeatBundle) => {
+    setBeatId(beat.id);
+    setPreset(beat.preset);
+    setTopic(beat.topic ?? "");
+    setSourceId(beat.sourceId ?? "");
+    setQInput(beat.q ?? "");
+    setQ(beat.q ?? "");
+    setMinMeme(beat.minMeme ?? 0);
+    setHideRisky(Boolean(beat.hideRisky));
+    setSliders(null);
+  };
 
   const hasFilters = Boolean(q || topic || sourceId || minMeme > 0 || hideRisky || sliders);
   const stale = Boolean(health?.freshness.stale) || healthError;
@@ -508,9 +536,15 @@ export default function App() {
         ) : view === "saved" ? (
           <SavedLibrary
             savedIds={savedIds}
+            searchHistory={searchHistory}
+            hiddenSources={hiddenSources}
             onRemove={removeSavedId}
             onClear={() => setSavedIds([])}
-            onImport={(ids) => setSavedIds((prev) => [...new Set([...prev, ...ids])])}
+            onImportBundle={(next) => {
+              setSavedIds(next.savedIds);
+              setSearchHistory(next.searchHistory);
+              setHiddenSources(next.hiddenSources);
+            }}
             onBack={() => setView("river")}
           />
         ) : (
@@ -524,17 +558,44 @@ export default function App() {
               />
             )}
             <section className="controls" aria-label="Feed controls">
+              <div className="beat-row" role="group" aria-label="Beat presets">
+                <span className="density-row__label">Beats:</span>
+                {BEATS.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    className={`beat-btn ${beatId === b.id ? "is-active" : ""}`}
+                    aria-pressed={beatId === b.id}
+                    title={b.description}
+                    onClick={() => applyBeat(b)}
+                  >
+                    {b.label}
+                  </button>
+                ))}
+                <span className={`beat-status ${activeBeat ? "" : "beat-status--custom"}`} aria-live="polite">
+                  {activeBeat ? `Beat: ${activeBeat.label}` : "Custom"}
+                </span>
+              </div>
               <form
                 className="filter-bar"
                 onSubmit={(e) => {
                   e.preventDefault();
                   setQ(qInput);
                   rememberSearch(qInput);
+                  markCustom();
                 }}
               >
                 <label className="field field--grow">
                   <span>Search headlines</span>
-                  <input type="search" value={qInput} onChange={(e) => setQInput(e.target.value)} placeholder="e.g. cat, source:bbc-news, spectrum:left" />
+                  <input
+                    type="search"
+                    value={qInput}
+                    onChange={(e) => {
+                      setQInput(e.target.value);
+                      markCustom();
+                    }}
+                    placeholder="e.g. cat, source:bbc-news, spectrum:left"
+                  />
                 </label>
                 <label className="field">
                   <span>Ranking preset</span>
@@ -543,6 +604,7 @@ export default function App() {
                     onChange={(e) => {
                       setPreset(e.target.value);
                       setSliders(null);
+                      markCustom();
                     }}
                   >
                     {PRESETS.map((p) => (
@@ -550,6 +612,15 @@ export default function App() {
                         {p.label}
                       </option>
                     ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span>Sort results</span>
+                  <select value={sort} onChange={(e) => setSort(e.target.value)} title="Search result ordering">
+                    <option value="">Default (preset ranking)</option>
+                    <option value="relevance">Relevance</option>
+                    <option value="recency">Recency</option>
+                    <option value="spread">Spectrum spread</option>
                   </select>
                 </label>
                 <label className="field">
@@ -564,7 +635,13 @@ export default function App() {
                 </label>
                 <label className="field">
                   <span>Topic</span>
-                  <select value={topic} onChange={(e) => setTopic(e.target.value)}>
+                  <select
+                    value={topic}
+                    onChange={(e) => {
+                      setTopic(e.target.value);
+                      markCustom();
+                    }}
+                  >
                     <option value="">All topics</option>
                     {TOPICS.map((t) => (
                       <option value={t} key={t}>
@@ -575,8 +652,15 @@ export default function App() {
                 </label>
                 <label className="field">
                   <span>Source</span>
-                  <select value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
+                  <select
+                    value={sourceId}
+                    onChange={(e) => {
+                      setSourceId(e.target.value);
+                      markCustom();
+                    }}
+                  >
                     <option value="">All sources</option>
+                    {sourceId.includes(",") && <option value={sourceId}>Beat: multiple outlets ({sourceId.split(",").length})</option>}
                     {sources.map((s) => (
                       <option value={s.id} key={s.id}>
                         {s.name}
@@ -586,10 +670,27 @@ export default function App() {
                 </label>
                 <label className="field">
                   <span>Min meme potential: {minMeme}</span>
-                  <input type="range" min={0} max={100} step={5} value={minMeme} onChange={(e) => setMinMeme(Number(e.target.value))} />
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={minMeme}
+                    onChange={(e) => {
+                      setMinMeme(Number(e.target.value));
+                      markCustom();
+                    }}
+                  />
                 </label>
                 <label className="checkbox">
-                  <input type="checkbox" checked={hideRisky} onChange={(e) => setHideRisky(e.target.checked)} />
+                  <input
+                    type="checkbox"
+                    checked={hideRisky}
+                    onChange={(e) => {
+                      setHideRisky(e.target.checked);
+                      markCustom();
+                    }}
+                  />
                   <span>Hide review-risk stories (risk ≥ 60)</span>
                 </label>
                 <label className="checkbox">
@@ -627,6 +728,7 @@ export default function App() {
                         setQInput(term);
                         setQ(term);
                         rememberSearch(term);
+                        markCustom();
                       }}
                     >
                       {term}
@@ -691,13 +793,24 @@ export default function App() {
                         max={100}
                         step={5}
                         value={sliderState[f.id] ?? 0}
-                        onChange={(e) => setSliders({ ...sliderState, [f.id]: Number(e.target.value) })}
+                        onChange={(e) => {
+                          setSliders({ ...sliderState, [f.id]: Number(e.target.value) });
+                          markCustom();
+                        }}
                       />
                     </label>
                   ))}
                 </div>
                 <p className="panel__note">Sliders override the preset factors and are normalised; safe presets keep a minimum risk weight. Custom weights are non-personalised and shown in every explanation.</p>
-                <button type="button" className="btn btn--ghost" onClick={() => setSliders(null)} disabled={!sliders}>
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  onClick={() => {
+                    setSliders(null);
+                    markCustom();
+                  }}
+                  disabled={!sliders}
+                >
                   Reset to preset weights
                 </button>
               </details>
@@ -839,6 +952,7 @@ export default function App() {
                                   setQInput(word);
                                   setQ(word);
                                   rememberSearch(word);
+                                  markCustom();
                                 }
                               }}
                             >

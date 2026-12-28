@@ -349,6 +349,69 @@ select {
   flex-wrap: wrap;
   gap: 0.4rem;
 }
+.search-hit {
+  background: var(--accent-soft);
+  color: var(--ink);
+  padding: 0 0.12em;
+  border-radius: 3px;
+}
+.card__match {
+  margin: 0.25rem 0 0.35rem;
+  font-size: 0.75rem;
+  font-family: var(--font-mono);
+  color: var(--ink-soft);
+}
+.beat-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+.beat-btn {
+  border: 1px solid var(--line-strong);
+  background: var(--paper-raised);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 0.35rem 0.8rem;
+  min-height: 2.25rem;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.beat-btn:hover {
+  border-color: var(--accent);
+}
+.beat-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.beat-status {
+  margin-left: 0.35rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--accent);
+}
+.beat-status--custom {
+  color: var(--ink-soft);
+}
+.portable-preview {
+  border: 1px solid var(--accent);
+  background: var(--paper);
+  border-radius: var(--radius-sm);
+  padding: 0.75rem 0.9rem;
+  margin: 0.75rem 0;
+}
+.portable-preview h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1rem;
+}
+.portable-preview ul {
+  margin: 0.25rem 0 0.5rem;
+  padding-left: 1.2rem;
+  font-size: 0.88rem;
+}
 .history-row {
   display: flex;
   flex-wrap: wrap;

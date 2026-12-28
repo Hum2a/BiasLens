@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TEXT_SIZE_LABELS, biasPlainLabel, biasSpectrumAria, biasToPercent, buildFeedQuery, chronologicalSort, confidenceLabel, diffFeedItems, diversityWarning, formatNumber, formatRelativeTime, groupFeedItems, isTextSize, lifecycleLabel, localeDirection, maskOutletName, nextFocusIndex, riskTier, slidersToWeights, textSizeStep, type FeedItem } from "./lib";
+import { BEATS, TEXT_SIZE_LABELS, applyPortableImport, biasPlainLabel, biasSpectrumAria, biasToPercent, buildFeedQuery, buildPortableBundle, chronologicalSort, confidenceLabel, diffFeedItems, diversityWarning, findBeat, formatNumber, formatRelativeTime, groupFeedItems, highlightParts, isTextSize, lifecycleLabel, localeDirection, maskOutletName, nextFocusIndex, previewPortableImport, riskTier, slidersToWeights, textSizeStep, type FeedItem } from "./lib";
 
 describe("reader UI helpers", () => {
   it("maps signed bias to spectrum percent", () => {
@@ -125,6 +125,56 @@ describe("reader UI helpers", () => {
     expect(diversityWarning([items[0], items[3], make("e", "BBC News", "weird", "2026-12-28T10:00:00Z")])?.topSource).toBe("BBC News");
     expect(diversityWarning([items[0], items[1], items[2]])).toBe(null);
     expect(diversityWarning(items.slice(0, 2))).toBe(null); // too few items to judge
+  });
+
+  it("highlights query terms for match explanations (PRJ-5986)", () => {
+    expect(highlightParts("Cat mayor vetoes fish tax", ["cat", "tax"])).toEqual([
+      { text: "Cat", hit: true },
+      { text: " mayor vetoes fish ", hit: false },
+      { text: "tax", hit: true },
+    ]);
+    expect(highlightParts("No match here", [])).toEqual([{ text: "No match here", hit: false }]);
+    expect(highlightParts("BBC budget & BBC council", ["bbc", "budget"]).filter((p) => p.hit).map((p) => p.text)).toEqual(["BBC", "budget", "BBC"]);
+    expect(highlightParts("Regex chars a.b", ["a.b"])).toEqual([{ text: "Regex chars ", hit: false }, { text: "a.b", hit: true }]);
+    expect(buildFeedQuery({ preset: "balanced", q: "cat", sort: "spread", sourceId: "bbc-news,the-independent" })).toContain("sort=spread");
+    expect(buildFeedQuery({ preset: "balanced", sourceId: "bbc-news,the-independent" })).toContain("sourceId=bbc-news%2Cthe-independent");
+  });
+
+  it("defines beat bundles and edits are detectable (PRJ-5988)", () => {
+    expect(BEATS.map((b) => b.id)).toEqual(["politics", "tech", "sport", "local", "weird"]);
+    const local = findBeat("local")!;
+    expect(local.preset).toBe("deep-dive");
+    expect(local.sourceId!.split(",")).toEqual(["bbc-news", "the-independent", "evening-standard", "metro"]);
+    expect(findBeat("weird")!.topic).toBe("weird");
+    expect(findBeat("weird")!.preset).toBe("meme-hunt");
+    expect(findBeat("nope")).toBeUndefined();
+  });
+
+  it("exports and previews portable bundles with duplicate handling (PRJ-5998)", () => {
+    const current = { savedIds: ["cl_a", "cl_b"], searchHistory: ["cat"], hiddenSources: ["The Sun"] };
+    const bundle = buildPortableBundle({ savedIds: ["cl_a", "cl_b", "cl_c"], searchHistory: ["cat", "budget"], hiddenSources: ["The Sun", "Metro"] }, new Date("2026-12-28T12:00:00Z"));
+    expect(bundle.version).toBe(2);
+    expect(bundle.savedClusterIds).toEqual(["cl_a", "cl_b", "cl_c"]);
+    const preview = previewPortableImport(bundle, current);
+    expect(preview.newSavedIds).toEqual(["cl_c"]);
+    expect(preview.duplicateSavedIds).toEqual(["cl_a", "cl_b"]);
+    expect(preview.newSearchHistory).toEqual(["budget"]);
+    expect(preview.duplicateSearchHistory).toEqual(["cat"]);
+    expect(preview.newHiddenSources).toEqual(["Metro"]);
+    expect(preview.duplicateHiddenSources).toEqual(["The Sun"]);
+    const merged = applyPortableImport(preview, current);
+    expect(merged.savedIds).toEqual(["cl_a", "cl_b", "cl_c"]);
+    expect(merged.searchHistory).toEqual(["budget", "cat"]);
+    expect(merged.hiddenSources).toEqual(["The Sun", "Metro"]);
+    // legacy array + invalid entries
+    const legacy = previewPortableImport(["cl_a", "cl_d", 42, ""], current);
+    expect(legacy.newSavedIds).toEqual(["cl_d"]);
+    expect(legacy.duplicateSavedIds).toEqual(["cl_a"]);
+    expect(legacy.invalidCount).toBe(2);
+    // round-trip export -> import preserves everything
+    const empty = { savedIds: [] as string[], searchHistory: [] as string[], hiddenSources: [] as string[] };
+    const round = previewPortableImport(JSON.parse(JSON.stringify(bundle)), empty);
+    expect(applyPortableImport(round, empty)).toEqual({ savedIds: ["cl_a", "cl_b", "cl_c"], searchHistory: ["cat", "budget"], hiddenSources: ["The Sun", "Metro"] });
   });
 
   it("normalises custom slider weights", () => {

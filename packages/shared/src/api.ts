@@ -5,7 +5,7 @@ export const SearchQuerySchema = z.object({
   q: z.string().max(200).optional(),
   preset: z.enum(PRESET_NAMES).optional(),
   topic: z.string().max(40).optional(),
-  sourceId: z.string().max(80).optional(),
+  sourceId: z.string().max(400).optional(),
   since: z.string().optional(),
   until: z.string().optional(),
   minBias: z.coerce.number().min(-100).max(100).optional(),
@@ -16,6 +16,7 @@ export const SearchQuerySchema = z.object({
   mode: z.enum(["compact", "full"]).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
   cursor: z.string().optional(),
+  sort: z.enum(["relevance", "recency", "spread"]).optional(),
 });
 export type SearchQuery = z.infer<typeof SearchQuerySchema>;
 
