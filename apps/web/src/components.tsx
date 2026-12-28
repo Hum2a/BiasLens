@@ -436,6 +436,99 @@ export function Onboarding({ onDismiss }: { onDismiss: () => void }) {
   );
 }
 
+export function SourceHealth({ onBack }: { onBack: () => void }) {
+  const [data, setData] = useState<any>(null);
+  const [pipeline, setPipeline] = useState<any>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    setError(null);
+    Promise.all([
+      fetch("/api/v1/sources/health").then(async (r) => {
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.detail ?? `HTTP ${r.status}`);
+        return j;
+      }),
+      fetch("/api/v1/health/pipeline").then(async (r) => (r.ok ? r.json() : null)).catch(() => null),
+    ])
+      .then(([s, p]) => {
+        if (cancelled) return;
+        setData(s);
+        setPipeline(p);
+      })
+      .catch((e) => {
+        if (!cancelled) setError((e as Error).message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tick]);
+
+  const feeds: any[] = data?.feeds ?? [];
+  return (
+    <section className="panel" aria-labelledby="source-health-title">
+      <div className="panel__head">
+        <div>
+          <p className="eyebrow">Operator view · source &amp; pipeline health</p>
+          <h2 id="source-health-title">Source health dashboard</h2>
+        </div>
+        <div className="card__actions">
+          <button type="button" className="btn btn--ghost" onClick={() => setTick((t) => t + 1)}>
+            Refresh
+          </button>
+          <button type="button" className="btn btn--ghost" onClick={onBack}>
+            Back to river
+          </button>
+        </div>
+      </div>
+      {error && (
+        <div className="state state--error" role="alert">
+          Could not load source health: {error}
+        </div>
+      )}
+      {!data && !error && <div className="skeleton skeleton--line" />}
+      {data && (
+        <>
+          <p className="panel__meta">
+            Generated {formatClock(data.generatedAt)} · enabled {data.counts.enabled}/{data.counts.total} · ok {data.counts.ok} · degraded {data.counts.degraded} · down {data.counts.down} · stale{" "}
+            {data.counts.stale} · pending {data.counts.pending}
+          </p>
+          <div className="health-grid">
+            {feeds.map((f) => (
+              <div className={`health-card health-card--${f.status}`} key={f.feedId}>
+                <div className="health-card__top">
+                  <strong>{f.sourceName}</strong>
+                  <span className={`badge health-badge--${f.status}`}>{f.status}</span>
+                </div>
+                <div className="health-card__meta">{f.feedId} · {f.kind} · every {f.cadenceMinutes}m · priority {f.priority}</div>
+                <div className="health-card__meta">
+                  Last success: {f.lastSuccessAt ? formatRelativeTime(f.lastSuccessAt) : "never"}
+                  {f.lagMinutes !== null ? ` (${f.lagMinutes} min lag)` : ""} · Items: {f.lastItems ?? "—"}
+                </div>
+                <div className="health-card__meta">
+                  Failures: {f.consecutiveFailures}
+                  {f.lastErrorAt ? ` · last error ${formatRelativeTime(f.lastErrorAt)} (${f.lastErrorClass ?? "error"})` : ""}
+                </div>
+                <div className="health-card__meta">
+                  Licence: {f.licenceStatus}
+                  {f.paywall ? " · paywall" : ""} · {f.enabled ? `next due ${formatClock(f.nextDueAt)}` : "disabled"}
+                </div>
+              </div>
+            ))}
+          </div>
+          {pipeline && (
+            <p className="panel__note">
+              Pipeline: {pipeline.mode} · runs recorded {pipeline.counts?.runs ?? 0} · last run {pipeline.lastRunAt ? formatClock(pipeline.lastRunAt) : "none"}
+              {pipeline.lastRun ? ` (${pipeline.lastRun.feedsOk} ok, ${pipeline.lastRun.feedsError} error, ${pipeline.lastRun.rawItems} raw → ${pipeline.lastRun.clusters} clusters)` : ""}. Queue: {pipeline.queue?.note}
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 export function Methodology({ onBack }: { onBack: () => void }) {
   return (
     <section className="panel methodology" aria-labelledby="methodology-title">

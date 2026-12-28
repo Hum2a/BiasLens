@@ -121,6 +121,8 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/llms.txt", (c) => c.text(quickstartText(new URL(c.req.url).origin), 200, { "Content-Type": "text/markdown; charset=utf-8" }));
   app.get("/api/v1/quickstart", (c) => c.text(quickstartText(new URL(c.req.url).origin), 200, { "Content-Type": "text/markdown; charset=utf-8" }));
   app.get("/api/v1/sources", async (c) => c.json(await service.listSources()));
+  app.get("/api/v1/sources/health", async (c) => c.json(await service.sourceHealth()));
+  app.get("/api/v1/health/pipeline", async (c) => c.json(await service.pipelineHealth()));
 
   const legalContact = env.LEGAL_CONTACT ?? "biaslens@humza.website";
   const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] as string);
