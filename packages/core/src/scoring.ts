@@ -14,7 +14,6 @@ import {
   MEMEABILITY_RISK_DEMOTION,
   SENSATIONALISM_CUES,
   TOPIC_HALF_LIVES_HOURS,
-  TOPIC_TAXONOMY,
   biasSeedFor,
   findPersonalNames,
   type Cue,
@@ -24,6 +23,7 @@ import {
 } from "@biaslens/shared";
 import { clamp, round2, sha256Hex } from "./hash";
 import { computeEmotions } from "./emotions";
+import { classifyTopics } from "./topics";
 
 export interface ScoreInput {
   title: string;
@@ -72,18 +72,7 @@ function matchCues(input: { title: string; excerpt?: string | null }, cues: Cue[
   return hits;
 }
 
-export function classifyTopics(text: string, max = 2): string[] {
-  const hay = text.toLowerCase();
-  const scores: [string, number][] = [];
-  for (const [topic, terms] of Object.entries(TOPIC_TAXONOMY)) {
-    let s = 0;
-    for (const term of terms) if (matchesCue(hay, term)) s += 1;
-    if (s > 0) scores.push([topic, s]);
-  }
-  scores.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  const out = scores.slice(0, max).map(([t]) => t);
-  return out.length ? out : ["general"];
-}
+export { classifyTopics } from "./topics";
 
 export interface DerivedCueScores {
   absurdity: number;

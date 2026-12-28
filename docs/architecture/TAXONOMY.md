@@ -1,0 +1,36 @@
+# Topic taxonomy v1 (PRJ-5686)
+
+- **Version:** `taxonomy-v1` (`TOPIC_TAXONOMY_VERSION` in `packages/shared/src/taxonomy.ts`; classifier version `topics-v1`).
+- **Scope:** two-level taxonomy covering UK and international news in English: top-level label → subtopic labels → anchor terms. Definitions/examples live in `TOPIC_DEFINITIONS`, subtopics in `TOPIC_SUBTOPICS`, per-label thresholds in `TOPIC_LABEL_THRESHOLDS` / `TOPIC_MIN_HITS`.
+- **Stability:** top-level labels are stable API/UI strings; additive subtopic terms do not bump the version, but adding/removing/renaming a top-level label or changing its threshold **requires a version bump** (`taxonomy-v2`), a migration note in `docs/api/VERSIONING.md`, and a backfill plan.
+
+## Top-level labels (definitions + examples)
+
+| Label | Name | Definition | Example headlines | Subtopics |
+| --- | --- | --- | --- | --- |
+| `politics` | Politics & government | Elections, parties, parliaments/assemblies, ministers, legislation, budgets/tax policy and public administration. | "MPs debate the finance bill in the Commons"; "Council election results announced overnight"; "Minister unveils new housing policy" | `elections`, `parliament`, `local_government`, `devolved` |
+| `world` | World & international | International affairs, conflicts, diplomacy, borders, migration and global institutions. | "Ceasefire talks resume at the UN"; "Leaders meet for G7 summit"; "Border crossing reopens after talks" | `europe`, `americas`, `asia_pacific`, `africa`, `middle_east` |
+| `business` | Economy & business | Markets, inflation, companies, jobs, trade, personal finance and economic policy (economy is a subtopic). | "Bank of England holds interest rates"; "Retailer reports higher profits"; "Inflation falls to three-year low" | `economy`, `markets`, `jobs`, `cost_of_living`, `trade` |
+| `tech` | Technology | AI, software, devices, cybersecurity, social platforms and startups. | "AI chatbot update rolls out"; "Cyber attack hits council systems"; "New smartphone launch" | `ai`, `cybersecurity`, `consumer_tech`, `platforms` |
+| `science` | Science & environment | Research, space, climate, discovery and scientific studies. | "Study finds microplastics in rivers"; "Space agency launches climate satellite"; "Researchers map ancient fossil" | `climate`, `space`, `research`, `health_science` |
+| `health` | Health | NHS, hospitals, public health, vaccines, medicines, mental health and patients. | "NHS waiting lists fall for second month"; "Hospital opens new cancer unit"; "Vaccine trial expands" | `nhs`, `public_health`, `research`, `mental_health` |
+| `sport` | Sport | Football, cricket, rugby, tennis, motorsport, Olympics and results/transfers. | "Premier League title race tightens"; "England win Test match at Lord's"; "Olympic medal hopes rise" | `football`, `cricket`, `rugby`, `tennis`, `motorsport`, `olympics` |
+| `culture` | Culture & entertainment | Film/TV, music, gaming, books, arts, celebrity and media. | "Film festival announces lineup"; "Band announces reunion tour"; "Gaming studio delays release" | `film_tv`, `music`, `gaming`, `books_arts`, `celebrity` |
+| `weird` | Weird & offbeat | Quirky, unusual, animal or accidental stories. | "Village elects cat as mayor"; "Giant pumpkin wins record"; "Escaped goat joins commuters" | `animals`, `records`, `mishaps` |
+| `general` | General | Fallback when no top-level label meets its threshold (confidence 0.3). | — | `general` |
+
+## Classification behaviour (multi-label, PRJ-5687)
+
+- Score per label = top-level term hits + 0.5 × subtopic term hits; a label is emitted when top-level hits ≥ `TOPIC_MIN_HITS[label]` and score ≥ `TOPIC_LABEL_THRESHOLDS[label]` (default 1).
+- Confidence = `round2(min(0.95, 0.40 + 0.15×topHits + 0.10×subHits + 0.05 if >2 hits))`, floored at 0.30 for `general`.
+- Up to 3 labels per story (`topics` keeps the top 2 for backwards compatibility; `topicLabels` carries the full scored labels + matched terms + subtopics). Clusters aggregate member labels into `topics` (union) and `topicCounts [{ topic, count }]` (distinct members per label, sorted by count then label).
+- Provenance: `topicLabels.version = "topics-v1"`, `taxonomyVersion = "taxonomy-v1"`. Deterministic and idempotent — safe to re-run/backfill offline (`classifyTopicsDetailed`).
+- On failure/unknown text the classifier falls back to `general` (score 0, confidence 0.3) rather than blocking ingestion or ranking.
+- Accuracy gate: `fixtures/evals/topic-eval.json` labelled multi-label fixture; per-label F1 floor ≥ 0.75 enforced in tests.
+
+## Versioning and migration / backfill rules
+
+1. **Additive changes** (new subtopic, new anchor term, threshold tweak): allowed within `taxonomy-v1`; update `docs/legal/CALIBRATION_DATASET_CARD.md` thresholds if the labelled gate moves; re-run tests.
+2. **Breaking changes** (add/remove/rename top-level label, change meaning, threshold bump affecting labels): bump `TOPIC_TAXONOMY_VERSION` and `TOPIC_CLASSIFIER_VERSION`, keep a mapping table old→new in this doc, add a migration note in `docs/api/VERSIONING.md`, and announce in `CHANGELOG.md`.
+3. **Backfill plan:** classification is deterministic over stored headline+excerpt metadata, so a backfill job can recompute `topics` / `topicLabels` for all `articles` rows without refetching feeds; write new `topic_labels_json` (`migration 0012`), bump cluster `topicCounts` in the same pass (or via next ingestion cycle), and keep old labels until the backfill completes. Rollback = rerun previous classifier version (labels are derived data, never destructive).
+4. **Exposure:** story dossier (`?mode=full` for full labels), feed items (`topicLabels`, `topicCounts`), MemeBrief (`topicLabels`, `topicCounts`, compact mode trims to top 2 labels), and cluster dossier full mode.

@@ -21,7 +21,7 @@ score = clamp(round(100 * 0.5 ^ (h / H)), 0, 100)
 | --- | --- | --- | --- |
 | `breaking` | 6h | 24h | 3h |
 | `politics` / `world` / `business` / `sport` | 12h | 24h | 6h |
-| `tech` / `technology` / `science` / `culture` / `entertainment` / `weird` / `default` | 18h | 27h | 9h |
+| `tech` / `technology` / `science` / `health` / `culture` / `entertainment` / `weird` / `default` | 18h | 27h | 9h |
 | `evergreen` | 48h | 72h | 24h |
 
 Half-lives are defined in `packages/shared/src/rubrics.ts` (`TOPIC_HALF_LIVES_HOURS`) and implemented in `packages/core/src/scoring.ts` (`computeFreshnessBreakdown`, version `freshness-v1`). Tests simulate 72h timelines to confirm half-life behaviour (event halves at `H_event`, article decays slower, meme angle decays faster, resurfacing resets meme freshness).

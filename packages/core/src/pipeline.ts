@@ -10,12 +10,14 @@ import {
 import { canonicalizeUrl } from "./url";
 import { buildDedupeKeys, computeContentHash, dedupeStories, type DedupeGroup, type DedupeOptions } from "./dedupe";
 import { simhash64 } from "./text";
-import { classifyTopics } from "./scoring";
 import { clusterStories, type ClusterOptions } from "./cluster";
 import { idFromHash } from "./hash";
 import { detectLanguage } from "./language";
 import { geoTagFor } from "./geo";
 import { computeUkRelevance } from "./ukRelevance";
+import { classifyTopicsDetailed } from "./topics";
+import { extractNamedEntities } from "./ner";
+import { computeSentimentDivergence } from "./sentiment";
 
 export interface PipelineItem {
   item: FeedItem;
@@ -79,7 +81,12 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
     republicationReason,
     clockSkewSuspected,
   };
-  const topics = classifyTopics(`${title} ${excerpt ?? ""}`);
+  // Multi-label topics with confidence/evidence (PRJ-5687); legacy topics = top 2 labels.
+  const topicClass = classifyTopicsDetailed(`${title} ${excerpt ?? ""}`, { max: 3 });
+  const topics = topicClass.labels.slice(0, 2).map((l) => l.topic);
+  // Named entities with spans/types/confidence (PRJ-5688) and headline/body sentiment divergence (PRJ-5680).
+  const ner = extractNamedEntities(title, excerpt);
+  const sentiment = computeSentimentDivergence(title, excerpt);
   // Publisher country vs story location (PRJ-5596); UK relevance with evidence (PRJ-5795).
   const geo = geoTagFor({ title, excerpt, publisher, feed });
   const ukRelevance = computeUkRelevance(title, excerpt);
@@ -128,7 +135,9 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
     translation,
     ukRelevance,
     topics,
-    entities: [],
+    topicLabels: { version: topicClass.version, labels: topicClass.labels },
+    sentiment,
+    entities: ner.entities,
     rights: {
       licenceStatus: feed.licenceStatus,
       excerptLimit: limit,

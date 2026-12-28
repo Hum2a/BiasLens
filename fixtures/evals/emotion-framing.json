@@ -1,0 +1,62 @@
+{
+  "version": "emotion-framing-eval-v1",
+  "note": "Event vs framing charge calibration cases: framing=true when framing charge >= 30, event=true when event charge >= 20.",
+  "cases": [
+    {
+      "id": "ef1",
+      "title": "Shocking moment as furious crowd erupts in outrage",
+      "excerpt": "Watch what really happened next.",
+      "framing": true,
+      "event": false
+    },
+    {
+      "id": "ef2",
+      "title": "You won't believe the real reason behind this secret row",
+      "excerpt": "Nobody expected the truth about the betrayal and greed.",
+      "framing": true,
+      "event": false
+    },
+    {
+      "id": "ef3",
+      "title": "Disgraceful coward betrayed innocent victims, campaigners claim",
+      "excerpt": "Critics condemned the shameful greed.",
+      "framing": true,
+      "event": false
+    },
+    {
+      "id": "ef4",
+      "title": "Explosive report exposes total chaos and disaster",
+      "excerpt": "The full story is revealed inside.",
+      "framing": true,
+      "event": false
+    },
+    {
+      "id": "ef5",
+      "title": "Flood killed three as storm collapsed bridge",
+      "excerpt": "Rescue teams evacuated residents near the river.",
+      "framing": false,
+      "event": true
+    },
+    {
+      "id": "ef6",
+      "title": "Court ruling bans company after fraud investigation",
+      "excerpt": "Regulators said the firm was charged and banned.",
+      "framing": false,
+      "event": true
+    },
+    {
+      "id": "ef7",
+      "title": "Earthquake injured residents as hospital evacuates patients",
+      "excerpt": "Officials confirmed the earthquake struck early on Tuesday.",
+      "framing": false,
+      "event": true
+    },
+    {
+      "id": "ef8",
+      "title": "Minister resigns after election budget defeat",
+      "excerpt": "The minister said the budget vote was lost by three votes.",
+      "framing": false,
+      "event": true
+    }
+  ]
+}

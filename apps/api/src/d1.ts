@@ -68,6 +68,8 @@ function rowToStory(r: any): Story {
     ...(r.geo_json ? { geo: JSON.parse(r.geo_json) } : {}),
     ...(r.translation_json ? { translation: JSON.parse(r.translation_json) } : {}),
     ...(r.uk_relevance_json ? { ukRelevance: JSON.parse(r.uk_relevance_json) } : {}),
+    ...(r.topic_labels_json ? { topicLabels: JSON.parse(r.topic_labels_json) } : {}),
+    ...(r.sentiment_json ? { sentiment: JSON.parse(r.sentiment_json) } : {}),
   };
 }
 
@@ -234,9 +236,9 @@ export class D1Store implements Store {
     const now = s.fetchedAt;
     await this.db
       .prepare(
-        `INSERT INTO articles (id,source_id,feed_id,title,excerpt,url,canonical_url,guid,author,published_at,fetched_at,updated_at,language,topics_json,entities_json,rights_json,content_hash,simhash,cluster_id,duplicate_of,lifecycle,scores_json,explanation_json,created_at,updated_at_ts,first_seen_at,last_seen_at,language_confidence,language_low_confidence,language_method,provenance_json,geo_json,translation_json,uk_relevance_json)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-         ON CONFLICT(id) DO UPDATE SET title=excluded.title, excerpt=excluded.excerpt, cluster_id=excluded.cluster_id, duplicate_of=excluded.duplicate_of, lifecycle=excluded.lifecycle, scores_json=excluded.scores_json, explanation_json=excluded.explanation_json, updated_at_ts=excluded.updated_at_ts, last_seen_at=excluded.last_seen_at, language_confidence=excluded.language_confidence, language_low_confidence=excluded.language_low_confidence, language_method=excluded.language_method, provenance_json=excluded.provenance_json, geo_json=excluded.geo_json, translation_json=excluded.translation_json, uk_relevance_json=excluded.uk_relevance_json`,
+        `INSERT INTO articles (id,source_id,feed_id,title,excerpt,url,canonical_url,guid,author,published_at,fetched_at,updated_at,language,topics_json,entities_json,rights_json,content_hash,simhash,cluster_id,duplicate_of,lifecycle,scores_json,explanation_json,created_at,updated_at_ts,first_seen_at,last_seen_at,language_confidence,language_low_confidence,language_method,provenance_json,geo_json,translation_json,uk_relevance_json,topic_labels_json,sentiment_json)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(id) DO UPDATE SET title=excluded.title, excerpt=excluded.excerpt, cluster_id=excluded.cluster_id, duplicate_of=excluded.duplicate_of, lifecycle=excluded.lifecycle, scores_json=excluded.scores_json, explanation_json=excluded.explanation_json, updated_at_ts=excluded.updated_at_ts, last_seen_at=excluded.last_seen_at, language_confidence=excluded.language_confidence, language_low_confidence=excluded.language_low_confidence, language_method=excluded.language_method, provenance_json=excluded.provenance_json, geo_json=excluded.geo_json, translation_json=excluded.translation_json, uk_relevance_json=excluded.uk_relevance_json, entities_json=excluded.entities_json, topic_labels_json=excluded.topic_labels_json, sentiment_json=excluded.sentiment_json`,
       )
       .bind(
         s.id, s.sourceId, s.feedId, s.title, s.excerpt ?? null, s.url, s.canonicalUrl, s.guid ?? null, s.author ?? null, s.publishedAt ?? null, s.fetchedAt, s.updatedAt ?? null,
@@ -244,6 +246,7 @@ export class D1Store implements Store {
         s.lifecycle, s.scores ? JSON.stringify(s.scores) : null, s.explanation ? JSON.stringify(s.explanation) : null, now, now,
         s.firstSeenAt ?? now, s.lastSeenAt ?? now, s.languageConfidence ?? null, s.languageLowConfidence === undefined ? null : s.languageLowConfidence ? 1 : 0, s.languageMethod ?? null, s.provenance ? JSON.stringify(s.provenance) : null,
         s.geo ? JSON.stringify(s.geo) : null, s.translation ? JSON.stringify(s.translation) : null, s.ukRelevance ? JSON.stringify(s.ukRelevance) : null,
+        s.topicLabels ? JSON.stringify(s.topicLabels) : null, s.sentiment ? JSON.stringify(s.sentiment) : null,
       )
       .run();
   }
@@ -273,9 +276,9 @@ export class D1Store implements Store {
     }
     await this.db
       .prepare(
-        `INSERT INTO story_clusters (id,representative_headline,representative_article_id,source_ids_json,first_seen_at,last_seen_at,topics_json,bias_json,scores_json,lifecycle,confidence,summary,created_at,updated_at,status_since,status_signals_json,summary_as_of,summary_version,summary_material_hash,summary_stale,summary_stale_since,keyphrases_json)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-         ON CONFLICT(id) DO UPDATE SET representative_headline=excluded.representative_headline, representative_article_id=excluded.representative_article_id, source_ids_json=excluded.source_ids_json, last_seen_at=excluded.last_seen_at, topics_json=excluded.topics_json, bias_json=excluded.bias_json, scores_json=excluded.scores_json, lifecycle=excluded.lifecycle, confidence=excluded.confidence, summary=excluded.summary, updated_at=excluded.updated_at, status_since=excluded.status_since, status_signals_json=excluded.status_signals_json, summary_as_of=excluded.summary_as_of, summary_version=excluded.summary_version, summary_material_hash=excluded.summary_material_hash, summary_stale=excluded.summary_stale, summary_stale_since=excluded.summary_stale_since, keyphrases_json=excluded.keyphrases_json`,
+        `INSERT INTO story_clusters (id,representative_headline,representative_article_id,source_ids_json,first_seen_at,last_seen_at,topics_json,bias_json,scores_json,lifecycle,confidence,summary,created_at,updated_at,status_since,status_signals_json,summary_as_of,summary_version,summary_material_hash,summary_stale,summary_stale_since,keyphrases_json,topic_counts_json)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(id) DO UPDATE SET representative_headline=excluded.representative_headline, representative_article_id=excluded.representative_article_id, source_ids_json=excluded.source_ids_json, last_seen_at=excluded.last_seen_at, topics_json=excluded.topics_json, bias_json=excluded.bias_json, scores_json=excluded.scores_json, lifecycle=excluded.lifecycle, confidence=excluded.confidence, summary=excluded.summary, updated_at=excluded.updated_at, status_since=excluded.status_since, status_signals_json=excluded.status_signals_json, summary_as_of=excluded.summary_as_of, summary_version=excluded.summary_version, summary_material_hash=excluded.summary_material_hash, summary_stale=excluded.summary_stale, summary_stale_since=excluded.summary_stale_since, keyphrases_json=excluded.keyphrases_json, topic_counts_json=excluded.topic_counts_json`,
       )
       .bind(
         c.id, c.representativeHeadline, c.representativeArticleId, JSON.stringify(c.sourceIds), c.firstSeenAt, c.lastSeenAt, JSON.stringify(c.topics),
@@ -283,6 +286,7 @@ export class D1Store implements Store {
         c.statusSince ?? null, c.statusSignals ? JSON.stringify(c.statusSignals) : null,
         summaryAsOf, summaryVersion, summaryMaterialHash, summaryStale, summaryStaleSince,
         c.keyphrases ? JSON.stringify(c.keyphrases) : null,
+        c.topicCounts ? JSON.stringify(c.topicCounts) : null,
       )
       .run();
     for (const articleId of c.articleIds) {
@@ -336,6 +340,7 @@ export class D1Store implements Store {
       summaryStale: Boolean(r.summary_stale),
       ...(r.summary_stale_since ? { summaryStaleSince: r.summary_stale_since } : {}),
       ...(r.keyphrases_json ? { keyphrases: JSON.parse(r.keyphrases_json) } : {}),
+      ...(r.topic_counts_json ? { topicCounts: JSON.parse(r.topic_counts_json) } : {}),
     };
   }
 

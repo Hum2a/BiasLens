@@ -1,0 +1,75 @@
+{
+  "version": "ner-eval-v1",
+  "note": "Labelled headline/excerpt NER fixture with gold mention spans (field + exact substring); test derives start/end by locating the substring in the field text and computes mention-level precision/recall/F1.",
+  "samples": [
+    {
+      "id": "ner1",
+      "headline": "Prime Minister Keir Starmer meets NHS leaders in London",
+      "excerpt": "The BBC reports the talks covered hospital waiting lists.",
+      "gold": [
+        { "name": "Keir Starmer", "type": "person", "field": "headline", "text": "Keir Starmer" },
+        { "name": "NHS", "type": "org", "field": "headline", "text": "NHS" },
+        { "name": "London", "type": "place", "field": "headline", "text": "London" },
+        { "name": "BBC", "type": "org", "field": "excerpt", "text": "BBC" }
+      ]
+    },
+    {
+      "id": "ner2",
+      "headline": "Leeds City Council approves budget after Rachel Reeves warning",
+      "excerpt": "The Chancellor spoke to Manchester City Council about HMRC funding.",
+      "gold": [
+        { "name": "Leeds City Council", "type": "org", "field": "headline", "text": "Leeds City Council" },
+        { "name": "Rachel Reeves", "type": "person", "field": "headline", "text": "Rachel Reeves" },
+        { "name": "Manchester City Council", "type": "org", "field": "excerpt", "text": "Manchester City Council" },
+        { "name": "HMRC", "type": "org", "field": "excerpt", "text": "HMRC" }
+      ]
+    },
+    {
+      "id": "ner3",
+      "headline": "SNP and Plaid Cymru criticise Westminster budget in Edinburgh",
+      "excerpt": "The Scottish Government said Wales would also be affected.",
+      "gold": [
+        { "name": "SNP", "type": "org", "field": "headline", "text": "SNP" },
+        { "name": "Plaid Cymru", "type": "org", "field": "headline", "text": "Plaid Cymru" },
+        { "name": "Westminster", "type": "org", "field": "headline", "text": "Westminster" },
+        { "name": "Edinburgh", "type": "place", "field": "headline", "text": "Edinburgh" },
+        { "name": "Scottish Government", "type": "org", "field": "excerpt", "text": "Scottish Government" },
+        { "name": "Wales", "type": "place", "field": "excerpt", "text": "Wales" }
+      ]
+    },
+    {
+      "id": "ner4",
+      "headline": "Apple and Google face Ofcom probe over AI chatbots",
+      "excerpt": "The regulator said OpenAI and Microsoft must respond.",
+      "gold": [
+        { "name": "Apple", "type": "org", "field": "headline", "text": "Apple" },
+        { "name": "Google", "type": "org", "field": "headline", "text": "Google" },
+        { "name": "Ofcom", "type": "org", "field": "headline", "text": "Ofcom" },
+        { "name": "OpenAI", "type": "org", "field": "excerpt", "text": "OpenAI" },
+        { "name": "Microsoft", "type": "org", "field": "excerpt", "text": "Microsoft" }
+      ]
+    },
+    {
+      "id": "ner5",
+      "headline": "Stormont talks resume as DUP meets Sinn Fein in Belfast",
+      "excerpt": "The EU welcomed the move.",
+      "gold": [
+        { "name": "Stormont", "type": "org", "field": "headline", "text": "Stormont" },
+        { "name": "DUP", "type": "org", "field": "headline", "text": "DUP" },
+        { "name": "Sinn Fein", "type": "org", "field": "headline", "text": "Sinn Fein" },
+        { "name": "Belfast", "type": "place", "field": "headline", "text": "Belfast" },
+        { "name": "EU", "type": "org", "field": "excerpt", "text": "EU" }
+      ]
+    },
+    {
+      "id": "ner6",
+      "headline": "Manchester United and Liverpool prepare for Premier League derby",
+      "excerpt": "Both clubs will play at Old Trafford this weekend.",
+      "gold": [
+        { "name": "Manchester United", "type": "org", "field": "headline", "text": "Manchester United" },
+        { "name": "Liverpool", "type": "org", "field": "headline", "text": "Liverpool" },
+        { "name": "Premier League", "type": "org", "field": "headline", "text": "Premier League" }
+      ]
+    }
+  ]
+}

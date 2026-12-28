@@ -290,6 +290,10 @@ export function buildMemeBrief(opts: BriefOptions): BuiltBrief {
     translation: story.translation,
     ukRelevance: story.ukRelevance ?? computeUkRelevance(story.title, story.excerpt),
     keyphrases: cluster.keyphrases,
+    entities: story.entities,
+    topicLabels: story.topicLabels,
+    sentiment: story.sentiment,
+    topicCounts: cluster.topicCounts,
     suggestedFormats,
     risk: {
       level: riskLevel,

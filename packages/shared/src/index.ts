@@ -9,3 +9,4 @@ export * from "./slots";
 export * from "./corrections";
 export * from "./http";
 export * from "./spend";
+export * from "./taxonomy";

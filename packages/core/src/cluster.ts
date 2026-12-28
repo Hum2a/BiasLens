@@ -334,6 +334,16 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
       { max: 6, excludeTerms: [...distinctSourceIds, ...sourceNames, ...c.members.map((m) => m.feedId)] },
     );
     const topics = [...new Set(c.members.flatMap((m) => m.topics ?? []))];
+    const topicCountMap = new Map<string, number>();
+    for (const m of c.members) {
+      const labels = m.topicLabels?.labels?.length
+        ? m.topicLabels.labels.map((l) => l.topic)
+        : (m.topics ?? []);
+      for (const t of new Set(labels)) topicCountMap.set(t, (topicCountMap.get(t) ?? 0) + 1);
+    }
+    const topicCounts = [...topicCountMap.entries()]
+      .map(([topic, count]) => ({ topic, count }))
+      .sort((a, b) => b.count - a.count || a.topic.localeCompare(b.topic));
     const firstSeenAt = new Date(c.firstMs).toISOString();
     const lastSeenAt = new Date(c.lastMs).toISOString();
     const derived = deriveClusterStatus(c.firstMs, c.lastMs, now.getTime(), distinctSourceIds.length, c.members);
@@ -360,6 +370,7 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
       summaryStale: false,
       summaryStaleSince: null,
       keyphrases,
+      topicCounts,
     });
   }
 
