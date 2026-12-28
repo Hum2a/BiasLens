@@ -52,6 +52,11 @@ async function main() {
   const outDir = arg("out-dir");
   const onlyAgent = arg("agent");
 
+  if (!dryRun && !outDir) {
+    console.error("Refusing to rotate without --out-dir: plaintext keys must be written to chmod-600 files for vault handoff, never printed.");
+    process.exit(1);
+  }
+
   const specs = onlyAgent
     ? DEFAULT_AGENTS.filter((a) => a.agent === onlyAgent)
     : DEFAULT_AGENTS;
