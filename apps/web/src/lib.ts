@@ -1,4 +1,11 @@
 /** Pure helpers for the reader UI (unit-tested without a DOM). */
+import { PREVIOUS_RANKING_PROFILE } from "@biaslens/shared";
+
+/** Previous ranking profile weights for a preset (PRJ-5966 opt-out), or null when unchanged. */
+export function previousProfileWeights(preset: string): Record<string, number> | null {
+  const w = PREVIOUS_RANKING_PROFILE.weightsByPreset[preset as keyof typeof PREVIOUS_RANKING_PROFILE.weightsByPreset];
+  return w ? { ...w } : null;
+}
 
 export interface FeedItem {
   rank: number;

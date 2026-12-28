@@ -39,6 +39,7 @@ export interface Store {
   saveClaim(claim: Claim): Promise<void>;
   updateClaim(claim: Claim): Promise<void>;
   listClaimsByAgent(agent: string, includeInactive: boolean): Promise<Claim[]>;
+  listActiveClaims(): Promise<Claim[]>;
   expireClaims(nowIso: string): Promise<void>;
   countActiveClaimsByAgent(agent: string): Promise<number>;
 
@@ -142,6 +143,10 @@ export class MemoryStore implements Store {
       .filter((c) => c.agent === agent && (includeInactive || c.status === "active"))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map((c) => ({ ...c }));
+  }
+
+  async listActiveClaims() {
+    return [...this.claims.values()].filter((c) => c.status === "active").map((c) => ({ ...c }));
   }
 
   async expireClaims(nowIso: string) {

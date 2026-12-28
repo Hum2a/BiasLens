@@ -88,8 +88,47 @@ export class BiasLensService {
     return this.maps.sourceNameBySource[sourceId] ?? sourceId;
   }
 
-  private expire(nowIso: string) {
-    return this.store.expireClaims(nowIso);
+  private claimNudgeGraceMs(): number {
+    const v = Number(this.env.CLAIM_NUDGE_GRACE_MS);
+    if (Number.isFinite(v) && v >= 1000) return Math.min(v, 3600_000);
+    return 300_000;
+  }
+
+  /**
+   * Stale-claim rescue (PRJ-5875): mark a one-time nudge once an active claim passes 75% of its TTL,
+   * then expire it early after a grace window if the agent never heartbeated after the nudge.
+   */
+  private async sweepClaimRescue(nowMs: number): Promise<void> {
+    const nowIso = new Date(nowMs).toISOString();
+    const grace = this.claimNudgeGraceMs();
+    const active = await this.store.listActiveClaims();
+    for (const c of active) {
+      if (c.status !== "active") continue;
+      const exp = Date.parse(c.expiresAt);
+      if (!Number.isFinite(exp)) continue;
+      const created = Date.parse(c.createdAt);
+      const lastHb = c.lastHeartbeatAt ? Date.parse(c.lastHeartbeatAt) : NaN;
+      const start = Number.isFinite(lastHb) ? Math.max(created, lastHb) : created;
+      if (!Number.isFinite(start)) continue;
+      if (!c.nudgedAt) {
+        const t75 = start + 0.75 * Math.max(0, exp - start);
+        if (nowMs >= t75 && nowMs < exp) {
+          await this.store.updateClaim({ ...c, nudgedAt: nowIso });
+        }
+        continue;
+      }
+      const nudgedMs = Date.parse(c.nudgedAt);
+      if (!Number.isFinite(nudgedMs)) continue;
+      const responsive = Number.isFinite(lastHb) && lastHb >= nudgedMs;
+      if (!responsive && nowMs >= nudgedMs + grace && nowMs < exp) {
+        await this.store.updateClaim({ ...c, status: "expired", releasedAt: nowIso });
+      }
+    }
+  }
+
+  private async expire(nowIso: string) {
+    await this.store.expireClaims(nowIso);
+    await this.sweepClaimRescue(Date.parse(nowIso));
   }
 
   private async membersOf(cluster: StoryCluster): Promise<Story[]> {
@@ -700,17 +739,42 @@ export class BiasLensService {
     const fresh = (await this.store.getClaim(claimId)) ?? claim;
     if (fresh.status !== "active") throw new ApiError(409, "CLAIM_NOT_ACTIVE", `Claim is ${fresh.status}`);
     const ttl = Math.min(MAX_TTL_SECONDS, Math.max(60, raw.ttlSeconds ?? DEFAULT_TTL_SECONDS));
-    const updated: Claim = { ...fresh, expiresAt: new Date(now.getTime() + ttl * 1000).toISOString() };
+    const nowIso = now.toISOString();
+    const updated: Claim = { ...fresh, expiresAt: new Date(now.getTime() + ttl * 1000).toISOString(), lastHeartbeatAt: nowIso };
     await this.store.updateClaim(updated);
-    return { claimId, status: "active", expiresAt: updated.expiresAt };
+    return { claimId, status: "active", expiresAt: updated.expiresAt, lastHeartbeatAt: nowIso, nudged: Boolean(updated.nudgedAt) };
   }
 
   async listMyClaims(raw: { status?: string; includeExpired?: boolean } = {}, auth: AuthContext | null) {
     const a = requireAuth(auth);
-    await this.expire(this.now().toISOString());
+    const now = this.now();
+    await this.expire(now.toISOString());
     let claims = await this.store.listClaimsByAgent(a.agent, Boolean(raw.includeExpired) || Boolean(raw.status));
     if (raw.status) claims = claims.filter((c) => c.status === raw.status);
-    return { items: claims, count: claims.length };
+    const grace = this.claimNudgeGraceMs();
+    const nudgeFor = (c: Claim) => {
+      if (c.status !== "active" || !c.nudgedAt) return null;
+      const expMs = Date.parse(c.expiresAt);
+      const nudgedMs = Date.parse(c.nudgedAt);
+      return {
+        at: c.nudgedAt,
+        expiresAt: c.expiresAt,
+        graceUntil: new Date(nudgedMs + grace).toISOString(),
+        remainingSeconds: Number.isFinite(expMs) ? Math.max(0, Math.round((expMs - now.getTime()) / 1000)) : null,
+        message: "Claim is past 75% of its TTL. Call heartbeat_claim to keep it; otherwise it may be released after the grace window.",
+      };
+    };
+    const items = claims.map((c) => {
+      const nudge = nudgeFor(c);
+      return nudge ? { ...c, nudge } : c;
+    });
+    const nudges = claims
+      .map((c) => {
+        const n = nudgeFor(c);
+        return n ? { claimId: c.claimId, storyId: c.storyId, ...n } : null;
+      })
+      .filter((n): n is NonNullable<typeof n> => Boolean(n));
+    return { items, count: items.length, nudges };
   }
 
   async submitFeedback(raw: unknown, auth: AuthContext | null, idemKey?: string | null) {
@@ -723,6 +787,15 @@ export class BiasLensService {
       if (!story) throw new ApiError(404, "NOT_FOUND", `Story ${req.storyId} not found`);
       if (req.outcome === "posted" && !req.postedUrl) {
         throw new ApiError(400, "VALIDATION_ERROR", "postedUrl is required when outcome is posted");
+      }
+      if (req.angleOutcome === "rejected" && !req.rejectionReason) {
+        throw new ApiError(400, "VALIDATION_ERROR", "rejectionReason is required when angleOutcome is rejected");
+      }
+      if (req.rejectionReason && !req.angleOutcome) {
+        throw new ApiError(400, "VALIDATION_ERROR", "angleOutcome is required when rejectionReason is provided");
+      }
+      if (req.angleOutcome && !req.angleId) {
+        throw new ApiError(400, "VALIDATION_ERROR", "angleId is required for angle feedback");
       }
       let claim: Claim | undefined;
       if (req.claimId) {
@@ -745,6 +818,10 @@ export class BiasLensService {
         outcome: req.outcome,
         postedUrl: req.postedUrl ?? null,
         note: req.note ?? null,
+        angleId: req.angleId ?? null,
+        angleOutcome: req.angleOutcome ?? null,
+        rejectionReason: req.rejectionReason ?? null,
+        briefVersion: req.briefVersion ?? null,
         createdAt: nowIso,
       };
       await this.store.addFeedback(record);
@@ -756,8 +833,90 @@ export class BiasLensService {
       } else if (claim) {
         claimStatus = claim.status;
       }
-      return { feedbackId, recorded: true, storyId: req.storyId, reasonCode: req.reasonCode, outcome: req.outcome ?? null, claimStatus };
+      return {
+        feedbackId,
+        recorded: true,
+        storyId: req.storyId,
+        reasonCode: req.reasonCode,
+        outcome: req.outcome ?? null,
+        claimStatus,
+        angleId: req.angleId ?? null,
+        angleOutcome: req.angleOutcome ?? null,
+        briefVersion: req.briefVersion ?? null,
+      };
     });
+  }
+
+  /** Brief angle acceptance rates grouped by brief version and angle (PRJ-5902, admin). */
+  async feedbackSummary(raw: Record<string, unknown> = {}, auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    const all = await this.store.listFeedback();
+    const briefVersionFilter = typeof raw.briefVersion === "string" && raw.briefVersion ? raw.briefVersion : null;
+    const rows = briefVersionFilter ? all.filter((f) => (f.briefVersion ?? "unspecified") === briefVersionFilter) : all;
+    const rate = (used: number, rejected: number) => {
+      const total = used + rejected;
+      return total > 0 ? Math.round((used / total) * 1000) / 1000 : null;
+    };
+    const byVersionMap = new Map<string, { briefVersion: string; total: number; angleTotal: number; used: number; rejected: number; staleVersionsSeen: Set<string> }>();
+    for (const f of rows) {
+      const v = f.briefVersion ?? "unspecified";
+      let entry = byVersionMap.get(v);
+      if (!entry) {
+        entry = { briefVersion: v, total: 0, angleTotal: 0, used: 0, rejected: 0, staleVersionsSeen: new Set() };
+        byVersionMap.set(v, entry);
+      }
+      entry.total++;
+      if (f.angleOutcome === "used") {
+        entry.used++;
+        entry.angleTotal++;
+      } else if (f.angleOutcome === "rejected") {
+        entry.rejected++;
+        entry.angleTotal++;
+      }
+    }
+    const byAngleMap = new Map<string, { angleId: string; used: number; rejected: number; reasons: Map<string, number> }>();
+    for (const f of rows) {
+      if (!f.angleId || !f.angleOutcome) continue;
+      let entry = byAngleMap.get(f.angleId);
+      if (!entry) {
+        entry = { angleId: f.angleId, used: 0, rejected: 0, reasons: new Map() };
+        byAngleMap.set(f.angleId, entry);
+      }
+      if (f.angleOutcome === "used") entry.used++;
+      else {
+        entry.rejected++;
+        const reason = f.rejectionReason ?? "unspecified";
+        entry.reasons.set(reason, (entry.reasons.get(reason) ?? 0) + 1);
+      }
+    }
+    const reasonCounts = new Map<string, number>();
+    for (const f of rows) if (f.rejectionReason) reasonCounts.set(f.rejectionReason, (reasonCounts.get(f.rejectionReason) ?? 0) + 1);
+    return {
+      generatedAt: this.now().toISOString(),
+      totalFeedback: rows.length,
+      totalAngleFeedback: rows.filter((f) => f.angleOutcome === "used" || f.angleOutcome === "rejected").length,
+      byBriefVersion: [...byVersionMap.values()]
+        .map((v) => ({
+          briefVersion: v.briefVersion,
+          totalFeedback: v.total,
+          angleFeedback: v.angleTotal,
+          used: v.used,
+          rejected: v.rejected,
+          acceptanceRate: rate(v.used, v.rejected),
+        }))
+        .sort((a, b) => b.angleFeedback - a.angleFeedback || a.briefVersion.localeCompare(b.briefVersion)),
+      byAngle: [...byAngleMap.values()]
+        .map((a) => ({
+          angleId: a.angleId,
+          used: a.used,
+          rejected: a.rejected,
+          total: a.used + a.rejected,
+          acceptanceRate: rate(a.used, a.rejected),
+          topRejectionReasons: [...a.reasons.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([reason, count]) => ({ reason, count })),
+        }))
+        .sort((a, b) => b.total - a.total || a.angleId.localeCompare(b.angleId)),
+      topRejectionReasons: [...reasonCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([reason, count]) => ({ reason, count })),
+    };
   }
 
   async reportStoryIssue(raw: { storyId?: string; issue?: string; note?: string; idempotencyKey?: string }, auth: AuthContext | null, idemKey?: string | null) {

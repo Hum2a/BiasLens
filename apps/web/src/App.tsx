@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PRESETS as SHARED_PRESETS } from "@biaslens/shared";
+import { PRESETS as SHARED_PRESETS, PREVIOUS_RANKING_PROFILE, RANKING_CHANGELOG } from "@biaslens/shared";
 import {
   BEATS,
   DENSITY_MODES,
@@ -18,6 +18,7 @@ import {
   groupFeedItems,
   localeDirection,
   nextFocusIndex,
+  previousProfileWeights,
   sliderDefaults,
   slidersToWeights,
   type FeedItem,
@@ -74,6 +75,8 @@ export default function App() {
   const [sliders, setSliders] = useState<Record<string, number> | null>(null);
   const [sort, setSort] = useState<string>(() => readStored("biaslens_sort") ?? "");
   const [beatId, setBeatId] = useState<string | null>(null);
+  const [legacyProfile, setLegacyProfile] = useState<boolean>(() => readStored("biaslens_legacy_profile") === "1");
+  const [rankingBannerDismissed, setRankingBannerDismissed] = useState<boolean>(() => readStored("biaslens_ranking_changelog_seen_v1") === "1");
   const activeBeat = findBeat(beatId);
 
   const [feed, setFeed] = useState<FeedResponse | null>(null);
@@ -232,7 +235,8 @@ export default function App() {
   const presetConfig = PRESETS.find((p) => p.id === preset) ?? PRESETS[0];
   const presetWeights = (SHARED_PRESETS[preset as keyof typeof SHARED_PRESETS]?.weights ?? {}) as Record<string, number>;
   const sliderState = sliders ?? sliderDefaults(presetWeights);
-  const customWeights = sliders ? slidersToWeights(presetWeights, sliders) : null;
+  const legacyWeights = legacyProfile ? previousProfileWeights(preset) : null;
+  const customWeights = sliders ? slidersToWeights(presetWeights, sliders) : legacyWeights;
 
   const query = useMemo(
     () => buildFeedQuery({ preset, q, topic: topic || undefined, sourceId: sourceId || undefined, minMeme, hideRisky, weights: customWeights, sort: sort || undefined }),
@@ -325,6 +329,20 @@ export default function App() {
     store("biaslens_sort", sort);
   }, [sort]);
 
+  useEffect(() => {
+    store("biaslens_legacy_profile", legacyProfile ? "1" : "0");
+  }, [legacyProfile]);
+
+  const openRankingChangelog = () => {
+    const tuner = document.getElementById("ranking-tuner") as HTMLDetailsElement | null;
+    if (tuner) tuner.open = true;
+    const cl = document.getElementById("ranking-changelog") as HTMLDetailsElement | null;
+    if (cl) {
+      cl.open = true;
+      cl.scrollIntoView({ block: "nearest" });
+    }
+  };
+
   const clearFilters = useCallback(() => {
     setQInput("");
     setQ("");
@@ -351,6 +369,7 @@ export default function App() {
     setMinMeme(beat.minMeme ?? 0);
     setHideRisky(Boolean(beat.hideRisky));
     setSliders(null);
+    setLegacyProfile(false);
   };
 
   const hasFilters = Boolean(q || topic || sourceId || minMeme > 0 || hideRisky || sliders);
@@ -750,6 +769,45 @@ export default function App() {
                   </button>
                 </div>
               )}
+              {!rankingBannerDismissed && (
+                <div className="banner banner--ranking" role="status">
+                  <strong>
+                    Ranking defaults updated ({RANKING_CHANGELOG[0].version}, {RANKING_CHANGELOG[0].date}):
+                  </strong>{" "}
+                  {RANKING_CHANGELOG[0].summary}{" "}
+                  <div className="card__actions">
+                    {legacyProfile ? (
+                      <button type="button" className="btn btn--ghost" onClick={() => setLegacyProfile(false)}>
+                        Use current profile ({RANKING_CHANGELOG[0].version})
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn--ghost"
+                        onClick={() => {
+                          setLegacyProfile(true);
+                          setSliders(null);
+                        }}
+                      >
+                        Restore previous profile ({PREVIOUS_RANKING_PROFILE.version})
+                      </button>
+                    )}
+                    <button type="button" className="btn btn--ghost" onClick={openRankingChangelog}>
+                      View changelog
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--ghost"
+                      onClick={() => {
+                        setRankingBannerDismissed(true);
+                        store("biaslens_ranking_changelog_seen_v1", "1");
+                      }}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              )}
               <p className="preset-desc">
                 {chronological ? (
                   <>
@@ -757,7 +815,17 @@ export default function App() {
                   </>
                 ) : (
                   <>
-                    <strong>{presetConfig.label}:</strong> {presetConfig.description} {customWeights ? " Custom weights active." : ""}
+                    <strong>{presetConfig.label}:</strong> {presetConfig.description}{" "}
+                    {sliders
+                      ? "Custom weights active."
+                      : legacyProfile && legacyWeights
+                        ? ` Previous ranking profile (${PREVIOUS_RANKING_PROFILE.version}) active — `
+                        : ""}
+                    {!sliders && legacyProfile && legacyWeights && (
+                      <button type="button" className="link-btn" onClick={() => setLegacyProfile(false)}>
+                        restore current defaults
+                      </button>
+                    )}
                   </>
                 )}
               </p>
@@ -779,7 +847,7 @@ export default function App() {
                   </button>
                 )}
               </div>
-              <details className="tuner">
+              <details className="tuner" id="ranking-tuner">
                 <summary>Tune ranking weights (advanced)</summary>
                 <div className="tuner__grid">
                   {SLIDER_FACTORS.map((f) => (
@@ -813,6 +881,42 @@ export default function App() {
                 >
                   Reset to preset weights
                 </button>
+                <details className="ranking-changelog" id="ranking-changelog">
+                  <summary>Ranking changelog ({RANKING_CHANGELOG.length} entr{RANKING_CHANGELOG.length === 1 ? "y" : "ies"})</summary>
+                  {RANKING_CHANGELOG.map((entry) => (
+                    <div className="ranking-changelog__entry" key={entry.version}>
+                      <p>
+                        <strong>
+                          {entry.version} · {entry.date}:
+                        </strong>{" "}
+                        {entry.title}. {entry.summary}
+                      </p>
+                      <ul>
+                        {entry.changes.map((ch, i) => (
+                          <li key={`${ch.preset}-${ch.field}-${i}`}>
+                            <code>{ch.preset}</code> {ch.field}: {ch.before} &rarr; {ch.after}
+                          </li>
+                        ))}
+                      </ul>
+                      <div className="card__actions">
+                        <button
+                          type="button"
+                          className="btn btn--ghost"
+                          onClick={() => {
+                            setLegacyProfile(true);
+                            setSliders(null);
+                          }}
+                          disabled={legacyProfile && !sliders}
+                        >
+                          Restore previous profile ({PREVIOUS_RANKING_PROFILE.version})
+                        </button>
+                        <button type="button" className="btn btn--ghost" onClick={() => setLegacyProfile(false)} disabled={!legacyProfile}>
+                          Use current profile ({entry.version})
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </details>
               </details>
             </section>
 

@@ -3,6 +3,14 @@
 - **Tickets:** PRJ-5929, PRJ-5930, PRJ-5932, PRJ-5933, PRJ-5921, PRJ-5855
 - **Base URL (default):** `https://biaslens.humza.website` (confirmed by Humza 2026-12-28; all endpoints are hostname-agnostic)
 
+## Claim nudges & rescue (PRJ-5875)
+
+Active claims past 75% of their TTL get a one-time nudge: `list_my_claims` (and `GET /api/v1/claims/mine`) includes `nudge: { at, expiresAt, graceUntil, remainingSeconds, message }` on the claim plus a top-level `nudges` array. Call `heartbeat_claim` after a nudge to keep the claim; if the agent does not heartbeat, the claim is released early (`status: expired`) after the grace window (`CLAIM_NUDGE_GRACE_MS`, default 5 minutes) so other agents can claim the story. A responsive heartbeat prevents early release.
+
+## Brief angle feedback (PRJ-5902)
+
+`submit_feedback` / `POST /api/v1/feedback` accept optional `angleId`, `angleOutcome` (`used` | `rejected`), `rejectionReason` (required when rejected; `angleOutcome` required when reason given), and `briefVersion` (e.g. `1.0.0`). Admins can read `GET /api/v1/admin/feedback/summary` (optional `?briefVersion=...`) for angle acceptance rates by brief version and by angle, plus top rejection reasons.
+
 ## Inline search syntax (PRJ-5990)
 
 `q` supports inline filters (REST `GET /api/v1/stories`, `GET /api/v1/feed`, MCP `search_stories`, CLI `search`, UI search box):

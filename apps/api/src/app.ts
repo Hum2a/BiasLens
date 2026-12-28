@@ -315,6 +315,10 @@ export function createApp(opts: CreateAppOptions) {
     return c.json(await service.rotateApiKey(c.req.param("id"), body, auth), 201);
   });
 
+  app.get("/api/v1/admin/feedback/summary", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.feedbackSummary(c.req.query(), auth));
+  });
   app.get("/api/v1/admin/review", async (c) => {
     const auth = await authOf(c);
     return c.json(await service.reviewQueue(auth));

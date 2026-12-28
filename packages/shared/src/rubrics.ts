@@ -91,6 +91,54 @@ export const PRESETS: Record<PresetName, PresetConfig> = {
   },
 };
 
+export interface RankingChangelogChange {
+  preset: PresetName;
+  field: string;
+  before: number;
+  after: number;
+}
+
+export interface RankingChangelogEntry {
+  version: string;
+  date: string;
+  title: string;
+  summary: string;
+  changes: RankingChangelogChange[];
+}
+
+/** Public ranking change log (PRJ-5966): when defaults move, say so and keep the previous profile restorable. */
+export const RANKING_CHANGELOG: RankingChangelogEntry[] = [
+  {
+    version: "presets-v1",
+    date: "2026-12-28",
+    title: "Meme-hunt and wholesome tuned; balanced freshened slightly less",
+    summary:
+      "Default preset weights moved from presets-v0 to presets-v1 to favour meme potential in meme-hunt, balance freshness with memeability in balanced, and add memeability to wholesome. The previous profile remains selectable in the ranking panel.",
+    changes: [
+      { preset: "balanced", field: "freshness", before: 0.35, after: 0.3 },
+      { preset: "balanced", field: "memeability", before: 0.15, after: 0.2 },
+      { preset: "meme-hunt", field: "memeability", before: 0.4, after: 0.45 },
+      { preset: "meme-hunt", field: "virality", before: 0.3, after: 0.25 },
+      { preset: "wholesome", field: "positivity", before: 0.4, after: 0.35 },
+      { preset: "wholesome", field: "memeability", before: 0.2, after: 0.25 },
+    ],
+  },
+];
+
+export const PREVIOUS_RANKING_PROFILE: {
+  version: string;
+  label: string;
+  weightsByPreset: Partial<Record<PresetName, Record<string, number>>>;
+} = {
+  version: "presets-v0",
+  label: "Previous profile (presets-v0)",
+  weightsByPreset: {
+    balanced: { freshness: 0.35, virality: 0.25, memeability: 0.15, diversity: 0.15, riskInverse: 0.05, confidence: 0.05 },
+    "meme-hunt": { memeability: 0.4, virality: 0.3, freshness: 0.2, diversity: 0.1 },
+    wholesome: { positivity: 0.4, memeability: 0.2, freshness: 0.2, riskInverse: 0.2 },
+  },
+};
+
 export const TOPIC_HALF_LIVES_HOURS: Record<string, number> = {
   breaking: 6,
   politics: 12,

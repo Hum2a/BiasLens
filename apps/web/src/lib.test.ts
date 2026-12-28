@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { BEATS, TEXT_SIZE_LABELS, applyPortableImport, biasPlainLabel, biasSpectrumAria, biasToPercent, buildFeedQuery, buildPortableBundle, chronologicalSort, confidenceLabel, diffFeedItems, diversityWarning, findBeat, formatNumber, formatRelativeTime, groupFeedItems, highlightParts, isTextSize, lifecycleLabel, localeDirection, maskOutletName, nextFocusIndex, previewPortableImport, riskTier, slidersToWeights, textSizeStep, type FeedItem } from "./lib";
+import { PRESETS, PREVIOUS_RANKING_PROFILE, RANKING_CHANGELOG } from "@biaslens/shared";
+import { BEATS, TEXT_SIZE_LABELS, applyPortableImport, biasPlainLabel, biasSpectrumAria, biasToPercent, buildFeedQuery, buildPortableBundle, chronologicalSort, confidenceLabel, diffFeedItems, diversityWarning, findBeat, formatNumber, formatRelativeTime, groupFeedItems, highlightParts, isTextSize, lifecycleLabel, localeDirection, maskOutletName, nextFocusIndex, previousProfileWeights, previewPortableImport, riskTier, slidersToWeights, textSizeStep, type FeedItem } from "./lib";
 
 describe("reader UI helpers", () => {
   it("maps signed bias to spectrum percent", () => {
@@ -175,6 +176,20 @@ describe("reader UI helpers", () => {
     const empty = { savedIds: [] as string[], searchHistory: [] as string[], hiddenSources: [] as string[] };
     const round = previewPortableImport(JSON.parse(JSON.stringify(bundle)), empty);
     expect(applyPortableImport(round, empty)).toEqual({ savedIds: ["cl_a", "cl_b", "cl_c"], searchHistory: ["cat", "budget"], hiddenSources: ["The Sun", "Metro"] });
+  });
+
+  it("keeps ranking changelog consistent with current and previous profiles (PRJ-5966)", () => {
+    const entry = RANKING_CHANGELOG[0];
+    expect(entry.version).toBe("presets-v1");
+    expect(entry.changes.length).toBeGreaterThan(0);
+    for (const ch of entry.changes) {
+      expect(previousProfileWeights(ch.preset)![ch.field]).toBe(ch.before);
+      expect((PRESETS[ch.preset].weights as Record<string, number>)[ch.field]).toBe(ch.after);
+    }
+    expect(PREVIOUS_RANKING_PROFILE.weightsByPreset.balanced!.freshness).toBe(0.35);
+    expect(previousProfileWeights("balanced")!.memeability).toBe(0.15);
+    expect(previousProfileWeights("breaking")).toBeNull();
+    expect(previousProfileWeights("does-not-exist")).toBeNull();
   });
 
   it("normalises custom slider weights", () => {
