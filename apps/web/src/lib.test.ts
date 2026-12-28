@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { biasPlainLabel, biasSpectrumAria, biasToPercent, buildFeedQuery, chronologicalSort, confidenceLabel, diffFeedItems, diversityWarning, formatNumber, formatRelativeTime, groupFeedItems, lifecycleLabel, localeDirection, maskOutletName, nextFocusIndex, riskTier, slidersToWeights, type FeedItem } from "./lib";
+import { TEXT_SIZE_LABELS, biasPlainLabel, biasSpectrumAria, biasToPercent, buildFeedQuery, chronologicalSort, confidenceLabel, diffFeedItems, diversityWarning, formatNumber, formatRelativeTime, groupFeedItems, isTextSize, lifecycleLabel, localeDirection, maskOutletName, nextFocusIndex, riskTier, slidersToWeights, textSizeStep, type FeedItem } from "./lib";
 
 describe("reader UI helpers", () => {
   it("maps signed bias to spectrum percent", () => {
@@ -89,6 +89,18 @@ describe("reader UI helpers", () => {
     expect(diffFeedItems(cur, cur).totalChanged).toBe(0);
     expect(maskOutletName(0)).toBe("Outlet A");
     expect(maskOutletName(2)).toBe("Outlet C");
+  });
+
+  it("steps text size within allowed bounds (PRJ-6021)", () => {
+    expect(isTextSize("large")).toBe(true);
+    expect(isTextSize("huge")).toBe(false);
+    expect(textSizeStep("normal", -1)).toBe("normal");
+    expect(textSizeStep("normal", 1)).toBe("large");
+    expect(textSizeStep("large", 1)).toBe("xlarge");
+    expect(textSizeStep("xlarge", 1)).toBe("xxlarge");
+    expect(textSizeStep("xxlarge", 1)).toBe("xxlarge");
+    expect(textSizeStep("xxlarge", -1)).toBe("xlarge");
+    expect(TEXT_SIZE_LABELS.xxlarge).toBe("150%");
   });
 
   it("groups by time/cluster/source/topic, sorts chronologically and warns on echo chambers (PRJ-5942/5965/5962)", () => {

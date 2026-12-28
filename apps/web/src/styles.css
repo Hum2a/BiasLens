@@ -86,8 +86,40 @@ html {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font-ui);
+  font-size: 100%;
   line-height: 1.5;
   -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* Text size preference (PRJ-6021): all typography and layout is rem-based, so
+   the user scale and browser zoom both reflow without clipping content. */
+html[data-text-size="large"] {
+  font-size: 112.5%;
+}
+html[data-text-size="xlarge"] {
+  font-size: 125%;
+}
+html[data-text-size="xxlarge"] {
+  font-size: 150%;
+}
+
+.text-size-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.text-size-label {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+  min-width: 3.2rem;
+  text-align: center;
+}
+.btn--icon {
+  min-height: 2rem;
+  padding: 0.25rem 0.55rem;
+  font-size: 0.85rem;
 }
 
 body {
@@ -273,6 +305,50 @@ select {
   font-size: 0.86rem;
 }
 
+.saved-list {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.saved-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 0.75rem;
+  background: var(--paper);
+}
+.saved-item--missing {
+  border-style: dashed;
+  color: var(--ink-soft);
+}
+.saved-item__headline {
+  color: var(--ink);
+  font-family: var(--font-headline);
+  font-size: 1.05rem;
+  text-decoration: none;
+}
+.saved-item__headline:hover {
+  text-decoration: underline;
+}
+.recovery-box {
+  margin-top: 0.75rem;
+  text-align: left;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  max-width: 36rem;
+}
+.recovery-box__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
 .history-row {
   display: flex;
   flex-wrap: wrap;
@@ -1160,6 +1236,124 @@ code {
   }
   .brand__tagline {
     display: none;
+  }
+}
+
+/* 400% zoom / very narrow reflow (PRJ-6021, WCAG 1.4.10): media query in em so it
+   triggers at ~320 CSS px regardless of user text size; no horizontal scrolling. */
+@media (max-width: 24em) {
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+  .layout {
+    padding: 0.6rem;
+  }
+  .site-header__inner,
+  .site-nav,
+  .controls,
+  .field,
+  .card__actions,
+  .density-row,
+  .history-row {
+    flex-wrap: wrap;
+  }
+  .site-nav {
+    gap: 0.35rem;
+  }
+  .nav-btn,
+  .site-nav .btn,
+  .controls .field,
+  .controls .field select,
+  .controls .field input,
+  .controls .checkbox,
+  .density-row__group,
+  .btn {
+    width: 100%;
+    min-width: 0;
+  }
+  .controls .field--grow {
+    flex: 1 1 100%;
+  }
+  .card,
+  .panel,
+  .onboarding {
+    padding: 0.75rem;
+  }
+  .card__meta,
+  .health-card__meta,
+  .river-meta,
+  .kbd-hint,
+  .preset-desc,
+  .panel__note {
+    font-size: 0.9rem;
+  }
+  .why__row {
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+  }
+  .why__num {
+    grid-column: 1;
+  }
+  .why__bar-track {
+    height: 0.4rem;
+  }
+  .explanation,
+  .explanation__headline,
+  .card__headline,
+  .compare,
+  .compare a,
+  .saved-item__headline {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .grid,
+  .health-grid,
+  .sources-grid,
+  [class*="grid"] {
+    grid-template-columns: 1fr !important;
+  }
+  table,
+  .compare,
+  .compare tbody,
+  .compare tr,
+  .compare th,
+  .compare td {
+    display: block;
+    width: 100%;
+  }
+  .compare thead {
+    display: none;
+  }
+  .compare tr {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    margin-bottom: 0.75rem;
+    overflow: clip;
+  }
+  .compare th[scope="row"] {
+    position: static;
+    background: var(--paper-raised);
+    border-bottom: 1px solid var(--line);
+  }
+  .compare td {
+    border-bottom: 1px dashed var(--line);
+  }
+  .compare td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ink-faint);
+  }
+  .compare-wrap {
+    overflow-x: visible;
+  }
+  .spectrum__labels {
+    flex-wrap: wrap;
+    gap: 0.25rem;
   }
 }
 
