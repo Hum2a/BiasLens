@@ -199,10 +199,13 @@ export class BiasLensService {
     const limit = q.limit ?? 20;
     const offset = this.decodeCursor(q.cursor);
     const clusters = await this.store.listClusters();
+    const allStories = await this.store.listStories();
+    const storyById = new Map(allStories.map((s) => [s.id, s]));
+    const clusterById = new Map(clusters.map((c) => [c.id, c]));
     const filters = { ...q };
     let orderedIds: string[];
     if (q.preset) {
-      const ranked = rankClusters({ clusters, storiesById: new Map((await this.store.listStories()).map((s) => [s.id, s])), preset: q.preset, filters, sourceNameBySource: this.maps.sourceNameBySource, trustTierBySource: this.maps.trustTierBySource, now: this.now() });
+      const ranked = rankClusters({ clusters, storiesById: storyById, preset: q.preset, filters, sourceNameBySource: this.maps.sourceNameBySource, trustTierBySource: this.maps.trustTierBySource, now: this.now() });
       orderedIds = ranked.items.map((i) => i.clusterId);
     } else {
       const filtered = clusters.filter((c) => {
@@ -234,9 +237,9 @@ export class BiasLensService {
     const pageIds = orderedIds.slice(offset, offset + limit);
     const items = [];
     for (const cid of pageIds) {
-      const cluster = await this.store.getCluster(cid);
+      const cluster = clusterById.get(cid);
       if (!cluster) continue;
-      const story = await this.store.getStory(cluster.representativeArticleId);
+      const story = storyById.get(cluster.representativeArticleId);
       if (!story) continue;
       items.push({
         story: this.storyView(story, mode),
@@ -300,7 +303,7 @@ export class BiasLensService {
       trustTierBySource: this.maps.trustTierBySource,
       now: this.now(),
     });
-    return { req, preset, ranked };
+    return { req, preset, ranked, clusters, stories };
   }
 
   private rankedView(item: RankedItem, mode: Mode, explain: boolean) {
@@ -680,13 +683,13 @@ export class BiasLensService {
       }
     }
     const ranked = await this.rankInternal({ preset, filters, weights, limit: 60 }, { allowRisky: raw.allowRisky === "1" || raw.allowRisky === "true" });
-    const clusters = await this.store.listClusters();
-    const clusterById = new Map(clusters.map((c) => [c.id, c]));
+    const clusterById = new Map(ranked.clusters.map((c) => [c.id, c]));
+    const storyById = new Map(ranked.stories.map((s) => [s.id, s]));
     const items = [];
     for (const item of ranked.ranked.items.slice(0, 60)) {
       const cluster = clusterById.get(item.clusterId);
       if (!cluster) continue;
-      const members = await this.membersOf(cluster);
+      const members = cluster.articleIds.map((id) => storyById.get(id)).filter((s): s is Story => Boolean(s));
       const story = members.find((m) => m.id === item.storyId) ?? members[0];
       items.push({
         ...item,
@@ -743,18 +746,10 @@ export class BiasLensService {
         registryErrors: validation.errors.length,
         registryWarnings: validation.warnings.length,
       },
-      counts: { stories: stories.length, clusters: clusters.length, activeClaims: await this.countActiveClaims() },
+      counts: { stories: stories.length, clusters: clusters.length, activeClaims: this.store.countActiveClaims ? await this.store.countActiveClaims() : 0 },
       killSwitches: this.kill,
       mcpWritesEnabled: this.kill.mcpWritesEnabled,
     };
-  }
-
-  private async countActiveClaims(): Promise<number> {
-    // Cheap aggregate via store API: active claims across known stories; per-agent listing not available on interface.
-    const stories = await this.store.listStories();
-    let n = 0;
-    for (const s of stories) if (await this.store.getActiveClaimForStory(s.id)) n++;
-    return n;
   }
 
   async listSources() {
