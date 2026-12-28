@@ -59,6 +59,7 @@ export interface Store {
   getFeedStates?(): Promise<Record<string, FeedSyncState>>;
   saveFeedResult?(feedId: string, result: FeedFetchResult): Promise<void>;
   saveIngestionRun?(run: IngestionRunSummary): Promise<void>;
+  listIngestionRuns?(): Promise<IngestionRunSummary[]>;
 }
 
 export class MemoryStore implements Store {
@@ -204,6 +205,9 @@ export class MemoryStore implements Store {
       lastModified: result.lastModified ?? prev?.lastModified ?? null,
       lastSuccessAt: ok ? result.fetchedAt : prev?.lastSuccessAt ?? null,
       lastErrorAt: result.status === "error" ? result.fetchedAt : prev?.lastErrorAt ?? null,
+      lastErrorClass: result.status === "error" ? result.errorClass ?? "Error" : prev?.lastErrorClass ?? null,
+      lastStatus: result.status,
+      lastItems: result.items?.length ?? 0,
       consecutiveFailures: ok ? 0 : result.status === "error" ? (prev?.consecutiveFailures ?? 0) + 1 : prev?.consecutiveFailures ?? 0,
     });
   }

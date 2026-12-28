@@ -778,6 +778,91 @@ export class BiasLensService {
     };
   }
 
+  /** Source health dashboard data (PRJ-6118): per-feed status, last success/error, lag, yield, parse/error quality. */
+  async sourceHealth() {
+    const now = this.now();
+    const nowMs = now.getTime();
+    const states = this.store.getFeedStates ? await this.store.getFeedStates() : {};
+    const feeds = this.registry.feeds.map((feed) => {
+      const st = states[feed.id];
+      const lastSuccessMs = st?.lastSuccessAt ? Date.parse(st.lastSuccessAt) : NaN;
+      const lastErrorMs = st?.lastErrorAt ? Date.parse(st.lastErrorAt) : NaN;
+      const lastAttemptMs = Math.max(Number.isFinite(lastSuccessMs) ? lastSuccessMs : -Infinity, Number.isFinite(lastErrorMs) ? lastErrorMs : -Infinity);
+      const hasAttempt = Number.isFinite(lastAttemptMs);
+      const failures = st?.consecutiveFailures ?? 0;
+      const backoffMin = failures > 0 ? Math.min(60, feed.cadenceMinutes * Math.pow(2, Math.min(failures, 5))) : 0;
+      const nextDueAtMs = hasAttempt ? lastAttemptMs + (feed.cadenceMinutes + backoffMin) * 60_000 : nowMs;
+      const errorNewer = Number.isFinite(lastErrorMs) && (!Number.isFinite(lastSuccessMs) || lastErrorMs > lastSuccessMs);
+      let status: "disabled" | "pending" | "ok" | "degraded" | "down" | "stale";
+      if (!feed.enabled) status = "disabled";
+      else if (!hasAttempt) status = "pending";
+      else if (errorNewer) status = failures >= 2 ? "down" : "degraded";
+      else if (Number.isFinite(lastSuccessMs) && nowMs - lastSuccessMs > Math.max(2 * feed.cadenceMinutes * 60_000, 3600_000)) status = "stale";
+      else status = "ok";
+      const lagMinutes = Number.isFinite(lastSuccessMs) ? Math.round(((nowMs - lastSuccessMs) / 60_000) * 10) / 10 : null;
+      return {
+        feedId: feed.id,
+        sourceId: feed.sourceId,
+        sourceName: this.sourceName(feed.sourceId),
+        kind: feed.kind,
+        enabled: feed.enabled,
+        status,
+        cadenceMinutes: feed.cadenceMinutes,
+        priority: feed.priority,
+        licenceStatus: feed.licenceStatus,
+        paywall: feed.paywall,
+        lastSuccessAt: st?.lastSuccessAt ?? null,
+        lastErrorAt: st?.lastErrorAt ?? null,
+        lastErrorClass: st?.lastErrorClass ?? null,
+        lastStatus: st?.lastStatus ?? null,
+        lastItems: st?.lastItems ?? null,
+        consecutiveFailures: failures,
+        lagMinutes,
+        nextDueAt: feed.enabled ? new Date(nextDueAtMs).toISOString() : null,
+      };
+    });
+    const enabled = feeds.filter((f) => f.enabled);
+    const counts = {
+      total: feeds.length,
+      enabled: enabled.length,
+      ok: enabled.filter((f) => f.status === "ok").length,
+      degraded: enabled.filter((f) => f.status === "degraded").length,
+      down: enabled.filter((f) => f.status === "down").length,
+      stale: enabled.filter((f) => f.status === "stale").length,
+      pending: enabled.filter((f) => f.status === "pending").length,
+    };
+    return { generatedAt: now.toISOString(), counts, feeds };
+  }
+
+  /** Pipeline metrics (PRJ-6119): recent ingestion runs/stage outputs; cron-direct in v1 (no external queue/DLQ). */
+  async pipelineHealth() {
+    const runs = this.store.listIngestionRuns ? await this.store.listIngestionRuns() : [];
+    const recent = runs.slice(0, 20);
+    const totals = recent.reduce(
+      (acc, r) => {
+        acc.runs += 1;
+        acc.feedsAttempted += r.feedsAttempted;
+        acc.feedsOk += r.feedsOk;
+        acc.feedsError += r.feedsError;
+        acc.rawItems += r.rawItems;
+        acc.stories += r.stories;
+        acc.clusters += r.clusters;
+        return acc;
+      },
+      { runs: 0, feedsAttempted: 0, feedsOk: 0, feedsError: 0, rawItems: 0, stories: 0, clusters: 0 },
+    );
+    const last = recent[0] ?? null;
+    return {
+      generatedAt: this.now().toISOString(),
+      mode: "cron-direct",
+      queue: { used: false, depth: null, oldestAgeSeconds: null, dlq: null, note: "v1 cron calls runIngestion directly; no external queue/DLQ" },
+      lastRun: last,
+      lastRunAt: last?.finishedAt ?? null,
+      counts: totals,
+      runs: recent,
+    };
+  }
+
   effectivePresetWeights(preset: string, custom?: Record<string, number>) {
     if (!PRESETS[preset as keyof typeof PRESETS]) return null;
     return effectiveWeights(preset as keyof typeof PRESETS, custom);

@@ -292,7 +292,12 @@ export class D1Store implements Store {
 
   async getFeedStates() {
     const { results } = await this.db
-      .prepare(`SELECT id, etag, last_modified, last_success_at, last_error_at, consecutive_failures FROM feeds`)
+      .prepare(
+        `SELECT f.id, f.etag, f.last_modified, f.last_success_at, f.last_error_at, f.last_error_class, f.consecutive_failures,
+                (SELECT fa.status FROM fetch_attempts fa WHERE fa.feed_id = f.id ORDER BY fa.id DESC LIMIT 1) AS last_status,
+                (SELECT fa.items FROM fetch_attempts fa WHERE fa.feed_id = f.id ORDER BY fa.id DESC LIMIT 1) AS last_items
+         FROM feeds f`,
+      )
       .all<any>();
     const out: Record<string, import("@biaslens/ingestion").FeedSyncState> = {};
     for (const r of results) {
@@ -302,10 +307,34 @@ export class D1Store implements Store {
         lastModified: r.last_modified ?? null,
         lastSuccessAt: r.last_success_at ?? null,
         lastErrorAt: r.last_error_at ?? null,
+        lastErrorClass: r.last_error_class ?? null,
+        lastStatus: r.last_status ?? null,
+        lastItems: r.last_items === null || r.last_items === undefined ? null : Number(r.last_items),
         consecutiveFailures: Number(r.consecutive_failures ?? 0),
       };
     }
     return out;
+  }
+
+  async listIngestionRuns() {
+    const { results } = await this.db.prepare(`SELECT * FROM ingestion_runs ORDER BY started_at DESC LIMIT 50`).all<any>();
+    return results.map((r: any) => {
+      const stats = JSON.parse(r.stats_json ?? "{}");
+      return {
+        runId: r.run_id,
+        startedAt: r.started_at,
+        finishedAt: r.finished_at ?? r.started_at,
+        feedsAttempted: stats.feedsAttempted ?? 0,
+        feedsOk: stats.feedsOk ?? 0,
+        feedsNotModified: stats.feedsNotModified ?? 0,
+        feedsError: stats.feedsError ?? 0,
+        feedsSkipped: stats.feedsSkipped ?? 0,
+        rawItems: stats.rawItems ?? 0,
+        stories: stats.stories ?? 0,
+        clusters: stats.clusters ?? 0,
+        errors: stats.errors ?? [],
+      };
+    });
   }
 
   async saveFeedResult(feedId: string, result: import("@biaslens/ingestion").FeedFetchResult) {

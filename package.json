@@ -18,6 +18,7 @@
     "smoke:live": "tsx scripts/live-smoke.ts",
     "issue-key": "tsx scripts/issue-key.ts",
     "cli": "tsx packages/cli/src/bin.ts",
+    "synthetic:checks": "tsx scripts/synthetic-checks.ts",
     "dev:web": "npm --workspace @biaslens/web run dev",
     "dev:api": "npm --workspace @biaslens/api run dev",
     "rotate:api-keys": "tsx scripts/rotate-api-keys.ts"

@@ -1,0 +1,30 @@
+name: Synthetic checks
+
+# Runs the public synthetic checks against production. Enabled for manual dispatch first;
+# uncomment schedule after biaslens.humza.website is live (PRJ-6121).
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Base URL to check
+        required: false
+        default: https://biaslens.humza.website
+  # schedule:
+  #   - cron: "*/30 * * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Run synthetic checks
+        run: npm run synthetic:checks -- --base "${{ github.event.inputs.base || 'https://biaslens.humza.website' }}"

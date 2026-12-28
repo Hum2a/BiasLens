@@ -6,6 +6,9 @@ export interface FeedSyncState {
   lastModified?: string | null;
   lastSuccessAt?: string | null;
   lastErrorAt?: string | null;
+  lastErrorClass?: string | null;
+  lastStatus?: string | null;
+  lastItems?: number | null;
   consecutiveFailures?: number;
 }
 

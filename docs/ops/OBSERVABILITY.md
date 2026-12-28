@@ -14,6 +14,12 @@
 
 `GET /api/v1/health` (and MCP `health_check`) returns: status, version, time, freshness `{latestFetchedAt, latestPublishedAt, lagMinutes, stale, targetMinutes:30}`, sources `{enabled, ok, registryErrors, registryWarnings}`, counts `{stories, clusters, activeClaims}`, killSwitches, mcpWritesEnabled. `GET /api/v1/status` alias. `GET /api/v1/sources` shows registry legal state.
 
+**Source health dashboard (PRJ-6118):** `GET /api/v1/sources/health` + reader UI "Source health" view. Per feed: status `ok|degraded|down|stale|pending|disabled`, last success/error timestamps + error class, lag minutes, last items yield, consecutive failures, next due, licence/paywall, cadence/priority; counts of each status. Computed from persisted feed sync state.
+
+**Pipeline metrics (PRJ-6119):** `GET /api/v1/health/pipeline` returns recent `ingestion_runs` (up to 20), last run, aggregate feeds attempted/ok/error, raw items, stories, clusters. v1 is cron-direct; queue fields are explicitly `used:false` (no external queue/DLQ) rather than fake numbers.
+
+**Synthetic checks (PRJ-6121):** `npm run synthetic:checks -- --base https://biaslens.humza.website` checks homepage, `/api/v1/health`, OpenAPI, feed, search, MCP initialize + tools/list, `/security.txt`, and domain TLS certificate validity (>=7 days remaining). Workflow `.github/workflows/synthetic-checks.yml` is manual-dispatch until production is live; uncomment schedule (every 30 min) after deploy.
+
 ## SLOs / SLIs
 
 | SLI | Target |

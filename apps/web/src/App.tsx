@@ -11,7 +11,7 @@ import {
   type FeedResponse,
   type HealthResponse,
 } from "./lib";
-import { BriefDrawer, ClusterCompare, Methodology, Onboarding, RiverCard } from "./components";
+import { BriefDrawer, ClusterCompare, Methodology, Onboarding, RiverCard, SourceHealth } from "./components";
 
 const TOPICS = ["politics", "world", "business", "tech", "science", "sport", "culture", "weird", "general"];
 const ONBOARD_KEY = "biaslens_onboarding_seen";
@@ -36,7 +36,7 @@ function store(key: string, value: string) {
 }
 
 export default function App() {
-  const [view, setView] = useState<"river" | "methodology">("river");
+  const [view, setView] = useState<"river" | "methodology" | "sources">("river");
   const [theme, setTheme] = useState<Theme>(() => {
     const t = readStored(THEME_KEY);
     return t === "light" || t === "dark" ? t : "auto";
@@ -175,6 +175,9 @@ export default function App() {
             <button type="button" className={`nav-btn ${view === "methodology" ? "is-active" : ""}`} onClick={() => setView("methodology")} aria-current={view === "methodology" ? "page" : undefined}>
               Methodology
             </button>
+            <button type="button" className={`nav-btn ${view === "sources" ? "is-active" : ""}`} onClick={() => setView("sources")} aria-current={view === "sources" ? "page" : undefined}>
+              Source health
+            </button>
             <button
               type="button"
               className="btn btn--ghost"
@@ -209,6 +212,8 @@ export default function App() {
       <main className="layout" id="river">
         {view === "methodology" ? (
           <Methodology onBack={() => setView("river")} />
+        ) : view === "sources" ? (
+          <SourceHealth onBack={() => setView("river")} />
         ) : (
           <>
             {showOnboarding && (
