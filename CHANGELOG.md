@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes to BiasLens (new build) are documented here. Format loosely follows Keep a Changelog; versions follow API path `/v1` and contract versions (`MemeBrief 1.0`, `scores-v1`, `presets-v1`, `lean-v1`).
+
+## [1.0.0] — 2026-12-28
+
+### Added
+- New-build repository foundation, archive tag `legacy-2025-archive`, archived legacy Python/Firebase code (ADR 0001–0004).
+- Shared Zod/JSON Schema contracts, rubrics/presets/lexicons, caption and neutral-voice guardrails, source registry seed + outlet-bias seeds.
+- Pure core pipeline: canonical URL, SHA-256/SimHash dedupe, online clustering, deterministic explainable scoring (bias/virality/memeability/freshness/risk/sensationalism), preset ranking with explanations, MemeBrief v1 builder, evals harness.
+- Ingestion: SafeFetcher (SSRF/redirect/timeout/size/content-type/retry/circuit/rate limit), robots.txt manager, RSS/Atom parser with XXE rejection, GDELT DOC and Guardian Content API adapters, registry validation/licence expiry checks, offline fixtures + live smoke.
+- API Worker (Hono): REST parity + MCP JSON-RPC (pick_for_meme, search_stories, get_story, rank_stories, meme_brief, claim_story/reserve_story, release_story, heartbeat_claim, list_my_claims, submit_feedback, report_story_issue, health_check), scoped hashed API keys, atomic claims + TTL, idempotency, problem+json errors, rate limiting, kill switches, OpenAPI 3.1, D1 schema + D1Store/MemoryStore.
+- Reader UI (React + Vite): live river, compare coverage, bias spectrum, why-this-order, presets + custom weight sliders, filters, meme brief queue + context packet, onboarding, methodology hub, dark mode, skeleton/empty/error/stale states, accessible colour-blind-safe palette.
+- Legal/ops docs: licensing posture, copyright, ToS, privacy notice/data map, retention, takedown workflow, misinformation/safety, AI transparency, election rules, methodology/FAQ/glossary, source audit, bot contact, observability/alerting, backup/DR, secrets, deployment, launch checklist; eval datasets + tests for clustering, bias anchors, meme safety, prompt injection, attribution, snapshots.
+
+### Known gaps / fast-follow
+- Cloudflare deployment/D1/R2 provisioning and nightly backup workflow need operator credentials (Humza).
+- Domain, launch mode, legal contact and legacy key rotation are Humza decisions (OPEN_DECISIONS.md #1–#10).
+- GDELT live smoke was rate-limited (429) from shared egress; fixture contract tests pass.
+- Multi-source outlet ratings, human moderation queue/appeals, paid AI/embeddings, webhooks/CLI/monetisation are fast-follow.
+
+## Changelog process (PRJ-6227)
+
+- Every PR updates this file under `Unreleased` or the next release section.
+- Breaking contract/API changes need a new version + migration note in `docs/api/AGENT_GUIDE.md` and `contractVersion` bump.
+- Release tags `vX.Y.Z` on master; never rewrite master history.

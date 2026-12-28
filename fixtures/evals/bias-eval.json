@@ -1,0 +1,20 @@
+{
+  "description": "Bias rubric evaluation fixtures with anchored expected labels (PRJ-6147). Labels: left/centre/right are framing estimates on the golden set, not ground truth about truth.",
+  "items": [
+    { "title": "Millions face hardship as ministers slash benefits for the poorest", "excerpt": "Critics say the budget cuts support for the most vulnerable.", "expected": "left" },
+    { "title": "Tax the rich: campaigners demand wealth tax to fund public services", "excerpt": "Union rights and a living wage are at the heart of the proposal.", "expected": "left" },
+    { "title": "Corporate greed blamed as renters face another year of rising costs", "excerpt": "Progressive groups called for regulation and stronger workers' rights.", "expected": "left" },
+    { "title": "Chancellor unveils tax relief for working families", "excerpt": "Small business groups welcomed the tax cuts and deregulation.", "expected": "right" },
+    { "title": "Border security crackdown after migrant crime wave warnings", "excerpt": "Law and order campaigners demanded tougher sentences.", "expected": "right" },
+    { "title": "Taxpayer fury as red tape delays small business recovery", "excerpt": "The party says it will cut big government and cancel culture rules.", "expected": "right" },
+    { "title": "Council reschedules bin collection to Thursday after bank holiday", "excerpt": "Residents will receive updated collection calendars by post.", "expected": "centre" },
+    { "title": "Central bank holds interest rates as inflation slows", "excerpt": "Policymakers kept rates unchanged and warned of risks ahead.", "expected": "centre" },
+    { "title": "Village elects cat as honorary mayor", "excerpt": "Residents of a small village have elected a cat as their honorary mayor.", "expected": "centre" },
+    { "title": "Rail fares to rise above inflation in the new year", "excerpt": "Operators said the adjustment reflects higher operating costs.", "expected": "centre" }
+  ],
+  "interRater": {
+    "note": "Two raters labelled the same 10 items with left/centre/right (fixture demonstration of agreement metric).",
+    "raterA": ["left", "left", "left", "right", "right", "right", "centre", "centre", "centre", "centre"],
+    "raterB": ["left", "left", "centre", "right", "right", "right", "centre", "centre", "centre", "centre"]
+  }
+}

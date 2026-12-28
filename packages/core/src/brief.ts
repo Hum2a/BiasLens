@@ -130,10 +130,11 @@ export function buildMemeBrief(opts: BriefOptions): BuiltBrief {
 
   const attributionLine = `Source: ${sourceName} — ${url}`;
   const sourceCredit = `Headline via ${sourceName}`;
+  const injectionFlagged = (story.scores?.risk.flags ?? []).some((f) => f.type === "prompt_injection");
   const candidates: { style: string; text: string }[] = [
     { style: "deadpan", text: "No notes. Just the headline." },
     { style: "contrast", text: "Same story, different headlines. The framing is the meme. #news" },
-    { style: "plain", text: `Reported plainly: ${story.title}` },
+    ...(injectionFlagged ? [] : [{ style: "plain", text: `Reported plainly: ${story.title}` }]),
     { style: "today", text: "The news cycle has outdone itself again today. #news" },
   ];
   const captionDrafts: MemeBrief["captionDrafts"] = [];

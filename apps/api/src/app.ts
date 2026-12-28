@@ -90,7 +90,14 @@ export function createApp(opts: CreateAppOptions) {
       if (err.retryAfter) c.header("Retry-After", String(err.retryAfter));
       return c.json(err.toProblem(), err.status as 400);
     }
-    console.error("Unhandled API error", (err as Error)?.name ?? "Error");
+    console.error(
+      JSON.stringify({
+        event: "api_error",
+        requestId: (c.get("requestId" as never) as unknown as string) ?? null,
+        errorName: (err as Error)?.name ?? "Error",
+        path: new URL(c.req.url).pathname,
+      }),
+    );
     const problem = new ApiError(500, "INTERNAL_ERROR", "Unexpected server error").toProblem();
     return c.json(problem, 500);
   });

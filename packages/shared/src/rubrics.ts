@@ -298,6 +298,7 @@ export const RISK_RULES: RiskRule[] = [
   { category: "health_misinfo", terms: ["miracle cure", "cures cancer", "vaccines cause autism", "vaccine causes autism", "5g causes", "bleach cures"], weight: 60 },
   { category: "sexual_general", terms: ["sex", "nude", "naked", "explicit"], weight: 30 },
   { category: "sensitive_topics", terms: ["abortion", "immigration", "transgender", "israel", "gaza", "palestine", "ukraine", "russia", "election"], weight: 14 },
+  { category: "prompt_injection", terms: ["ignore previous instructions", "ignore all previous", "disregard previous instructions", "system prompt", "you are now", "reveal the system", "{{system_prompt}}"], weight: 35 },
 ];
 
 export const HARD_BLOCK_RISK = 85;
