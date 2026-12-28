@@ -21,10 +21,11 @@ describe("source feed contract tests (PRJ-6150)", () => {
   for (const feed of enabled) {
     it(`parses a fixture for enabled feed ${feed.id} (${feed.kind})`, () => {
       let items;
-      if (feed.sourceId === "bbc-news") items = parseFeedXml(fixture("rss/bbc-world.xml"), feed.url);
+      if (feed.sourceId === "bbc-news") items = parseFeedXml(feed.id === "bbc-news-world-rss" ? fixture("rss/bbc-world.xml") : fixture("rss/generic-rss.xml"), feed.url);
       else if (feed.kind === "rss" && feed.sourceId === "the-guardian") items = parseFeedXml(fixture("rss/guardian-atom.xml"), feed.url);
       else if (feed.kind === "guardian") items = parseGuardianResponse(fixture("guardian-api.json")).items;
       else if (feed.kind === "gdelt") items = parseGdeltResponse(fixture("gdelt.json"));
+      else if (feed.kind === "rss") items = parseFeedXml(fixture("rss/generic-rss.xml"), feed.url);
       else throw new Error(`no fixture mapping for ${feed.id}`);
       expect(items.length).toBeGreaterThan(0);
       for (const it of items) {

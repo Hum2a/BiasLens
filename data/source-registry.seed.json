@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-28T00:00:00Z",
+  "updatedAt": "2026-12-28T16:00:00Z",
   "$comment": "Source registry seed. enabled=true means polling is allowed under the recorded policy. Disabled seeds document candidate sources that require licence/ToS/endpoint verification. No secrets or API keys are stored here.",
   "publishers": [
     {
@@ -11,7 +11,15 @@
       "ownershipType": "public",
       "region": "GB",
       "language": "en",
-      "verticals": ["general", "world", "politics", "business", "technology", "science", "sport"],
+      "verticals": [
+        "general",
+        "world",
+        "politics",
+        "business",
+        "technology",
+        "science",
+        "sport"
+      ],
       "trustTier": 1,
       "attributionText": "BBC News",
       "notes": "Public RSS feeds; metadata-only (headline, link, excerpt <= 280 chars). No BBC images stored."
@@ -24,7 +32,17 @@
       "ownershipType": "commercial",
       "region": "GB",
       "language": "en",
-      "verticals": ["general", "world", "politics", "uk", "business", "technology", "science", "culture", "sport"],
+      "verticals": [
+        "general",
+        "world",
+        "politics",
+        "uk",
+        "business",
+        "technology",
+        "science",
+        "culture",
+        "sport"
+      ],
       "trustTier": 1,
       "attributionText": "The Guardian",
       "notes": "RSS feeds plus Open Platform Content API (key held in Cloudflare secret GUARDIAN_API_KEY). Guardian attribution/branding requirements apply; metadata-only."
@@ -37,7 +55,14 @@
       "ownershipType": "nonprofit",
       "region": "GLOBAL",
       "language": "en",
-      "verticals": ["aggregator", "world", "politics", "business", "technology", "sport"],
+      "verticals": [
+        "aggregator",
+        "world",
+        "politics",
+        "business",
+        "technology",
+        "sport"
+      ],
       "trustTier": 2,
       "attributionText": "GDELT Project",
       "notes": "DOC 2.0 API, no key, fair-use throttling, 15-min cadence. GDELT tone/themes used only as enrichment, never sole truth. Source domain displayed when available."
@@ -50,10 +75,15 @@
       "ownershipType": "state-funded",
       "region": "GLOBAL",
       "language": "en",
-      "verticals": ["general", "world", "politics", "business"],
+      "verticals": [
+        "general",
+        "world",
+        "politics",
+        "business"
+      ],
       "trustTier": 2,
       "attributionText": "Al Jazeera English",
-      "notes": "Seed only in v1; enable after robots/ToS re-check."
+      "notes": "Public RSS feed (aljazeera.com/xml/rss/all.xml); live-verified 2026-12-28; metadata-only; no images stored."
     },
     {
       "id": "cnn",
@@ -63,7 +93,12 @@
       "ownershipType": "commercial",
       "region": "US",
       "language": "en",
-      "verticals": ["general", "world", "politics", "business"],
+      "verticals": [
+        "general",
+        "world",
+        "politics",
+        "business"
+      ],
       "trustTier": 2,
       "attributionText": "CNN",
       "notes": "Legacy feed (rss.cnn.com) stale since Jan 2025; disabled until current feed verified."
@@ -76,7 +111,9 @@
       "ownershipType": "aggregator",
       "region": "GLOBAL",
       "language": "en",
-      "verticals": ["aggregator"],
+      "verticals": [
+        "aggregator"
+      ],
       "trustTier": 3,
       "attributionText": "NewsAPI.org",
       "notes": "Legacy seed disabled: free developer tier is non-production/24h delayed; re-check plan before enabling."
@@ -89,7 +126,13 @@
       "ownershipType": "commercial",
       "region": "US",
       "language": "en",
-      "verticals": ["general", "world", "politics", "business", "technology"],
+      "verticals": [
+        "general",
+        "world",
+        "politics",
+        "business",
+        "technology"
+      ],
       "trustTier": 1,
       "attributionText": "The New York Times",
       "notes": "Disabled pending API terms review; any future use metadata-only."
@@ -102,7 +145,9 @@
       "ownershipType": "aggregator",
       "region": "GLOBAL",
       "language": "en",
-      "verticals": ["aggregator"],
+      "verticals": [
+        "aggregator"
+      ],
       "trustTier": 3,
       "attributionText": "Currents API",
       "notes": "Legacy key exposed in old repo; key revoked/disabled pending review."
@@ -115,7 +160,9 @@
       "ownershipType": "aggregator",
       "region": "GLOBAL",
       "language": "en",
-      "verticals": ["aggregator"],
+      "verticals": [
+        "aggregator"
+      ],
       "trustTier": 3,
       "attributionText": "Mediastack",
       "notes": "Disabled: legacy code used http:// and licence unclear."
@@ -128,7 +175,9 @@
       "ownershipType": "aggregator",
       "region": "GLOBAL",
       "language": "en",
-      "verticals": ["aggregator"],
+      "verticals": [
+        "aggregator"
+      ],
       "trustTier": 3,
       "attributionText": "Google News",
       "notes": "Disabled pending terms review; redirect URL resolution required."
@@ -141,7 +190,10 @@
       "ownershipType": "commercial",
       "region": "GB",
       "language": "en",
-      "verticals": ["business", "world"],
+      "verticals": [
+        "business",
+        "world"
+      ],
       "trustTier": 1,
       "attributionText": "Financial Times",
       "notes": "Paywalled; metadata-only and disabled unless licensed."
@@ -154,7 +206,10 @@
       "ownershipType": "commercial",
       "region": "GB",
       "language": "en",
-      "verticals": ["world", "business"],
+      "verticals": [
+        "world",
+        "business"
+      ],
       "trustTier": 1,
       "attributionText": "The Economist",
       "notes": "Paywalled; metadata-only and disabled unless licensed."
@@ -167,7 +222,11 @@
       "ownershipType": "commercial",
       "region": "GLOBAL",
       "language": "en",
-      "verticals": ["world", "business", "politics"],
+      "verticals": [
+        "world",
+        "business",
+        "politics"
+      ],
       "trustTier": 1,
       "attributionText": "Reuters",
       "notes": "Licensed wire; disabled without written licence."
@@ -180,10 +239,53 @@
       "ownershipType": "nonprofit",
       "region": "GLOBAL",
       "language": "en",
-      "verticals": ["world", "politics", "business"],
+      "verticals": [
+        "world",
+        "politics",
+        "business"
+      ],
       "trustTier": 1,
       "attributionText": "Associated Press",
       "notes": "Licensed wire; disabled without written licence."
+    },
+    {
+      "id": "npr",
+      "name": "NPR",
+      "homepage": "https://www.npr.org",
+      "ownership": "National Public Radio (nonprofit)",
+      "ownershipType": "nonprofit",
+      "region": "US",
+      "language": "en",
+      "verticals": [
+        "general",
+        "world",
+        "politics",
+        "business",
+        "science",
+        "culture"
+      ],
+      "trustTier": 1,
+      "attributionText": "NPR",
+      "notes": "Public RSS feed (feeds.npr.org); metadata-only; no NPR images stored."
+    },
+    {
+      "id": "sky-news",
+      "name": "Sky News",
+      "homepage": "https://news.sky.com",
+      "ownership": "Sky UK (Comcast)",
+      "ownershipType": "commercial",
+      "region": "GB",
+      "language": "en",
+      "verticals": [
+        "general",
+        "world",
+        "politics",
+        "business",
+        "sport"
+      ],
+      "trustTier": 2,
+      "attributionText": "Sky News",
+      "notes": "Public RSS feed (feeds.skynews.com); metadata-only; robots allow /feed*; no Sky images stored."
     }
   ],
   "feeds": [
@@ -583,6 +685,149 @@
       "region": "GLOBAL",
       "language": "en",
       "notes": "Licensed wire: disabled pending written licence; no scraping."
+    },
+    {
+      "id": "bbc-news-scotland-rss",
+      "sourceId": "bbc-news",
+      "kind": "rss",
+      "url": "https://feeds.bbci.co.uk/news/scotland/rss.xml",
+      "enabled": true,
+      "cadenceMinutes": 15,
+      "priority": 2,
+      "licenceStatus": "open_feed",
+      "paywall": false,
+      "excerptLimit": 280,
+      "imageRights": "none",
+      "attributionText": "BBC News",
+      "tosUrl": "https://www.bbc.co.uk/usingthebbc/terms/",
+      "tosCheckedAt": "2026-12-28",
+      "robotsStatus": "checked",
+      "requiresKey": false,
+      "region": "GB-SCT",
+      "language": "en"
+    },
+    {
+      "id": "bbc-news-wales-rss",
+      "sourceId": "bbc-news",
+      "kind": "rss",
+      "url": "https://feeds.bbci.co.uk/news/wales/rss.xml",
+      "enabled": true,
+      "cadenceMinutes": 15,
+      "priority": 2,
+      "licenceStatus": "open_feed",
+      "paywall": false,
+      "excerptLimit": 280,
+      "imageRights": "none",
+      "attributionText": "BBC News",
+      "tosUrl": "https://www.bbc.co.uk/usingthebbc/terms/",
+      "tosCheckedAt": "2026-12-28",
+      "robotsStatus": "checked",
+      "requiresKey": false,
+      "region": "GB-WLS",
+      "language": "en"
+    },
+    {
+      "id": "bbc-news-northern-ireland-rss",
+      "sourceId": "bbc-news",
+      "kind": "rss",
+      "url": "https://feeds.bbci.co.uk/news/northern_ireland/rss.xml",
+      "enabled": true,
+      "cadenceMinutes": 15,
+      "priority": 2,
+      "licenceStatus": "open_feed",
+      "paywall": false,
+      "excerptLimit": 280,
+      "imageRights": "none",
+      "attributionText": "BBC News",
+      "tosUrl": "https://www.bbc.co.uk/usingthebbc/terms/",
+      "tosCheckedAt": "2026-12-28",
+      "robotsStatus": "checked",
+      "requiresKey": false,
+      "region": "GB-NIR",
+      "language": "en"
+    },
+    {
+      "id": "bbc-news-england-rss",
+      "sourceId": "bbc-news",
+      "kind": "rss",
+      "url": "https://feeds.bbci.co.uk/news/england/rss.xml",
+      "enabled": true,
+      "cadenceMinutes": 15,
+      "priority": 2,
+      "licenceStatus": "open_feed",
+      "paywall": false,
+      "excerptLimit": 280,
+      "imageRights": "none",
+      "attributionText": "BBC News",
+      "tosUrl": "https://www.bbc.co.uk/usingthebbc/terms/",
+      "tosCheckedAt": "2026-12-28",
+      "robotsStatus": "checked",
+      "requiresKey": false,
+      "region": "GB-ENG",
+      "language": "en"
+    },
+    {
+      "id": "aljazeera-english-rss",
+      "sourceId": "al-jazeera-english",
+      "kind": "rss",
+      "url": "https://www.aljazeera.com/xml/rss/all.xml",
+      "enabled": true,
+      "cadenceMinutes": 15,
+      "priority": 2,
+      "licenceStatus": "open_feed",
+      "paywall": false,
+      "excerptLimit": 280,
+      "imageRights": "none",
+      "attributionText": "Al Jazeera English",
+      "tosUrl": "https://www.aljazeera.com/terms-of-use/",
+      "tosCheckedAt": "2026-12-28",
+      "robotsStatus": "checked",
+      "requiresKey": false,
+      "region": "GLOBAL",
+      "language": "en",
+      "notes": "Live-verified 2026-12-28: feed 200 application/rss+xml; robots allows /xml; no Al Jazeera images stored."
+    },
+    {
+      "id": "npr-news-rss",
+      "sourceId": "npr",
+      "kind": "rss",
+      "url": "https://feeds.npr.org/1001/rss.xml",
+      "enabled": true,
+      "cadenceMinutes": 15,
+      "priority": 2,
+      "licenceStatus": "open_feed",
+      "paywall": false,
+      "excerptLimit": 280,
+      "imageRights": "none",
+      "attributionText": "NPR",
+      "tosUrl": "https://www.npr.org/about-npr/179876898/terms-of-use",
+      "tosCheckedAt": "2026-12-28",
+      "robotsStatus": "checked",
+      "requiresKey": false,
+      "region": "US",
+      "language": "en",
+      "notes": "Live-verified 2026-12-28: feed 200 text/xml; feed-host robots.txt returns 404 (allow); no NPR images stored."
+    },
+    {
+      "id": "sky-news-home-rss",
+      "sourceId": "sky-news",
+      "kind": "rss",
+      "url": "https://feeds.skynews.com/feeds/rss/home.xml",
+      "enabled": true,
+      "cadenceMinutes": 10,
+      "priority": 2,
+      "licenceStatus": "open_feed",
+      "paywall": false,
+      "excerptLimit": 280,
+      "imageRights": "none",
+      "attributionText": "Sky News",
+      "tosUrl": "https://www.sky.com/help/articles/terms-and-conditions",
+      "tosCheckedAt": "2026-12-28",
+      "robotsStatus": "checked",
+      "requiresKey": false,
+      "region": "GB",
+      "language": "en",
+      "notes": "Live-verified 2026-12-28: feed 200 application/xml; robots 200 allows /feed; no Sky images stored."
     }
   ]
 }
