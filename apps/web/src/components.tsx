@@ -13,11 +13,19 @@ import {
   riskTier,
   applyPortableImport,
   buildPortableBundle,
+  buildSavedChangeDigest,
+  detectSavedItemChanges,
   highlightParts,
+  normalizeReadingQueue,
   previewPortableImport,
+  readingQueueStats,
+  reorderReadingQueue,
+  SAVED_ALERT_THRESHOLDS,
+  snapshotSavedItem,
   type FeedItem,
   type PortableImportPreview,
   type PortableState,
+  type SavedItemChangeAlert,
 } from "./lib";
 
 function HighlightedText({ text, terms }: { text: string; terms?: string[] | null }) {
@@ -527,10 +535,90 @@ export function Onboarding({ onDismiss }: { onDismiss: () => void }) {
   );
 }
 
+function batchItemToFeedLike(it: any, id: string): FeedItem | null {
+  if (!it?.ok || !it.story || !it.cluster) return null;
+  const st = it.story;
+  const cl = it.cluster;
+  const sourceCount = Math.max(1, cl.sourceIds?.length ?? cl.sourceNames?.length ?? cl.memberCount ?? 1);
+  const median = cls(cl.bias?.median);
+  const spread = cls(cl.bias?.spread);
+  const score = st.scores ?? {};
+  return {
+    rank: 0,
+    clusterId: cl.id ?? id,
+    storyId: st.id,
+    headline: st.title,
+    sourceName: st.sourceName ?? st.sourceId,
+    url: st.url,
+    publishedAt: st.publishedAt ?? null,
+    preset: "balanced",
+    composite: 0,
+    scores: {
+      bias: cls(score.bias),
+      biasConfidence: cls(score.biasConfidence),
+      biasSpread: spread,
+      virality: cls(score.virality),
+      memeability: cls(score.memeability),
+      freshness: cls(score.freshness),
+      risk: cls(score.risk),
+      diversity: 0,
+    },
+    explanation: "",
+    contributions: [],
+    riskAdjustment: { included: true, multiplier: 1 },
+    computedAt: st.fetchedAt ?? "",
+    presetVersion: "presets-v1",
+    weights: {},
+    memberCount: cl.memberCount ?? sourceCount,
+    lifecycle: "active",
+    topics: cl.topics ?? st.topics ?? [],
+    summary: cl.summary ?? "",
+    confidence: cls(cl.confidence),
+    bias: { median, min: median, max: median, spread, bySource: {} },
+    otherHeadlines: Array.from({ length: Math.max(0, sourceCount - 1) }, (_, i) => ({
+      storyId: `member_${i}`,
+      sourceId: `member_${i}`,
+      sourceName: `member ${i + 1}`,
+      headline: "",
+      url: "",
+      publishedAt: null,
+      bias: null,
+    })),
+    storyScores: null,
+    rights: st.rights ?? null,
+    attribution: st.attribution ?? st.sourceName ?? st.sourceId ?? "",
+  } as unknown as FeedItem;
+}
+
+function cls(v: unknown): number {
+  return typeof v === "number" && Number.isFinite(v) ? v : 0;
+}
+
+function lsRead<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function lsWrite(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage disabled */
+  }
+}
+
 export function SavedLibrary({
   savedIds,
   searchHistory,
   hiddenSources,
+  readingOrder,
+  readIds,
+  onReadingOrder,
+  onToggleRead,
   onRemove,
   onClear,
   onImportBundle,
@@ -539,6 +627,10 @@ export function SavedLibrary({
   savedIds: string[];
   searchHistory: string[];
   hiddenSources: string[];
+  readingOrder: string[];
+  readIds: string[];
+  onReadingOrder: (next: string[]) => void;
+  onToggleRead: (id: string) => void;
   onRemove: (id: string) => void;
   onClear: () => void;
   onImportBundle: (next: PortableState) => void;
@@ -548,6 +640,9 @@ export function SavedLibrary({
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [preview, setPreview] = useState<PortableImportPreview | null>(null);
+  const [alertOpts, setAlertOpts] = useState<string[]>(() => lsRead<string[]>("biaslens_saved_alert_opts", []));
+  const [alertBatched, setAlertBatched] = useState<boolean>(() => lsRead<boolean>("biaslens_saved_alert_batched", true));
+  const [changeDigest, setChangeDigest] = useState<ReturnType<typeof buildSavedChangeDigest> | null>(null);
 
   useEffect(() => {
     if (savedIds.length === 0) {
@@ -573,6 +668,51 @@ export function SavedLibrary({
       cancelled = true;
     };
   }, [savedIds]);
+
+  // Detect saved-item changes against locally stored snapshots (opt-in alerts; batched digest by default) (PRJ-5997).
+  useEffect(() => {
+    if (!items) return;
+    try {
+      const prevAll = lsRead<Record<string, any>>("biaslens_saved_snapshots", {});
+      const optedIn = lsRead<string[]>("biaslens_saved_alert_opts", alertOpts);
+      const next: Record<string, any> = {};
+      const detected: SavedItemChangeAlert[] = [];
+      items.forEach((it, i) => {
+        const id = savedIds[i] ?? it.id;
+        if (!id) return;
+        const feedLike = batchItemToFeedLike(it, id);
+        if (!feedLike) return;
+        const alert = detectSavedItemChanges(prevAll[id], feedLike);
+        if (alert) detected.push(alert);
+        next[id] = snapshotSavedItem(feedLike);
+      });
+      lsWrite("biaslens_saved_snapshots", next);
+      if (detected.length > 0 && optedIn.length > 0) {
+        const digest = buildSavedChangeDigest(detected, optedIn, alertBatched);
+        if (digest.count > 0) setChangeDigest(digest);
+      }
+    } catch {
+      /* ignore storage/snapshot errors */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, alertBatched]);
+
+  const queue = normalizeReadingQueue(savedIds, readingOrder);
+  const stats = readingQueueStats(queue, readIds);
+  const itemById = new Map<string, any>();
+  if (items) items.forEach((it, i) => itemById.set(savedIds[i] ?? it.id, it));
+
+  const toggleAlertOpt = (id: string) => {
+    setAlertOpts((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      lsWrite("biaslens_saved_alert_opts", next);
+      return next;
+    });
+  };
+  const toggleBatched = (checked: boolean) => {
+    setAlertBatched(checked);
+    lsWrite("biaslens_saved_alert_batched", checked);
+  };
 
   const download = (name: string, text: string, type: string) => {
     const blob = new Blob([text], { type });
@@ -613,6 +753,58 @@ export function SavedLibrary({
     setStatus(`Imported ${preview.newSavedIds.length} new saved item(s) (${preview.duplicateSavedIds.length} duplicate(s) skipped), ${preview.newSearchHistory.length} new search(es), ${preview.newHiddenSources.length} hidden source(s).`);
     setPreview(null);
   };
+
+  const renderQueueRow = (id: string) => {
+    const idx = queue.indexOf(id);
+    const it = itemById.get(id);
+    const ok = it?.ok && it.story;
+    const read = readIds.includes(id);
+    const head = ok ? it.story.title : `${id} (unavailable)`;
+    const url = ok ? it.story.url : undefined;
+    return (
+      <li key={id} className={`queue-item ${read ? "queue-item--read" : ""}`}>
+        <div className="queue-item__main">
+          <span className="queue-item__pos" aria-label={`Queue position ${idx + 1}`}>
+            {idx + 1}
+          </span>
+          <div>
+            {url ? (
+              <a href={url} target="_blank" rel="noopener noreferrer" className="saved-item__headline">
+                {head}
+              </a>
+            ) : (
+              <span>{head}</span>
+            )}
+            {ok && (
+              <div className="health-card__meta">
+                {it.story.sourceName ?? it.story.sourceId} · ~2 min read
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="queue-item__actions">
+          <button type="button" className="btn btn--ghost" onClick={() => onReadingOrder(reorderReadingQueue(queue, id, -1))} disabled={idx <= 0} aria-label={`Move ${head} up`}>
+            <Icon name="arrowUp" size={14} /> Up
+          </button>
+          <button type="button" className="btn btn--ghost" onClick={() => onReadingOrder(reorderReadingQueue(queue, id, 1))} disabled={idx < 0 || idx >= queue.length - 1} aria-label={`Move ${head} down`}>
+            <Icon name="arrowDown" size={14} /> Down
+          </button>
+          <button type="button" className="btn btn--ghost" onClick={() => onToggleRead(id)} aria-pressed={read} aria-label={`${read ? "Mark unread" : "Mark read"}: ${head}`}>
+            <Icon name={read ? "refresh" : "check"} size={14} /> {read ? "Unread" : "Mark read"}
+          </button>
+          <label className="checkbox queue-item__alert" title={`Alert on new outlets, headline corrections, or lean shift ≥ ${SAVED_ALERT_THRESHOLDS.spectrumMedianShift} pts / spread ≥ ${SAVED_ALERT_THRESHOLDS.spectrumSpreadShift} pts`}>
+            <input type="checkbox" checked={alertOpts.includes(id)} onChange={() => toggleAlertOpt(id)} />
+            <span>Alert me</span>
+          </label>
+        </div>
+      </li>
+    );
+  };
+
+  const unreadQueue = queue.filter((id) => !readIds.includes(id));
+  const readQueue = queue.filter((id) => readIds.includes(id));
+  const resumeIt = stats.resumeId ? itemById.get(stats.resumeId) : null;
+  const resumeUrl = resumeIt?.ok && resumeIt.story ? resumeIt.story.url : null;
 
   return (
     <section className="panel" aria-labelledby="saved-library-title">
@@ -699,48 +891,134 @@ export function SavedLibrary({
         </div>
       )}
       {!error && items === null && <div className="skeleton skeleton--line" />}
+
+      {!error && items && items.length > 0 && (
+        <section className="reading-queue" aria-labelledby="reading-queue-title">
+          <div className="reading-queue__head">
+            <div className="reading-ring" role="img" aria-label={`Reading progress: ${stats.read} of ${stats.total} read (${stats.percent}%)`}>
+              <svg viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">
+                <circle cx="22" cy="22" r="18" fill="none" stroke="var(--line)" strokeWidth="4" />
+                <circle cx="22" cy="22" r="18" fill="none" stroke="var(--accent)" strokeWidth="4" strokeDasharray={`${stats.percent} 100`} pathLength={100} strokeLinecap="round" transform="rotate(-90 22 22)" />
+              </svg>
+              <span aria-hidden="true">{stats.percent}%</span>
+            </div>
+            <div>
+              <h3 id="reading-queue-title">Reading queue</h3>
+              <p className="panel__meta">
+                {stats.read} of {stats.total} read · {stats.unread} unread · ~{stats.estimatedMinutes} min left · order and progress saved in this browser.
+              </p>
+            </div>
+            <div className="card__actions">
+              {resumeUrl ? (
+                <a className="btn btn--primary" href={resumeUrl} target="_blank" rel="noopener noreferrer" onClick={() => stats.resumeId && onToggleRead(stats.resumeId)}>
+                  <Icon name="external" size={14} /> Resume next unread
+                </a>
+              ) : (
+                <button type="button" className="btn btn--primary" disabled>
+                  <Icon name="check" size={14} /> Queue complete
+                </button>
+              )}
+            </div>
+          </div>
+          <ul className="queue-list">{unreadQueue.map(renderQueueRow)}</ul>
+          {unreadQueue.length === 0 && <p className="state state--empty">All saved items are read. Collapse/expand read items below or save more from the river.</p>}
+          {readQueue.length > 0 && (
+            <details className="queue-read">
+              <summary>Read items ({readQueue.length})</summary>
+              <ul className="queue-list">{readQueue.map(renderQueueRow)}</ul>
+            </details>
+          )}
+          <div className="saved-alerts-settings">
+            <span className="density-row__label">Saved-item change alerts:</span>
+            <label className="checkbox">
+              <input type="checkbox" checked={alertBatched} onChange={(e) => toggleBatched(e.target.checked)} />
+              <span>Batch alerts into one digest</span>
+            </label>
+            <span className="panel__meta">
+              Opt-in per item ("Alert me"). Triggers: new outlet covering the story, representative headline correction, or lean estimate shift ≥ {SAVED_ALERT_THRESHOLDS.spectrumMedianShift} points (spread shift ≥ {SAVED_ALERT_THRESHOLDS.spectrumSpreadShift} points). Old snapshots are stored only in this browser.
+            </span>
+          </div>
+          {changeDigest && changeDigest.count > 0 && (
+            <div className="banner banner--saved-change" role="status">
+              <strong>Saved item updates:</strong> {changeDigest.summary}
+              <ul className="saved-change-list">
+                {changeDigest.items.map((a) => (
+                  <li key={a.clusterId}>
+                    <a href={a.url} target="_blank" rel="noopener noreferrer">
+                      {a.headline}
+                    </a>
+                    <details>
+                      <summary>{a.changes.length} change{a.changes.length === 1 ? "" : "s"} — view diff</summary>
+                      <ul>
+                        {a.changes.map((c, i) => (
+                          <li key={i}>
+                            <strong>{c.type.replace("_", " ")}:</strong> {c.summary}
+                            {c.type === "correction" ? (
+                              <span className="saved-change-diff">
+                                {" "}
+                                before: “{String(c.before)}” → after: “{String(c.after)}”
+                              </span>
+                            ) : null}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  </li>
+                ))}
+              </ul>
+              <button type="button" className="btn btn--ghost" onClick={() => setChangeDigest(null)}>
+                Dismiss updates
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
       {!error && items && items.length === 0 && (
         <div className="state state--empty">
           <h2>Nothing saved yet</h2>
-          <p>Use the ☆ Save button on any river card (or import a BiasLens saved JSON bundle) to build your library.</p>
+          <p>Use the Save button on any river card (or import a BiasLens saved JSON bundle) to build your library.</p>
         </div>
       )}
       {!error && items && items.length > 0 && (
-        <ul className="saved-list">
-          {items.map((it, i) => {
-            const id = savedIds[i] ?? it.id;
-            if (!it.ok || !it.story) {
+        <>
+          <h3 className="saved-list-title">All saved items ({savedIds.length})</h3>
+          <ul className="saved-list">
+            {items.map((it, i) => {
+              const id = savedIds[i] ?? it.id;
+              if (!it.ok || !it.story) {
+                return (
+                  <li key={id} className="saved-item saved-item--missing">
+                    <span>
+                      <code>{id}</code> — unavailable ({it.error?.code ?? "NOT_FOUND"})
+                    </span>
+                    <button type="button" className="btn btn--ghost" onClick={() => onRemove(id)}>
+                      Remove
+                    </button>
+                  </li>
+                );
+              }
+              const st = it.story;
+              const sc = st.scores ?? {};
               return (
-                <li key={id} className="saved-item saved-item--missing">
-                  <span>
-                    <code>{id}</code> — unavailable ({it.error?.code ?? "NOT_FOUND"})
-                  </span>
-                  <button type="button" className="btn btn--ghost" onClick={() => onRemove(id)}>
+                <li key={id} className="saved-item">
+                  <div>
+                    <a href={st.url} target="_blank" rel="noopener noreferrer" className="saved-item__headline">
+                      {st.title}
+                    </a>
+                    <div className="health-card__meta">
+                      {st.sourceName ?? st.sourceId} · {st.topics?.join(", ") ?? ""} · meme {sc.memeability ?? "?"} · risk {sc.risk ?? "?"} · lean {sc.bias ?? "?"}{" "}
+                      <AttributionBadge kind="human" label="Human · saved locally" />
+                    </div>
+                  </div>
+                  <button type="button" className="btn btn--ghost" onClick={() => onRemove(id)} aria-label={`Remove ${st.title} from saved`}>
                     Remove
                   </button>
                 </li>
               );
-            }
-            const st = it.story;
-            const sc = st.scores ?? {};
-            return (
-              <li key={id} className="saved-item">
-                <div>
-                  <a href={st.url} target="_blank" rel="noopener noreferrer" className="saved-item__headline">
-                    {st.title}
-                  </a>
-                  <div className="health-card__meta">
-                    {st.sourceName ?? st.sourceId} · {st.topics?.join(", ") ?? ""} · meme {sc.memeability ?? "?"} · risk {sc.risk ?? "?"} · lean {sc.bias ?? "?"}{" "}
-                    <AttributionBadge kind="human" label="Human · saved locally" />
-                  </div>
-                </div>
-                <button type="button" className="btn btn--ghost" onClick={() => onRemove(id)} aria-label={`Remove ${st.title} from saved`}>
-                  Remove
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+            })}
+          </ul>
+        </>
       )}
     </section>
   );

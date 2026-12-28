@@ -51,6 +51,318 @@ export interface FeedItem {
   match?: { terms: string[]; fields: { field: string; terms: string[] }[]; score: number } | null;
 }
 
+/* ---------- Reading queue (PRJ-5993) ---------- */
+
+export interface ReadingQueueStats {
+  total: number;
+  read: number;
+  unread: number;
+  percent: number;
+  estimatedMinutes: number;
+  resumeId: string | null;
+}
+
+/** Queue order follows saved ids: keep persisted order for still-saved ids, drop stale, append new saves. */
+export function normalizeReadingQueue(savedIds: string[], order: string[]): string[] {
+  const saved = new Set(savedIds);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const id of order) {
+    if (saved.has(id) && !seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+    }
+  }
+  for (const id of savedIds) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+    }
+  }
+  return out;
+}
+
+/** Move an item up (-1) or down (+1) in the reading queue; out-of-range moves are no-ops. */
+export function reorderReadingQueue(queue: string[], id: string, direction: -1 | 1): string[] {
+  const i = queue.indexOf(id);
+  if (i < 0) return [...queue];
+  const j = i + direction;
+  if (j < 0 || j >= queue.length) return [...queue];
+  const next = [...queue];
+  [next[i], next[j]] = [next[j], next[i]];
+  return next;
+}
+
+export function readingQueueStats(queue: string[], readIds: string[], minutesPerUnread = 1.5): ReadingQueueStats {
+  const readSet = new Set(readIds);
+  const total = queue.length;
+  const read = queue.filter((id) => readSet.has(id)).length;
+  const unread = total - read;
+  return {
+    total,
+    read,
+    unread,
+    percent: total > 0 ? Math.round((read / total) * 100) : 0,
+    estimatedMinutes: Math.ceil(unread * minutesPerUnread),
+    resumeId: queue.find((id) => !readSet.has(id)) ?? null,
+  };
+}
+
+/* ---------- Saved searches + alert opt-in (PRJ-5985) ---------- */
+
+export type AlertFrequency = "daily" | "weekly";
+export const ALERT_INTERVALS_MS: Record<AlertFrequency, number> = { daily: 86_400_000, weekly: 7 * 86_400_000 };
+export const ALERT_FREQUENCIES: AlertFrequency[] = ["daily", "weekly"];
+
+export interface SavedSearch {
+  id: string;
+  name: string;
+  createdAt: string;
+  preset: string;
+  q: string;
+  topic: string;
+  sourceId: string;
+  minMeme: number;
+  hideRisky: boolean;
+  sort: string;
+  groupBy: GroupByMode;
+  chronological: boolean;
+  weights: Record<string, number> | null;
+  alerts: { enabled: boolean; frequency: AlertFrequency; lastRunAt: string | null };
+}
+
+export interface SavedSearchInput {
+  preset: string;
+  q: string;
+  topic: string;
+  sourceId: string;
+  minMeme: number;
+  hideRisky: boolean;
+  sort: string;
+  groupBy: GroupByMode;
+  chronological: boolean;
+  weights?: Record<string, number> | null;
+}
+
+export function createSavedSearch(name: string, input: SavedSearchInput, now: Date = new Date(), id?: string): SavedSearch {
+  return {
+    id: id ?? `ss_${now.getTime().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+    name: name.trim().slice(0, 60) || "Untitled view",
+    createdAt: now.toISOString(),
+    preset: input.preset,
+    q: input.q,
+    topic: input.topic,
+    sourceId: input.sourceId,
+    minMeme: input.minMeme,
+    hideRisky: input.hideRisky,
+    sort: input.sort,
+    groupBy: input.groupBy,
+    chronological: input.chronological,
+    weights: input.weights ? { ...input.weights } : null,
+    alerts: { enabled: false, frequency: "daily", lastRunAt: null },
+  };
+}
+
+/** Reproduces the exact feed query (filters + sort + weights) for a saved view. */
+export function savedSearchQuery(s: Pick<SavedSearch, "preset" | "q" | "topic" | "sourceId" | "minMeme" | "hideRisky" | "sort" | "weights">): string {
+  return buildFeedQuery({
+    preset: s.preset,
+    q: s.q || undefined,
+    topic: s.topic || undefined,
+    sourceId: s.sourceId || undefined,
+    minMeme: s.minMeme || undefined,
+    hideRisky: s.hideRisky,
+    sort: s.sort || undefined,
+    weights: s.weights ?? undefined,
+  });
+}
+
+export function describeSavedSearch(s: SavedSearch): string {
+  const parts = [s.preset];
+  if (s.q) parts.push(`“${s.q}”`);
+  if (s.topic) parts.push(`topic ${s.topic}`);
+  if (s.sourceId) parts.push(s.sourceId.includes(",") ? `${s.sourceId.split(",").length} outlets` : `source ${s.sourceId}`);
+  if (s.minMeme > 0) parts.push(`meme ≥ ${s.minMeme}`);
+  if (s.hideRisky) parts.push("hide risk ≥ 60");
+  if (s.sort) parts.push(`sort ${s.sort}`);
+  if (s.groupBy !== "none") parts.push(`group ${s.groupBy}`);
+  if (s.chronological) parts.push("chronological");
+  if (s.weights) parts.push("custom weights");
+  return parts.join(" · ");
+}
+
+/** Client-side preview of what a saved-search alert would include (off by default; preview before enabling). */
+export function savedSearchMatchesItems(s: Pick<SavedSearch, "q" | "topic" | "sourceId" | "minMeme" | "hideRisky">, items: FeedItem[]): FeedItem[] {
+  const sources = s.sourceId.split(",").map((x) => x.trim()).filter(Boolean);
+  const terms = s.q
+    .toLowerCase()
+    .replace(/\b(source|before|after|spectrum):\S+/gi, " ")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .split(/\s+/)
+    .filter((t) => t.length >= 2);
+  return items.filter((it) => {
+    if (s.topic && !it.topics.map((t) => t.toLowerCase()).includes(s.topic.toLowerCase())) return false;
+    if (sources.length > 0 && !sources.includes(it.sourceName) && !sources.some((src) => it.otherHeadlines.some((h) => h.sourceId === src))) {
+      // Fall back to sourceName matching when ids are not exposed on the item.
+      if (!sources.some((src) => it.sourceName.toLowerCase().includes(src.replace(/-/g, " ")))) return false;
+    }
+    if (s.minMeme > 0 && it.scores.memeability < s.minMeme) return false;
+    if (s.hideRisky && it.scores.risk >= 60) return false;
+    if (terms.length > 0) {
+      const hay = `${it.headline} ${it.summary} ${it.sourceName} ${it.topics.join(" ")} ${it.otherHeadlines.map((h) => h.headline).join(" ")}`.toLowerCase();
+      if (!terms.every((t) => hay.includes(t))) return false;
+    }
+    return true;
+  });
+}
+
+export function savedSearchAlertPreview(s: SavedSearch, items: FeedItem[], topN = 3) {
+  const matches = savedSearchMatchesItems(s, items);
+  return {
+    enabled: s.alerts.enabled,
+    frequency: s.alerts.frequency,
+    matchCount: matches.length,
+    topMatches: matches.slice(0, topN).map((it) => ({ clusterId: it.clusterId, storyId: it.storyId, headline: it.headline, sourceName: it.sourceName, url: it.url })),
+    summary: `Preview: ${matches.length} matching stor${matches.length === 1 ? "y" : "ies"} in the current river; top ${Math.min(topN, matches.length)} would be included in each ${s.alerts.frequency} in-app alert.`,
+  };
+}
+
+export function setSavedSearchAlert(s: SavedSearch, enabled: boolean, frequency?: AlertFrequency, now: Date = new Date()): SavedSearch {
+  return {
+    ...s,
+    alerts: { enabled, frequency: frequency ?? s.alerts.frequency, lastRunAt: enabled ? (s.alerts.lastRunAt ?? now.toISOString()) : s.alerts.lastRunAt },
+  };
+}
+
+/** Enabled alerts whose interval has elapsed (or first run after creation interval). */
+export function dueSavedSearchAlerts(searches: SavedSearch[], now: Date = new Date()): SavedSearch[] {
+  return searches.filter((s) => {
+    if (!s.alerts.enabled) return false;
+    const anchor = Date.parse(s.alerts.lastRunAt ?? s.createdAt);
+    if (!Number.isFinite(anchor)) return true;
+    return now.getTime() - anchor >= ALERT_INTERVALS_MS[s.alerts.frequency];
+  });
+}
+
+export function markSavedSearchAlertRun(s: SavedSearch, now: Date = new Date()): SavedSearch {
+  return { ...s, alerts: { ...s.alerts, lastRunAt: now.toISOString() } };
+}
+
+export interface DeletedSearchRecord {
+  search: SavedSearch;
+  index: number;
+}
+
+export function removeSavedSearch(list: SavedSearch[], id: string): { list: SavedSearch[]; removed: DeletedSearchRecord | null } {
+  const index = list.findIndex((s) => s.id === id);
+  if (index < 0) return { list, removed: null };
+  const removed = { search: list[index], index };
+  return { list: list.filter((s) => s.id !== id), removed };
+}
+
+export function restoreSavedSearch(record: DeletedSearchRecord, list: SavedSearch[]): SavedSearch[] {
+  if (list.some((s) => s.id === record.search.id)) return list;
+  const next = [...list];
+  next.splice(Math.min(record.index, next.length), 0, record.search);
+  return next;
+}
+
+/* ---------- Saved-item change alerts (PRJ-5997) ---------- */
+
+export const SAVED_ALERT_THRESHOLDS = { spectrumMedianShift: 8, spectrumSpreadShift: 15 } as const;
+
+export interface SavedSnapshot {
+  clusterId: string;
+  headline: string;
+  memberCount: number;
+  sourceCount: number;
+  biasMedian: number;
+  biasSpread: number;
+  risk: number;
+  savedAt: string;
+}
+
+export function snapshotSavedItem(item: FeedItem, at: string = new Date().toISOString()): SavedSnapshot {
+  return {
+    clusterId: item.clusterId,
+    headline: item.headline,
+    memberCount: item.memberCount,
+    sourceCount: item.otherHeadlines.length + 1,
+    biasMedian: item.bias.median,
+    biasSpread: item.bias.spread,
+    risk: item.scores.risk,
+    savedAt: at,
+  };
+}
+
+export interface SavedItemChange {
+  type: "new_source" | "correction" | "spectrum_shift";
+  summary: string;
+  before: string | number;
+  after: string | number;
+}
+
+export interface SavedItemChangeAlert {
+  clusterId: string;
+  storyId: string;
+  headline: string;
+  url: string;
+  changes: SavedItemChange[];
+  generatedAt: string;
+}
+
+/**
+ * Compare a saved cluster snapshot with the latest copy. Thresholds: new outlet(s) when source count grows,
+ * correction when the representative headline changes, spectrum shift when |median| moves >= 8 points
+ * or |spread| moves >= 15 points.
+ */
+export function detectSavedItemChanges(prev: SavedSnapshot | undefined, item: FeedItem, at: string = new Date().toISOString()): SavedItemChangeAlert | null {
+  if (!prev) return null;
+  const changes: SavedItemChange[] = [];
+  const sourceCount = item.otherHeadlines.length + 1;
+  if (sourceCount > prev.sourceCount || item.memberCount > prev.memberCount) {
+    changes.push({
+      type: "new_source",
+      summary: `New coverage: ${prev.sourceCount} → ${sourceCount} outlet${sourceCount === 1 ? "" : "s"}`,
+      before: prev.sourceCount,
+      after: sourceCount,
+    });
+  }
+  if (item.headline !== prev.headline) {
+    changes.push({ type: "correction", summary: "Representative headline changed", before: prev.headline, after: item.headline });
+  }
+  if (Math.abs(item.bias.median - prev.biasMedian) >= SAVED_ALERT_THRESHOLDS.spectrumMedianShift) {
+    changes.push({
+      type: "spectrum_shift",
+      summary: `Lean estimate moved ${prev.biasMedian > 0 ? "+" : ""}${prev.biasMedian} → ${item.bias.median > 0 ? "+" : ""}${item.bias.median} (threshold ${SAVED_ALERT_THRESHOLDS.spectrumMedianShift} points)`,
+      before: prev.biasMedian,
+      after: item.bias.median,
+    });
+  } else if (Math.abs(item.bias.spread - prev.biasSpread) >= SAVED_ALERT_THRESHOLDS.spectrumSpreadShift) {
+    changes.push({
+      type: "spectrum_shift",
+      summary: `Framing spread moved ${prev.biasSpread} → ${item.bias.spread} (threshold ${SAVED_ALERT_THRESHOLDS.spectrumSpreadShift} points)`,
+      before: prev.biasSpread,
+      after: item.bias.spread,
+    });
+  }
+  if (changes.length === 0) return null;
+  return { clusterId: item.clusterId, storyId: item.storyId, headline: item.headline, url: item.url, changes, generatedAt: at };
+}
+
+/** Batch opted-in changes into one digest (or individual alerts) for the saved view. */
+export function buildSavedChangeDigest(alerts: SavedItemChangeAlert[], optedInIds: string[], batched = true) {
+  const opted = new Set(optedInIds);
+  const items = alerts.filter((a) => opted.has(a.clusterId));
+  return {
+    count: items.length,
+    mode: (batched ? "digest" : "individual") as "digest" | "individual",
+    generatedAt: new Date().toISOString(),
+    items,
+    summary: items.length === 0 ? "No changes for your opted-in saved items." : `${items.length} saved item${items.length === 1 ? "" : "s"} changed${batched ? " (batched digest)" : ""}.`,
+  };
+}
+
 /** Attribution badge system (PRJ-6005): shape + text label, never colour alone. */
 export const ATTRIBUTION_BADGES = [
   { kind: "agent", label: "Agent", shape: "diamond", description: "Selected or drafted by an automation agent" },
