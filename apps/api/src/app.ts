@@ -70,6 +70,15 @@ export function createApp(opts: CreateAppOptions) {
       if (fromEnv) return fromEnv;
       return service.store.findApiKeyByPrefix(prefix);
     },
+    async findApiKeyByHash(hash: string) {
+      const local = [...explicitKeys.values()].find((k) => k.hash === hash);
+      if (local) return local;
+      const envKeys = await envKeysPromise;
+      const fromEnv = envKeys.find((k) => k.hash === hash);
+      if (fromEnv) return fromEnv;
+      const stored = await service.store.listApiKeys();
+      return stored.find((k) => k.hash === hash);
+    },
   };
 
   const app = new Hono();
