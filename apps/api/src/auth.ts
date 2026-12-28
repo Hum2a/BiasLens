@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+import type { AgentProfile } from "@biaslens/shared";
 import { ApiError } from "./errors";
 
 export const ALL_SCOPES = ["stories:read", "stories:claim", "feedback:write", "handoff:write", "subscriptions:write", "admin"] as const;
@@ -14,12 +15,15 @@ export interface ApiKeyRecord {
   createdAt?: string;
   expiresAt?: string | null;
   revokedAt?: string | null;
+  /** Optional identity profile (name/owner/purpose/contact), PRJ-5867. */
+  profile?: AgentProfile | null;
 }
 
 export interface AuthContext {
   agent: string;
   scopes: string[];
   keyId: string;
+  profile?: AgentProfile | null;
 }
 
 export interface ApiKeyLookup {
@@ -52,7 +56,7 @@ export function generatePlaintextKey(): string {
   return out;
 }
 
-export async function makeApiKeyRecord(opts: { id?: string; agent: string; scopes: string[]; key?: string; hash?: string; expiresAt?: string | null }): Promise<{ record: ApiKeyRecord; plaintext?: string }> {
+export async function makeApiKeyRecord(opts: { id?: string; agent: string; scopes: string[]; key?: string; hash?: string; expiresAt?: string | null; profile?: AgentProfile | null }): Promise<{ record: ApiKeyRecord; plaintext?: string }> {
   let plaintext: string | undefined;
   let hash = opts.hash;
   let prefix: string;
@@ -78,6 +82,7 @@ export async function makeApiKeyRecord(opts: { id?: string; agent: string; scope
       createdAt: new Date().toISOString(),
       expiresAt: opts.expiresAt ?? null,
       revokedAt: null,
+      profile: opts.profile ? { ...opts.profile } : null,
     },
     plaintext,
   };
@@ -104,6 +109,16 @@ export async function loadApiKeysFromEnv(env: Record<string, string | undefined>
     const key = typeof it.key === "string" ? it.key : undefined;
     const hash = typeof it.hash === "string" ? it.hash : undefined;
     if (!key && !hash) continue;
+    const rawProfile = (it.profile && typeof it.profile === "object" ? it.profile : null) as Record<string, unknown> | null;
+    const profileName = rawProfile && typeof rawProfile.name === "string" ? rawProfile.name : typeof it.name === "string" ? it.name : undefined;
+    const profile: AgentProfile | null = profileName
+      ? {
+          name: profileName,
+          ...(typeof rawProfile?.owner === "string" || typeof it.owner === "string" ? { owner: String(rawProfile?.owner ?? it.owner) } : {}),
+          ...(typeof rawProfile?.purpose === "string" || typeof it.purpose === "string" ? { purpose: String(rawProfile?.purpose ?? it.purpose) } : {}),
+          ...(typeof rawProfile?.contact === "string" || typeof it.contact === "string" ? { contact: String(rawProfile?.contact ?? it.contact) } : {}),
+        }
+      : null;
     const { record } = await makeApiKeyRecord({
       id: typeof it.id === "string" ? it.id : undefined,
       agent,
@@ -111,6 +126,7 @@ export async function loadApiKeysFromEnv(env: Record<string, string | undefined>
       key,
       hash,
       expiresAt: typeof it.expiresAt === "string" ? it.expiresAt : null,
+      profile,
     });
     // Honour an explicit public prefix when present; hashed-only records are matched by hash at auth time.
     if (!key && typeof it.prefix === "string" && it.prefix.length > 0) record.prefix = it.prefix;
@@ -136,7 +152,7 @@ export async function authenticateRequest(c: Context, keys: ApiKeyLookup, now: D
   }
   if (!rec || rec.revokedAt || rec.hash !== hash) throw new ApiError(401, "UNAUTHORIZED", "Invalid API key");
   if (rec.expiresAt && Date.parse(rec.expiresAt) <= now.getTime()) throw new ApiError(401, "UNAUTHORIZED", "API key expired");
-  return { agent: rec.agent, scopes: rec.scopes, keyId: rec.id };
+  return { agent: rec.agent, scopes: rec.scopes, keyId: rec.id, profile: rec.profile ?? null };
 }
 
 export function requireAuth(auth: AuthContext | null): AuthContext {

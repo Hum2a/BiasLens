@@ -101,5 +101,14 @@ export const AdminIssueKeySchema = z.object({
   scopes: z.array(z.string().min(1).max(40)).min(1).max(10),
   expiresInDays: z.number().int().min(1).max(3650).optional(),
   label: z.string().max(80).optional(),
+  /** Optional agent identity profile (name/owner/purpose/contact) stored with key + claim snapshots (PRJ-5867). */
+  profile: z
+    .object({
+      name: z.string().min(1).max(80),
+      owner: z.string().max(80).optional(),
+      purpose: z.string().max(160).optional(),
+      contact: z.string().max(120).optional(),
+    })
+    .optional(),
 });
 export type AdminIssueKeyRequest = z.infer<typeof AdminIssueKeySchema>;

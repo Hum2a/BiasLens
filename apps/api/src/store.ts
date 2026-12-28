@@ -9,7 +9,18 @@ import type {
   WebhookSubscription,
   SharedQueueRecord,
   SharedQueueEvent,
+  AgentProfile,
 } from "@biaslens/shared";
+
+export interface AuditEventRecord {
+  ts: string;
+  actor: string;
+  actorProfile?: AgentProfile | null;
+  action: string;
+  targetType: string;
+  targetId: string;
+  meta: Record<string, unknown>;
+}
 import type { FeedFetchResult, FeedSyncState } from "@biaslens/ingestion";
 import type { ApiKeyRecord } from "./auth";
 import type { IngestionRunSummary } from "./ingest";
@@ -84,6 +95,10 @@ export interface Store {
   addSharedQueueEvent(ev: SharedQueueEvent): Promise<void>;
   listSharedQueueEvents(shareId: string, limit?: number): Promise<SharedQueueEvent[]>;
 
+  // Internal audit trail (PRJ-5867)
+  addAuditEvent(ev: AuditEventRecord): Promise<void>;
+  listAuditEvents(limit?: number): Promise<AuditEventRecord[]>;
+
   addHandoff(record: HandoffRecord): Promise<void>;
   getHandoff(handoffId: string): Promise<HandoffRecord | undefined>;
 
@@ -122,6 +137,7 @@ export class MemoryStore implements Store {
   private breakingAlerts = new Map<string, string>();
   private sharedQueues = new Map<string, SharedQueueRecord>();
   private sharedQueueEvents: SharedQueueEvent[] = [];
+  private auditEvents: AuditEventRecord[] = [];
 
   constructor(init?: { stories?: Story[]; clusters?: StoryCluster[]; apiKeys?: ApiKeyRecord[] }) {
     if (init?.stories) for (const s of init.stories) this.stories.set(s.id, { ...s });
@@ -332,6 +348,15 @@ export class MemoryStore implements Store {
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
       .slice(-Math.min(Math.max(limit, 1), 500))
       .map((e) => JSON.parse(JSON.stringify(e)));
+  }
+
+  async addAuditEvent(ev: AuditEventRecord) {
+    this.auditEvents.push(JSON.parse(JSON.stringify(ev)));
+    if (this.auditEvents.length > 1000) this.auditEvents.splice(0, this.auditEvents.length - 1000);
+  }
+
+  async listAuditEvents(limit = 100) {
+    return this.auditEvents.slice(-Math.min(Math.max(limit, 1), 500)).map((e) => JSON.parse(JSON.stringify(e)));
   }
 
   async addHandoff(record: HandoffRecord) {

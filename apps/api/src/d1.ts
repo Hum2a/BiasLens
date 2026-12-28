@@ -11,7 +11,7 @@ import type {
   SharedQueueEvent,
 } from "@biaslens/shared";
 import type { ApiKeyRecord } from "./auth";
-import type { HandoffRecord, IdempotencyRecord, Store } from "./store";
+import type { AuditEventRecord, HandoffRecord, IdempotencyRecord, Store } from "./store";
 
 export interface D1Stmt {
   bind(...values: unknown[]): D1Stmt;
@@ -152,6 +152,7 @@ function rowToClaim(r: any): Claim {
     nudgedAt: r.nudged_at ?? null,
     lastHeartbeatAt: r.last_heartbeat_at ?? null,
     targetSlot: r.target_slot ?? null,
+    agentProfile: r.agent_profile_json ? JSON.parse(r.agent_profile_json) : null,
   };
 }
 
@@ -323,7 +324,7 @@ export class D1Store implements Store {
   async saveClaim(claim: Claim) {
     try {
       await this.db
-        .prepare(`INSERT INTO claims (claim_id,story_id,cluster_id,agent,intent,status,created_at,expires_at,released_at,idempotency_key,nudged_at,last_heartbeat_at,target_slot) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .prepare(`INSERT INTO claims (claim_id,story_id,cluster_id,agent,intent,status,created_at,expires_at,released_at,idempotency_key,nudged_at,last_heartbeat_at,target_slot,agent_profile_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
         .bind(
           claim.claimId,
           claim.storyId,
@@ -338,6 +339,7 @@ export class D1Store implements Store {
           claim.nudgedAt ?? null,
           claim.lastHeartbeatAt ?? null,
           claim.targetSlot ?? null,
+          claim.agentProfile ? JSON.stringify(claim.agentProfile) : null,
         )
         .run();
     } catch (err) {
@@ -348,8 +350,17 @@ export class D1Store implements Store {
 
   async updateClaim(claim: Claim) {
     await this.db
-      .prepare(`UPDATE claims SET status = ?, expires_at = ?, released_at = ?, nudged_at = ?, last_heartbeat_at = ?, target_slot = ? WHERE claim_id = ?`)
-      .bind(claim.status, claim.expiresAt, claim.releasedAt ?? null, claim.nudgedAt ?? null, claim.lastHeartbeatAt ?? null, claim.targetSlot ?? null, claim.claimId)
+      .prepare(`UPDATE claims SET status = ?, expires_at = ?, released_at = ?, nudged_at = ?, last_heartbeat_at = ?, target_slot = ?, agent_profile_json = ? WHERE claim_id = ?`)
+      .bind(
+        claim.status,
+        claim.expiresAt,
+        claim.releasedAt ?? null,
+        claim.nudgedAt ?? null,
+        claim.lastHeartbeatAt ?? null,
+        claim.targetSlot ?? null,
+        claim.agentProfile ? JSON.stringify(claim.agentProfile) : null,
+        claim.claimId,
+      )
       .run();
   }
 
@@ -438,19 +449,19 @@ export class D1Store implements Store {
   async findApiKeyByPrefix(prefix: string) {
     const r = await this.db.prepare(`SELECT * FROM api_keys WHERE key_prefix = ?`).bind(prefix).first<any>();
     if (!r) return undefined;
-    return { id: r.key_id, agent: r.agent, hash: r.key_hash, prefix: r.key_prefix, scopes: JSON.parse(r.scopes_json ?? "[]"), createdAt: r.created_at, expiresAt: r.expires_at ?? null, revokedAt: r.revoked_at ?? null } as ApiKeyRecord;
+    return { id: r.key_id, agent: r.agent, hash: r.key_hash, prefix: r.key_prefix, scopes: JSON.parse(r.scopes_json ?? "[]"), createdAt: r.created_at, expiresAt: r.expires_at ?? null, revokedAt: r.revoked_at ?? null, profile: r.profile_json ? JSON.parse(r.profile_json) : null } as ApiKeyRecord;
   }
 
   async saveApiKey(rec: ApiKeyRecord) {
     await this.db
-      .prepare(`INSERT OR REPLACE INTO api_keys (key_id,key_prefix,key_hash,agent,scopes_json,created_at,expires_at,revoked_at,last_used_at) VALUES (?,?,?,?,?,?,?,?,?)`)
-      .bind(rec.id, rec.prefix, rec.hash, rec.agent, JSON.stringify(rec.scopes), rec.createdAt ?? new Date().toISOString(), rec.expiresAt ?? null, rec.revokedAt ?? null, null)
+      .prepare(`INSERT OR REPLACE INTO api_keys (key_id,key_prefix,key_hash,agent,scopes_json,created_at,expires_at,revoked_at,last_used_at,profile_json) VALUES (?,?,?,?,?,?,?,?,?,?)`)
+      .bind(rec.id, rec.prefix, rec.hash, rec.agent, JSON.stringify(rec.scopes), rec.createdAt ?? new Date().toISOString(), rec.expiresAt ?? null, rec.revokedAt ?? null, null, rec.profile ? JSON.stringify(rec.profile) : null)
       .run();
   }
 
   async listApiKeys() {
     const { results } = await this.db.prepare(`SELECT * FROM api_keys`).all<any>();
-    return results.map((r: any) => ({ id: r.key_id, agent: r.agent, hash: r.key_hash, prefix: r.key_prefix, scopes: JSON.parse(r.scopes_json ?? "[]"), createdAt: r.created_at, expiresAt: r.expires_at ?? null, revokedAt: r.revoked_at ?? null }) as ApiKeyRecord);
+    return results.map((r: any) => ({ id: r.key_id, agent: r.agent, hash: r.key_hash, prefix: r.key_prefix, scopes: JSON.parse(r.scopes_json ?? "[]"), createdAt: r.created_at, expiresAt: r.expires_at ?? null, revokedAt: r.revoked_at ?? null, profile: r.profile_json ? JSON.parse(r.profile_json) : null }) as ApiKeyRecord);
   }
 
   async getFeedStates() {
@@ -740,5 +751,29 @@ export class D1Store implements Store {
       .bind(shareId, lim)
       .all<any>();
     return results.map(rowToSharedQueueEvent);
+  }
+
+  async addAuditEvent(ev: AuditEventRecord) {
+    await this.db
+      .prepare(`INSERT INTO audit_events (ts, actor, action, target_type, target_id, meta_json, actor_profile_json) VALUES (?,?,?,?,?,?,?)`)
+      .bind(ev.ts, ev.actor, ev.action, ev.targetType, ev.targetId, JSON.stringify(ev.meta ?? {}), ev.actorProfile ? JSON.stringify(ev.actorProfile) : null)
+      .run();
+  }
+
+  async listAuditEvents(limit = 100) {
+    const lim = Math.min(Math.max(limit, 1), 500);
+    const { results } = await this.db
+      .prepare(`SELECT * FROM (SELECT * FROM audit_events ORDER BY id DESC LIMIT ?) ORDER BY id ASC`)
+      .bind(lim)
+      .all<any>();
+    return results.map((r: any) => ({
+      ts: r.ts,
+      actor: r.actor,
+      actorProfile: r.actor_profile_json ? JSON.parse(r.actor_profile_json) : null,
+      action: r.action,
+      targetType: r.target_type,
+      targetId: r.target_id,
+      meta: r.meta_json ? JSON.parse(r.meta_json) : {},
+    })) as AuditEventRecord[];
   }
 }
