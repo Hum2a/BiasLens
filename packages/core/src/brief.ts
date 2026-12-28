@@ -304,6 +304,8 @@ export function buildMemeBrief(opts: BriefOptions): BuiltBrief {
     summaryVariants:
       cluster.summaryVariants ??
       buildSummaryVariants({ story, cluster, sourceNameBySource: opts.sourceNameBySource, now }),
+    satire: story.satire,
+    corroborationCredits: cluster.corroborationCredits,
     suggestedFormats,
     risk: {
       level: riskLevel,

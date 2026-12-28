@@ -19,6 +19,9 @@ import {
   parseTargetSlot,
   slotsConflict,
   SLOT_CONFLICT_COOLDOWN_MINUTES,
+  PRESET_FALLBACK_POLICY,
+  PRESET_FALLBACK_VERSION,
+  fallbackChainFor,
   type Claim,
   type Feedback,
   type MemeBrief,
@@ -311,6 +314,8 @@ export class BiasLensService {
       leanAxes: undefined,
       bullets: undefined,
       summaryVariants: undefined,
+      satire: undefined,
+      corroborationCredits: undefined,
     };
   }
 
@@ -352,6 +357,9 @@ export class BiasLensService {
         bulletsAsOf: cluster.bulletsAsOf ?? null,
         bulletsVersion: cluster.bulletsVersion ?? BULLETS_VERSION,
         summaryVariants: cluster.summaryVariants ?? null,
+        sourceRoles: cluster.sourceRoles ?? [],
+        syndicationGroups: cluster.syndicationGroups ?? [],
+        corroborationCredits: cluster.corroborationCredits ?? null,
       };
     // Compact: trim scores/bias to the fields agents rank on (PRJ-5424 ~2k token budget for 10 items).
     return {
@@ -764,97 +772,148 @@ export class BiasLensService {
   async pickForMeme(raw: unknown, auth: AuthContext | null = null) {
     const req = this.parse(PickRequestSchema, raw ?? {});
     const mode: Mode = req.mode ?? "compact";
-    const preset = req.preset ?? "meme-hunt";
+    const requestedPreset = req.preset ?? "meme-hunt";
     if (auth) await this.enforceDailyQuota(auth.agent, "pick");
     const exclude = new Set(req.excludeStoryIds ?? []);
-    const { ranked } = await this.rankInternal({ preset, filters: req.filters, limit: 100 }, { allowRisky: req.allowRisky, defaultPreset: "meme-hunt" });
     const nowIso = this.now().toISOString();
     await this.expire(nowIso);
-    let riskySkipped = 0;
-    for (const item of ranked.items) {
-      if (exclude.has(item.storyId) || exclude.has(item.clusterId)) continue;
-      if (!req.allowRisky && item.scores.risk >= 60) {
-        riskySkipped++;
-        continue;
+    const attemptPick = async (presetName: string): Promise<{ response: Record<string, unknown> | null; riskySkipped: number }> => {
+      const preset = presetName as keyof typeof PRESETS;
+      const { ranked } = await this.rankInternal({ preset, filters: req.filters, limit: 100 }, { allowRisky: req.allowRisky, defaultPreset: "meme-hunt" });
+      let riskySkipped = 0;
+      for (const item of ranked.items) {
+        if (exclude.has(item.storyId) || exclude.has(item.clusterId)) continue;
+        // Skip stories blocked/demoted by guardrails unless allowRisky was explicitly requested (PRJ-5810).
+        if (!req.allowRisky && (item.scores.risk >= 60 || Boolean(item.riskAdjustment?.reason))) {
+          riskySkipped++;
+          continue;
+        }
+          const active = await this.store.getActiveClaimForStory(item.storyId);
+          if (active && active.agent !== auth?.agent) continue;
+          const { story, cluster, members } = await this.resolve(item.storyId);
+          const { brief } = buildMemeBrief({
+            story,
+            cluster,
+            members,
+            sourceNameBySource: this.maps.sourceNameBySource,
+            preset,
+            claimId: active && active.agent === auth?.agent ? active.claimId : null,
+            now: this.now(),
+            deepLinkBase: this.deepLinkBase,
+          });
+          const bundleUrl = story.canonicalUrl || story.url;
+          const bundleScores = cluster.scores ?? { memeability: 0, risk: 0, virality: 0, freshness: 0, diversity: 0 };
+          const bundleRepScores = story.scores ?? null;
+          const response = {
+            story: this.storyView(story, mode === "full" ? "full" : "compact"),
+            cluster: this.clusterView(cluster, mode),
+            brief: mode === "full" ? brief : this.trimBriefForCompact(brief),
+            ranking: {
+              rank: item.rank,
+              preset: item.preset,
+              composite: item.composite,
+              explanation: item.explanation,
+              contributions: item.contributions,
+              riskAdjustment: item.riskAdjustment,
+              weights: item.weights,
+            },
+            ...(mode === "full" ? { members: members.map((m) => this.storyView(m, "compact")) } : {}),
+            claimHint: {
+              tool: "claim_story",
+              args: { id: story.id, intent: "meme" },
+              note: "Call claim_story (or reserve_story) before drafting; claim expires after 30 minutes by default.",
+              activeClaim: active && active.agent === auth?.agent ? { claimId: active.claimId, expiresAt: active.expiresAt } : null,
+            },
+            // Meme-use provenance bundle for agents (PRJ-5614): attribution, rights, freshness and cluster lineage in one block.
+            attributionBundle: {
+              headline: story.title,
+              url: bundleUrl,
+              sourceId: story.sourceId,
+              sourceName: this.sourceName(story.sourceId),
+              attributionLine: brief.attributionLine,
+              sourceCredit: brief.sourceCredit,
+              publishedAt: story.publishedAt ?? null,
+              fetchedAt: story.fetchedAt,
+              freshness: { freshnessScore: bundleScores.freshness, rubricVersion: bundleRepScores?.rubricVersion ?? null },
+              rights: {
+                licenceStatus: story.rights.licenceStatus,
+                excerptLimit: story.rights.excerptLimit,
+                imageRights: story.rights.imageRights,
+                paywall: story.rights.paywall,
+                allowedAssetSources: brief.rights.allowedAssetSources,
+              },
+              sourceLegal: (() => {
+                const feed = this.registry.feeds.find((f) => f.sourceId === story.sourceId);
+                return feed ? { robotsStatus: feed.robotsStatus, tosUrl: feed.tosUrl ?? null, tosCheckedAt: feed.tosCheckedAt ?? null, licenceStatus: feed.licenceStatus } : null;
+              })(),
+              lineage: {
+                storyId: story.id,
+                clusterId: cluster.id,
+                briefId: brief.briefId,
+                memberCount: cluster.articleIds.length,
+                memberSourceIds: cluster.sourceIds,
+                sourceUrl: story.url,
+              },
+              policy: "Headline + link + short excerpt only; always credit sourceName with attributionLine; no publisher images unless licensed.",
+            },
+          };
+
+        return { response, riskySkipped };
       }
-      const active = await this.store.getActiveClaimForStory(item.storyId);
-      if (active && active.agent !== auth?.agent) continue;
-      const { story, cluster, members } = await this.resolve(item.storyId);
-      const { brief } = buildMemeBrief({
-        story,
-        cluster,
-        members,
-        sourceNameBySource: this.maps.sourceNameBySource,
-        preset,
-        claimId: active && active.agent === auth?.agent ? active.claimId : null,
-        now: this.now(),
-        deepLinkBase: this.deepLinkBase,
-      });
-      const bundleUrl = story.canonicalUrl || story.url;
-      const bundleScores = cluster.scores ?? { memeability: 0, risk: 0, virality: 0, freshness: 0, diversity: 0 };
-      const bundleRepScores = story.scores ?? null;
-      const response = {
-        story: this.storyView(story, mode === "full" ? "full" : "compact"),
-        cluster: this.clusterView(cluster, mode),
-        brief: mode === "full" ? brief : this.trimBriefForCompact(brief),
-        ranking: {
-          rank: item.rank,
-          preset: item.preset,
-          composite: item.composite,
-          explanation: item.explanation,
-          contributions: item.contributions,
-          riskAdjustment: item.riskAdjustment,
-          weights: item.weights,
-        },
-        ...(mode === "full" ? { members: members.map((m) => this.storyView(m, "compact")) } : {}),
-        claimHint: {
-          tool: "claim_story",
-          args: { id: story.id, intent: "meme" },
-          note: "Call claim_story (or reserve_story) before drafting; claim expires after 30 minutes by default.",
-          activeClaim: active && active.agent === auth?.agent ? { claimId: active.claimId, expiresAt: active.expiresAt } : null,
-        },
-        // Meme-use provenance bundle for agents (PRJ-5614): attribution, rights, freshness and cluster lineage in one block.
-        attributionBundle: {
-          headline: story.title,
-          url: bundleUrl,
-          sourceId: story.sourceId,
-          sourceName: this.sourceName(story.sourceId),
-          attributionLine: brief.attributionLine,
-          sourceCredit: brief.sourceCredit,
-          publishedAt: story.publishedAt ?? null,
-          fetchedAt: story.fetchedAt,
-          freshness: { freshnessScore: bundleScores.freshness, rubricVersion: bundleRepScores?.rubricVersion ?? null },
-          rights: {
-            licenceStatus: story.rights.licenceStatus,
-            excerptLimit: story.rights.excerptLimit,
-            imageRights: story.rights.imageRights,
-            paywall: story.rights.paywall,
-            allowedAssetSources: brief.rights.allowedAssetSources,
-          },
-          sourceLegal: (() => {
-            const feed = this.registry.feeds.find((f) => f.sourceId === story.sourceId);
-            return feed ? { robotsStatus: feed.robotsStatus, tosUrl: feed.tosUrl ?? null, tosCheckedAt: feed.tosCheckedAt ?? null, licenceStatus: feed.licenceStatus } : null;
-          })(),
-          lineage: {
-            storyId: story.id,
-            clusterId: cluster.id,
-            briefId: brief.briefId,
-            memberCount: cluster.articleIds.length,
-            memberSourceIds: cluster.sourceIds,
-            sourceUrl: story.url,
-          },
-          policy: "Headline + link + short excerpt only; always credit sourceName with attributionLine; no publisher images unless licensed.",
-        },
-      };
+      return { response: null, riskySkipped };
+    };
+    const first = await attemptPick(requestedPreset);
+    if (first.response) {
       if (auth) await this.recordDailyUsage(auth.agent, "pick");
-      return response;
+      return first.response;
     }
-    if (riskySkipped > 0) {
-      throw new ApiError(422, "UNSAFE_STORY", "No low-risk story available; remaining candidates need allowRisky: true", {
-        hint: "Pass allowRisky: true only for human-approved use or non-safe presets; risk >= 85 is never returned.",
+    const attempted: string[] = [requestedPreset];
+    let totalRisky = first.riskySkipped;
+    for (const candidate of fallbackChainFor(requestedPreset)) {
+      if (attempted.includes(candidate) || !PRESETS[candidate as keyof typeof PRESETS]) continue;
+      attempted.push(candidate);
+      const alt = await attemptPick(candidate);
+      totalRisky += alt.riskySkipped;
+      if (alt.response) {
+        const response = {
+          ...alt.response,
+          presetFallback: {
+            applied: true,
+            requestedPreset,
+            fallbackPreset: candidate,
+            attemptedPresets: attempted,
+            reason: "no_safe_candidate_in_requested_preset",
+            policyVersion: PRESET_FALLBACK_VERSION,
+            policy: PRESET_FALLBACK_POLICY,
+          },
+        };
+        if (auth) await this.recordDailyUsage(auth.agent, "pick");
+        return response;
+      }
+    }
+    const fallback = {
+      applied: false,
+      requestedPreset,
+      attemptedPresets: attempted,
+      riskyCandidatesSkipped: totalRisky,
+      reason: totalRisky > 0 ? "all_candidates_require_review" : "no_candidates",
+      policyVersion: PRESET_FALLBACK_VERSION,
+      neverReturnRiskAtOrAbove: PRESET_FALLBACK_POLICY.excludeThreshold,
+      reviewThreshold: PRESET_FALLBACK_POLICY.reviewThreshold,
+      nextSteps: [
+        "call search_stories with relaxed filters",
+        "pass allowRisky: true only with human approval for risk 60-84",
+        "risk >= 85 is never returned",
+      ],
+      policy: PRESET_FALLBACK_POLICY,
+    };
+    if (totalRisky > 0) {
+      throw new ApiError(422, "UNSAFE_STORY", "No story passed guardrails; preset fallbacks also found no low-risk candidate", {
+        hint: "Pass allowRisky: true only for human-approved use; risk >= 85 is never returned. See fallback policy in error details.",
+        extra: { fallback },
       });
     }
-    throw new ApiError(404, "NO_STORIES", "No unclaimed story matched the pick filters", { hint: "Relax filters or try search_stories." });
+    throw new ApiError(404, "NO_STORIES", "No unclaimed story matched the pick filters", { hint: "Relax filters or try search_stories.", extra: { fallback } });
   }
 
   async getBrief(id: string, raw: { preset?: string; tone?: string; mode?: Mode } = {}, auth: AuthContext | null = null) {
@@ -892,6 +951,8 @@ export class BiasLensService {
       leanAxes: brief.leanAxes ?? story.scores?.bias.axes ?? null,
       bullets: brief.bullets ?? (cluster.bulletsStale ? [] : cluster.bullets ?? []),
       summaryVariants: brief.summaryVariants ?? cluster.summaryVariants ?? null,
+      satire: brief.satire ?? story.satire ?? null,
+      corroborationCredits: brief.corroborationCredits ?? cluster.corroborationCredits ?? null,
       summaryStatus: brief.summaryStatus ?? {
         stale: Boolean(cluster.summaryStale),
         summaryAsOf: cluster.summaryAsOf ?? null,
@@ -1514,6 +1575,12 @@ export class BiasLensService {
         bulletsStale: Boolean(cluster.bulletsStale),
         bulletsAsOf: cluster.bulletsAsOf ?? null,
         summaryVariants: cluster.summaryVariants ?? null,
+        satire: story?.satire ?? null,
+        syndication: story?.syndication ?? null,
+        authority: cluster.scores?.authority ?? null,
+        sourceRoles: cluster.sourceRoles ?? [],
+        syndicationGroups: cluster.syndicationGroups ?? [],
+        corroborationCredits: cluster.corroborationCredits ?? null,
         confidence: cluster.confidence,
         bias: cluster.bias,
         otherHeadlines: members
@@ -2156,11 +2223,34 @@ export class BiasLensService {
     void admin;
     const [clusters, stories, feedback] = await Promise.all([this.store.listClusters(), this.store.listStories(), this.store.listFeedback()]);
     const storyById = new Map(stories.map((s) => [s.id, s]));
-    const flaggedClusters = clusters
+    const now = this.now();
+    const nowMs = now.getTime();
+    const nowIso = now.toISOString();
+    const envNum = (k: string, def: number) => {
+      const n = Number(this.env[k] ?? def);
+      return Number.isFinite(n) && n > 0 ? Math.floor(n) : def;
+    };
+    const breakingMinutes = envNum("REVIEW_SLA_BREAKING_MINUTES", 30);
+    const evergreenMinutes = envNum("REVIEW_SLA_EVERGREEN_MINUTES", 240);
+    const slaVersion = "queue-sla-v1";
+    type Lane = "breaking" | "evergreen";
+    const allItems = clusters
       .map((c) => {
         const story = storyById.get(c.representativeArticleId);
         const risk = story?.scores?.risk.score ?? c.scores?.risk ?? 0;
         const flags = [...new Set((story?.scores?.risk.flags ?? []).map((f) => f.type))];
+        const virality = c.scores?.virality ?? story?.scores?.virality.score ?? 0;
+        const lane: Lane =
+          c.lifecycle === "breaking" || c.lifecycle === "developing" || risk >= 85 || virality >= 70 ? "breaking" : "evergreen";
+        const targetMinutes = lane === "breaking" ? breakingMinutes : evergreenMinutes;
+        const queuedAt = c.firstSeenAt ?? nowIso;
+        const queuedMs = Date.parse(queuedAt);
+        const waitMinutes = Number.isFinite(queuedMs) ? Math.max(0, Math.round(((nowMs - queuedMs) / 60000) * 100) / 100) : 0;
+        const dueMs = (Number.isFinite(queuedMs) ? queuedMs : nowMs) + targetMinutes * 60000;
+        const remainingMinutes = Math.round(((dueMs - nowMs) / 60000) * 100) / 100;
+        const overdue = remainingMinutes < 0;
+        const escalation = overdue ? "breached" : remainingMinutes <= targetMinutes * 0.25 ? "warning" : "ok";
+        const checkWorthiness = Math.min(100, Math.round(risk * 0.5 + virality * 0.35 + Math.min(15, flags.length * 5)));
         return {
           clusterId: c.id,
           storyId: c.representativeArticleId,
@@ -2172,17 +2262,64 @@ export class BiasLensService {
           lifecycle: c.lifecycle,
           confidence: c.confidence,
           lastSeenAt: c.lastSeenAt,
+          lane,
+          checkWorthiness,
+          sla: {
+            version: slaVersion,
+            lane,
+            targetMinutes,
+            queuedAt,
+            dueAt: new Date(dueMs).toISOString(),
+            waitMinutes,
+            remainingMinutes,
+            overdue,
+            escalation,
+          },
         };
       })
-      .filter((c) => c.risk >= 60 || c.lifecycle === "quarantined" || c.lifecycle === "takedown")
-      .sort((a, b) => b.risk - a.risk || a.clusterId.localeCompare(b.clusterId));
+      .filter((c) => c.risk >= 60 || c.lifecycle === "quarantined" || c.lifecycle === "takedown");
+    const escalationRank = (e: string) => (e === "breached" ? 0 : e === "warning" ? 1 : 2);
+    const flaggedClusters = allItems.sort((a, b) => {
+      const laneOrder = (a.lane === "breaking" ? 0 : 1) - (b.lane === "breaking" ? 0 : 1);
+      if (laneOrder !== 0) return laneOrder;
+      const esc = escalationRank(a.sla.escalation) - escalationRank(b.sla.escalation);
+      if (esc !== 0) return esc;
+      return b.checkWorthiness - a.checkWorthiness || b.risk - a.risk || a.clusterId.localeCompare(b.clusterId);
+    });
     const feedbackItems = feedback
       .filter((f) => f.reasonCode === "unsafe" || f.reasonCode === "wrong_facts" || f.reasonCode === "risky" || f.outcome === "rejected")
       .slice(0, 100)
       .map((f) => ({ feedbackId: f.feedbackId, storyId: f.storyId, agent: f.agent, reasonCode: f.reasonCode, outcome: f.outcome ?? null, note: f.note ?? null, createdAt: f.createdAt, storyHeadline: storyById.get(f.storyId)?.title ?? null }));
+    const laneMetric = (lane: Lane) => {
+      const rows = flaggedClusters.filter((i) => i.lane === lane);
+      const waits = rows.map((r) => r.sla.waitMinutes);
+      const avg = waits.length ? Math.round((waits.reduce((a, b) => a + b, 0) / waits.length) * 100) / 100 : 0;
+      return {
+        lane,
+        targetMinutes: lane === "breaking" ? breakingMinutes : evergreenMinutes,
+        count: rows.length,
+        avgWaitMinutes: avg,
+        oldestWaitMinutes: waits.length ? Math.max(...waits) : 0,
+        breached: rows.filter((r) => r.sla.overdue).length,
+        warning: rows.filter((r) => r.sla.escalation === "warning").length,
+      };
+    };
+    const lanes = { breaking: laneMetric("breaking"), evergreen: laneMetric("evergreen") };
     return {
-      generatedAt: this.now().toISOString(),
-      counts: { flaggedClusters: flaggedClusters.length, reviewQueue: flaggedClusters.filter((c) => c.risk >= 60 && c.risk < 85).length, blocked: flaggedClusters.filter((c) => c.risk >= 85).length, feedbackItems: feedbackItems.length },
+      generatedAt: nowIso,
+      slaVersion,
+      slaConfig: { breakingMinutes, evergreenMinutes },
+      counts: {
+        flaggedClusters: flaggedClusters.length,
+        reviewQueue: flaggedClusters.filter((c) => c.risk >= 60 && c.risk < 85).length,
+        blocked: flaggedClusters.filter((c) => c.risk >= 85).length,
+        feedbackItems: feedbackItems.length,
+        overdue: flaggedClusters.filter((c) => c.sla.overdue).length,
+      },
+      lanes,
+      escalations: flaggedClusters
+        .filter((c) => c.sla.overdue)
+        .map((c) => ({ clusterId: c.clusterId, lane: c.lane, risk: c.risk, dueAt: c.sla.dueAt, waitMinutes: c.sla.waitMinutes })),
       flaggedClusters,
       feedback: feedbackItems,
     };
@@ -2270,6 +2407,7 @@ export class BiasLensService {
         weightsByPreset: PREVIOUS_RANKING_PROFILE.weightsByPreset,
         howTo: "Apply previousProfile weights via the ranking panel (restore previous profile) or pass weights per preset; RANKING_CHANGELOG records before/after deltas.",
       },
+      fallbackPolicy: PRESET_FALLBACK_POLICY,
     };
   }
 

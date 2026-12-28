@@ -18,6 +18,8 @@ import { computeUkRelevance } from "./ukRelevance";
 import { classifyTopicsDetailed } from "./topics";
 import { extractNamedEntities } from "./ner";
 import { computeSentimentDivergence } from "./sentiment";
+import { detectSatire } from "./satire";
+import { detectSyndication, buildSyndicationGroups, computeCorroborationCredits } from "./syndication";
 
 export interface PipelineItem {
   item: FeedItem;
@@ -87,6 +89,24 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
   // Named entities with spans/types/confidence (PRJ-5688) and headline/body sentiment divergence (PRJ-5680).
   const ner = extractNamedEntities(title, excerpt);
   const sentiment = computeSentimentDivergence(title, excerpt);
+  // Satire/parody classification (PRJ-5674) and syndication/wire-copy attribution (PRJ-5619).
+  const satire = detectSatire({
+    title,
+    excerpt,
+    sourceId: feed.sourceId,
+    sourceName: publisher?.name ?? feed.sourceId,
+    feedId: feed.id,
+    url: canonicalUrl,
+    publisherName: publisher?.name ?? null,
+  });
+  const syndication = detectSyndication({
+    title,
+    excerpt,
+    author,
+    sourceId: feed.sourceId,
+    sourceName: publisher?.name ?? feed.sourceId,
+    url: canonicalUrl,
+  });
   // Publisher country vs story location (PRJ-5596); UK relevance with evidence (PRJ-5795).
   const geo = geoTagFor({ title, excerpt, publisher, feed });
   const ukRelevance = computeUkRelevance(title, excerpt);
@@ -134,6 +154,8 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
     geo,
     translation,
     ukRelevance,
+    satire,
+    syndication,
     topics,
     topicLabels: { version: topicClass.version, labels: topicClass.labels },
     sentiment,
@@ -214,6 +236,25 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
     sourceNameBySource,
     ...(opts.cluster ?? {}),
   });
-  // Attach topics if clustering added none; pipeline already classified.
+  // Syndication/wire-copy groups spanning duplicate stories; each group counts once for corroboration (PRJ-5619).
+  const syndicationGroups = buildSyndicationGroups({ stories: deduped, duplicateGroups: groups });
+  for (const cluster of clusters) {
+    const relatedIds = new Set(cluster.articleIds);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const s of deduped) {
+        if (s.duplicateOf && relatedIds.has(s.duplicateOf) && !relatedIds.has(s.id)) {
+          relatedIds.add(s.id);
+          changed = true;
+        }
+      }
+    }
+    const related = deduped.filter((s) => relatedIds.has(s.id));
+    const groupsForCluster = syndicationGroups.filter((g) => g.memberStoryIds.some((id) => relatedIds.has(id)));
+    const corr = computeCorroborationCredits(related, groupsForCluster);
+    cluster.syndicationGroups = groupsForCluster;
+    cluster.corroborationCredits = corr.credits;
+  }
   return { stories, clusters, duplicateGroups: groups, normalizationRejected: rejected };
 }

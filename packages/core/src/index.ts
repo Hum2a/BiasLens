@@ -21,3 +21,5 @@ export * from "./leanAxes";
 export * from "./bullets";
 export * from "./variants";
 export * from "./evidencePack";
+export * from "./satire";
+export * from "./syndication";

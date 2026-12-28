@@ -46,6 +46,13 @@ export function collectFiredSignals(story: Story, cluster?: StoryCluster): Cited
       evidence: `lifecycle=${cluster.lifecycle}; cadence=${cluster.statusSignals.updateCadencePerHour}/h; resolution=${cluster.statusSignals.resolutionSignal}`,
     });
   }
+  if (story.satire?.isSatire) {
+    out.push({
+      type: "satire_classifier",
+      value: Math.round(story.satire.confidence * 100),
+      evidence: `${story.satire.kind}: ${story.satire.evidence.join("; ")}`,
+    });
+  }
   return out;
 }
 
@@ -157,6 +164,22 @@ export function explainStoryLabels(
         citedSignals: [cite(cap)],
       });
     }
+  }
+  // 4b) Satire/parody label (excluded from factual corroboration) (PRJ-5674)
+  if (story.satire?.isSatire) {
+    add({
+      id: "satire",
+      label: "Satire / parody",
+      explanation: `Satire classification (${story.satire.kind}, confidence ${story.satire.confidence}): ${story.satire.evidence.join("; ") || "registry match"}; excluded from factual corroboration.`,
+      severity: "info",
+      citedSignals: [
+        {
+          type: "satire_classifier",
+          value: Math.round(story.satire.confidence * 100),
+          evidence: `${story.satire.kind}: ${story.satire.evidence.join("; ")}`,
+        },
+      ],
+    });
   }
   // 5) Developing-story label from cluster status signals (only when they fired)
   if (cluster && cluster.statusSignals && (cluster.lifecycle === "breaking" || cluster.lifecycle === "developing")) {

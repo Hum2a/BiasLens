@@ -299,6 +299,31 @@ export const StorySchema = z.object({
       coverage: z.array(z.string()),
     })
     .optional(),
+  /** Satire/parody classification: source registry + article classifier (PRJ-5674). */
+  satire: z
+    .object({
+      version: z.string(),
+      isSatire: z.boolean(),
+      borderline: z.boolean(),
+      kind: z.enum(["source_registry", "article_classifier", "none"]),
+      confidence: z.number().min(0).max(1),
+      label: z.string().nullable(),
+      labelText: z.string().nullable(),
+      evidence: z.array(z.string()),
+      provenance: z.object({ version: z.string(), rule: z.string() }),
+    })
+    .optional(),
+  /** Syndication / wire-copy detection & attribution (PRJ-5619). */
+  syndication: z
+    .object({
+      version: z.string(),
+      originAgency: z.string().nullable(),
+      wireCopy: z.boolean(),
+      credits: z.array(z.string()),
+      confidence: z.number().min(0).max(1),
+      provenance: z.object({ version: z.string(), rule: z.string() }),
+    })
+    .optional(),
 });
 export type Story = z.infer<typeof StorySchema>;
 
@@ -360,7 +385,35 @@ export const StoryClusterSchema = z.object({
     freshness: z.number().min(0).max(100),
     risk: z.number().min(0).max(100),
     diversity: z.number().min(0).max(100),
+    /** Source authority score combining trust tier + source role weights (PRJ-5790). */
+    authority: z.number().min(0).max(100).optional(),
   }).optional(),
+  /** Roles for member sources (primary/wire/aggregator/outlet/satire) (PRJ-5790). */
+  sourceRoles: z
+    .array(
+      z.object({
+        sourceId: z.string(),
+        role: z.enum(["primary", "wire", "aggregator", "outlet", "satire"]),
+        roleName: z.string().optional(),
+        weight: z.number(),
+        matched: z.string().nullable().optional(),
+      }),
+    )
+    .optional(),
+  /** Syndication/wire groups across duplicate stories; each group counts once for corroboration (PRJ-5619). */
+  syndicationGroups: z
+    .array(
+      z.object({
+        groupId: z.string(),
+        originAgency: z.string().nullable(),
+        memberStoryIds: z.array(z.string()),
+        memberSourceIds: z.array(z.string()),
+        attribution: z.string(),
+        confidence: z.number().min(0).max(1),
+      }),
+    )
+    .optional(),
+  corroborationCredits: z.number().int().min(0).optional(),
   lifecycle: z.enum(CLUSTER_LIFECYCLES),
   confidence: z.number().min(0).max(1),
   summary: z.string(),
@@ -394,6 +447,20 @@ export const StoryClusterSchema = z.object({
   bulletsStaleSince: z.string().datetime().nullable().optional(),
   /** Grounded summary variants for meme agents (PRJ-5647). */
   summaryVariants: SummaryVariantsSchema.optional(),
+  /** Satire/parody classification for the story (PRJ-5674). */
+  satire: z
+    .object({
+      version: z.string(),
+      isSatire: z.boolean(),
+      borderline: z.boolean(),
+      kind: z.enum(["source_registry", "article_classifier", "none"]),
+      confidence: z.number().min(0).max(1),
+      label: z.string().nullable(),
+      labelText: z.string().nullable(),
+      evidence: z.array(z.string()),
+      provenance: z.object({ version: z.string(), rule: z.string() }),
+    })
+    .optional(),
 });
 export type StoryCluster = z.infer<typeof StoryClusterSchema>;
 
@@ -659,6 +726,22 @@ export const MemeBriefSchema = z.object({
   bullets: z.array(ClusterBulletSchema).optional(),
   /** Grounded summary variants for meme agents: hook, context, safe angle (PRJ-5647). */
   summaryVariants: SummaryVariantsSchema.optional(),
+  /** Satire/parody classification for the story (PRJ-5674). */
+  satire: z
+    .object({
+      version: z.string(),
+      isSatire: z.boolean(),
+      borderline: z.boolean(),
+      kind: z.enum(["source_registry", "article_classifier", "none"]),
+      confidence: z.number().min(0).max(1),
+      label: z.string().nullable(),
+      labelText: z.string().nullable(),
+      evidence: z.array(z.string()),
+      provenance: z.object({ version: z.string(), rule: z.string() }),
+    })
+    .optional(),
+  /** Corroboration credits after collapsing syndication groups (PRJ-5619). */
+  corroborationCredits: z.number().int().min(0).optional(),
   /** Misinformation/uncertainty labels explained from actually fired signals (PRJ-5678). */
   labels: z
     .array(

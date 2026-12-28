@@ -1,0 +1,62 @@
+{
+  "version": "syndication-eval-v1",
+  "note": "Labelled syndication pairs: positive copies carry wire credits/boilerplate or exact title+date copies across outlets; negatives are independent rewrites/unrelated stories.",
+  "groups": [
+    {
+      "id": "syn1",
+      "syndicated": true,
+      "stories": [
+        { "title": "Central bank holds interest rates steady", "excerpt": "Policymakers voted to keep rates unchanged. (Reuters)", "author": "Reuters", "sourceId": "the-guardian", "url": "https://www.theguardian.com/business/rates", "publishedAt": "2026-12-28T10:00:00Z" },
+        { "title": "Central bank holds interest rates steady", "excerpt": "Policymakers voted to keep rates unchanged. (Reuters)", "author": "Reuters", "sourceId": "independent", "url": "https://www.independent.co.uk/business/rates", "publishedAt": "2026-12-28T10:00:00Z" }
+      ]
+    },
+    {
+      "id": "syn2",
+      "syndicated": true,
+      "stories": [
+        { "title": "Storm warning issued for coastal counties", "excerpt": "Forecasters warned of high winds. Reporting by Sam Lee; editing by Jo Patel.", "author": "Associated Press", "sourceId": "bbc-news", "url": "https://www.bbc.co.uk/news/storm-warning", "publishedAt": "2026-12-28T09:00:00Z" },
+        { "title": "Storm warning issued for coastal counties", "excerpt": "Forecasters warned of high winds. Reporting by Sam Lee; editing by Jo Patel.", "author": "Associated Press", "sourceId": "sky-news", "url": "https://news.sky.com/story/storm-warning", "publishedAt": "2026-12-28T09:00:00Z" }
+      ]
+    },
+    {
+      "id": "syn3",
+      "syndicated": true,
+      "stories": [
+        { "title": "City council approves new housing plan", "excerpt": "The plan sets out 2,000 new homes.", "author": "Staff", "sourceId": "bbc-news", "url": "https://www.bbc.co.uk/news/housing-plan", "publishedAt": "2026-12-28T08:00:00Z" },
+        { "title": "City council approves new housing plan", "excerpt": "The plan sets out 2,000 new homes.", "author": "Staff", "sourceId": "the-guardian", "url": "https://www.theguardian.com/society/housing-plan", "publishedAt": "2026-12-28T08:00:00Z" }
+      ]
+    },
+    {
+      "id": "syn4",
+      "syndicated": true,
+      "stories": [
+        { "title": "Global markets edge higher after trade talks", "excerpt": "Shares rose in early trading. Via Reuters", "author": "PA Media", "sourceId": "independent", "url": "https://www.independent.co.uk/business/markets", "publishedAt": "2026-12-28T07:00:00Z" },
+        { "title": "Global markets edge higher after trade talks", "excerpt": "Shares rose in early trading. Via Reuters", "author": "Staff", "sourceId": "standard", "url": "https://www.standard.co.uk/business/markets", "publishedAt": "2026-12-28T07:00:00Z" }
+      ]
+    },
+    {
+      "id": "neg1",
+      "syndicated": false,
+      "stories": [
+        { "title": "Council publishes annual road maintenance budget", "excerpt": "The council set out spending plans for next year.", "author": "Staff", "sourceId": "bbc-news", "url": "https://www.bbc.co.uk/news/roads", "publishedAt": "2026-12-28T10:00:00Z" },
+        { "title": "Residents criticise pothole repair delays", "excerpt": "Local campaigners say roads have been neglected for years.", "author": "Staff", "sourceId": "the-guardian", "url": "https://www.theguardian.com/uk/potholes", "publishedAt": "2026-12-28T10:00:00Z" }
+      ]
+    },
+    {
+      "id": "neg2",
+      "syndicated": false,
+      "stories": [
+        { "title": "Village elects cat as honorary mayor", "excerpt": "Residents voted for a cat.", "author": "Staff", "sourceId": "bbc-news", "url": "https://www.bbc.co.uk/news/cat", "publishedAt": "2026-12-28T09:00:00Z" },
+        { "title": "Village opinion split over new cat statue", "excerpt": "Some residents love the sculpture and others do not.", "author": "Staff", "sourceId": "the-guardian", "url": "https://www.theguardian.com/uk/cat-statue", "publishedAt": "2026-12-28T09:00:00Z" }
+      ]
+    },
+    {
+      "id": "neg3",
+      "syndicated": false,
+      "stories": [
+        { "title": "Team wins dramatic cup final on penalties", "excerpt": "The match ended 4-3 on spot kicks.", "author": "Staff", "sourceId": "sky-news", "url": "https://news.sky.com/story/cup-final", "publishedAt": "2026-12-28T08:00:00Z" },
+        { "title": "Team wins dramatic cup final on penalties", "excerpt": "The match ended 4-3 on spot kicks.", "author": "Staff", "sourceId": "sky-news", "url": "https://news.sky.com/story/cup-final-2", "publishedAt": "2026-12-28T08:00:00Z" }
+      ]
+    }
+  ]
+}
