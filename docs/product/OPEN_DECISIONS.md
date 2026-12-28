@@ -1,29 +1,27 @@
-# Open decisions for Humza (batched)
+# Open decisions for Humza — RESOLVED
 
 - **Ticket:** PRJ-5485
-- **Rule:** Only Humza decides these. Each has a recommended default; work continues on the default where safe. Answer in one batch with the numbers.
-- **Status 2026-12-28:** 8 open, 2 resolved by the run brief.
+- **Status:** All 10 decisions approved by Humza on 2026-12-28 ("Yes to all, continue"). Recorded in [ADR 0005](../adr/0005-humza-decision-batch.md).
+- **Also posted to:** Projects board (needs-help, audience humza, PRJ-5485/PRJ-5395).
 
-| # | Decision | Ticket | Options | Recommended default | If no answer |
-| --- | --- | --- | --- | --- | --- |
-| 1 | Canonical domain | PRJ-6135 | `biaslens.humza.website` · `biaslens.vercel.app` · other | **`biaslens.humza.website`** on Cloudflare | Build is hostname-agnostic; deploy config uses `biaslens.humza.website` as placeholder; do not cut over DNS |
-| 2 | Public launch vs quiet agent-only | PRJ-5483 | public launch · quiet agent-only | **Quiet agent-only first**, public reader URL second | Keep reader UI on preview/local; no public announcement |
-| 3 | Paid spend / paid AI / paid API tier | PRJ-6099, 6100 | $0 forever · small monthly cap (state amount) per service | **$0**; no paid AI or API upgrades in v1 | Stay on free tiers, degrade gracefully, no spend |
-| 4 | Legacy credential rotation | PRJ-5397 (finding) | rotate/revoke now · leave | **Revoke/rotate** legacy Firebase web config, any Firebase admin service account and the hard-coded Currents key (old repo is public in git history) | No new code uses legacy creds; treat as compromised |
-| 5 | Legacy deployment retirement | PRJ-5398, 6134 | retire now · freeze read-only · keep | **Freeze, then retire** `biaslens.vercel.app` and Firebase project after archive tag review | Archive tag/branch exists; old app untouched until Humza acts |
-| 6 | Legal contact + notice/takedown inbox | PRJ-6166 | address `legal@…` / existing Humza contact | **A monitored alias** (e.g. `biaslens@humza.website`) nominated by Humza | Docs use placeholder `[LEGAL CONTACT]`; page not published |
-| 7 | External neutrality reviewer | PRJ-6191 | paid/academic/volunteer | **Volunteer/academic reviewer** after MVP; scope pre-launch only if free | Methodology + open evals published; external audit scheduled fast-follow |
-| 8 | Primary target region/locale for ranking | PRJ-5443 | UK-first · global-first | **UK-first with global sources** (English) | Presets default UK relevance; global remains in feed |
-| 9 | Display of outlet bias labels | PRJ-5417, 6189 | keep legacy Left/Centre/Right labels · signed explainable spectrum | **Signed explainable spectrum + confidence**, Legacy Left/Centre/Right retained only as low-confidence seeds | Reader shows signed score and "low confidence — seeded estimate" note |
-| 10 | Brand/logo final sign-off | PRJ-5410, 5411 | keep legacy name/logo · refresh | **Keep BiasLens name** (already confirmed in brief); minimal refreshed mark fast-follow | Text wordmark used; no new logo asset required |
+| # | Decision | Ticket | Humza answer | Implementation / follow-up |
+| --- | --- | --- | --- | --- |
+| 1 | Canonical domain | PRJ-6135 | **`biaslens.humza.website`** | Defaults/docs/`wrangler.toml` use it; Cloudflare custom domain + DNS cutover is operator/connector work |
+| 2 | Public launch vs quiet agent-only | PRJ-5483 | **Quiet agent-only first** | API/MCP allow-listed agents first; reader UI on preview until explicit public launch; checklist updated |
+| 3 | Paid spend / paid AI / API tier | PRJ-6099, PRJ-6100 | **$0** | `resolveAiSpendPolicy` default blocks paid AI (`AI_SPEND_CAP_USD=0`); see [COST_GUARDRAILS.md](../ops/COST_GUARDRAILS.md) |
+| 4 | Legacy credential rotation | PRJ-5397 finding | **Revoke/rotate** | Firebase web config/admin + hard-coded Currents key treated as compromised; operator action in consoles (requires Humza credentials) |
+| 5 | Legacy deployment retirement | PRJ-5398, PRJ-6134 | **Freeze then retire** `biaslens.vercel.app` + Firebase | Archive tag/branch exist; operator steps in [LEGACY_FREEZE.md](../migration/LEGACY_FREEZE.md) |
+| 6 | Legal/takedown contact inbox | PRJ-6166 | **`biaslens@humza.website`** | Adopted in docs, `/bot`, `/security.txt`, privacy/takedown policies; mailbox setup operator step |
+| 7 | External neutrality reviewer | PRJ-6191 | **Volunteer/academic reviewer after MVP** | Methodology + evals published now; external review deferred post-MVP (no paid auditor) |
+| 8 | Primary target region/locale | PRJ-5443 | **UK-first with global English sources** | PRD/ranking defaults UK-first; global sources remain in feed |
+| 9 | Outlet bias-label display | PRJ-5417, PRJ-6189 | **Signed explainable spectrum + confidence** | UI/API show signed spectrum + confidence; legacy Left/Centre/Right only as low-confidence seed prior |
+| 10 | Brand/logo final sign-off | PRJ-5410, PRJ-5411, PRJ-5412 | **Keep BiasLens name** + text wordmark; positioning "See how the same story is told across the press." | [BRAND.md](../design/BRAND.md), `apps/web/public/favicon.svg`; refreshed logo fast-follow |
 
-## Resolved by the 2026-12-28 run brief
+## Operator/connector tasks remaining after approvals
 
-- **New build vs revive** (PRJ-5396): new build; archive legacy; salvage name/concepts/source list/outlet-bias seeds. Recorded in ADR 0001.
-- **Product name** (PRJ-5410): **BiasLens** retained. Recorded in ADR 0004.
-- **Repository boundary** (PRJ-5400): standalone `Hum2a/BiasLens` consumed via REST/MCP. Recorded in ADR 0003 (Humza may still veto).
-- **Architecture** (PRJ-6036 etc.): Cloudflare-native recommended default. Recorded in ADR 0002 (Humza may still veto).
+These need Cloudflare/Firebase/Vercel/mailbox access held by Humza (or a Grokbot connector prompt):
 
-## How to answer
-
-Reply with e.g. `1: biaslens.humza.website, 2: quiet, 3: $0, 4: revoke, 5: retire, 6: biaslens@…, 7: volunteer, 8: UK-first, 9: signed spectrum, 10: keep`. Answers will be recorded in the linked decision tickets and ADRs.
+1. Create Cloudflare D1 `biaslens-db`, R2 `biaslens-raw`, deploy `biaslens` Worker with custom domain `biaslens.humza.website`, set secrets (`API_KEYS_JSON`, optional `GUARDIAN_API_KEY`, `LEGAL_CONTACT`), apply migrations, run first ingestion, enable cron.
+2. Rotate/revoke legacy Firebase web config/admin credentials and Currents API key; retire `biaslens.vercel.app`/Firebase.
+3. Create/forward mailbox alias `biaslens@humza.website`.
+4. Nightly D1 export → R2 backup workflow secrets (optional fast-follow).

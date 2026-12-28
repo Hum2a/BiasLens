@@ -27,7 +27,7 @@ Full detail: [PRIVACY_DATA_MAP.md](PRIVACY_DATA_MAP.md), [RETENTION_POLICY.md](R
 
 ## Your rights
 
-Contact the privacy contact (placeholder pending decision #6). You can request access, correction, erasure or portability, or object to processing based on legitimate interests. We respond within 1 month. You can complain to the ICO (UK) or your local supervisory authority.
+Contact the privacy contact at `biaslens@humza.website`. You can request access, correction, erasure or portability, or object to processing based on legitimate interests. We respond within 1 month. You can complain to the ICO (UK) or your local supervisory authority.
 
 ## Processors
 

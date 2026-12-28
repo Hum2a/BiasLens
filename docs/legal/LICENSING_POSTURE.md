@@ -53,7 +53,7 @@ BiasLens stores and serves **metadata and a short excerpt only**, links to the o
 
 ## DMCA / notice-and-takedown
 
-See [takedown process](#takedown-process): any publisher can email the legal contact (open decision #6). We acknowledge within 2 business days and remove/disable within 5 business days or faster where required by law. Record in audit log; do not restore without review.
+See [takedown process](#takedown-process): any publisher can email the legal contact `biaslens@humza.website` (Humza decision 2026-12-28). We acknowledge within 2 business days and remove/disable within 5 business days or faster where required by law. Record in audit log; do not restore without review.
 
 ## Takedown process
 
@@ -61,4 +61,4 @@ See [takedown process](#takedown-process): any publisher can email the legal con
 2. Verify identity/ownership; disable source or article (`takedown` state) in registry/DB.
 3. Purge derived summaries/excerpts/briefs and invalidate caches; keep minimal audit record per retention policy.
 4. Reply to claimant; document outcome; update source licence status if recurring.
-5. Appeal route: publisher/outlet correction contact (PRJ-6192 fast-follow) — placeholder until Humza nominates contact (#6).
+5. Appeal route: publisher/outlet correction contact at `biaslens@humza.website` (PRJ-6192 fast-follow).

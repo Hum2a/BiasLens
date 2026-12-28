@@ -37,7 +37,7 @@ Headlines are short factual titles. Using them to identify and link to the origi
 
 ## Notices, counter-notices and repeat infringers
 
-- Designated contact: placeholder pending Humza decision #6 (legal contact).
+- Designated contact: `biaslens@humza.website` (Humza decision 2026-12-28).
 - Valid notices: identify work, URL, contact, good-faith statement, signature. We remove/disable promptly and notify uploader if applicable.
 - Repeat/pattern issues: disable source or agent key; record in moderation log.
 - Misuse of the notice process (knowingly false claims) may be declined with explanation.

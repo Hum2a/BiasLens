@@ -21,7 +21,7 @@ The old deployment is considered **dead** (keep read-only frozen) until Humza re
 4. No tests, no reproducible build (missing `requirements.txt`), and no owner actively maintaining it.
 5. New build has passed its own launch gates and can serve the reader at the chosen canonical domain.
 
-Retirement steps (Humza action; tracked as open decision #5):
+Humza approved rotation and retirement on 2026-12-28 (ADR 0005). Operator steps (Humza, requires console access):
 
 1. Announce/redirect `biaslens.vercel.app` to the canonical domain once chosen (PRJ-6135).
 2. Export any Firebase data worth keeping (none known beyond stale articles) and record schema/quality (PRJ-6133), then disable public reads.

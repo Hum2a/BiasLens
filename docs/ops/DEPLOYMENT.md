@@ -10,7 +10,7 @@
 | Local | http://localhost:5173 (web) / :8787 (api) | Vite + tsx node app | MemoryStore fixtures | none | `npm run dev:api` / `dev:web`; no network for demo |
 | Preview | `*.workers.dev` | `wrangler deploy --env preview` (fast-follow config) | `biaslens-db-preview` | `biaslens-raw-preview` | PR branches optional; no real users |
 | Staging | `staging.biaslens.humza.website` (placeholder) | staging Worker | preview DB | preview R2 | Fixture/live smoke; canary |
-| Production | `biaslens.humza.website` (domain pending Humza decision #1) | `biaslens` Worker | `biaslens-db` | `biaslens-raw` | Only after launch checklist |
+| Production | `biaslens.humza.website` (confirmed by Humza 2026-12-28; DNS/cutover operator step) | `biaslens` Worker | `biaslens-db` | `biaslens-raw` | Only after launch checklist |
 
 ## Resources as code
 

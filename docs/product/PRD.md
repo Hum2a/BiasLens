@@ -174,6 +174,10 @@ Every story keeps: source/feed ID, original URL, canonical URL, raw GUID, fetche
 
 See [NFR.md](../architecture/NFR.md). Summary: freshness p95 ≤ 30 min polled feeds; API p95 < 300 ms cached, < 800 ms uncached at low load; availability 99.5% target; ingestion idempotent; free-tier caps enforced with alerts; retention per policy; accessibility WCAG 2.2 AA for core flows.
 
+## 11b. Region and locale scope
+
+UK-first with global English sources (Humza decision 2026-12-28, PRJ-5443; see [REGION_SCOPE.md](REGION_SCOPE.md)). UI uses British English, UTC storage with localised display.
+
 ## 12. Non-goals recap
 
 No article republishing/full text; no paywall bypass; no truth verdicts; no social/comments; no personalised doomscroll feed in v1; no ad tech/political ads; no storing images from publishers unless licensed; no paid AI/spend without Humza; no surveillance profiling; no posting to social accounts from BiasLens (independent agents read from MCP).

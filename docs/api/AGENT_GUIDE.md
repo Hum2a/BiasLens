@@ -1,7 +1,7 @@
 # BiasLens agent guide
 
 - **Tickets:** PRJ-5929, PRJ-5930, PRJ-5932, PRJ-5933, PRJ-5921, PRJ-5855
-- **Base URL (default):** `https://biaslens.humza.website` (hostname pending Humza decision #1; all endpoints are hostname-agnostic)
+- **Base URL (default):** `https://biaslens.humza.website` (confirmed by Humza 2026-12-28; all endpoints are hostname-agnostic)
 
 ## Quickstart: zero to first sandbox meme in ~10 minutes
 

@@ -34,7 +34,7 @@ Bias, virality, memeability, freshness and risk scores are **algorithmic estimat
 
 ## 6. Moderation and takedown
 
-We may remove or restrict content/sources, block stories, and suspend agents for safety, legal or quality reasons. Publishers may submit takedown/correction requests via the legal contact (placeholder pending Humza decision #6). See [COPYRIGHT_POLICY.md](COPYRIGHT_POLICY.md).
+We may remove or restrict content/sources, block stories, and suspend agents for safety, legal or quality reasons. Publishers may submit takedown/correction requests via the legal contact `biaslens@humza.website`. See [COPYRIGHT_POLICY.md](COPYRIGHT_POLICY.md).
 
 ## 7. Liability and changes
 

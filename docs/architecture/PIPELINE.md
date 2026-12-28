@@ -23,7 +23,7 @@ Cron (5–15 min)
 - **Caps:** timeout 10 s (configurable), max body 2 MB compressed (5 MB decompressed), allow-list content-types `application/rss+xml`, `application/atom+xml`, `application/xml`, `text/xml`, `application/json`, `application/feed+json`; reject HTML (no article scraping in v1).
 - **Rate limits:** per host minimum interval (default 2 s) + concurrency 1; global fetch concurrency ≤ 6 on Workers; respect `Retry-After`; exponential backoff with jitter (1 s, 5 s, 30 s, 2 min) and circuit breaker after 5 consecutive failures (open 15 min).
 - **Robots:** fetch `/robots.txt` per origin, cache 24 h, parse groups for our UA (`BiasLensBot/1.0 (+https://biaslens.humza.website/bot)`), honour `Disallow`, `Allow`, `Crawl-delay`; disallow = hard stop for that path. For official APIs, ToS governs; registry records `robotsStatus`.
-- **User-Agent:** `BiasLensBot/1.0 (+https://biaslens.humza.website/bot; contact placeholder)`; contact page at `/bot`.
+- **User-Agent:** `BiasLensBot/1.0 (+https://biaslens.humza.website/bot; contact biaslens@humza.website)`; contact page at `/bot`.
 - **XXE/billion laughs:** reject any XML containing `<!DOCTYPE` or `<!ENTITY`; parsers are non-validating and never resolve external entities.
 
 ## Article lifecycle (PRJ-5444)

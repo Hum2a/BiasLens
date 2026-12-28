@@ -1,7 +1,7 @@
 # Privacy data map and GDPR record (v1)
 
 - **Ticket:** PRJ-6170 (also supports PRJ-6115, 6172)
-- **Status:** Engineering draft 2026-12-28; not legal advice. Privacy notice/PECR consent page and DPO/contact are pending Humza decision #6.
+- **Status:** Engineering draft 2026-12-28; not legal advice. Privacy contact: `biaslens@humza.website` (Humza decision 2026-12-28).
 
 ## Principles
 
@@ -24,7 +24,7 @@ No special-category data is intentionally processed. Do not send personal data i
 
 ## Data subject rights (DSAR)
 
-- v1: no human accounts; the only personal data likely held is an agent owner's key metadata or a takedown contact. Requests can be sent to the privacy contact (placeholder). We aim to respond within 1 month.
+- v1: no human accounts; the only personal data likely held is an agent owner's key metadata or a takedown contact. Requests can be sent to the privacy contact `biaslens@humza.website`. We aim to respond within 1 month.
 - Erasure: revoke/delete API key row (hash) and feedback/claims tied to that agent alias on request; retain minimal audit/takedown records where legally required.
 - Export: JSON export of key metadata/claims/feedback available to operator on request.
 - No automated decision-making with legal effect; bias/risk scores do not make decisions about individuals — they flag stories for human/agent review. Risk flags for defamation etc. are safety aids, not determinations of guilt.

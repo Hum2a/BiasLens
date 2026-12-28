@@ -117,10 +117,13 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/quickstart", (c) => c.text(quickstartText(new URL(c.req.url).origin), 200, { "Content-Type": "text/markdown; charset=utf-8" }));
   app.get("/api/v1/sources", async (c) => c.json(await service.listSources()));
 
+  const legalContact = env.LEGAL_CONTACT ?? "biaslens@humza.website";
+  const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] as string);
   app.get("/bot", (c) =>
-    c.html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BiasLensBot — crawler information</title></head><body style="font-family:system-ui;max-width:44rem;margin:3rem auto;padding:0 1rem;line-height:1.5"><h1>BiasLensBot</h1><p><strong>User-Agent:</strong> BiasLensBot/1.0 (+https://biaslens.humza.website/bot)</p><p>BiasLensBot fetches only public RSS/Atom feeds and official news APIs listed in the BiasLens source registry. It respects robots.txt, rate limits, and conditional GET. It never fetches article pages, paywalled content, login walls, or publisher images.</p><p>Contact: placeholder pending operator nomination (see docs/ops/BOT_CONTACT.md).</p></body></html>`),
+    c.html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BiasLensBot — crawler information</title></head><body style="font-family:system-ui;max-width:44rem;margin:3rem auto;padding:0 1rem;line-height:1.5"><h1>BiasLensBot</h1><p><strong>User-Agent:</strong> BiasLensBot/1.0 (+https://biaslens.humza.website/bot)</p><p>BiasLensBot fetches only public RSS/Atom feeds and official news APIs listed in the BiasLens source registry. It respects robots.txt, rate limits, and conditional GET. It never fetches article pages, paywalled content, login walls, or publisher images.</p><p>Contact: <a href="mailto:${escapeHtml(legalContact)}">${escapeHtml(legalContact)}</a> (see docs/ops/BOT_CONTACT.md).</p></body></html>`),
   );
-  app.get("/security.txt", (c) => c.text("Contact: placeholder (open decision #6)\nPreferred-Languages: en\nCanonical: https://biaslens.humza.website/.well-known/security.txt\nPolicy: https://github.com/Hum2a/BiasLens/blob/master/SECURITY.md\n", 200, { "Content-Type": "text/plain; charset=utf-8" }));
+  app.get("/security.txt", (c) => c.text(`Contact: mailto:${legalContact}\nPreferred-Languages: en\nCanonical: https://biaslens.humza.website/.well-known/security.txt\nPolicy: https://github.com/Hum2a/BiasLens/blob/master/SECURITY.md\n`, 200, { "Content-Type": "text/plain; charset=utf-8" }));
+  app.get("/.well-known/security.txt", (c) => c.redirect("/security.txt", 301));
   app.get("/robots.txt", (c) => c.text("User-agent: *\nAllow: /\nDisallow: /api/v1/admin/\nSitemap: https://biaslens.humza.website/sitemap.xml\n", 200, { "Content-Type": "text/plain; charset=utf-8" }));
 
   // ---------- Reader ----------
