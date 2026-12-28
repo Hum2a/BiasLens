@@ -105,7 +105,25 @@ export default function App() {
     }
   });
   const [shareCopiedId, setShareCopiedId] = useState<string | null>(null);
+  const [searchHistory, setSearchHistory] = useState<string[]>(() => {
+    try {
+      const parsed = JSON.parse(readStored("biaslens_search_history") ?? "[]");
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string").slice(0, 8) : [];
+    } catch {
+      return [];
+    }
+  });
   const feedRef = useRef<FeedResponse | null>(null);
+
+  useEffect(() => {
+    store("biaslens_search_history", JSON.stringify(searchHistory));
+  }, [searchHistory]);
+
+  const rememberSearch = (term: string) => {
+    const t = term.trim();
+    if (t.length < 2) return;
+    setSearchHistory((prev) => [t, ...prev.filter((x) => x.toLowerCase() !== t.toLowerCase())].slice(0, 8));
+  };
 
   useEffect(() => {
     feedRef.current = feed;
@@ -460,11 +478,12 @@ export default function App() {
                 onSubmit={(e) => {
                   e.preventDefault();
                   setQ(qInput);
+                  rememberSearch(qInput);
                 }}
               >
                 <label className="field field--grow">
                   <span>Search headlines</span>
-                  <input type="search" value={qInput} onChange={(e) => setQInput(e.target.value)} placeholder="e.g. cat, budget, cricket" />
+                  <input type="search" value={qInput} onChange={(e) => setQInput(e.target.value)} placeholder="e.g. cat, source:bbc-news, spectrum:left" />
                 </label>
                 <label className="field">
                   <span>Ranking preset</span>
@@ -542,6 +561,42 @@ export default function App() {
                   </button>
                 </div>
               </form>
+              <p className="panel__note">
+                Search syntax: <code>source:bbc-news</code> · <code>before:2026-12-28</code> · <code>after:2026-12-28</code> · <code>spectrum:left|centre|right</code>. Search history stays in this browser only (no analytics/tracking).
+              </p>
+              {searchHistory.length > 0 && (
+                <div className="history-row" aria-label="Recent searches">
+                  <span className="density-row__label">Recent searches:</span>
+                  {searchHistory.map((term) => (
+                    <button
+                      key={term}
+                      type="button"
+                      className="btn btn--ghost history-chip"
+                      onClick={() => {
+                        setQInput(term);
+                        setQ(term);
+                        rememberSearch(term);
+                      }}
+                    >
+                      {term}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="btn btn--ghost"
+                    onClick={() => {
+                      setSearchHistory([]);
+                      try {
+                        localStorage.removeItem("biaslens_search_history");
+                      } catch {
+                        /* storage disabled */
+                      }
+                    }}
+                  >
+                    Clear history
+                  </button>
+                </div>
+              )}
               <p className="preset-desc">
                 {chronological ? (
                   <>

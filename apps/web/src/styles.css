@@ -273,6 +273,18 @@ select {
   font-size: 0.86rem;
 }
 
+.history-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.45rem 0 0.2rem;
+}
+.history-chip {
+  font-size: 0.78rem;
+  min-height: 1.9rem;
+  padding: 0.2rem 0.6rem;
+}
 .density-row {
   display: flex;
   flex-wrap: wrap;

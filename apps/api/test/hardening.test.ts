@@ -123,6 +123,46 @@ describe("bulk endpoints get_stories + claim_batch (PRJ-5854)", () => {
   });
 });
 
+describe("inline search query syntax (PRJ-5990)", () => {
+  it("supports source:, before:/after: and spectrum: filters and returns parsed query", async () => {
+    const { req } = await setup();
+    const src = await req("GET", "/api/v1/stories?q=" + encodeURIComponent("source:bbc-news"));
+    expect(src.status).toBe(200);
+    expect(src.json.query.sourceId).toBe("bbc-news");
+    expect(src.json.items.length).toBeGreaterThan(0);
+    expect(src.json.items.every((it: any) => it.cluster.sourceIds.includes("bbc-news"))).toBe(true);
+
+    const left = await req("GET", "/api/v1/stories?q=" + encodeURIComponent("spectrum:left"));
+    expect(left.status).toBe(200);
+    expect(left.json.query.spectrum).toBe("left");
+    expect(left.json.items.every((it: any) => it.cluster.bias.median <= -8)).toBe(true);
+
+    const centre = await req("GET", "/api/v1/stories?q=" + encodeURIComponent("spectrum:centre source:the-guardian"));
+    expect(centre.status).toBe(200);
+    expect(centre.json.query.spectrum).toBe("centre");
+    expect(centre.json.query.sourceId).toBe("the-guardian");
+    expect(centre.json.items.every((it: any) => it.cluster.bias.median >= -8 && it.cluster.bias.median <= 8)).toBe(true);
+
+    const dateFilter = await req("GET", "/api/v1/stories?q=" + encodeURIComponent("after:2026-12-28 before:2026-12-28"));
+    expect(dateFilter.status).toBe(200);
+    expect(dateFilter.json.query.since).toBe("2026-12-28T00:00:00.000Z");
+    expect(dateFilter.json.query.until).toBe("2026-12-28T23:59:59.999Z");
+
+    const feed = await req("GET", "/api/v1/feed?q=" + encodeURIComponent("source:bbc-news cat"));
+    expect(feed.status).toBe(200);
+    expect(feed.json.query.text).toBe("cat");
+    expect(feed.json.query.sourceId).toBe("bbc-news");
+    expect(feed.json.items.length).toBeGreaterThan(0);
+    expect(feed.json.items.every((it: any) => it.url.includes("bbc.co.uk"))).toBe(true);
+
+    const badDate = await req("GET", "/api/v1/stories?q=" + encodeURIComponent("before:not-a-date"));
+    expect(badDate.status).toBe(400);
+    expect(badDate.json.code).toBe("VALIDATION_ERROR");
+    const badSpectrum = await req("GET", "/api/v1/stories?q=" + encodeURIComponent("spectrum:diagonal"));
+    expect(badSpectrum.status).toBe(400);
+  });
+});
+
 describe("API key admin management (PRJ-6108)", () => {
   it("issues scoped expiring keys, lists without secrets, and revokes", async () => {
     const { req, keys } = await setup();
