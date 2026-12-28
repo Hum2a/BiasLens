@@ -32,6 +32,7 @@ export interface ScoreInput {
   sourceName?: string;
   publishedAt?: string | null;
   fetchedAt?: string | null;
+  updatedAt?: string | null;
   topics?: string[];
   clusterSpread?: number;
   distinctSources?: number;
@@ -161,6 +162,66 @@ export function computeFreshness(
     ageHours: round2(ageHours),
     halfLife,
     signal: { type: "age_hours", value: round2(ageHours), halfLife, evidence: hasPublished ? undefined : "missing published_at (using fetched_at)" },
+  };
+}
+
+export const FRESHNESS_BREAKDOWN_VERSION = "freshness-v1";
+
+function halfLifeForTopics(topics: string[] | undefined): { halfLife: number; topic: string } {
+  for (const t of topics ?? []) {
+    if (TOPIC_HALF_LIVES_HOURS[t]) return { halfLife: TOPIC_HALF_LIVES_HOURS[t], topic: t };
+  }
+  return { halfLife: TOPIC_HALF_LIVES_HOURS.default, topic: "default" };
+}
+
+type FreshnessPart = { at: string | null; ageHours: number | null; halfLifeHours: number; score: number; decay: string };
+
+function decayPart(anchor: string | null | undefined, halfLifeHours: number, now: Date, cap?: number): FreshnessPart {
+  const ms = anchor ? Date.parse(anchor) : NaN;
+  if (!Number.isFinite(ms)) {
+    return { at: null, ageHours: null, halfLifeHours, score: 25, decay: "exponential_half_life (missing timestamp fallback)" };
+  }
+  const ageHours = Math.max(0, (now.getTime() - ms) / 3600_000);
+  let score = clamp(Math.round(100 * Math.pow(0.5, ageHours / halfLifeHours)), 0, 100);
+  if (cap !== undefined) score = Math.min(score, cap);
+  return {
+    at: new Date(ms).toISOString(),
+    ageHours: round2(ageHours),
+    halfLifeHours,
+    score,
+    decay: "exponential_half_life",
+  };
+}
+
+/**
+ * Separate freshness of the underlying event, the article update and the meme angle (PRJ-5785).
+ * Event decays at the topic half-life; article updates decay slower (×1.5, min 24h);
+ * meme angle decays faster (×0.5, min 2h) and resets on resurfacing (updatedAt ≥6h after publish).
+ */
+export function computeFreshnessBreakdown(
+  publishedAt: string | null | undefined,
+  fetchedAt: string | null | undefined,
+  updatedAt: string | null | undefined,
+  topics: string[] | undefined,
+  now: Date,
+) {
+  const { halfLife, topic } = halfLifeForTopics(topics);
+  const publishedMs = publishedAt ? Date.parse(publishedAt) : NaN;
+  const eventAnchor = publishedAt ?? fetchedAt ?? null;
+  const event = decayPart(eventAnchor, halfLife, now, Number.isFinite(publishedMs) ? undefined : 50);
+  const article = decayPart(updatedAt ?? publishedAt ?? fetchedAt ?? null, Math.max(24, halfLife * 1.5), now);
+  const memeHalfLife = Math.max(2, Math.round(halfLife * 0.5));
+  const updatedMs = updatedAt ? Date.parse(updatedAt) : NaN;
+  const resurfaced = Number.isFinite(publishedMs) && Number.isFinite(updatedMs) && updatedMs - publishedMs >= 6 * 3600_000;
+  const memeAnchor = resurfaced ? (updatedAt ?? eventAnchor) : eventAnchor;
+  const meme = decayPart(memeAnchor, memeHalfLife, now);
+  return {
+    version: FRESHNESS_BREAKDOWN_VERSION,
+    topic,
+    halfLifeHours: halfLife,
+    event,
+    article,
+    memeAngle: { ...meme, resurfaced },
   };
 }
 
@@ -333,6 +394,7 @@ export function scoreStory(input: ScoreInput, now: Date = new Date()): ScoreObje
     sensationalism: { score: derived.sensationalism, confidence: sensConfidence, signals: sensSignals },
     risk,
     emotions: computeEmotions(input.title, input.excerpt, { factualUncertaintyHigh }),
+    freshnessBreakdown: computeFreshnessBreakdown(input.publishedAt, input.fetchedAt, input.updatedAt, topics, now),
   };
 }
 
@@ -345,6 +407,7 @@ export function ensureStoryScores(story: Story, now: Date = new Date()): ScoreOb
       sourceId: story.sourceId,
       publishedAt: story.publishedAt,
       fetchedAt: story.fetchedAt,
+      updatedAt: story.updatedAt,
       topics: story.topics,
     },
     now,

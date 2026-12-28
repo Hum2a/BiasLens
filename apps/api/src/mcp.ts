@@ -111,6 +111,19 @@ export const MCP_TOOLS: McpToolDef[] = [
     inputSchema: { type: "object", additionalProperties: false, required: ["storyId", "issue"], properties: { storyId: { type: "string" }, issue: { type: "string", enum: ["wrong_facts", "stale", "unsafe", "duplicate", "other"] }, note: { type: "string", maxLength: 1000 } } },
   },
   {
+    name: "trending_terms",
+    description: "Windowed trending keyphrases across current clusters vs a baseline window; boilerplate and source names filtered (PRJ-5691).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        windowHours: { type: "integer", minimum: 1, maximum: 168, default: 24 },
+        baselineHours: { type: "integer", minimum: 1, maximum: 168, default: 24 },
+        limit: { type: "integer", minimum: 1, maximum: 50, default: 10 },
+      },
+    },
+  },
+  {
     name: "compare_presets",
     description: "A/B compare named presets for one story/cluster: rank, composite, weights (sum 100%), risk guardrail status, delta and recommended preset (PRJ-5809).",
     inputSchema: {
@@ -232,6 +245,9 @@ export async function handleMcpRequest(body: unknown, service: BiasLensService, 
         break;
       case "compare_presets":
         result = await service.comparePresets(args);
+        break;
+      case "trending_terms":
+        result = await service.trendingTerms(args);
         break;
       case "health_check":
         result = await service.health();

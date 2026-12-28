@@ -10,7 +10,8 @@ export type RankingFactor =
   | "fandom"
   | "positivity"
   | "authority"
-  | "confidence";
+  | "confidence"
+  | "ukRelevance";
 
 export interface PresetConfig {
   name: PresetName;
@@ -85,6 +86,14 @@ export const PRESETS: Record<PresetName, PresetConfig> = {
     name: "deep-dive",
     description: "Stories with wide, diverse coverage to compare across outlets.",
     weights: { diversity: 0.35, freshness: 0.2, virality: 0.2, authority: 0.15, memeability: 0.1 },
+    riskDemoteThreshold: 60,
+    riskDemoteMultiplier: 0.6,
+    riskExcludeThreshold: 85,
+  },
+  "uk-audience": {
+    name: "uk-audience",
+    description: "UK-relevant stories weighted above global virality for a UK audience (PRJ-5795).",
+    weights: { ukRelevance: 0.3, freshness: 0.2, memeability: 0.2, virality: 0.15, diversity: 0.1, riskInverse: 0.05 },
     riskDemoteThreshold: 60,
     riskDemoteMultiplier: 0.6,
     riskExcludeThreshold: 85,
