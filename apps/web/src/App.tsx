@@ -399,6 +399,15 @@ export default function App() {
   }, [sort]);
 
   useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail === "methodology" || detail === "river" || detail === "sources" || detail === "saved" || detail === "insights") setView(detail);
+    };
+    window.addEventListener("biaslens:navigate", handler);
+    return () => window.removeEventListener("biaslens:navigate", handler);
+  }, []);
+
+  useEffect(() => {
     store("biaslens_legacy_profile", legacyProfile ? "1" : "0");
   }, [legacyProfile]);
 

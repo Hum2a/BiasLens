@@ -363,6 +363,291 @@ export function buildSavedChangeDigest(alerts: SavedItemChangeAlert[], optedInId
   };
 }
 
+/* ---------- Meme queue board (PRJ-5994) ---------- */
+
+export const QUEUE_COLUMNS = [
+  { id: "candidate", label: "Candidate" },
+  { id: "drafting", label: "Drafting" },
+  { id: "posted", label: "Posted" },
+  { id: "dropped", label: "Dropped" },
+] as const;
+export type QueueColumn = (typeof QUEUE_COLUMNS)[number]["id"];
+export type QueueAssignee = "unassigned" | "agent" | "human";
+
+export interface QueueCard {
+  clusterId: string;
+  column: QueueColumn;
+  assignee: QueueAssignee;
+  postedUrl: string | null;
+  dropReason: string | null;
+  addedAt: string;
+  updatedAt: string;
+  memeability: number | null;
+  risk: number | null;
+}
+
+export type QueueBoard = Record<string, QueueCard>;
+
+/** Ensure every saved cluster has a board card; drop cards for removed items. */
+export function normalizeQueueBoard(
+  savedIds: string[],
+  board: QueueBoard,
+  scores: Record<string, { memeability?: number; risk?: number }> = {},
+  now: Date = new Date(),
+): QueueBoard {
+  const next: QueueBoard = {};
+  for (const id of savedIds) {
+    const existing = board[id];
+    if (existing) {
+      next[id] = { ...existing, memeability: existing.memeability ?? scores[id]?.memeability ?? null, risk: existing.risk ?? scores[id]?.risk ?? null };
+    } else {
+      const ts = now.toISOString();
+      next[id] = {
+        clusterId: id,
+        column: "candidate",
+        assignee: "unassigned",
+        postedUrl: null,
+        dropReason: null,
+        addedAt: ts,
+        updatedAt: ts,
+        memeability: scores[id]?.memeability ?? null,
+        risk: scores[id]?.risk ?? null,
+      };
+    }
+  }
+  return next;
+}
+
+function isHttpUrl(value: string | null | undefined): boolean {
+  if (!value) return false;
+  try {
+    const u = new URL(value);
+    return u.protocol === "http:" || u.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/** Move a card between columns; dropping requires a reason and posting requires a valid URL. */
+export function moveQueueCard(
+  board: QueueBoard,
+  clusterId: string,
+  column: QueueColumn,
+  opts: { reason?: string; postedUrl?: string; now?: Date } = {},
+): { board: QueueBoard; error?: string } {
+  const card = board[clusterId];
+  if (!card) return { board, error: "Card not found" };
+  const nowIso = (opts.now ?? new Date()).toISOString();
+  if (column === "dropped" && !(opts.reason ?? "").trim()) {
+    return { board, error: "A reason is required to drop a queue item." };
+  }
+  if (column === "posted") {
+    const url = (opts.postedUrl ?? card.postedUrl ?? "").trim();
+    if (!isHttpUrl(url)) return { board, error: "A valid posted link (https://…) is required to mark a card posted." };
+    return { board: { ...board, [clusterId]: { ...card, column, postedUrl: url, dropReason: null, updatedAt: nowIso } } };
+  }
+  const next: QueueCard = { ...card, column, updatedAt: nowIso };
+  if (column === "dropped") {
+    next.dropReason = (opts.reason ?? "").trim();
+  } else {
+    next.dropReason = null;
+  }
+  return { board: { ...board, [clusterId]: next } };
+}
+
+export function assignQueueCard(board: QueueBoard, clusterId: string, assignee: QueueAssignee, now: Date = new Date()): QueueBoard {
+  const card = board[clusterId];
+  if (!card) return board;
+  return { ...board, [clusterId]: { ...card, assignee, updatedAt: now.toISOString() } };
+}
+
+export function setQueueCardPostedUrl(board: QueueBoard, clusterId: string, url: string, now: Date = new Date()): { board: QueueBoard; error?: string } {
+  const card = board[clusterId];
+  if (!card) return { board, error: "Card not found" };
+  const clean = url.trim();
+  if (clean && !isHttpUrl(clean)) return { board, error: "Enter a valid http(s) link." };
+  return { board: { ...board, [clusterId]: { ...card, postedUrl: clean || null, updatedAt: now.toISOString() } } };
+}
+
+export interface QueueAgeTint {
+  level: "fresh" | "aging" | "stale" | "cold";
+  hours: number;
+  label: string;
+}
+
+/** Ageing tint relative to last update: <2h fresh, 2–12h aging, 12–24h stale, >=24h cold. */
+export function queueCardAgeTint(card: Pick<QueueCard, "updatedAt">, now: Date = new Date()): QueueAgeTint {
+  const t = Date.parse(card.updatedAt);
+  const hours = Number.isFinite(t) ? Math.max(0, (now.getTime() - t) / 3_600_000) : 0;
+  if (hours >= 24) return { level: "cold", hours: Math.round(hours), label: `Cold ${Math.round(hours / 24)}d` };
+  if (hours >= 12) return { level: "stale", hours: Math.round(hours), label: `Stale ${Math.round(hours)}h` };
+  if (hours >= 2) return { level: "aging", hours: Math.round(hours), label: `Aging ${Math.round(hours)}h` };
+  return { level: "fresh", hours: Math.round(hours * 10) / 10, label: "Fresh" };
+}
+
+export function queueBoardStats(board: QueueBoard) {
+  const counts: Record<QueueColumn, number> = { candidate: 0, drafting: 0, posted: 0, dropped: 0 };
+  for (const c of Object.values(board)) counts[c.column]++;
+  const decided = counts.posted + counts.dropped;
+  return { counts, total: Object.keys(board).length, postedRate: decided > 0 ? Math.round((counts.posted / decided) * 100) / 100 : null };
+}
+
+/** Local calibration: predicted memeability of posted vs dropped cards (PRJ-5974). */
+export function memeabilityCalibration(board: QueueBoard) {
+  const avg = (cards: QueueCard[]) => {
+    const vals = cards.map((c) => c.memeability).filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+    return vals.length > 0 ? Math.round((vals.reduce((s, v) => s + v, 0) / vals.length) * 10) / 10 : null;
+  };
+  const posted = Object.values(board).filter((c) => c.column === "posted");
+  const dropped = Object.values(board).filter((c) => c.column === "dropped");
+  const postedAvg = avg(posted);
+  const droppedAvg = avg(dropped);
+  return {
+    postedCount: posted.length,
+    droppedCount: dropped.length,
+    postedAvg,
+    droppedAvg,
+    delta: postedAvg !== null && droppedAvg !== null ? Math.round((postedAvg - droppedAvg) * 10) / 10 : null,
+    note:
+      posted.length + dropped.length < 2
+        ? "Not enough local outcomes yet — mark cards posted or dropped on the Meme queue board to calibrate predicted vs actual."
+        : `Local queue calibration: mean predicted memeability for ${posted.length} posted (${postedAvg ?? "n/a"}) vs ${dropped.length} dropped (${droppedAvg ?? "n/a"}).`,
+  };
+}
+
+/* ---------- Collections: curated cluster sets (PRJ-5995) ---------- */
+
+export interface CollectionItem {
+  clusterId: string;
+  note: string;
+  addedAt: string;
+}
+
+export interface Collection {
+  id: string;
+  title: string;
+  description: string;
+  visibility: "private" | "public";
+  items: CollectionItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function createCollection(title: string, clusterIds: string[] = [], now: Date = new Date(), id?: string): Collection {
+  const ts = now.toISOString();
+  return {
+    id: id ?? `col_${now.getTime().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+    title: title.trim().slice(0, 80) || "Untitled collection",
+    description: "",
+    visibility: "private",
+    items: [...new Set(clusterIds)].map((clusterId) => ({ clusterId, note: "", addedAt: ts })),
+    createdAt: ts,
+    updatedAt: ts,
+  };
+}
+
+export function addToCollection(col: Collection, clusterId: string, now: Date = new Date()): Collection {
+  if (col.items.some((i) => i.clusterId === clusterId)) return col;
+  const ts = now.toISOString();
+  return { ...col, items: [...col.items, { clusterId, note: "", addedAt: ts }], updatedAt: ts };
+}
+
+export function removeFromCollection(col: Collection, clusterId: string, now: Date = new Date()): Collection {
+  return { ...col, items: col.items.filter((i) => i.clusterId !== clusterId), updatedAt: now.toISOString() };
+}
+
+export function updateCollectionNote(col: Collection, clusterId: string, note: string, now: Date = new Date()): Collection {
+  return {
+    ...col,
+    items: col.items.map((i) => (i.clusterId === clusterId ? { ...i, note: note.slice(0, 400) } : i)),
+    updatedAt: now.toISOString(),
+  };
+}
+
+export function setCollectionVisibility(col: Collection, visibility: "public" | "private", now: Date = new Date()): Collection {
+  return { ...col, visibility, updatedAt: now.toISOString() };
+}
+
+export interface CollectionSpectrum {
+  storyCount: number;
+  outletCount: number;
+  medianBias: number;
+  minBias: number;
+  maxBias: number;
+  avgSpread: number;
+  left: number;
+  centre: number;
+  right: number;
+  label: string;
+}
+
+/** Spectrum summary of a collection computed from its member items (PRJ-5995). */
+export function collectionSpectrum(col: Pick<Collection, "items">, items: FeedItem[]): CollectionSpectrum {
+  const byId = new Map(items.map((i) => [i.clusterId, i]));
+  const members = col.items.map((i) => byId.get(i.clusterId)).filter((x): x is FeedItem => Boolean(x));
+  if (members.length === 0) {
+    return { storyCount: 0, outletCount: 0, medianBias: 0, minBias: 0, maxBias: 0, avgSpread: 0, left: 0, centre: 0, right: 0, label: "No member stories available yet." };
+  }
+  const medians = members.map((m) => m.bias.median);
+  const sorted = [...medians].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const med = Math.round((sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid]) * 10) / 10;
+  const left = medians.filter((v) => v <= -8).length;
+  const right = medians.filter((v) => v >= 8).length;
+  const centre = medians.length - left - right;
+  const minBias = Math.min(...medians);
+  const maxBias = Math.max(...medians);
+  const avgSpread = Math.round((members.reduce((s, m) => s + m.bias.spread, 0) / members.length) * 10) / 10;
+  const leanLabel = med <= -8 ? "left-leaning coverage" : med >= 8 ? "right-leaning coverage" : "balanced coverage";
+  return {
+    storyCount: members.length,
+    outletCount: new Set(members.flatMap((m) => [m.sourceName, ...m.otherHeadlines.map((h) => h.sourceName)])).size,
+    medianBias: med,
+    minBias,
+    maxBias,
+    avgSpread,
+    left,
+    centre,
+    right,
+    label: `${members.length} stor${members.length === 1 ? "y" : "ies"} · median ${med > 0 ? "+" : ""}${med} (${leanLabel}) · spread ${avgSpread} · ${left} left / ${centre} centre / ${right} right`,
+  };
+}
+
+/** Encode a public collection into a URL-safe snapshot for read-only sharing links. */
+export function encodeCollectionShare(col: Collection): string {
+  const json = JSON.stringify({ v: 1, id: col.id, title: col.title, description: col.description, visibility: "public", items: col.items, createdAt: col.createdAt, updatedAt: col.updatedAt });
+  const b64 = btoa(unescape(encodeURIComponent(json))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return b64;
+}
+
+export function decodeCollectionShare(token: string): Collection | null {
+  try {
+    const b64 = token.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+    const parsed = JSON.parse(decodeURIComponent(escape(atob(padded))));
+    if (!parsed || typeof parsed.title !== "string" || !Array.isArray(parsed.items)) return null;
+    return {
+      id: typeof parsed.id === "string" ? parsed.id : "col_shared",
+      title: parsed.title.slice(0, 80),
+      description: typeof parsed.description === "string" ? parsed.description.slice(0, 280) : "",
+      visibility: "public",
+      items: parsed.items
+        .filter((i: any) => i && typeof i.clusterId === "string")
+        .map((i: any) => ({ clusterId: i.clusterId, note: typeof i.note === "string" ? i.note.slice(0, 400) : "", addedAt: typeof i.addedAt === "string" ? i.addedAt : "" })),
+      createdAt: typeof parsed.createdAt === "string" ? parsed.createdAt : "",
+      updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Public link only exists when the collection is explicitly public (private returns null). */
+export function collectionShareUrl(col: Collection, origin = "https://biaslens.humza.website"): string | null {
+  if (col.visibility !== "public") return null;
+  return `${origin.replace(/\/$/, "")}/?collection=${encodeCollectionShare(col)}`;
+}
+
 /** Attribution badge system (PRJ-6005): shape + text label, never colour alone. */
 export const ATTRIBUTION_BADGES = [
   { kind: "agent", label: "Agent", shape: "diamond", description: "Selected or drafted by an automation agent" },
