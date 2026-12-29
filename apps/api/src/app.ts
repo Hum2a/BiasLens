@@ -228,6 +228,8 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/sources/health", async (c) => sendCached(c, await service.sourceHealth(), { maxAge: 30, swr: 60 }));
   /** Source coverage gap report by region, language, vertical and bias spectrum (PRJ-5615). */
   app.get("/api/v1/sources/coverage-gaps", async (c) => sendCached(c, await service.coverageGaps(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
+  /** Source headline style fingerprint (caps/questions/loaded language/clickbait) (PRJ-5982). */
+  app.get("/api/v1/sources/:sourceId/style", async (c) => sendCached(c, await service.sourceStyle(c.req.param("sourceId")), { maxAge: 300, swr: 600 }));
   app.get("/api/v1/corrections", async (c) => sendCached(c, await service.listCorrections(c.req.query()), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/health/pipeline", async (c) => sendCached(c, await service.pipelineHealth(), { maxAge: 30, swr: 60 }));
 
@@ -270,6 +272,8 @@ export function createApp(opts: CreateAppOptions) {
     const mode = c.req.query("mode") === "full" ? "full" : "compact";
     return c.json(await service.getBrief(c.req.param("id"), { preset: c.req.query("preset"), mode }, auth));
   });
+  /** Explainable gaming signals (keyword stuffing/outrage bait/synthetic flooding) for a story cluster (PRJ-5833). */
+  app.get("/api/v1/stories/:id/gaming-risk", async (c) => sendCached(c, await service.storyGamingRisk(c.req.param("id")), { maxAge: 60, swr: 120 }));
 
   app.post("/api/v1/rank", async (c) => {
     const body = await readJson(c);
@@ -500,6 +504,11 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/admin/backfill/plan", async (c) => {
     const auth = await authOf(c);
     return c.json(await service.backfillPlan(c.req.query() as Record<string, unknown>, auth));
+  });
+  /** Admin gaming detection report: keyword stuffing, outrage bait, synthetic headline flooding (PRJ-5833). */
+  app.get("/api/v1/admin/gaming/report", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.gamingReport(c.req.query() as Record<string, unknown>, auth));
   });
   app.post("/api/v1/admin/sources/:feedId/reenable", async (c) => {
     const auth = await authOf(c);
