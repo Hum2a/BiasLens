@@ -1,4 +1,4 @@
-import { SOURCE_REGISTRY_SEED, createDeadLetterRecord, type FeedItem, type Publisher, type SourceRegistry, type Story, type StoryCluster } from "@biaslens/shared";
+import { SOURCE_REGISTRY_SEED, createDeadLetterRecord, assessFeedLifecycle, DEFAULT_FEED_AUTO_DISABLE_FAILURES, type FeedItem, type Publisher, type SourceRegistry, type Story, type StoryCluster } from "@biaslens/shared";
 import { SafeFetcher, fetchFeed, selectDueFeeds, type FeedFetchResult, type FeedSyncState } from "@biaslens/ingestion";
 import { runPipeline } from "@biaslens/core";
 import type { Store } from "./store";
@@ -25,6 +25,9 @@ export interface IngestionRunSummary {
   errors: { feedId: string; errorClass?: string; errorMessage?: string }[];
   /** Dead-letter records written/updated by this run (PRJ-5604). */
   dlqWritten?: number;
+  /** Feed alerts emitted this run (stale/auto-disabled, PRJ-5601). */
+  alerts?: { feedId: string; code: string; severity: string; message: string }[];
+  autoDisabledFeedIds?: string[];
 }
 
 export interface RunIngestionOptions {
@@ -37,6 +40,7 @@ export interface RunIngestionOptions {
   maxFeeds?: number;
   /** Restrict this run to specific feed ids (used by DLQ replay, PRJ-5604). */
   feedIds?: string[];
+  includeAutoDisabled?: boolean;
   respectRobots?: boolean;
   /** Called once per ingest cycle with clusters that did not exist before this run (PRJ-5906). */
   onNewClusters?: (clusters: StoryCluster[], stories: Story[]) => Promise<unknown>;
@@ -53,7 +57,7 @@ export async function runIngestion(opts: RunIngestionOptions): Promise<Ingestion
   const ext = opts.store as Store & IngestionStoreExtensions;
   const states = ext.getFeedStates ? await ext.getFeedStates() : {};
   const quarantinedSources = new Set(((await opts.store.listSourceQuarantines?.(true)) ?? []).map((q) => q.sourceId));
-  let dueAll = selectDueFeeds(registry, states, started, { maxFeeds: opts.feedIds?.length ? 1000 : opts.maxFeeds ?? 50, forceAll: opts.forceAll });
+  let dueAll = selectDueFeeds(registry, states, started, { maxFeeds: opts.feedIds?.length ? 1000 : opts.maxFeeds ?? 50, forceAll: opts.forceAll, includeAutoDisabled: opts.includeAutoDisabled });
   if (opts.feedIds?.length) {
     const wanted = new Set(opts.feedIds);
     dueAll = dueAll.filter((d) => wanted.has(d.feed.id));
@@ -65,6 +69,12 @@ export async function runIngestion(opts: RunIngestionOptions): Promise<Ingestion
   const items: { item: FeedItem; feed: (typeof registry.feeds)[number]; publisher?: Publisher }[] = [];
   const results: FeedFetchResult[] = [];
   let dlqWritten = 0;
+  const alerts: { feedId: string; code: string; severity: string; message: string }[] = [];
+  const autoDisabledFeedIds: string[] = [];
+  const autoDisableRaw = Number(env.FEED_AUTO_DISABLE_FAILURES ?? "");
+  const autoDisableFailures = Number.isFinite(autoDisableRaw) && autoDisableRaw >= 1 ? Math.floor(autoDisableRaw) : DEFAULT_FEED_AUTO_DISABLE_FAILURES;
+  const staleRaw = Number(env.FEED_STALE_ALERT_HOURS ?? "");
+  const staleAlertHours = Number.isFinite(staleRaw) && staleRaw >= 1 ? staleRaw : undefined;
 
   for (const d of due) {
     const feed = d.feed;
@@ -76,6 +86,30 @@ export async function runIngestion(opts: RunIngestionOptions): Promise<Ingestion
     });
     results.push(result);
     if (ext.saveFeedResult) await ext.saveFeedResult(feed.id, result);
+    const prevState = states[feed.id];
+    const newFailures = result.status === "error" ? (prevState?.consecutiveFailures ?? 0) + 1 : 0;
+    let autoDisabledAt = prevState?.autoDisabledAt ?? null;
+    let autoDisabledReason = prevState?.autoDisabledReason ?? null;
+    if (result.status === "error" && newFailures >= autoDisableFailures && !prevState?.autoDisabledAt) {
+      autoDisabledAt = result.fetchedAt;
+      autoDisabledReason = `${newFailures} consecutive failures (${result.errorClass ?? "Error"}: ${(result.errorMessage ?? "").slice(0, 160)})`;
+      if (opts.store.markFeedAutoDisabled) await opts.store.markFeedAutoDisabled(feed.id, autoDisabledAt, autoDisabledReason);
+      autoDisabledFeedIds.push(feed.id);
+    }
+    const assessment = assessFeedLifecycle(
+      feed,
+      {
+        lastSuccessAt: result.status === "ok" || result.status === "not_modified" ? result.fetchedAt : prevState?.lastSuccessAt ?? null,
+        lastErrorAt: result.status === "error" ? result.fetchedAt : prevState?.lastErrorAt ?? null,
+        lastErrorClass: result.status === "error" ? result.errorClass ?? "Error" : prevState?.lastErrorClass ?? null,
+        consecutiveFailures: newFailures,
+        autoDisabledAt,
+        autoDisabledReason,
+      },
+      nowFn(),
+      { autoDisableFailures, staleAlertHours },
+    );
+    for (const a of assessment.alerts) alerts.push({ feedId: feed.id, code: a.code, severity: a.severity, message: a.message });
     if (result.status === "error") {
       // Dead-letter failed feed fetches for replay/discard (PRJ-5604); repeated identical failures coalesce into attempts.
       const existing = (await opts.store.listDeadLetters({ feedId: feed.id, status: "pending", limit: 100 })).find(
@@ -158,6 +192,8 @@ export async function runIngestion(opts: RunIngestionOptions): Promise<Ingestion
     clusters: pipeline.clusters.length,
     errors: results.filter((r) => r.status === "error").map((r) => ({ feedId: r.feedId, errorClass: r.errorClass, errorMessage: r.errorMessage })),
     dlqWritten,
+    alerts,
+    autoDisabledFeedIds,
   };
   if (ext.saveIngestionRun) await ext.saveIngestionRun(summary);
   return summary;

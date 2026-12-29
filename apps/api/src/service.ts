@@ -155,6 +155,9 @@ import {
   HANDOFF_LINK_VERSION,
   HANDOFF_LINK_PURPOSE,
   DEAD_LETTER_VERSION,
+  SOURCE_LIFECYCLE_VERSION,
+  assessFeedLifecycle,
+  evaluateRetentionPlan,
   type CaptionVersion,
 } from "@biaslens/shared";
 import {
@@ -4746,8 +4749,11 @@ export class BiasLensService {
       const backoffMin = failures > 0 ? Math.min(60, feed.cadenceMinutes * Math.pow(2, Math.min(failures, 5))) : 0;
       const nextDueAtMs = hasAttempt ? lastAttemptMs + (feed.cadenceMinutes + backoffMin) * 60_000 : nowMs;
       const errorNewer = Number.isFinite(lastErrorMs) && (!Number.isFinite(lastSuccessMs) || lastErrorMs > lastSuccessMs);
-      let status: "disabled" | "pending" | "ok" | "degraded" | "down" | "stale";
+      const lifecycle = assessFeedLifecycle(feed, st, now);
+      let status: "disabled" | "pending" | "ok" | "degraded" | "down" | "stale" | "auto_disabled" | "licence_expired";
       if (!feed.enabled) status = "disabled";
+      else if (lifecycle.status === "licence_expired") status = "licence_expired";
+      else if (st?.autoDisabledAt || lifecycle.status === "auto_disabled") status = "auto_disabled";
       else if (!hasAttempt) status = "pending";
       else if (errorNewer) status = failures >= 2 ? "down" : "degraded";
       else if (Number.isFinite(lastSuccessMs) && nowMs - lastSuccessMs > Math.max(2 * feed.cadenceMinutes * 60_000, 3600_000)) status = "stale";
@@ -4772,6 +4778,10 @@ export class BiasLensService {
         consecutiveFailures: failures,
         lagMinutes,
         nextDueAt: feed.enabled ? new Date(nextDueAtMs).toISOString() : null,
+        autoDisabledAt: st?.autoDisabledAt ?? null,
+        autoDisabledReason: st?.autoDisabledReason ?? null,
+        flagStoredItems: lifecycle.flagStoredItems,
+        alerts: lifecycle.alerts,
       };
     });
     const enabled = feeds.filter((f) => f.enabled);
@@ -4784,7 +4794,80 @@ export class BiasLensService {
       stale: enabled.filter((f) => f.status === "stale").length,
       pending: enabled.filter((f) => f.status === "pending").length,
     };
-    return { generatedAt: now.toISOString(), counts, feeds };
+    const alerts = feeds.flatMap((f) => f.alerts.map((a) => ({ feedId: f.feedId, ...a })));
+    return { generatedAt: now.toISOString(), counts, alerts, feeds };
+  }
+
+  /** Admin: retention plan for licence expiry/takedown/age plus feed polling stop list (PRJ-5606). */
+  async retentionPlan(_raw: Record<string, unknown> = {}, auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    const now = this.now();
+    const [stories, clusters, rawArchive, states] = await Promise.all([
+      this.store.listStories(),
+      this.store.listClusters(),
+      this.store.listRawArchive ? this.store.listRawArchive() : Promise.resolve([]),
+      this.store.getFeedStates ? this.store.getFeedStates() : Promise.resolve({}),
+    ]);
+    const plan = evaluateRetentionPlan({
+      feeds: this.registry.feeds,
+      stories,
+      clusters,
+      rawArchive,
+      feedStates: states,
+      now,
+      opts: {
+        articleRetentionDays: Number.isFinite(Number(this.env.ARTICLE_RETENTION_DAYS)) && Number(this.env.ARTICLE_RETENTION_DAYS) >= 1 ? Number(this.env.ARTICLE_RETENTION_DAYS) : undefined,
+        rawArchiveRetentionDays: Number.isFinite(Number(this.env.ARCHIVE_RETENTION_DAYS)) && Number(this.env.ARCHIVE_RETENTION_DAYS) >= 1 ? Number(this.env.ARCHIVE_RETENTION_DAYS) : undefined,
+      },
+    });
+    return { ...plan, lifecycleVersion: SOURCE_LIFECYCLE_VERSION };
+  }
+
+  /** Admin: execute retention sweep: delete expired raw archive metadata/objects and purge takedown/expired/licence-flagged stories (PRJ-5606). */
+  async retentionSweep(_raw: Record<string, unknown> = {}, auth: AuthContext | null = null, requestId?: string | null) {
+    this.requireAdmin(auth);
+    const plan = await this.retentionPlan({}, auth);
+    let rawArchiveDeleted = 0;
+    for (const hash of plan.expiredRawArchiveHashes) {
+      const rec = await this.store.getRawArchive(hash);
+      if (rec && this.archiveBucket) { try { await this.archiveBucket.delete(rec.r2Key); } catch { /* metadata deletion still proceeds */ } }
+      await this.store.deleteRawArchive(hash);
+      rawArchiveDeleted++;
+    }
+    let storiesDeleted = 0;
+    for (const id of plan.purgeStoryIds) {
+      await this.store.deleteStory(id);
+      storiesDeleted++;
+    }
+    await this.store.addAuditEvent({
+      ts: this.now().toISOString(),
+      actor: auth!.agent,
+      actorProfile: auth!.profile ?? null,
+      action: "retention.sweep",
+      targetType: "retention",
+      targetId: "sweep",
+      requestId: requestId ?? null,
+      meta: { rawArchiveDeleted, storiesDeleted, flaggedForReview: plan.flaggedForReviewStoryIds.length, requestId: requestId ?? null },
+    });
+    return { version: SOURCE_LIFECYCLE_VERSION, sweptAt: this.now().toISOString(), plan, swept: { rawArchiveDeleted, storiesDeleted, flaggedForReviewStoryIds: plan.flaggedForReviewStoryIds } };
+  }
+
+  async clearFeedAutoDisable(feedId: string, auth: AuthContext | null, requestId?: string | null) {
+    this.requireAdmin(auth);
+    const feed = this.registry.feeds.find((f) => f.id === feedId);
+    if (!feed) throw new ApiError(404, "NOT_FOUND", `Feed ${feedId} not found`);
+    if (this.store.clearFeedAutoDisabled) await this.store.clearFeedAutoDisabled(feedId);
+    await this.store.addAuditEvent({
+      ts: this.now().toISOString(),
+      actor: auth!.agent,
+      actorProfile: auth!.profile ?? null,
+      action: "source.auto_reenabled",
+      targetType: "feed",
+      targetId: feedId,
+      requestId: requestId ?? null,
+      meta: { feedId, requestId: requestId ?? null },
+    });
+    return { ok: true, feedId, autoDisabledAt: null, autoDisabledReason: null, requestId: requestId ?? null };
   }
 
   /** Pipeline metrics (PRJ-6119): recent ingestion runs/stage outputs; cron-direct in v1 (no external queue/DLQ). */
