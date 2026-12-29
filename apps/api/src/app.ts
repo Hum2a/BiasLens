@@ -208,6 +208,10 @@ export function createApp(opts: CreateAppOptions) {
   });
   /** Published lean rubric with separate topic/framing/trust axes and >=20 anchors per band (PRJ-5744). */
   app.get("/api/v1/lean/rubric", (c) => sendCached(c, service.leanRubric(), { maxAge: 300, swr: 600 }));
+  /** Optional claim fairness policy (round-robin/anti-starvation) (PRJ-5877). */
+  app.get("/api/v1/claims/fairness", (c) => sendCached(c, service.claimFairnessPolicy(), { maxAge: 300, swr: 600 }));
+  /** Breaking-news burst detection over current clusters (independent-source velocity + decay) (PRJ-5637). */
+  app.get("/api/v1/bursts", async (c) => sendCached(c, await service.burstReport(c.req.query() as Record<string, unknown>), { maxAge: 30, swr: 60 }));
   app.get("/api/v1/sources", async (c) => sendCached(c, await service.listSources(), { maxAge: 300, swr: 600 }));
   /** Meme template & image licensing provenance register with publishability audit (PRJ-6163). */
   app.get("/api/v1/meme-templates", async (c) => sendCached(c, service.memeTemplates(), { maxAge: 300, swr: 600 }));

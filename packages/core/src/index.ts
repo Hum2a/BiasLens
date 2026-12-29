@@ -39,3 +39,6 @@ export * from "./biasAudit";
 export * from "./emotionRanking";
 export * from "./entityGeo";
 export * from "./leanGovernance";
+export * from "./burstDetection";
+export * from "./clusterQuality";
+export * from "./dedupeMaintenance";
