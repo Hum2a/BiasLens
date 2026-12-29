@@ -251,36 +251,51 @@ export class D1Store implements Store {
     this.registry = registry;
   }
 
-  private async ensureRegistryRows() {
-    if (!this.registry) return;
-    const now = new Date().toISOString();
-    for (const p of this.registry.publishers) {
-      await this.db
-        .prepare(
-          `INSERT INTO publishers (id,name,homepage,ownership,ownership_type,region,language,verticals_json,trust_tier,attribution_text,notes,created_at,updated_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, updated_at=excluded.updated_at`,
-        )
-        .bind(p.id, p.name, p.homepage, p.ownership, p.ownershipType, p.region, p.language, JSON.stringify(p.verticals), p.trustTier, p.attributionText, p.notes ?? null, now, now)
-        .run();
-    }
-    for (const f of this.registry.feeds) {
-      await this.db
-        .prepare(
-          `INSERT INTO feeds (id,source_id,kind,url,enabled,requires_key,key_env,cadence_minutes,priority,licence_status,paywall,excerpt_limit,image_rights,attribution_text,tos_url,tos_checked_at,robots_status,region,language,query,notes,created_at,updated_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled, updated_at=excluded.updated_at`,
-        )
-        .bind(
-          f.id, f.sourceId, f.kind, f.url, f.enabled ? 1 : 0, f.requiresKey ? 1 : 0, f.keyEnv ?? null, f.cadenceMinutes, f.priority, f.licenceStatus,
-          f.paywall ? 1 : 0, f.excerptLimit, f.imageRights, f.attributionText, f.tosUrl ?? null, f.tosCheckedAt ?? null, f.robotsStatus, f.region, f.language,
-          f.query ?? null, f.notes ?? null, now, now,
-        )
-        .run();
+  private async execBatch(stmts: D1Stmt[], chunkSize = 50) {
+    if (!stmts.length) return;
+    if (this.db.batch) {
+      for (let i = 0; i < stmts.length; i += chunkSize) {
+        await this.db.batch(stmts.slice(i, i + chunkSize));
+      }
+    } else {
+      for (const s of stmts) await s.run();
     }
   }
 
-  private async upsertStory(s: Story) {
+  private async ensureRegistryRows() {
+    if (!this.registry) return;
+    const now = new Date().toISOString();
+    const stmts: D1Stmt[] = [];
+    for (const p of this.registry.publishers) {
+      stmts.push(
+        this.db
+          .prepare(
+            `INSERT INTO publishers (id,name,homepage,ownership,ownership_type,region,language,verticals_json,trust_tier,attribution_text,notes,created_at,updated_at)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, updated_at=excluded.updated_at`,
+          )
+          .bind(p.id, p.name, p.homepage, p.ownership, p.ownershipType, p.region, p.language, JSON.stringify(p.verticals), p.trustTier, p.attributionText, p.notes ?? null, now, now),
+      );
+    }
+    for (const f of this.registry.feeds) {
+      stmts.push(
+        this.db
+          .prepare(
+            `INSERT INTO feeds (id,source_id,kind,url,enabled,requires_key,key_env,cadence_minutes,priority,licence_status,paywall,excerpt_limit,image_rights,attribution_text,tos_url,tos_checked_at,robots_status,region,language,query,notes,created_at,updated_at)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled, updated_at=excluded.updated_at`,
+          )
+          .bind(
+            f.id, f.sourceId, f.kind, f.url, f.enabled ? 1 : 0, f.requiresKey ? 1 : 0, f.keyEnv ?? null, f.cadenceMinutes, f.priority, f.licenceStatus,
+            f.paywall ? 1 : 0, f.excerptLimit, f.imageRights, f.attributionText, f.tosUrl ?? null, f.tosCheckedAt ?? null, f.robotsStatus, f.region, f.language,
+            f.query ?? null, f.notes ?? null, now, now,
+          ),
+      );
+    }
+    await this.execBatch(stmts);
+  }
+
+  private prepareUpsertStory(s: Story): D1Stmt {
     const now = s.fetchedAt;
-    await this.db
+    return this.db
       .prepare(
         `INSERT INTO articles (id,source_id,feed_id,title,excerpt,url,canonical_url,guid,author,published_at,fetched_at,updated_at,language,topics_json,entities_json,rights_json,content_hash,simhash,cluster_id,duplicate_of,lifecycle,scores_json,explanation_json,created_at,updated_at_ts,first_seen_at,last_seen_at,language_confidence,language_low_confidence,language_method,provenance_json,geo_json,translation_json,uk_relevance_json,topic_labels_json,sentiment_json,satire_json,syndication_json,uk_calendar_hooks_json,personas_json,numeric_claims_json,fandom_json,novelty_json,ownership_json,visual_json,raw_hash)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
@@ -298,18 +313,10 @@ export class D1Store implements Store {
         s.numericClaims ? JSON.stringify(s.numericClaims) : null,
         s.fandom ? JSON.stringify(s.fandom) : null, s.novelty ? JSON.stringify(s.novelty) : null,
         s.ownership ? JSON.stringify(s.ownership) : null, s.visual ? JSON.stringify(s.visual) : null, s.rawHash ?? null,
-      )
-      .run();
+      );
   }
 
-  private async upsertCluster(c: StoryCluster) {
-    const now = new Date().toISOString();
-    const rep = await this.getStory(c.representativeArticleId);
-    const repFetched = rep?.fetchedAt ?? now;
-    const existing = await this.db
-      .prepare(`SELECT summary, summary_as_of, summary_version, summary_material_hash, summary_stale, summary_stale_since, bullets_json, bullets_as_of, bullets_version, bullets_material_hash, bullets_stale, bullets_stale_since FROM story_clusters WHERE id = ?`)
-      .bind(c.id)
-      .first<any>();
+  private prepareUpsertCluster(c: StoryCluster, repFetched: string, existing: any, now: string): D1Stmt {
     let summary = c.summary;
     let summaryAsOf = c.summaryAsOf ?? null;
     let summaryVersion = c.summaryVersion ?? null;
@@ -317,7 +324,6 @@ export class D1Store implements Store {
     let summaryStale = c.summaryStale ? 1 : 0;
     let summaryStaleSince = c.summaryStaleSince ?? null;
     if (existing?.summary_material_hash && c.summaryMaterialHash && existing.summary_material_hash !== c.summaryMaterialHash) {
-      // Material update: keep old summary/asOf but mark stale immediately (PRJ-5649).
       summary = existing.summary;
       summaryAsOf = existing.summary_as_of ?? null;
       summaryVersion = existing.summary_version ?? null;
@@ -339,7 +345,7 @@ export class D1Store implements Store {
       bulletsStaleSince = existing.bullets_stale ? (existing.bullets_stale_since ?? now) : now;
       bulletsStale = 1;
     }
-    await this.db
+    return this.db
       .prepare(
         `INSERT INTO story_clusters (id,representative_headline,representative_article_id,source_ids_json,first_seen_at,last_seen_at,topics_json,bias_json,scores_json,lifecycle,confidence,summary,created_at,updated_at,status_since,status_signals_json,summary_as_of,summary_version,summary_material_hash,summary_stale,summary_stale_since,keyphrases_json,topic_counts_json,bullets_json,bullets_as_of,bullets_version,bullets_material_hash,bullets_stale,bullets_stale_since,summary_variants_json,source_roles_json,syndication_groups_json,corroboration_credits,corroboration_json,angle_novelty_json,syndication_graph_json)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
@@ -360,14 +366,45 @@ export class D1Store implements Store {
         c.corroboration ? JSON.stringify(c.corroboration) : null,
         c.angleNovelty ? JSON.stringify(c.angleNovelty) : null,
         c.syndicationGraph ? JSON.stringify(c.syndicationGraph) : null,
-      )
-      .run();
-    for (const articleId of c.articleIds) {
-      await this.db.prepare(`INSERT OR IGNORE INTO cluster_articles (cluster_id, article_id, added_at) VALUES (?,?,?)`).bind(c.id, articleId, now).run();
-    }
+      );
   }
 
-  private async resolveStoryIds(stories: Story[], clusters: StoryCluster[]): Promise<{ stories: Story[]; clusters: StoryCluster[] }> {
+  private async upsertClustersBatch(clusters: StoryCluster[], stories: Story[]) {
+    if (!clusters.length) return;
+    const now = new Date().toISOString();
+    const fetchedById = new Map(stories.map((s) => [s.id, s.fetchedAt]));
+    const { results: existingRows } = await this.db
+      .prepare(
+        `SELECT id, summary, summary_as_of, summary_version, summary_material_hash, summary_stale, summary_stale_since, bullets_json, bullets_as_of, bullets_version, bullets_material_hash, bullets_stale, bullets_stale_since FROM story_clusters`,
+      )
+      .all<any>();
+    const existingById = new Map<string, any>(existingRows.map((r: any) => [r.id, r]));
+    const clusterStmts: D1Stmt[] = [];
+    const linkStmts: D1Stmt[] = [];
+    for (const c of clusters) {
+      const repFetched = fetchedById.get(c.representativeArticleId) ?? now;
+      clusterStmts.push(this.prepareUpsertCluster(c, repFetched, existingById.get(c.id), now));
+      for (const articleId of c.articleIds) {
+        linkStmts.push(
+          this.db.prepare(`INSERT OR IGNORE INTO cluster_articles (cluster_id, article_id, added_at) VALUES (?,?,?)`).bind(c.id, articleId, now),
+        );
+      }
+    }
+    await this.execBatch(clusterStmts);
+    await this.execBatch(linkStmts);
+  }
+
+  private async resolveStoryIds(stories: Story[], clusters: StoryCluster[]): Promise<{ stories: Story[]; clusters: StoryCluster[]; existingArticleIds: Set<string> }> {
+    const { results: existingRows } = await this.db
+      .prepare(`SELECT id, source_id, canonical_url FROM articles`)
+      .all<{ id: string; source_id: string; canonical_url: string }>();
+    const existingBySourceUrl = new Map<string, string>();
+    const existingArticleIds = new Set<string>();
+    for (const r of existingRows) {
+      existingArticleIds.add(r.id);
+      existingBySourceUrl.set(`${r.source_id}\0${r.canonical_url}`, r.id);
+    }
+
     const idRemap = new Map<string, string>();
     const bySourceUrl = new Map<string, string>();
     for (const s of stories) {
@@ -377,13 +414,10 @@ export class D1Store implements Store {
         if (inBatch !== s.id) idRemap.set(s.id, inBatch);
         continue;
       }
-      const existing = await this.db
-        .prepare(`SELECT id FROM articles WHERE source_id = ? AND canonical_url = ?`)
-        .bind(s.sourceId, s.canonicalUrl)
-        .first<{ id: string }>();
-      if (existing && existing.id !== s.id) {
-        idRemap.set(s.id, existing.id);
-        bySourceUrl.set(key, existing.id);
+      const existingId = existingBySourceUrl.get(key);
+      if (existingId && existingId !== s.id) {
+        idRemap.set(s.id, existingId);
+        bySourceUrl.set(key, existingId);
       } else {
         bySourceUrl.set(key, s.id);
       }
@@ -412,58 +446,52 @@ export class D1Store implements Store {
         ? c
         : { ...c, representativeArticleId, articleIds };
     });
-    return { stories: Array.from(dedupedStories.values()), clusters: remappedClusters };
+    return { stories: Array.from(dedupedStories.values()), clusters: remappedClusters, existingArticleIds };
   }
 
-  private async upsertStoriesInFkOrder(stories: Story[]) {
+  private async upsertStoriesInFkOrder(stories: Story[], existingArticleIds: Set<string>) {
     const batchIds = new Set(stories.map((s) => s.id));
-    const insertedIds = new Set<string>();
-    const deferredDupUpdates: { id: string; duplicateOf: string }[] = [];
+    const canonicalIds = new Set<string>();
+    const pass1: D1Stmt[] = [];
+    const pass2: D1Stmt[] = [];
+    const deferredDupUpdates: D1Stmt[] = [];
 
-    // Pass 1: upsert canonical stories (no duplicate_of FK) first.
     for (const s of stories) {
       if (!s.duplicateOf) {
-        await this.upsertStory(s);
-        insertedIds.add(s.id);
+        pass1.push(this.prepareUpsertStory(s));
+        canonicalIds.add(s.id);
       }
     }
-
-    // Pass 2: upsert duplicate stories now that canonical targets exist.
     for (const s of stories) {
       if (!s.duplicateOf) continue;
       const target = s.duplicateOf;
-      if (insertedIds.has(target)) {
-        await this.upsertStory(s);
-        insertedIds.add(s.id);
+      if (canonicalIds.has(target) || existingArticleIds.has(target)) {
+        pass2.push(this.prepareUpsertStory(s));
       } else if (batchIds.has(target)) {
-        // Multi-hop duplicate chain within the same batch: insert with null first, then link.
-        await this.upsertStory({ ...s, duplicateOf: null });
-        insertedIds.add(s.id);
-        deferredDupUpdates.push({ id: s.id, duplicateOf: target });
+        pass2.push(this.prepareUpsertStory({ ...s, duplicateOf: null }));
+        deferredDupUpdates.push(this.db.prepare(`UPDATE articles SET duplicate_of = ? WHERE id = ?`).bind(target, s.id));
       } else {
-        const exists = await this.db.prepare(`SELECT id FROM articles WHERE id = ?`).bind(target).first<{ id: string }>();
-        await this.upsertStory(exists ? s : { ...s, duplicateOf: null });
-        insertedIds.add(s.id);
+        pass2.push(this.prepareUpsertStory({ ...s, duplicateOf: null }));
       }
     }
 
-    for (const { id, duplicateOf } of deferredDupUpdates) {
-      await this.db.prepare(`UPDATE articles SET duplicate_of = ? WHERE id = ?`).bind(duplicateOf, id).run();
-    }
+    await this.execBatch(pass1);
+    await this.execBatch(pass2);
+    await this.execBatch(deferredDupUpdates);
   }
 
   async replaceDataset(stories: Story[], clusters: StoryCluster[]) {
     await this.ensureRegistryRows();
     const resolved = await this.resolveStoryIds(stories, clusters);
-    await this.upsertStoriesInFkOrder(resolved.stories);
-    for (const c of resolved.clusters) await this.upsertCluster(c);
+    await this.upsertStoriesInFkOrder(resolved.stories, resolved.existingArticleIds);
+    await this.upsertClustersBatch(resolved.clusters, resolved.stories);
   }
 
   async upsertStoriesAndClusters(stories: Story[], clusters: StoryCluster[]) {
     await this.ensureRegistryRows();
     const resolved = await this.resolveStoryIds(stories, clusters);
-    await this.upsertStoriesInFkOrder(resolved.stories);
-    for (const c of resolved.clusters) await this.upsertCluster(c);
+    await this.upsertStoriesInFkOrder(resolved.stories, resolved.existingArticleIds);
+    await this.upsertClustersBatch(resolved.clusters, resolved.stories);
   }
 
   async getStory(id: string) {
@@ -1814,6 +1842,13 @@ export class D1Store implements Store {
 
   async linkRawArchive(contentHash: string, articleId: string) {
     await this.db.prepare(`INSERT OR IGNORE INTO raw_archive_links (content_hash, article_id) VALUES (?,?)`).bind(contentHash, articleId).run();
+  }
+
+  async linkRawArchives(links: { contentHash: string; articleId: string }[]) {
+    const stmts = links.map((l) =>
+      this.db.prepare(`INSERT OR IGNORE INTO raw_archive_links (content_hash, article_id) VALUES (?,?)`).bind(l.contentHash, l.articleId),
+    );
+    await this.execBatch(stmts);
   }
 
   async listRawArchiveLinks(contentHash?: string) {
