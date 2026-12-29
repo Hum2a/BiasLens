@@ -151,7 +151,7 @@ export function isLoadedLanguage(item: FeedItem): boolean {
     if (new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(terms)) return true;
   }
   const signals = item.storyScores?.biasSignals ?? [];
-  if (signals.some((s) => s.term && LOADED_TERM_SET.has(s.term.toLowerCase()))) return true;
+  if (signals.some((s) => s.type !== "attributed_cue" && s.term && LOADED_TERM_SET.has(s.term.toLowerCase()))) return true;
   return false;
 }
 

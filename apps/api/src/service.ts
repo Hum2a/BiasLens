@@ -1,5 +1,7 @@
 import { evaluateGate } from "./usage-gate";
 import {
+  CLAIMS_VERSION,
+  CLAIM_MIN_CONFIDENCE,
   AdminIssueKeySchema,
   CaptionValidateRequestSchema,
   CaptionSyncRequestSchema,
@@ -340,6 +342,7 @@ import {
   computeTrendingTerms,
   KEYPHRASE_VERSION,
   buildEvidencePack,
+  extractClaims,
   buildClusterBullets,
   computeBulletsMaterialHash,
   BULLETS_VERSION,
@@ -3213,6 +3216,27 @@ export class BiasLensService {
   }
 
   /** Token-bounded evidence pack per story/cluster claim (PRJ-5668). */
+  /** Atomic claims in a story, or in every story of a cluster, with who is making each one (PRJ-5651, PRJ-5652). */
+  async storyClaims(id: string) {
+    const { story, cluster, members } = await this.resolve(id);
+    const scope = (id.startsWith("cl_") && members.length ? members : [story]).slice(0, 20);
+    const extracted = scope.map((m) => ({ m, e: extractClaims({ title: m.title, excerpt: m.excerpt }) }));
+    const claims = extracted.flatMap(({ m, e }) =>
+      e.claims.map((c) => ({ ...c, usable: c.confidence >= CLAIM_MIN_CONFIDENCE, storyId: m.id, sourceId: m.sourceId, sourceName: this.sourceName(m.sourceId), url: m.canonicalUrl || m.url })),
+    );
+    return {
+      version: CLAIMS_VERSION,
+      storyId: story.id,
+      clusterId: cluster.id,
+      storiesChecked: scope.length,
+      claims,
+      quarantined: extracted.flatMap(({ m, e }) => e.quarantined.map((q) => ({ ...q, storyId: m.id }))),
+      minConfidence: CLAIM_MIN_CONFIDENCE,
+      provenance: { ...extracted[0].e.provenance, computedAt: this.now().toISOString() },
+      note: "Claims are what the text says, not what is true. Act only on usable claims, and name the speaker when there is one.",
+    };
+  }
+
   async evidencePack(id: string, raw: Record<string, unknown> = {}) {
     const { story, cluster, members } = await this.resolve(id);
     const corrections = await this.store.listCorrections({ clusterId: cluster.id, limit: 20 });
