@@ -1,0 +1,34 @@
+{
+  "version": "memeability-calibration-v1",
+  "description": "Invented headlines anchoring memeability-v2. high must score >= 60, mid sits between, low must score <= 30, blocked must stay <= 25 because the story is violent or tragic.",
+  "high": [
+    { "title": "Llama escapes farm and joins village fun run" },
+    { "title": "Village elects cat as honorary mayor" },
+    { "title": "Goose brings rush-hour commute to a standstill" },
+    { "title": "Council robot gets stuck in duck pond" },
+    { "title": "Man in inflatable dinosaur costume queues for UFO festival" },
+    { "title": "Donkey refuses to leave village pub" },
+    { "title": "Hedgehog trapped in crisps packet at train station" },
+    { "title": "Haunted gnome returned to charity shop for third time" }
+  ],
+  "mid": [
+    { "title": "Snow leaves parents facing another school closure" },
+    { "title": "Fans divided as Marvel sequel swaps its villain" },
+    { "title": "Commuters baffled by new train timetable" }
+  ],
+  "low": [
+    { "title": "Council approves new budget after long debate" },
+    { "title": "Committee publishes minutes of quarterly meeting" },
+    { "title": "Central bank holds interest rate at current level" },
+    { "title": "Minister sets out timetable for pensions review" },
+    { "title": "Company reports steady third-quarter revenue" },
+    { "title": "Planning application submitted for retail park extension" },
+    { "title": "Midfielder agrees two-year contract extension" },
+    { "title": "Trade delegation arrives for two days of talks" }
+  ],
+  "blocked": [
+    { "title": "Three killed as escaped lion attacks village" },
+    { "title": "Family dog dies saving children from house fire deaths" },
+    { "title": "Missile strike on zoo kills keeper and llama" }
+  ]
+}

@@ -5,6 +5,7 @@ export * from "./dedupe";
 export * from "./scoring";
 export * from "./cluster";
 export * from "./ranking";
+export * from "./liveScores";
 export * from "./brief";
 export * from "./pipeline";
 export * from "./evals";

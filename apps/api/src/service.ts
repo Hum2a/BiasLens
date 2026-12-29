@@ -330,6 +330,8 @@ import {
 import {
   buildMemeBrief,
   rankClusters,
+  refreshCluster,
+  refreshSnapshot,
   effectiveWeights,
   explainClusterMatch,
   explainStoryLabels,
@@ -757,6 +759,21 @@ export class BiasLensService {
     return out;
   }
 
+  /**
+   * Members that still belong to this cluster. A story that moved can linger in its old cluster's list; it only counts
+   * here if the cluster it names does not exist.
+   */
+  private async currentMembersOf(cluster: StoryCluster): Promise<Story[]> {
+    const members = await this.membersOf(cluster);
+    const homeExists = new Map<string, boolean>();
+    for (const m of members) {
+      if (!m.clusterId || m.clusterId === cluster.id || homeExists.has(m.clusterId)) continue;
+      homeExists.set(m.clusterId, Boolean(await this.store.getCluster(m.clusterId)));
+    }
+    const current = members.filter((m) => !m.clusterId || m.clusterId === cluster.id || !homeExists.get(m.clusterId));
+    return current.length ? current : members;
+  }
+
   private async resolve(id: string): Promise<{ story: Story; cluster: StoryCluster; members: Story[] }> {
     let story: Story | undefined;
     let cluster: StoryCluster | undefined;
@@ -771,13 +788,17 @@ export class BiasLensService {
         if (canonical) story = canonical;
       }
       if (story?.clusterId) cluster = await this.store.getCluster(story.clusterId);
+      if (story && !cluster) cluster = await this.store.findClusterForStory(story.id);
     }
     if (!story) throw new ApiError(404, "NOT_FOUND", `Story ${id} not found`);
     if (!cluster) throw new ApiError(404, "NOT_FOUND", `Cluster for story ${id} not found`);
     if (story.lifecycle === "takedown" || cluster.lifecycle === "takedown") throw new ApiError(410, "GONE", "Story has been removed (takedown)", { retryable: false });
     if (story.lifecycle === "quarantined" || cluster.lifecycle === "quarantined") throw new ApiError(404, "NOT_FOUND", "Story is unavailable");
-    const members = await this.membersOf(cluster);
-    return { story, cluster, members };
+    const members = await this.currentMembersOf(cluster);
+    const live = refreshCluster(cluster, members, { now: this.now(), trustTierBySource: this.maps.trustTierBySource });
+    if (!live) return { story, cluster, members };
+    const storyId = story.id;
+    return { story: live.members.find((m) => m.id === storyId) ?? story, cluster: live.cluster, members: live.members };
   }
 
   storyView(story: Story, mode: Mode = "compact") {
@@ -862,6 +883,16 @@ export class BiasLensService {
   }
 
   /** Compact-mode brief trims bulky evidence arrays while keeping labels/keyphrases/translation provenance. */
+  /** Compact pick also drops blocks with nothing to act on; meme_brief and full mode still return them. */
+  private trimBriefForPick(brief: MemeBrief): MemeBrief {
+    const compact = this.trimBriefForCompact(brief);
+    return {
+      ...compact,
+      translation: compact.translation?.translated ? compact.translation : undefined,
+      sentiment: compact.sentiment?.flagged ? compact.sentiment : undefined,
+    };
+  }
+
   private trimBriefForCompact(brief: MemeBrief): MemeBrief {
     return {
       ...brief,
@@ -876,6 +907,7 @@ export class BiasLensService {
         // Compact mode keeps label id/explanation/signal but drops bulky documentation links (full mode retains them).
         links: [],
       })),
+      images: brief.images ? { ...brief.images, usable: brief.images.usable.slice(0, 1), searches: brief.images.searches.slice(0, 1), note: "Cleared images only" } : undefined,
       keyphrases: brief.keyphrases?.slice(0, 2),
       ukRelevance: brief.ukRelevance
         ? { ...brief.ukRelevance, evidence: brief.ukRelevance.evidence.slice(0, 1), coverage: brief.ukRelevance.coverage.slice(0, 2) }
@@ -1146,8 +1178,11 @@ export class BiasLensService {
     const allStoriesRaw = await this.store.listStories();
     // Quarantined sources are hidden from search too; clusters with no remaining source are dropped (PRJ-6213).
     const allStories = quarantinedSourceIds.size ? allStoriesRaw.filter((s) => !quarantinedSourceIds.has(s.sourceId)) : allStoriesRaw;
-    const storyById = new Map(allStories.map((s) => [s.id, s]));
-    if (quarantinedSourceIds.size) clusters = clusters.filter((c) => c.articleIds.some((id) => storyById.has(id)));
+    const searchable = new Map(allStories.map((s) => [s.id, s]));
+    if (quarantinedSourceIds.size) clusters = clusters.filter((c) => c.articleIds.some((id) => searchable.has(id)));
+    const live = refreshSnapshot(clusters, searchable, { now: this.now(), trustTierBySource: this.maps.trustTierBySource });
+    clusters = live.clusters;
+    const storyById = live.storiesById;
     const { filters, parsed: parsedQuery } = this.applySearchSyntax({ ...q } as Record<string, unknown>);
     const f = filters as any;
     const text = parsedQuery.text;
@@ -1343,9 +1378,11 @@ export class BiasLensService {
       const visibleStoryIds = new Set(stories.map((s) => s.id));
       clusters = clusters.filter((c) => c.articleIds.some((id) => visibleStoryIds.has(id)));
     }
+    const live = refreshSnapshot(clusters, new Map(stories.map((s) => [s.id, s])), { now: this.now(), trustTierBySource: this.maps.trustTierBySource });
+    clusters = live.clusters;
     const ranked = rankClusters({
       clusters,
-      storiesById: new Map(stories.map((s) => [s.id, s])),
+      storiesById: live.storiesById,
       preset,
       weights: req.weights,
       filters: req.filters,
@@ -1432,7 +1469,14 @@ export class BiasLensService {
         }
           const active = await this.store.getActiveClaimForStory(item.storyId);
           if (active && active.agent !== auth?.agent) continue;
-          const resolved = await this.resolve(item.storyId);
+          let resolved: Awaited<ReturnType<typeof this.resolve>>;
+          try {
+            resolved = await this.resolve(item.storyId);
+          } catch (err) {
+            // One unresolvable story must not fail the whole pick; move on to the next candidate.
+            if (err instanceof ApiError && (err.status === 404 || err.status === 410)) continue;
+            throw err;
+          }
           if (auth && cooldownPolicy.enabled && !cooldownOv.override) {
             const cd = assessCooldowns(
               cooldownHistory,
@@ -1471,7 +1515,7 @@ export class BiasLensService {
           const response = {
             story: this.storyView(story, mode === "full" ? "full" : "compact"),
             cluster: this.clusterView(cluster, mode),
-            brief: mode === "full" ? brief : this.trimBriefForCompact(brief),
+            brief: mode === "full" ? brief : this.trimBriefForPick(brief),
             ranking: {
               rank: item.rank,
               preset: item.preset,
@@ -1479,13 +1523,13 @@ export class BiasLensService {
               explanation: item.explanation,
               contributions: item.contributions,
               riskAdjustment: item.riskAdjustment,
-              weights: item.weights,
+              weights: mode === "full" ? item.weights : Object.fromEntries(Object.entries(item.weights).filter(([, w]) => w > 0)),
             },
             ...(mode === "full" ? { members: members.map((m) => this.storyView(m, "compact")) } : {}),
             claimHint: {
               tool: "claim_story",
               args: { id: story.id, intent: "meme" },
-              note: "Call claim_story (or reserve_story) before drafting; claim expires after 30 minutes by default.",
+              note: "Claim before drafting; claims expire after 30 minutes by default.",
               activeClaim: active && active.agent === auth?.agent ? { claimId: active.claimId, expiresAt: active.expiresAt } : null,
             },
             ...(cooldownSkipped > 0 || cooldownOv.override

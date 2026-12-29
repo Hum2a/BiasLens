@@ -70,14 +70,14 @@ describe("Composite preset version/changelog/rollback API (PRJ-5811)", () => {
     expect(meme.riskDemoteMultiplier).toBe(PRESETS["meme-hunt"].riskDemoteMultiplier);
     expect(meme.riskExcludeThreshold).toBe(85);
     expect(Array.isArray(body.changelog)).toBe(true);
-    expect(body.changelog[0].version).toBe("presets-v1");
+    expect(body.changelog[0].version).toBe("presets-v2");
     expect(body.changelog[0].changes.length).toBeGreaterThan(0);
     for (const c of body.changelog[0].changes) {
       expect((PRESETS as Record<string, any>)[c.preset].weights[c.field]).toBe(c.after);
     }
     expect(body.rollback.supported).toBe(true);
-    expect(body.rollback.previousProfileVersion).toBe("presets-v0");
-    expect(body.rollback.weightsByPreset.balanced.freshness).toBe(0.35);
+    expect(body.rollback.previousProfileVersion).toBe("presets-v1");
+    expect(body.rollback.weightsByPreset["meme-hunt"].memeability).toBe(0.45);
     expect(body.rollback.howTo).toContain("RANKING_CHANGELOG");
     // Conditional GET works through the shared ETag helper
     const res2 = await app.request("/api/v1/presets", { headers: { "If-None-Match": res.headers.get("etag")! } });

@@ -12,6 +12,10 @@ import {
   MEMEABILITY_RISK_BLOCK_SCORE,
   MEMEABILITY_RISK_DEMOTE_SCORE,
   MEMEABILITY_RISK_DEMOTION,
+  MEMEABILITY_CALIBRATION,
+  MEMEABILITY_REVIEW_RISK_CAP,
+  VIOLENCE_RISK_CEILING,
+  assessViolence,
   SENSATIONALISM_CUES,
   TOPIC_HALF_LIVES_HOURS,
   biasSeedFor,
@@ -57,22 +61,30 @@ function textParts(input: { title: string; excerpt?: string | null }): { headlin
   return { headline, excerpt, all: `${headline} ${excerpt}` };
 }
 
-function matchesCue(hay: string, term: string): boolean {
+/** Compiled term patterns: rankings rescore thousands of headlines per request, so never rebuild these per call. */
+const termPatterns = new Map<string, RegExp>();
+
+function matchesCue(hay: string, term: string, plural = false): boolean {
   const t = term.toLowerCase();
   if (!t) return false;
-  if (/^[a-z0-9 ]+$/.test(t)) {
-    const esc = t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
-    return new RegExp(`(^|[^a-z0-9])${esc}($|[^a-z0-9])`, "i").test(hay);
+  if (!/^[a-z0-9 ]+$/.test(t)) return hay.includes(t);
+  // Cheap reject before the word-boundary regex.
+  if (!hay.includes(t.split(" ", 1)[0])) return false;
+  const key = plural ? `${t}+s` : t;
+  let re = termPatterns.get(key);
+  if (!re) {
+    re = new RegExp(`(^|[^a-z0-9])${t.replace(/\s+/g, "\\s+")}${plural ? "s?" : ""}($|[^a-z0-9])`, "i");
+    termPatterns.set(key, re);
   }
-  return hay.includes(t);
+  return re.test(hay);
 }
 
-function matchCues(input: { title: string; excerpt?: string | null }, cues: Cue[]): MatchedCue[] {
+function matchCues(input: { title: string; excerpt?: string | null }, cues: Cue[], plural = false): MatchedCue[] {
   const parts = textParts(input);
   const hits: MatchedCue[] = [];
   for (const cue of cues) {
-    if (matchesCue(parts.headline, cue.term)) hits.push({ cue, where: "headline" });
-    else if (parts.excerpt && matchesCue(parts.excerpt, cue.term)) hits.push({ cue, where: "excerpt" });
+    if (matchesCue(parts.headline, cue.term, plural)) hits.push({ cue, where: "headline" });
+    else if (parts.excerpt && matchesCue(parts.excerpt, cue.term, plural)) hits.push({ cue, where: "excerpt" });
   }
   return hits;
 }
@@ -90,7 +102,8 @@ export interface DerivedCueScores {
 
 export function computeCueScores(title: string, excerpt?: string | null): DerivedCueScores {
   const input = { title, excerpt };
-  const sumWeights = (cues: Cue[]) => matchCues(input, cues).reduce((a, m) => a + m.cue.weight, 0);
+  // The meme is made from the headline, so a cue that only appears in the excerpt counts for less.
+  const sumWeights = (cues: Cue[]) => matchCues(input, cues, true).reduce((a, m) => a + m.cue.weight * (m.where === "headline" ? 1 : 0.6), 0);
   const absurdity = clamp(Math.round(5 + sumWeights(ABSURDITY_CUES) * 45), 0, 100);
   const relatability = clamp(Math.round(10 + sumWeights(RELATABILITY_CUES) * 40), 10, 100);
   const fandom = clamp(Math.round(sumWeights(FANDOM_CUES) * 60), 0, 100);
@@ -220,10 +233,22 @@ export function computeFreshnessBreakdown(
 }
 
 export function computeRisk(title: string, excerpt?: string | null): { score: number; confidence: number; flags: ScoreSignal[] } {
+  const { score, confidence, flags } = assessRisk(title, excerpt);
+  return { score, confidence, flags };
+}
+
+/** Full risk assessment, including what the score would be with violence set aside. */
+export function assessRisk(title: string, excerpt?: string | null): { score: number; confidence: number; flags: ScoreSignal[]; nonViolenceScore: number } {
   const hay = `${title} ${excerpt ?? ""}`.toLowerCase();
   const flags: ScoreSignal[] = [];
   let total = 0;
+  let softTotal = 0;
   const cats = new Set<string>();
+  const violence = assessViolence(title, excerpt);
+  if (violence.score > 0) {
+    cats.add("violence");
+    for (const m of violence.matches) flags.push({ type: "violence", term: m.term, weight: round2(violence.score / 100), evidence: m.tier });
+  }
   let hardBlock = false;
   for (const rule of RISK_RULES) {
     let matched = false;
@@ -235,14 +260,24 @@ export function computeRisk(title: string, excerpt?: string | null): { score: nu
     }
     if (matched) {
       cats.add(rule.category);
-      total += rule.weight;
+      if (rule.soft) softTotal += rule.weight;
+      else total += rule.weight;
       if (rule.hardBlock) hardBlock = true;
     }
   }
-  let score = clamp(Math.round(total), 0, 100);
+  const base = clamp(Math.round(total), 0, 100);
+  // Soft concerns call for care, not removal, so they cannot carry a story over the hard block.
+  const nonViolence = Math.max(base, Math.min(VIOLENCE_RISK_CEILING, Math.round(total + softTotal)));
+  let score = nonViolence;
+  if (violence.score > 0) {
+    // Violence sets the floor and other concerns add to it, but only non-violence rules may cross the 85 hard block:
+    // wars and crime are news the reader must still show, they are just never meme material.
+    score = Math.max(score, Math.min(VIOLENCE_RISK_CEILING, Math.round(violence.score + (total + softTotal) * 0.4)));
+  }
+  const nonViolenceScore = hardBlock ? Math.max(nonViolence, 90) : nonViolence;
   if (hardBlock) score = Math.max(score, 90);
   const confidence = Number(cats.size === 0 ? 0.7 : clamp(0.55 + 0.08 * cats.size, 0.55, 0.95));
-  return { score, confidence: round2(confidence), flags };
+  return { score, confidence: round2(confidence), flags, nonViolenceScore };
 }
 
 export function computeBias(
@@ -316,6 +351,42 @@ export function computeBias(
   return { score, confidence, label: "Lean estimate", signals, axes };
 }
 
+/** Risk categories that mean the claim itself is shaky: sensational wording must not raise their meme score (PRJ-5753). */
+const UNCERTAINTY_FLAGS = new Set(["defamation_legal", "election_integrity", "health_misinfo", "prompt_injection"]);
+
+/** Memeability (memeability-v2) from cue scores, framing contrast and risk. Shared by ingestion and read-time refresh. */
+export function computeMemeability(input: {
+  cues: DerivedCueScores;
+  risk: { score: number; flags: ScoreSignal[] };
+  clusterSpread?: number;
+  distinctSources?: number;
+}): { score: number; signals: ScoreSignal[]; contrastScore: number; factualUncertaintyHigh: boolean } {
+  const { cues, risk } = input;
+  const contrastScore = clamp(Math.round((input.clusterSpread ?? 25) * 3), 0, 100);
+  const factualUncertaintyHigh = risk.flags.some((f) => UNCERTAINTY_FLAGS.has(f.type));
+  const rawSens = MEMEABILITY_WEIGHTS.sensationalism * cues.sensationalism;
+  const sens = factualUncertaintyHigh ? Math.min(rawSens, 3) : rawSens;
+  // Contrast needs at least two outlets; the neutral default only fills in the weighted mean when spread is unknown.
+  const contrastHook = (input.distinctSources ?? 1) >= 2 && input.clusterSpread !== undefined ? contrastScore * 0.35 : 0;
+  const weightedMean =
+    MEMEABILITY_WEIGHTS.absurdity * cues.absurdity +
+    MEMEABILITY_WEIGHTS.framingContrast * (input.clusterSpread === undefined ? 0 : contrastScore) +
+    MEMEABILITY_WEIGHTS.relatability * cues.relatability +
+    MEMEABILITY_WEIGHTS.captionability * cues.captionability +
+    sens;
+  const strongestHook = Math.max(cues.absurdity, cues.relatability * 0.8, cues.fandom * 0.7, cues.positivity * 0.6, contrastHook);
+  let score = calibrateMemeability(weightedMean, strongestHook);
+  if (risk.score >= MEMEABILITY_RISK_BLOCK_SCORE) score = 0;
+  else if (risk.score >= MEMEABILITY_RISK_DEMOTE_SCORE) score = Math.min(MEMEABILITY_REVIEW_RISK_CAP, Math.round(score * MEMEABILITY_RISK_DEMOTION));
+  const signals: ScoreSignal[] = [];
+  if (cues.absurdity >= 40) signals.push({ type: "absurdity", value: cues.absurdity });
+  if (contrastScore >= 40) signals.push({ type: "framing_contrast", value: contrastScore });
+  if (cues.relatability >= 40) signals.push({ type: "relatability", value: cues.relatability });
+  if (cues.captionability >= 60) signals.push({ type: "captionability", value: cues.captionability });
+  if (factualUncertaintyHigh && rawSens > 3) signals.push({ type: "sensationalism_capped_uncertainty", value: Math.round(sens) });
+  return { score, signals, contrastScore, factualUncertaintyHigh };
+}
+
 export function scoreStory(input: ScoreInput, now: Date = new Date()): ScoreObject {
   const topics = input.topics?.length ? input.topics : classifyTopics(`${input.title} ${input.excerpt ?? ""}`);
   const derived = computeCueScores(input.title, input.excerpt);
@@ -333,40 +404,14 @@ export function scoreStory(input: ScoreInput, now: Date = new Date()): ScoreObje
   const sensSignals: ScoreSignal[] = sensHits.map((m) => ({ type: "sensational_cue", term: m.cue.term, weight: m.cue.weight, evidence: m.where }));
   const sensConfidence = round2(clamp(0.4 + 0.08 * sensHits.length, 0.4, 0.9));
 
-  const contrastScore = clamp(Math.round((input.clusterSpread ?? 25) * 3), 0, 100);
   const distinctSources = Math.max(1, input.distinctSources ?? 1);
-  // Factual uncertainty proxy: legal/allegation, election-integrity or health-misinfo flags cap sensationalism (PRJ-5753).
-  const uncertaintyFlags = new Set(["defamation_legal", "election_integrity", "health_misinfo", "prompt_injection"]);
-  const factualUncertaintyHigh = risk.flags.some((f) => uncertaintyFlags.has(f.type));
-  const rawSensContribution = MEMEABILITY_WEIGHTS.sensationalism * derived.sensationalism;
-  const sensContribution = factualUncertaintyHigh ? Math.min(rawSensContribution, 3) : rawSensContribution;
-  let meme = Math.round(
-    MEMEABILITY_WEIGHTS.absurdity * derived.absurdity +
-      MEMEABILITY_WEIGHTS.framingContrast * contrastScore +
-      MEMEABILITY_WEIGHTS.relatability * derived.relatability +
-      MEMEABILITY_WEIGHTS.captionability * derived.captionability +
-      sensContribution,
-  );
-  meme = clamp(meme, 0, 100);
-  if (risk.score >= MEMEABILITY_RISK_BLOCK_SCORE) meme = 0;
-  else if (risk.score >= MEMEABILITY_RISK_DEMOTE_SCORE) meme = Math.round(meme * MEMEABILITY_RISK_DEMOTION);
-  const memeSignals: ScoreSignal[] = [];
-  if (derived.absurdity >= 40) memeSignals.push({ type: "absurdity", value: derived.absurdity });
-  if (contrastScore >= 40) memeSignals.push({ type: "framing_contrast", value: contrastScore });
-  if (derived.relatability >= 40) memeSignals.push({ type: "relatability", value: derived.relatability });
-  if (derived.captionability >= 60) memeSignals.push({ type: "captionability", value: derived.captionability });
-  if (factualUncertaintyHigh && rawSensContribution > 3) {
-    memeSignals.push({ type: "sensationalism_capped_uncertainty", value: Math.round(sensContribution) });
-  }
+  const memeResult = computeMemeability({ cues: derived, risk, clusterSpread: input.clusterSpread, distinctSources });
+  const { score: meme, signals: memeSignals, factualUncertaintyHigh } = memeResult;
   const memeConfidence = round2(clamp(0.35 + (derived.absurdity >= 40 ? 0.15 : 0) + (input.clusterSpread !== undefined ? 0.1 : 0) + (derived.captionability >= 60 ? 0.1 : 0), 0.35, 0.85));
 
   // Single-source unverified claims are penalised in virality ranking (PRJ-5788); multi-source pickup keeps the boost.
   const singleSourcePenalty = distinctSources <= 1 ? 8 : 0;
-  const virality = clamp(
-    Math.round(20 + 14 * (distinctSources - 1) + 0.2 * freshness.score + 0.12 * derived.sensationalism + 0.08 * meme - singleSourcePenalty),
-    0,
-    100,
-  );
+  const virality = computeViralityScore({ distinctSources, freshness: freshness.score, sensationalism: derived.sensationalism, memeability: meme });
   const viralitySignals: ScoreSignal[] = [
     { type: "distinct_sources", value: distinctSources },
     { type: "freshness_component", value: freshness.score },
@@ -416,6 +461,28 @@ export function scoreStory(input: ScoreInput, now: Date = new Date()): ScoreObje
       now,
     }),
   };
+}
+
+/** Blend the weighted mean with the strongest hook, then stretch onto the calibrated 0-100 range (memeability-v2). */
+export function calibrateMemeability(weightedMean: number, strongestHook: number): number {
+  const c = MEMEABILITY_CALIBRATION;
+  const raw = clamp(weightedMean * c.baseShare + Math.max(0, strongestHook - c.hookFloor) * c.hookShare, 0, 100);
+  for (let i = 1; i < c.curve.length; i++) {
+    const [x0, y0] = c.curve[i - 1];
+    const [x1, y1] = c.curve[i];
+    if (raw <= x1) return Math.round(y0 + ((raw - x0) / (x1 - x0)) * (y1 - y0));
+  }
+  return 100;
+}
+
+/**
+ * Pickup signal with diminishing returns: the old linear bonus hit 100 at five outlets, so every big story tied on
+ * virality and presets could not tell them apart.
+ */
+export function computeViralityScore(input: { distinctSources: number; freshness: number; sensationalism: number; memeability: number }): number {
+  const sources = Math.max(1, input.distinctSources);
+  const penalty = sources <= 1 ? 8 : 0;
+  return clamp(Math.round(20 + 18 * Math.log2(sources) + 0.2 * input.freshness + 0.12 * input.sensationalism + 0.08 * input.memeability - penalty), 0, 100);
 }
 
 export function ensureStoryScores(story: Story, now: Date = new Date()): ScoreObject {

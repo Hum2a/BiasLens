@@ -405,6 +405,23 @@ export class D1Store implements Store {
     }
     await this.execBatch(clusterStmts);
     await this.execBatch(linkStmts);
+    // A story belongs to one cluster. Drop the links it left behind when it moved, or its old cluster keeps ranking it.
+    const batchClusterIds = new Set(clusters.map((c) => c.id));
+    const homeByStory = new Map(stories.filter((s) => s.clusterId && batchClusterIds.has(s.clusterId)).map((s) => [s.id, s.clusterId as string]));
+    const linkedIn = new Map(clusters.map((c) => [c.id, new Set(c.articleIds)]));
+    const staleStmts: D1Stmt[] = [];
+    const staleLink = (clusterId: string, articleId: string) => {
+      const home = homeByStory.get(articleId);
+      return Boolean(home) && home !== clusterId && Boolean(linkedIn.get(home!)?.has(articleId));
+    };
+    const allLinks = new Set([...linkRows.map((l) => `${l.cluster_id}\0${l.article_id}`), ...clusters.flatMap((c) => c.articleIds.map((a) => `${c.id}\0${a}`))]);
+    for (const key of allLinks) {
+      const [clusterId, articleId] = key.split("\0");
+      if (staleLink(clusterId, articleId)) {
+        staleStmts.push(this.db.prepare(`DELETE FROM cluster_articles WHERE cluster_id = ? AND article_id = ?`).bind(clusterId, articleId));
+      }
+    }
+    await this.execBatch(staleStmts);
   }
 
   private async resolveStoryIds(stories: Story[], clusters: StoryCluster[]): Promise<{ stories: Story[]; clusters: StoryCluster[]; existingArticleIds: Set<string> }> {
@@ -567,6 +584,14 @@ export class D1Store implements Store {
     if (!r) return undefined;
     const { results } = await this.db.prepare(`SELECT article_id FROM cluster_articles WHERE cluster_id = ? ORDER BY added_at`).bind(id).all<{ article_id: string }>();
     return this.clusterFromRow(r, results.map((x) => x.article_id));
+  }
+
+  async findClusterForStory(storyId: string) {
+    const r = await this.db
+      .prepare(`SELECT ca.cluster_id AS id FROM cluster_articles ca JOIN story_clusters sc ON sc.id = ca.cluster_id WHERE ca.article_id = ? ORDER BY sc.last_seen_at DESC, sc.id LIMIT 1`)
+      .bind(storyId)
+      .first<{ id: string }>();
+    return r ? this.getCluster(r.id) : undefined;
   }
 
   async listClusters() {

@@ -46,18 +46,23 @@ All scores include `confidence`, `signals`/`flags` evidence, `rubricVersion`, `c
 
 ## Preset weights (sum = 1.0 unless noted)
 
-Exact v1 weights in `packages/shared/src/rubrics.ts` (`PRESETS`, `presets-v1`); weights are normalised to sum 1.0:
+Exact weights live in `packages/shared/src/rubrics.ts` (`PRESETS`, `presets-v2`); weights are normalised to sum 1.0:
 
 | Preset | freshness | virality | memeability | diversity | riskInverse | Other factors | Risk handling |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| `balanced` | 0.30 | 0.25 | 0.20 | 0.15 | 0.05 | confidence 0.05 | ≥60 demote ×0.6; ≥85 exclude |
-| `breaking` | 0.50 | 0.35 | 0.10 | 0.05 | — | — | ≥60 ×0.6; ≥85 exclude |
-| `meme-hunt` | 0.20 | 0.25 | 0.45 | 0.10 | — | — | ≥60 ×0.5; ≥85 exclude |
-| `lore-drop` | 0.20 | 0.10 | 0.35 | 0.10 | — | fandom 0.25 | ≥60 ×0.5; ≥85 exclude |
-| `shitpost` | 0.20 | 0.25 | — | — | 0.15 | absurdity 0.40 | ≥60 ×0.4; ≥85 exclude |
-| `wholesome` | 0.20 | — | 0.25 | — | 0.20 | positivity 0.35 | ≥50 ×0.4; ≥85 exclude |
-| `safe-viral` | 0.20 | 0.25 | 0.30 | — | 0.25 | — | ≥60 ×0.3; ≥85 exclude |
-| `deep-dive` | 0.20 | 0.20 | 0.10 | 0.35 | — | authority 0.15 | ≥60 ×0.6; ≥85 exclude |
+| `balanced` | 0.30 | 0.25 | 0.20 | 0.15 | 0.05 | confidence 0.05 | ≥60 demote ×0.6*; ≥85 exclude |
+| `breaking` | 0.60 | 0.35 | — | 0.05 | — | — | ≥60 ×0.6*; ≥85 exclude |
+| `meme-hunt` | 0.20 | 0.15 | 0.60 | 0.05 | — | — | ≥60 ×0.5; ≥85 exclude |
+| `lore-drop` | 0.20 | 0.10 | 0.15 | — | — | fandom 0.55 | ≥60 ×0.5; ≥85 exclude |
+| `shitpost` | 0.20 | — | — | — | 0.15 | absurdity 0.65 | ≥60 ×0.4; ≥85 exclude |
+| `wholesome` | 0.20 | — | 0.05 | — | 0.20 | positivity 0.55 | ≥30 ×0.4; ≥85 exclude |
+| `safe-viral` | 0.10 | 0.55 | 0.10 | — | 0.25 | — | ≥30 ×0.3; ≥85 exclude |
+| `deep-dive` | 0.15 | 0.10 | — | 0.55 | — | authority 0.20 | ≥60 ×0.6*; ≥85 exclude |
+| `uk-audience` | 0.25 | 0.15 | 0.10 | 0.05 | 0.05 | ukRelevance 0.40 | ≥60 ×0.6*; ≥85 exclude |
+
+\* Not demoted when violence is the only reason for the risk score, so war and crime coverage stays in place for readers. `pick_for_meme` skips risk ≥60 in every preset unless `allowRisky` is set.
+
+Freshness, risk, memeability and virality are refreshed at read time (`packages/core/src/liveScores.ts`), because stored scores are only rewritten when a story changes.
 
 Custom overrides: client may pass `weights` (each 0..1) for presets; clamped; risk inverse minimum 0.10 for safety presets; `riskMax` optional (max 84); weights normalised to sum 1. `allowRisky` default false.
 

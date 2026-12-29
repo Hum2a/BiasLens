@@ -3,6 +3,23 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-29 — meme pick quality (`presets-v2`, `risk-v2`, `violence-v1`, `memeability-v2`)
+
+**Why.** On live data most presets returned the same headline, memeability never rose above 40, and stories about strikes and killings scored the same risk as mild topics, so they could be offered as meme material.
+
+- **Presets (`presets-v2`):** each preset except `balanced` gives its own signal the largest weight. `safe-viral` and `wholesome` demote from risk 30. A headline ranks once, in the cluster it belongs to. The `presets-v1` profile stays selectable.
+- **Violence risk (`risk-v2`):** the flat 35-point word list became graded tiers: mass violence 80, killing 72, armed conflict 68, death 64, injury or crime 45, conflict context 20. It recognises inflections and ignores figurative uses such as "price war" and "strike action". Violence alone is capped at 84, under the 85 block, so war news stays visible to readers. It is above the 60 line, so picks skip it unless `allowRisky` is set.
+- **News presets:** `balanced`, `breaking`, `deep-dive` and `uk-audience` do not demote a story for violence alone. The risk shown is unchanged.
+- **Serious illness:** new 30-point category.
+- **Memeability (`memeability-v2`):** the strongest single hook is blended with the weighted mean and stretched over 0–100. More absurdity cues were added, and cues found only in the excerpt count 60%. Review-risk stories are capped at 25. Unknown framing contrast now counts as zero instead of 75.
+- **Virality:** extra outlets give diminishing returns, so large stories no longer all tie at 100.
+- **Refresh at read time:** freshness, risk, memeability and virality are recalculated when ranking, picking or briefing. Stored values never decayed. A refresh can lower a stored risk only when the violence categories caused it, and never below a stored block of 85.
+- **Unchanged:** bias scoring stays on `scores-v1` and is still not a ranking weight.
+
+**Evidence.** `fixtures/evals/memeability-calibration.json` anchors high, mid, low and blocked headlines (highs ≥60, lows ≤30, blocked ≤25, pairwise order ≥0.9). `packages/core/test/meme-quality.test.ts` checks violence, figurative language and preset divergence. The changes were also compared against 634 live headlines on 2026-12-29.
+
+**Limits.** English only. The lexicon is hand-written, so unusual wording for a violent event can be missed, and one-word animal cues can still over-score a serious story.
+
 ## 2026-12-28 — v1 initial (`scores-v1`, `lean-v1`, `presets-v1`, `scores-rubric-v1`)
 
 - Deterministic v1 rubrics shipped: bias (signed −100..+100, outlet prior ≤0.25 weight + framing cues), sensationalism, virality, memeability, freshness (topic half-lives), risk, diversity, absurdity/fandom/positivity.
