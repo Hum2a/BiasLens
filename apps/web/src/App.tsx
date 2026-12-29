@@ -48,6 +48,7 @@ import { Insights } from "./insights";
 import { SharedQueuePage } from "./queue";
 import { AttributionLegend } from "./badges";
 import { Icon } from "./icons";
+import { SourcePrefsContext, readSourcePrefs, setTrust, toggleFollowed, toggleMuted, writeSourcePrefs, type SourcePrefs } from "./sourcePrefs";
 
 const TOPICS = ["politics", "world", "business", "tech", "science", "sport", "culture", "weird", "general"];
 const ONBOARD_KEY = "biaslens_onboarding_seen";
@@ -167,14 +168,11 @@ export default function App() {
   const [alertBanner, setAlertBanner] = useState<{ search: SavedSearch; preview: ReturnType<typeof savedSearchAlertPreview> } | null>(null);
   const [weightOverride, setWeightOverride] = useState<Record<string, number> | null>(null);
   const [savedOnly, setSavedOnly] = useState(false);
-  const [hiddenSources, setHiddenSources] = useState<string[]>(() => {
-    try {
-      const parsed = JSON.parse(readStored("biaslens_hidden_sources") ?? "[]");
-      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
-    } catch {
-      return [];
-    }
-  });
+  const [sourcePrefs, setSourcePrefs] = useState<SourcePrefs>(() => readSourcePrefs(readStored));
+  const mutedSources = sourcePrefs.muted;
+  const [followedOnly, setFollowedOnly] = useState(false);
+  const [muteUndo, setMuteUndo] = useState<{ message: string; before: SourcePrefs } | null>(null);
+  const [shownMuted, setShownMuted] = useState<string[]>([]);
   const [shareCopiedId, setShareCopiedId] = useState<string | null>(null);
   const [searchHistory, setSearchHistory] = useState<string[]>(() => {
     try {
@@ -185,6 +183,7 @@ export default function App() {
     }
   });
   const feedRef = useRef<FeedResponse | null>(null);
+  const orderedItemsRef = useRef<FeedItem[]>([]);
 
   useEffect(() => {
     store("biaslens_search_history", JSON.stringify(searchHistory));
@@ -233,8 +232,8 @@ export default function App() {
   }, [feed, savedSearches]);
 
   useEffect(() => {
-    store("biaslens_hidden_sources", JSON.stringify(hiddenSources));
-  }, [hiddenSources]);
+    writeSourcePrefs(sourcePrefs, store);
+  }, [sourcePrefs]);
 
   useEffect(() => {
     store("biaslens_group_by", groupBy);
@@ -270,10 +269,7 @@ export default function App() {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const allItems = feed?.items ?? [];
-      const filtered = allItems.filter((i) => !hiddenSources.includes(i.sourceName) && (!savedOnly || savedIds.includes(i.clusterId)));
-      const sorted = chronological ? chronologicalSort(filtered) : filtered;
-      const items = groupBy === "none" ? sorted : groupFeedItems(sorted, groupBy).flatMap((g) => g.items);
+      const items = orderedItemsRef.current;
       const key = e.key.toLowerCase();
       if (key === "escape") {
         setCompareItem(null);
@@ -302,7 +298,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [feed, focusedIndex, hiddenSources, savedOnly, savedIds, chronological, groupBy]);
+  }, [focusedIndex]);
 
   useEffect(() => {
     const cards = document.querySelectorAll("[data-river-card]");
@@ -518,15 +514,16 @@ export default function App() {
   const disabled = Boolean(health?.killSwitches && !health.killSwitches.mcpWritesEnabled);
 
   const visibleItems = useMemo(
-    () => (feed?.items ?? []).filter((i) => !hiddenSources.includes(i.sourceName) && (!savedOnly || savedIds.includes(i.clusterId))),
-    [feed, hiddenSources, savedOnly, savedIds],
+    () => (feed?.items ?? []).filter((i) => (!followedOnly || sourcePrefs.followed.includes(i.sourceName)) && (!savedOnly || savedIds.includes(i.clusterId))),
+    [feed, followedOnly, sourcePrefs.followed, savedOnly, savedIds],
   );
   const pendingDiff = useMemo(() => (feed && pendingFeed ? diffFeedItems(feed.items, pendingFeed.items) : null), [feed, pendingFeed]);
   const sortedVisible = useMemo(() => (chronological ? chronologicalSort(visibleItems) : visibleItems), [visibleItems, chronological]);
   const groups = useMemo(() => (groupBy === "none" ? null : groupFeedItems(sortedVisible, groupBy)), [sortedVisible, groupBy]);
   const orderedItems = useMemo(() => (groups ? groups.flatMap((g) => g.items) : sortedVisible), [groups, sortedVisible]);
   const focusedClusterId = orderedItems[Math.min(focusedIndex, Math.max(0, orderedItems.length - 1))]?.clusterId;
-  const bubble = useMemo(() => diversityWarning(orderedItems), [orderedItems]);
+  orderedItemsRef.current = orderedItems;
+  const bubble = useMemo(() => diversityWarning(orderedItems.filter((i) => !mutedSources.includes(i.sourceName))), [orderedItems, mutedSources]);
 
   const applyPending = () => {
     if (pendingFeed) {
@@ -585,8 +582,24 @@ export default function App() {
     setSavedIds((prev) => prev.filter((x) => x !== id));
   };
 
-  const hideSource = (item: FeedItem) => {
-    setHiddenSources((prev) => (prev.includes(item.sourceName) ? prev : [...prev, item.sourceName]));
+  const muteSource = (name: string) => {
+    const muting = !mutedSources.includes(name);
+    setMuteUndo({ message: muting ? `Muted ${name}. Its stories are collapsed.` : `Unmuted ${name}.`, before: sourcePrefs });
+    setShownMuted([]);
+    setSourcePrefs(toggleMuted(sourcePrefs, name));
+  };
+  const unmuteAll = () => {
+    setMuteUndo({ message: "Unmuted all sources.", before: sourcePrefs });
+    setSourcePrefs({ ...sourcePrefs, muted: [] });
+  };
+  const sourcePrefsApi = {
+    prefs: sourcePrefs,
+    onMute: muteSource,
+    onFollow: (name: string) => {
+      setMuteUndo(null);
+      setSourcePrefs(toggleFollowed(sourcePrefs, name));
+    },
+    onTrust: (name: string, value: "more" | "less" | null) => setSourcePrefs(setTrust(sourcePrefs, name, value)),
   };
 
   const renderCard = (item: FeedItem) => (
@@ -601,12 +614,13 @@ export default function App() {
       copied={shareCopiedId === item.clusterId}
       onToggleSave={toggleSave}
       onShare={shareItem}
-      onHideSource={hideSource}
+      mutedBySource={mutedSources.includes(item.sourceName) && !shownMuted.includes(item.clusterId)}
+      onShowMuted={(it) => setShownMuted((prev) => [...prev, it.clusterId])}
     />
   );
 
   return (
-    <>
+    <SourcePrefsContext.Provider value={sourcePrefsApi}>
       <a className="skip-link" href="#river">
         Skip to headlines
       </a>
@@ -691,6 +705,24 @@ export default function App() {
         </div>
       )}
 
+      {muteUndo && (
+        <div className="banner banner--undo" role="status">
+          {muteUndo.message}{" "}
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={() => {
+              setSourcePrefs({ ...sourcePrefs, muted: muteUndo.before.muted, followed: muteUndo.before.followed });
+              setMuteUndo(null);
+            }}
+          >
+            Undo
+          </button>{" "}
+          <button type="button" className="btn btn--ghost" onClick={() => setMuteUndo(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
       <main className="layout" id="river">
         {shareToken ? (
           <SharedQueuePage token={shareToken} />
@@ -712,7 +744,7 @@ export default function App() {
           <SavedLibrary
             savedIds={savedIds}
             searchHistory={searchHistory}
-            hiddenSources={hiddenSources}
+            hiddenSources={mutedSources}
             readingOrder={readingOrder}
             readIds={readIds}
             onReadingOrder={setReadingOrder}
@@ -722,7 +754,7 @@ export default function App() {
             onImportBundle={(next) => {
               setSavedIds(next.savedIds);
               setSearchHistory(next.searchHistory);
-              setHiddenSources(next.hiddenSources);
+              setSourcePrefs((prev) => ({ ...prev, muted: next.hiddenSources, followed: prev.followed.filter((n) => !next.hiddenSources.includes(n)) }));
             }}
             onBack={() => setView("river")}
           />
@@ -1140,10 +1172,26 @@ export default function App() {
                 <button type="button" className="btn btn--ghost" onClick={toggleLive} aria-pressed={livePaused}>
                   {livePaused ? "Resume live updates" : "Pause live updates"}
                 </button>
-                {hiddenSources.length > 0 && (
-                  <button type="button" className="btn btn--ghost" onClick={() => setHiddenSources([])}>
-                    Show hidden sources ({hiddenSources.length})
-                  </button>
+                <button type="button" className="btn btn--ghost" aria-pressed={followedOnly} disabled={!followedOnly && sourcePrefs.followed.length === 0} onClick={() => setFollowedOnly((v) => !v)}>
+                  Followed only ({sourcePrefs.followed.length})
+                </button>
+                {mutedSources.length > 0 && (
+                  <details className="muted-sources">
+                    <summary>Muted sources ({mutedSources.length})</summary>
+                    <ul>
+                      {mutedSources.map((name) => (
+                        <li key={name}>
+                          {name}{" "}
+                          <button type="button" className="btn btn--ghost" aria-label={`Unmute ${name}`} onClick={() => muteSource(name)}>
+                            Unmute
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                    <button type="button" className="btn btn--ghost" onClick={unmuteAll}>
+                      Unmute all
+                    </button>
+                  </details>
                 )}
               </div>
               <details className="tuner" id="ranking-tuner">
@@ -1318,9 +1366,9 @@ export default function App() {
                           Clear source filter
                         </button>
                       )}
-                      {hiddenSources.length > 0 && (
-                        <button type="button" className="btn btn--ghost" onClick={() => setHiddenSources([])}>
-                          Unhide sources
+                      {mutedSources.length > 0 && (
+                        <button type="button" className="btn btn--ghost" onClick={unmuteAll}>
+                          Unmute all sources
                         </button>
                       )}
                     </div>
@@ -1330,8 +1378,8 @@ export default function App() {
                   <div className="state state--empty">
                     <h2>No stories match these filters</h2>
                     <p>
-                      {feed.items.length > 0 && (savedOnly || hiddenSources.length > 0)
-                        ? "No stories match your Saved-only / hidden-source filters right now."
+                      {feed.items.length > 0 && (savedOnly || followedOnly)
+                        ? "No loaded stories match your Saved only or Followed only filter."
                         : hasFilters
                           ? "Try a broader search, another preset, or clear the filters."
                           : "No active stories are available right now. Fresh headlines appear after the next ingestion run."}
@@ -1371,16 +1419,16 @@ export default function App() {
                       </div>
                     )}
                     <div className="card__actions">
-                      {feed.items.length > 0 && (savedOnly || hiddenSources.length > 0) && (
+                      {feed.items.length > 0 && (savedOnly || followedOnly) && (
                         <button
                           type="button"
                           className="btn btn--primary"
                           onClick={() => {
                             setSavedOnly(false);
-                            setHiddenSources([]);
+                            setFollowedOnly(false);
                           }}
                         >
-                          Reset saved/hidden filters
+                          Reset saved/followed filters
                         </button>
                       )}
                       {hasFilters ? (
@@ -1446,6 +1494,6 @@ export default function App() {
           · <a href="/api/v1/quickstart" target="_blank" rel="noopener noreferrer">Agent quickstart</a>
         </p>
       </footer>
-    </>
+    </SourcePrefsContext.Provider>
   );
 }

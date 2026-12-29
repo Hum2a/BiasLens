@@ -1468,6 +1468,43 @@ select {
 .btn--ghost {
   background: transparent;
 }
+.banner--undo {
+  position: fixed;
+  z-index: 60;
+  right: 1rem;
+  bottom: 5rem;
+  left: 1rem;
+  max-width: 34rem;
+  margin: 0 auto;
+  background: var(--paper-raised);
+  border-color: var(--accent);
+}
+.source-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+.source-controls .btn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.card--muted {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-block: 0.5rem;
+  color: var(--ink-soft);
+}
+.muted-sources ul {
+  margin: 0.4rem 0;
+  padding-left: 1.1rem;
+}
 .link-btn {
   background: none;
   border: none;
@@ -2311,5 +2348,18 @@ code {
   body {
     background: #fff;
     color: #000;
+  }
+}
+
+/* On phones the stacked header is about half the screen, so it scrolls away. The bottom bar stays. */
+@media (max-width: 640px) {
+  .site-header {
+    position: static;
+  }
+  .source-controls .btn,
+  .card--muted .btn,
+  .banner--undo .btn {
+    width: auto;
+    flex: 0 0 auto;
   }
 }

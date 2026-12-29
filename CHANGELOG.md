@@ -4,7 +4,17 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ## [Unreleased]
 
+### Added
+- Follow, mute and a personal trust label for each outlet, on story cards, comparison rows and the source page. Muted stories collapse to one line and muting can be undone.
+- Source registry admin (PRJ-5487): add, edit and remove publishers and feeds through `/api/v1/admin/source-registry`, with revision history, diffs and audit events (migration `0037_source_registry_admin`). See `docs/ops/SOURCE_REGISTRY_ADMIN.md`.
+- MemeBrief `images`: cleared image URLs (licensed, owned or CC0 feeds only) and CC0/public-domain search links. Publisher images are still never included.
+- Grounded summaries (`grounded-summary-v1`): the full story view returns `groundedSummary`, citing the exact source text for each summary sentence.
+- Misinformation risk (`misinfo-risk-v1`) and fact-check matching (`fact-check-match-v1`): `GET /api/v1/stories/:id/misinformation-risk`, MCP `misinformation_risk` and admin `GET /api/v1/admin/fact-check-matches`.
+- Atomic claim extraction (`claims-v1`): `GET /api/v1/stories/:id/claims` and MCP `story_claims` show what a story claims and who is claiming it.
+- Register of visual effects. CI rejects any that are unlisted, too big or ignore reduced motion, and each can be switched off on the live site.
+
 ### Fixed
+- The page header no longer covers half the screen while scrolling on phones.
 - `pick_for_meme` no longer returns 404 when a ranked story's own cluster is missing. It resolves the story through a cluster that lists it, or moves on to the next candidate.
 - A story that moved between clusters is no longer ranked several times; ingestion removes the link it left behind.
 - Freshness now decays between ingestion runs.
@@ -16,14 +26,6 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 - Summaries are checked against their stories before they are shown. Unsupported sentences are withheld, and a summary quoting an outdated headline is replaced with the current one.
 - `pick_for_meme` skips stories with high misinformation risk unless `allowRisky` is set, and warns on elevated ones.
 - Bias scoring ignores framing words inside quotes or attributed to a named speaker.
-
-### Added
-- Source registry admin (PRJ-5487): add, edit and remove publishers and feeds through `/api/v1/admin/source-registry`, with revision history, diffs and audit events (migration `0037_source_registry_admin`). See `docs/ops/SOURCE_REGISTRY_ADMIN.md`.
-- MemeBrief `images`: cleared image URLs (licensed, owned or CC0 feeds only) and CC0/public-domain search links. Publisher images are still never included.
-- Grounded summaries (`grounded-summary-v1`): the full story view returns `groundedSummary`, citing the exact source text for each summary sentence.
-- Misinformation risk (`misinfo-risk-v1`) and fact-check matching (`fact-check-match-v1`): `GET /api/v1/stories/:id/misinformation-risk`, MCP `misinformation_risk` and admin `GET /api/v1/admin/fact-check-matches`.
-- Atomic claim extraction (`claims-v1`): `GET /api/v1/stories/:id/claims` and MCP `story_claims` show what a story claims and who is claiming it.
-- Register of visual effects. CI rejects any that are unlisted, too big or ignore reduced motion, and each can be switched off on the live site.
 
 ## [1.0.0] — 2026-12-28
 

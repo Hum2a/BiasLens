@@ -116,7 +116,7 @@
 
 ## River card quick actions (PRJ-5944)
 
-- **Save** (★ toggle persisted in `biaslens_saved`; "Saved only (N)" filter in controls + reset from empty state), **Send to meme queue** (brief drawer), **Compare coverage** (multi-outlet), **Share** (Web Share API when available, else copies `headline — via source` + `/?cluster=<id>` link with "Link copied" feedback), **Hide `<source>`** (persisted `biaslens_hidden_sources`, banner button "Show hidden sources (N)"). Keyboard actions operate on visible (filtered) items.
+- **Save** (★ toggle persisted in `biaslens_saved`; "Saved only (N)" filter in controls + reset from empty state), **Send to meme queue** (brief drawer), **Compare coverage** (multi-outlet), **Share** (Web Share API when available, else copies `headline — via source` + `/?cluster=<id>` link with "Link copied" feedback), **Follow / Mute / your trust** per outlet, on cards, comparison rows and the source dashboard (`apps/web/src/sourcePrefs.tsx`, saved in this browser). Muted stories collapse to one line with "Show anyway", with Undo and a "Muted sources (N)" list. Trust is a personal label and never changes scores or ranking. Keyboard actions operate on visible (filtered) items.
 
 ## Blind comparison mode (PRJ-5955)
 
