@@ -1029,7 +1029,10 @@ export class BiasLensService {
   }
 
   private async activeClaimView(storyId: string) {
-    const c = await this.store.getActiveClaimForStory(storyId);
+    return this.claimSummary(await this.store.getActiveClaimForStory(storyId));
+  }
+
+  private claimSummary(c: Claim | undefined) {
     return c ? { claimId: c.claimId, agent: c.agent, expiresAt: c.expiresAt } : null;
   }
 
@@ -1194,10 +1197,11 @@ export class BiasLensService {
     const mode: Mode = q.mode ?? "compact";
     const limit = q.limit ?? 20;
     const offset = this.decodeCursor(q.cursor);
-    let clusters = await this.store.listClusters();
-    const activeQuarantines = await this.store.listSourceQuarantines(true);
+    // Reservations are loaded once: a lookup per story made a page of 100 take about 14 seconds.
+    const [allClusters, activeQuarantines, allStoriesRaw, activeClaims] = await Promise.all([this.store.listClusters(), this.store.listSourceQuarantines(true), this.store.listStories(), this.store.listActiveClaims()]);
+    let clusters = allClusters;
+    const claimByStory = new Map(activeClaims.map((c) => [c.storyId, c]));
     const quarantinedSourceIds = new Set(activeQuarantines.map((x) => x.sourceId));
-    const allStoriesRaw = await this.store.listStories();
     // Quarantined sources are hidden from search too; clusters with no remaining source are dropped (PRJ-6213).
     const allStories = quarantinedSourceIds.size ? allStoriesRaw.filter((s) => !quarantinedSourceIds.has(s.sourceId)) : allStoriesRaw;
     const searchable = new Map(allStories.map((s) => [s.id, s]));
@@ -1259,7 +1263,7 @@ export class BiasLensService {
       const cluster = this.withGroundedSummary(cand.cluster, cand.cluster.articleIds.map((id) => storyById.get(id)).filter((s): s is Story => Boolean(s)));
       const story = storyById.get(cluster.representativeArticleId) ?? cluster.articleIds.map((id) => storyById.get(id)).find((s): s is Story => Boolean(s));
       if (!story) continue;
-      const claim = await this.activeClaimView(story.id);
+      const claim = this.claimSummary(claimByStory.get(story.id));
       if (mode === "full") {
         items.push({
           story: this.storyView(story, "full"),
