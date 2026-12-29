@@ -29,6 +29,8 @@ import type {
   OutletAppealType,
   OutletAppealStatus,
   MemeFingerprintRecord,
+  CaptionVersion,
+  MemeBrief,
 } from "@biaslens/shared";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
@@ -221,6 +223,9 @@ function rowToClaim(r: any): Claim {
     targetSlot: r.target_slot ?? null,
     agentProfile: r.agent_profile_json ? JSON.parse(r.agent_profile_json) : null,
     ...(r.request_id ? { requestId: r.request_id } : {}),
+    ...(r.caption !== undefined && r.caption !== null ? { caption: r.caption } : {}),
+    ...(r.caption_version !== undefined && r.caption_version !== null ? { captionVersion: r.caption_version } : {}),
+    ...(r.caption_updated_at ? { captionUpdatedAt: r.caption_updated_at } : {}),
   };
 }
 
@@ -570,7 +575,7 @@ export class D1Store implements Store {
   async saveClaim(claim: Claim) {
     try {
       await this.db
-        .prepare(`INSERT INTO claims (claim_id,story_id,cluster_id,agent,intent,status,created_at,expires_at,released_at,idempotency_key,nudged_at,last_heartbeat_at,target_slot,agent_profile_json,request_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .prepare(`INSERT INTO claims (claim_id,story_id,cluster_id,agent,intent,status,created_at,expires_at,released_at,idempotency_key,nudged_at,last_heartbeat_at,target_slot,agent_profile_json,request_id,caption,caption_version,caption_updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
         .bind(
           claim.claimId,
           claim.storyId,
@@ -587,6 +592,9 @@ export class D1Store implements Store {
           claim.targetSlot ?? null,
           claim.agentProfile ? JSON.stringify(claim.agentProfile) : null,
           claim.requestId ?? null,
+          claim.caption ?? null,
+          claim.captionVersion ?? null,
+          claim.captionUpdatedAt ?? null,
         )
         .run();
     } catch (err) {
@@ -597,7 +605,7 @@ export class D1Store implements Store {
 
   async updateClaim(claim: Claim) {
     await this.db
-      .prepare(`UPDATE claims SET status = ?, expires_at = ?, released_at = ?, nudged_at = ?, last_heartbeat_at = ?, target_slot = ?, agent_profile_json = ? WHERE claim_id = ?`)
+      .prepare(`UPDATE claims SET status = ?, expires_at = ?, released_at = ?, nudged_at = ?, last_heartbeat_at = ?, target_slot = ?, agent_profile_json = ?, caption = ?, caption_version = ?, caption_updated_at = ? WHERE claim_id = ?`)
       .bind(
         claim.status,
         claim.expiresAt,
@@ -606,6 +614,9 @@ export class D1Store implements Store {
         claim.lastHeartbeatAt ?? null,
         claim.targetSlot ?? null,
         claim.agentProfile ? JSON.stringify(claim.agentProfile) : null,
+        claim.caption ?? null,
+        claim.captionVersion ?? null,
+        claim.captionUpdatedAt ?? null,
         claim.claimId,
       )
       .run();
@@ -638,7 +649,7 @@ export class D1Store implements Store {
 
   async addFeedback(f: Feedback) {
     await this.db
-      .prepare(`INSERT INTO feedback (feedback_id,story_id,claim_id,agent,reason_code,outcome,posted_url,note,created_at,idempotency_key,angle_id,angle_outcome,rejection_reason,brief_version) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .prepare(`INSERT INTO feedback (feedback_id,story_id,claim_id,agent,reason_code,outcome,posted_url,note,created_at,idempotency_key,angle_id,angle_outcome,rejection_reason,brief_version,caption_variant_id,caption_style) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .bind(
         f.feedbackId,
         f.storyId,
@@ -654,6 +665,8 @@ export class D1Store implements Store {
         f.angleOutcome ?? null,
         f.rejectionReason ?? null,
         f.briefVersion ?? null,
+        f.captionVariantId ?? null,
+        f.captionStyle ?? null,
       )
       .run();
   }
@@ -666,24 +679,54 @@ export class D1Store implements Store {
       feedbackId: r.feedback_id, storyId: r.story_id, claimId: r.claim_id ?? undefined, agent: r.agent, reasonCode: r.reason_code,
       outcome: r.outcome ?? undefined, postedUrl: r.posted_url ?? undefined, note: r.note ?? undefined, createdAt: r.created_at,
       angleId: r.angle_id ?? undefined, angleOutcome: r.angle_outcome ?? undefined, rejectionReason: r.rejection_reason ?? undefined, briefVersion: r.brief_version ?? undefined,
+      captionVariantId: r.caption_variant_id ?? undefined, captionStyle: r.caption_style ?? undefined,
     }));
   }
 
   async addHandoff(h: HandoffRecord) {
     await this.db
-      .prepare(`INSERT INTO handoffs (handoff_id,brief_id,story_id,cluster_id,claim_id,agent,preset,payload_json,created_at,expires_at,target_slot,request_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
-      .bind(h.handoffId, h.briefId, h.storyId, h.clusterId, h.claimId, h.agent, h.preset, JSON.stringify(h.payload), h.createdAt, h.expiresAt, h.targetSlot ?? null, h.requestId ?? null)
+      .prepare(`INSERT INTO handoffs (handoff_id,brief_id,story_id,cluster_id,claim_id,agent,preset,payload_json,created_at,expires_at,target_slot,request_id,caption,caption_version,caption_history_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(h.handoffId, h.briefId, h.storyId, h.clusterId, h.claimId, h.agent, h.preset, JSON.stringify(h.payload), h.createdAt, h.expiresAt, h.targetSlot ?? null, h.requestId ?? null, h.caption ?? null, h.captionVersion ?? 0, h.captionHistory ? JSON.stringify(h.captionHistory) : null)
       .run();
   }
 
   async getHandoff(handoffId: string) {
     const r = await this.db.prepare(`SELECT * FROM handoffs WHERE handoff_id = ?`).bind(handoffId).first<any>();
     if (!r) return undefined;
+    const history = r.caption_history_json ? (JSON.parse(r.caption_history_json) as CaptionVersion[]) : undefined;
+    const latest = history?.[history.length - 1];
     return {
       handoffId: r.handoff_id, briefId: r.brief_id, storyId: r.story_id, clusterId: r.cluster_id, claimId: r.claim_id ?? null, agent: r.agent,
       preset: r.preset, payload: JSON.parse(r.payload_json), targetSlot: r.target_slot ?? null, createdAt: r.created_at, expiresAt: r.expires_at,
       ...(r.request_id ? { requestId: r.request_id } : {}),
+      ...(r.caption !== undefined && r.caption !== null ? { caption: r.caption } : {}),
+      ...(r.caption_version !== undefined && r.caption_version !== null ? { captionVersion: r.caption_version } : {}),
+      ...(history ? { captionHistory: history } : {}),
+      ...(latest ? { captionVariantId: latest.variantId ?? null, captionStyle: latest.style ?? null } : {}),
     } as HandoffRecord;
+  }
+
+  async updateHandoffCaption(
+    handoffId: string,
+    patch: {
+      caption: string;
+      captionVersion: number;
+      captionHistory: CaptionVersion[];
+      payload?: MemeBrief;
+      variantId?: string | null;
+      style?: string | null;
+    },
+  ) {
+    await this.db
+      .prepare(`UPDATE handoffs SET caption = ?, caption_version = ?, caption_history_json = ?${patch.payload ? ", payload_json = ?" : ""} WHERE handoff_id = ?`)
+      .bind(
+        patch.caption,
+        patch.captionVersion,
+        JSON.stringify(patch.captionHistory),
+        ...(patch.payload ? [JSON.stringify(patch.payload)] : []),
+        handoffId,
+      )
+      .run();
   }
 
   async getIdempotency(key: string) {
@@ -1192,6 +1235,10 @@ export class D1Store implements Store {
     const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
     const { results } = await this.db.prepare(`SELECT * FROM meme_fingerprints ${where} ORDER BY created_at ASC, fingerprint ASC LIMIT 5000`).bind(...binds).all<any>();
     return results.map((r: any) => ({ fingerprint: r.fingerprint, clusterId: r.cluster_id, storyId: r.story_id, agent: r.agent, format: r.format ?? null, angleKey: r.angle_key, captionHash: r.caption_hash, handoffId: r.handoff_id, createdAt: r.created_at })) as MemeFingerprintRecord[];
+  }
+
+  async deleteMemeFingerprint(handoffId: string): Promise<void> {
+    await this.db.prepare(`DELETE FROM meme_fingerprints WHERE handoff_id = ?`).bind(handoffId).run();
   }
 
   // ---- Raw payload archive metadata (PRJ-6089) ----

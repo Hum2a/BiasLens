@@ -806,6 +806,80 @@ export const FeedItemSchema = z.object({
 });
 export type FeedItem = z.infer<typeof FeedItemSchema>;
 
+/** Immutable caption version history entry (PRJ-5886). */
+export const CaptionVersionSchema = z.object({
+  version: z.number().int().min(1),
+  text: z.string().min(1).max(2200),
+  at: z.string().datetime(),
+  actor: z.string(),
+  source: z.enum(["handoff_draft", "variant_selection", "edit_back"]),
+  variantId: z.string().max(120).nullable().optional(),
+  style: z.string().max(60).nullable().optional(),
+  note: z.string().max(300).nullable().optional(),
+});
+export type CaptionVersion = z.infer<typeof CaptionVersionSchema>;
+
+/** Original headline vs generated neutral/opposite-lean rewrites with traceable loaded words (PRJ-5882). */
+export const HeadlineRemixSchema = z.object({
+  version: z.string(),
+  generated: z.literal(true),
+  label: z.literal("generated_headline_remix"),
+  labelText: z.string(),
+  original: z.object({ sourceName: z.string(), headline: z.string(), url: z.string().url().nullable() }),
+  neutralRewrite: z.object({
+    generated: z.literal(true),
+    label: z.literal("generated"),
+    labelText: z.string(),
+    text: z.string(),
+    notes: z.array(z.string()),
+  }),
+  oppositeLeanRewrite: z.object({
+    generated: z.literal(true),
+    label: z.literal("generated"),
+    labelText: z.string(),
+    direction: z.enum(["left", "right"]),
+    text: z.string(),
+    notes: z.array(z.string()),
+  }),
+  loadedWords: z.array(
+    z.object({
+      term: z.string(),
+      category: z.enum(["loaded", "left_cue", "right_cue", "establishment_cue"]),
+      weight: z.number(),
+      trace: z.object({
+        field: z.literal("headline"),
+        start: z.number().int().min(0),
+        end: z.number().int().min(0),
+        matchedText: z.string(),
+        context: z.string(),
+      }),
+      neutralReplacement: z.string().nullable(),
+      oppositeReplacement: z.string().nullable(),
+    }),
+  ),
+  disclaimer: z.string(),
+  captionSafety: z.string(),
+  provenance: z.object({ version: z.string(), method: z.literal("deterministic_lexicon_templates"), computedAt: z.string().datetime() }),
+});
+
+/** Long-description generator output: hook, lore, receipts, hashtags (PRJ-5890). */
+export const LongDescriptionSchema = z.object({
+  version: z.string(),
+  generated: z.literal(true),
+  label: z.literal("generated_long_description"),
+  sections: z.object({
+    hook: z.string(),
+    lore: z.string(),
+    receipts: z.string(),
+    hashtags: z.string(),
+  }),
+  sourceLinks: z.array(z.object({ label: z.string(), url: z.string().url() })),
+  hashtags: z.array(z.string()),
+  inputsUsed: z.array(z.string()),
+  captionSafetyNote: z.string(),
+  provenance: z.object({ version: z.string(), spec: z.string(), computedAt: z.string().datetime() }),
+});
+
 export const ClaimSchema = z.object({
   claimId: z.string().regex(/^clm_[a-z0-9]+$/),
   storyId: z.string(),
@@ -827,6 +901,10 @@ export const ClaimSchema = z.object({
   agentProfile: AgentProfileSchema.nullable().optional(),
   /** X-Request-Id of the API/MCP call that created this claim, for end-to-end tracing (PRJ-5856). */
   requestId: z.string().nullable().optional(),
+  /** Final caption synced from handoff edit-back (PRJ-5886). */
+  caption: z.string().max(2200).nullable().optional(),
+  captionVersion: z.number().int().min(0).nullable().optional(),
+  captionUpdatedAt: z.string().datetime().nullable().optional(),
 });
 export type Claim = z.infer<typeof ClaimSchema>;
 
@@ -844,6 +922,9 @@ export const FeedbackSchema = z.object({
   angleOutcome: z.enum(["used", "rejected"]).nullable().optional(),
   rejectionReason: z.string().max(200).nullable().optional(),
   briefVersion: z.string().max(40).nullable().optional(),
+  /** Caption A/B variant selection feedback (PRJ-5897). */
+  captionVariantId: z.string().max(120).nullable().optional(),
+  captionStyle: z.string().max(60).nullable().optional(),
   createdAt: z.string().datetime(),
 });
 export type Feedback = z.infer<typeof FeedbackSchema>;
@@ -890,6 +971,8 @@ export const MemeBriefSchema = z.object({
     }),
   })).min(1),
   captionDrafts: z.array(z.object({
+    /** Stable A/B variant id for selection and feedback joins (PRJ-5897). */
+    variantId: z.string().optional(),
     text: z.string().max(2200),
     style: z.string(),
     passesGuardrails: z.boolean(),
@@ -1079,6 +1162,10 @@ export const MemeBriefSchema = z.object({
       note: z.string(),
     })
     .optional(),
+  /** Original vs generated neutral/opposite-lean headline rewrites with traceable loaded words (PRJ-5882). */
+  headlineRemix: HeadlineRemixSchema.optional(),
+  /** Sectioned long-description draft (hook/lore/receipts/hashtags) for @unsolicited.lore.drops (PRJ-5890). */
+  longDescription: LongDescriptionSchema.optional(),
   risk: z.object({
     level: z.enum(["low", "medium", "high", "blocked"]),
     flags: z.array(z.string()),

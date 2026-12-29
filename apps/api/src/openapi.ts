@@ -110,7 +110,7 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           tags: ["Agents"],
           summary: "Submit outcome/rejection feedback (submit_feedback)",
           parameters: [{ name: "Idempotency-Key", in: "header", schema: { type: "string" } }],
-          requestBody: { required: true, content: json({ type: "object", required: ["storyId", "reasonCode"], properties: { storyId: { type: "string" }, claimId: { type: "string" }, reasonCode: { type: "string", enum: ["dud", "stale", "risky", "duplicate", "great", "unsafe", "wrong_facts", "other"] }, outcome: { type: "string", enum: ["posted", "draft", "rejected"] }, postedUrl: { type: "string", format: "uri" }, note: { type: "string" } } }) },
+          requestBody: { required: true, content: json({ type: "object", required: ["storyId", "reasonCode"], properties: { storyId: { type: "string" }, claimId: { type: "string" }, reasonCode: { type: "string", enum: ["dud", "stale", "risky", "duplicate", "great", "unsafe", "wrong_facts", "other"] }, outcome: { type: "string", enum: ["posted", "draft", "rejected"] }, postedUrl: { type: "string", format: "uri" }, note: { type: "string" }, captionVariantId: { type: "string" }, captionStyle: { type: "string" } } }) },
           responses: { "200": { description: "Recorded", content: json({ type: "object" }) }, "400": errResp, "403": errResp },
         },
       },
@@ -119,12 +119,39 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           tags: ["Handoff"],
           summary: "Create meme handoff with deep link (handoff:write)",
           parameters: [{ name: "Idempotency-Key", in: "header", schema: { type: "string" } }],
-          requestBody: { required: true, content: json({ type: "object", required: ["storyId"], properties: { storyId: { type: "string" }, claimId: { type: "string" }, preset: { type: "string" }, format: { type: "string" } } }) },
-          responses: { "200": { description: "Handoff", content: json({ type: "object" }) }, "403": errResp, "409": errResp, "422": errResp },
+          requestBody: { required: true, content: json({ type: "object", required: ["storyId"], properties: { storyId: { type: "string" }, claimId: { type: "string" }, preset: { type: "string" }, format: { type: "string" }, caption: { type: "string" }, captionVariantId: { type: "string" }, targetSlot: { type: "string" } } }) },
+          responses: { "200": { description: "Handoff (caption history + signed handoffLink)", content: json({ type: "object" }) }, "400": errResp, "403": errResp, "409": errResp, "422": errResp },
         },
       },
       "/api/v1/handoffs/{handoffId}": {
         get: { tags: ["Handoff"], summary: "Fetch handoff status (410 when expired/takedown)", parameters: [{ name: "handoffId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Handoff" }, "404": errResp, "410": errResp } },
+      },
+      "/api/v1/handoffs/{handoffId}/caption": {
+        patch: {
+          tags: ["Handoff"],
+          summary: "Edit-back caption sync: validate, version, sync claim/fingerprint and audit (PRJ-5886)",
+          security: [{ bearerAuth: [] }],
+          parameters: [{ name: "handoffId", in: "path", required: true, schema: { type: "string" } }],
+          requestBody: { required: true, content: json({ type: "object", required: ["caption"], properties: { caption: { type: "string", maxLength: 2200 }, variantId: { type: "string" }, style: { type: "string" }, note: { type: "string", maxLength: 300 } } }) },
+          responses: { "200": { description: "Caption synced with history", content: json({ type: "object" }) }, "400": errResp, "401": errResp, "403": errResp, "410": errResp },
+        },
+      },
+      "/api/v1/handoffs/{handoffId}/link": {
+        get: {
+          tags: ["Handoff"],
+          summary: "Verify signed short-lived single-purpose deep link and return brief/caption preload (PRJ-5880)",
+          parameters: [{ name: "handoffId", in: "path", required: true, schema: { type: "string" } }, { name: "token", in: "query", required: true, schema: { type: "string" } }],
+          responses: { "200": { description: "Preload payload", content: json({ type: "object" }) }, "401": errResp, "404": errResp, "410": errResp },
+        },
+      },
+      "/api/v1/formats": {
+        get: { tags: ["Agents"], summary: "Meme format catalogue with fit rules (PRJ-5881)", responses: { "200": { description: "Formats", content: json({ type: "object" }) } } },
+      },
+      "/api/v1/hashtags": {
+        get: { tags: ["Agents"], summary: "Hashtag/keyword strategy bank, banned list and cap (PRJ-5894)", responses: { "200": { description: "Hashtag strategy", content: json({ type: "object" }) } } },
+      },
+      "/api/v1/admin/memes/fingerprints": {
+        get: { tags: ["System"], summary: "List registered meme fingerprints for dedupe audit (admin scope; PRJ-5872)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Fingerprints", content: json({ type: "object" }) }, "401": errResp, "403": errResp } },
       },
       "/api/v1/captions/validate": {
         post: { tags: ["Agents"], summary: "Validate caption guardrails", requestBody: { required: true, content: json({ type: "object", required: ["text"], properties: { text: { type: "string" }, sourceUrl: { type: "string", format: "uri" } } }) }, responses: { "200": { description: "Validation result", content: json({ type: "object" }) } } },

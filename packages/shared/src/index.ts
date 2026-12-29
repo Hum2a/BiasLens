@@ -40,4 +40,8 @@ export * from "./formatCatalogue";
 export * from "./memeDedupe";
 export * from "./cooldowns";
 export * from "./hashtags";
+export * from "./headlineRemix";
+export * from "./captionVariants";
+export * from "./longDescription";
+export * from "./handoffLink";
 export * from "./verdictTaxonomy";
