@@ -184,6 +184,13 @@ import {
   filterApiKeyUsage,
   BACKFILL_POLICY_VERSION,
   planRegistryBackfill,
+  HEADLINE_STYLE_VERSION,
+  fingerprintSourceStyle,
+  GAMING_DETECTION_VERSION,
+  GAMING_REVIEW_THRESHOLD,
+  GAMING_HIGH_THRESHOLD,
+  assessHeadlineGaming,
+  detectSyntheticFlooding,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -4449,6 +4456,104 @@ export class BiasLensService {
       rejectedCount: rejected.length,
       rejected: rejected.slice(0, 20),
       retentionCutoff: new Date(this.now().getTime() - agg.retentionDays * 86_400_000).toISOString(),
+    };
+  }
+
+  // ---------- Source headline style fingerprint (PRJ-5982) ----------
+  /** Public: descriptive style fingerprint (caps/questions/loaded language/clickbait) for one source's stored headlines. */
+  async sourceStyle(sourceId: string) {
+    const pub = this.registry.publishers.find((p) => p.id === sourceId);
+    const stories = await this.store.listStories();
+    const sourceStories = stories.filter((s) => s.sourceId === sourceId);
+    if (!pub && sourceStories.length === 0) throw new ApiError(404, "NOT_FOUND", `Unknown source ${sourceId}`);
+    const fingerprint = fingerprintSourceStyle(sourceId, sourceStories.map((s) => s.title));
+    return {
+      ...fingerprint,
+      version: HEADLINE_STYLE_VERSION,
+      generatedAt: this.now().toISOString(),
+      source: pub
+        ? { id: pub.id, name: pub.name, ownership: pub.ownership, ownershipType: pub.ownershipType, region: pub.region, language: pub.language, trustTier: pub.trustTier, attributionText: pub.attributionText }
+        : { id: sourceId, name: this.sourceName(sourceId) },
+      endpoint: "GET /api/v1/sources/:sourceId/style",
+    };
+  }
+
+  // ---------- Headline gaming detection (PRJ-5833) ----------
+  /** Public: explainable keyword-stuffing/outrage-bait/synthetic-flooding signals for one story cluster. */
+  async storyGamingRisk(id: string) {
+    const { story, cluster, members } = await this.resolve(id);
+    const assessment = assessHeadlineGaming({ headline: story.title, excerpt: story.excerpt ?? null });
+    const memberAssessments = members.slice(0, 50).map((m) => ({
+      ...assessHeadlineGaming({ headline: m.title, excerpt: m.excerpt ?? null }),
+      storyId: m.id,
+      sourceId: m.sourceId,
+    }));
+    const flooding = detectSyntheticFlooding(
+      members.map((m) => ({ id: m.id, title: m.title, sourceId: m.sourceId, publishedAt: m.publishedAt ?? m.fetchedAt ?? null })),
+      { now: this.now(), windowHours: 72, minSimilar: 2 },
+    );
+    return {
+      version: GAMING_DETECTION_VERSION,
+      generatedAt: this.now().toISOString(),
+      storyId: story.id,
+      clusterId: cluster.id,
+      assessment,
+      memberAssessments,
+      flooding,
+      notes: [
+        "Signals are heuristic review prompts, not verdicts on intent, truth or political lean.",
+        "Cluster flooding uses a 72h window and minSimilar=2 for small clusters; admin report defaults to 24h/minSimilar=3.",
+      ],
+      endpoint: "GET /api/v1/stories/:id/gaming-risk",
+    };
+  }
+
+  /** Admin: gaming detection report across stored stories (top flagged headlines + synthetic flooding groups). */
+  async gamingReport(raw: Record<string, unknown> = {}, auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    const now = this.now();
+    const num = (v: unknown, fallback: number, min: number, max: number) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.floor(n))) : fallback;
+    };
+    const windowHours = num(raw.windowHours, 24, 1, 168);
+    const minSimilar = num(raw.minSimilar, 3, 2, 50);
+    const limit = num(raw.limit, 20, 1, 100);
+    const stories = await this.store.listStories();
+    const assessments = stories.map((s) => ({
+      storyId: s.id,
+      clusterId: s.clusterId ?? null,
+      sourceId: s.sourceId,
+      sourceName: this.sourceName(s.sourceId),
+      title: s.title,
+      publishedAt: s.publishedAt ?? null,
+      ...assessHeadlineGaming({ headline: s.title, excerpt: s.excerpt ?? null }),
+    }));
+    const flagged = assessments.filter((a) => a.score >= GAMING_REVIEW_THRESHOLD || a.flags.length > 0);
+    const topHeadlines = assessments.slice().sort((a, b) => b.score - a.score || a.storyId.localeCompare(b.storyId)).slice(0, limit);
+    const flooding = detectSyntheticFlooding(
+      stories.map((s) => ({ id: s.id, title: s.title, sourceId: s.sourceId, publishedAt: s.publishedAt ?? s.fetchedAt ?? null })),
+      { now, windowHours, minSimilar },
+    );
+    return {
+      version: GAMING_DETECTION_VERSION,
+      generatedAt: now.toISOString(),
+      thresholds: { review: GAMING_REVIEW_THRESHOLD, high: GAMING_HIGH_THRESHOLD },
+      totals: {
+        stories: stories.length,
+        flaggedHeadlines: flagged.length,
+        highRisk: assessments.filter((a) => a.band === "high").length,
+        mediumRisk: assessments.filter((a) => a.band === "medium").length,
+        floodingGroups: flooding.flaggedGroups,
+      },
+      window: { windowHours, minSimilar },
+      topHeadlines,
+      flooding,
+      notes: [
+        "Heuristic detection only: keyword stuffing, outrage bait and repeated template flooding are review signals, not proof of manipulation.",
+        "Generic lexicons/template normalisation are public in packages/shared/src/headlineStyle.ts and gamingDetection.ts.",
+      ],
+      endpoint: "GET /api/v1/admin/gaming/report",
     };
   }
 

@@ -71,7 +71,7 @@ export async function createSandbox(opts: { now?: () => Date; env?: Record<strin
     } catch {
       json = null;
     }
-    return { status: res.status, json, text };
+    return { status: res.status, json, text, headers: res.headers };
   };
   return {
     app,

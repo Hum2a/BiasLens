@@ -58,3 +58,5 @@ export * from "./coverageGap";
 export * from "./sourceCost";
 export * from "./apiKeyUsage";
 export * from "./backfill";
+export * from "./headlineStyle";
+export * from "./gamingDetection";
