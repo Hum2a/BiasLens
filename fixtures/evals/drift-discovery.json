@@ -1,0 +1,11 @@
+{
+  "version": "drift-discovery-v1",
+  "taxonomyEntities": ["NHS", "Example Council"],
+  "taxonomyTopics": ["politics", "world", "health"],
+  "clusters": [
+    { "clusterId": "cl_d1", "title": "Novel Entity launches rivers plan", "excerpt": "Novel Entity set out the scheme.", "topics": ["politics"], "topicConfidences": { "politics": 0.95 } },
+    { "clusterId": "cl_d2", "title": "Novel Entity responds to review", "excerpt": "Novel Entity said it would act.", "topics": ["politics", "quantum gossip"], "topicConfidences": { "politics": 0.9, "quantum gossip": 0.35 } },
+    { "clusterId": "cl_d3", "title": "Novel Entity and NHS announce clinic", "excerpt": "Novel Entity worked with the NHS.", "topics": ["health", "quantum gossip"], "topicConfidences": { "health": 0.9, "quantum gossip": 0.4 } },
+    { "clusterId": "cl_d4", "title": "NHS opens clinic", "excerpt": "NHS staff welcomed the opening.", "topics": ["health"], "topicConfidences": { "health": 0.95 } }
+  ]
+}

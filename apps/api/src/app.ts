@@ -247,6 +247,8 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/sources/:sourceId/reliability", async (c) => sendCached(c, await service.sourceReliability(c.req.param("sourceId")), { maxAge: 300, swr: 600 }));
   /** Versioned cluster story bundle: representative headline, paginated members, sources, labels, claims, ranking features (PRJ-5641). */
   app.get("/api/v1/clusters/:id/bundle", async (c) => sendCached(c, await service.clusterBundle(c.req.param("id"), c.req.query() as Record<string, unknown>), { maxAge: 30, swr: 60 }));
+  /** Transparent emotion/valence-arousal, entity-salience and geo-scope features (PRJ-5681, PRJ-5683, PRJ-5690, PRJ-5692). */
+  app.get("/api/v1/stories/:id/intelligence-features", async (c) => sendCached(c, await service.storyIntelligenceFeatures(c.req.param("id")), { maxAge: 60, swr: 120 }));
   /** Dated story timeline extracted from cluster headline/excerpt metadata with citations (PRJ-5700). */
   app.get("/api/v1/clusters/:id/timeline", async (c) => sendCached(c, await service.clusterTimeline(c.req.param("id")), { maxAge: 60, swr: 120 }));
   /** What-changed diff summary between cluster versions for agents (PRJ-5702). */
@@ -517,6 +519,11 @@ export function createApp(opts: CreateAppOptions) {
     const auth = await authOf(c);
     const body = await readJson(c);
     return c.json(await service.reconcileAiCosts(body, auth));
+  });
+  /** Admin: mine emerging entities/low-confidence topics; approval-gated proposals (PRJ-5693). */
+  app.get("/api/v1/admin/drift", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.driftDiscovery(c.req.query() as Record<string, unknown>, auth));
   });
   /** Admin: append cluster snapshot, emit material change what-changed + update event if material (PRJ-5701, PRJ-5702, PRJ-5704). */
   app.post("/api/v1/admin/clusters/:id/versions", async (c) => {

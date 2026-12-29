@@ -1,0 +1,8 @@
+{
+  "version": "entity-salience-eval-v1",
+  "cases": [
+    { "id": "es1", "title": "Prime Minister Keir Starmer meets NHS leaders in London", "excerpt": "The BBC reports talks on hospital waiting lists.", "claims": ["Keir Starmer met NHS leaders", "Waiting lists discussed"], "expectedTopEntity": "Keir Starmer" },
+    { "id": "es2", "title": "Leeds City Council approves budget after Rachel Reeves warning", "excerpt": "The Chancellor spoke to Manchester City Council about HMRC funding.", "claims": ["Leeds City Council approved budget"], "expectedTopEntity": "Leeds City Council" },
+    { "id": "es3", "title": "SNP and Plaid Cymru criticise Westminster budget in Edinburgh", "excerpt": "The Scottish Government said Wales would also be affected.", "claims": ["SNP criticised budget", "Plaid Cymru criticised budget"], "expectedTopEntity": "SNP" }
+  ]
+}
