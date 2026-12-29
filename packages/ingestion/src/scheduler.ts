@@ -74,6 +74,7 @@ export function selectDueFeeds(
     if (feed.licenceExpiresAt && Number.isFinite(Date.parse(feed.licenceExpiresAt)) && Date.parse(feed.licenceExpiresAt) <= nowMs) continue;
     const lastAttempts = [st?.lastSuccessAt, st?.lastErrorAt].filter((x): x is string => Boolean(x)).map((x) => Date.parse(x)).filter(Number.isFinite);
     const lastAttemptMs = lastAttempts.length ? Math.max(...lastAttempts) : null;
+    const neverPolled = lastAttemptMs === null;
     const failures = st?.consecutiveFailures ?? 0;
     const adaptive = adaptivePolicy ? resolveAdaptiveCadence(feed, st ?? { feedId: feed.id }, adaptivePolicy) : null;
     const effectiveCadence = adaptive?.effectiveCadenceMinutes ?? feed.cadenceMinutes;
@@ -85,7 +86,8 @@ export function selectDueFeeds(
     due.push({
       feed,
       dueAt: new Date(dueAtMs).toISOString(),
-      overdueMs: Math.max(0, nowMs - Math.max(lastAttemptMs ?? nowMs, dueAtMs - intervalMs)),
+      // Never-polled feeds are highest priority so a tight maxFeeds cap cannot starve newly enabled sources.
+      overdueMs: neverPolled ? Number.MAX_SAFE_INTEGER : Math.max(0, nowMs - Math.max(lastAttemptMs!, dueAtMs - intervalMs)),
       backoffMinutes,
       ...(adaptive
         ? {

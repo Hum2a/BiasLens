@@ -26,7 +26,7 @@ Each successful `fetchFeed` records `itemsPerHour = items * 60 / cadenceMinutes`
 
 `orderFairQueue(items, { maxFeeds, maxPerSource })` groups due feeds by `sourceId`; within a source feeds are ordered priority, overdue, id. Each round selects one feed from every eligible source, ordering sources by their next feed's priority, overdue, then sourceId. Repeated rounds fill up to `maxFeeds` (default 50) or until exhausted, so a source with many feeds cannot starve other sources; `maxPerSource` optionally hard-caps selections per source per cycle. Returns `{ items, stats }` where `stats` includes `totalDue`, `selected`, `sources`, `sourcesWithSelected`, `selectedBySource`, `skippedByMaxFeeds`, `skippedByMaxPerSource`, `rounds`.
 
-`selectDueFeeds(..., { fairAcrossSources: true, maxPerSource? })` applies the fair queue; default false preserves task order for existing callers. `runIngestion` enables it unless `FEED_FAIR_QUEUE=false`; `FEED_MAX_FEEDS_PER_SOURCE` sets an optional per-cycle per-source cap. Working set stays bounded by `maxFeeds`/`maxPerSource`; cron stays in-process (no paid Queue).
+`selectDueFeeds(..., { fairAcrossSources: true, maxPerSource? })` applies the fair queue; default false preserves task order for existing callers. `runIngestion` enables it unless `FEED_FAIR_QUEUE=false`; `FEED_MAX_FEEDS_PER_SOURCE` sets an optional per-cycle per-source cap. Never-polled feeds receive max overdue priority so a tight `maxFeeds` cap cannot starve newly enabled sources. Working set stays bounded by `maxFeeds`/`maxPerSource`; cron stays in-process (no paid Queue).
 
 ## Known gaps
 
