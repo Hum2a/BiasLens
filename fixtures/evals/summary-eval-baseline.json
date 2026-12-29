@@ -1,0 +1,13 @@
+{
+  "version": "summary-eval-v1",
+  "promptVersion": "summary-template-v1",
+  "modelVersion": "extractive-summary-v1",
+  "metrics": {
+    "faithfulness": 0.994,
+    "neutrality": 0.988,
+    "coverage": 0.8638,
+    "readability": 0.95,
+    "costPer1kSummariesUsd": 0,
+    "avgLatencyMs": 10.33
+  }
+}
