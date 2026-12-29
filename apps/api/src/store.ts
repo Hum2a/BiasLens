@@ -25,6 +25,7 @@ import type {
   MemeFingerprintRecord,
   CaptionVersion,
   DeadLetterRecord,
+  DsarRequest,
 } from "@biaslens/shared";
 
 export interface AuditEventRecord {
@@ -156,6 +157,13 @@ export interface Store {
   updateDeadLetter(rec: DeadLetterRecord): Promise<void>;
   listDeadLetters(opts?: { status?: string; feedId?: string; limit?: number }): Promise<DeadLetterRecord[]>;
 
+  // Privacy DSAR export/erasure flow (PRJ-6173)
+  saveDsarRequest(rec: DsarRequest): Promise<void>;
+  getDsarRequest(dsarId: string): Promise<DsarRequest | undefined>;
+  updateDsarRequest(rec: DsarRequest): Promise<void>;
+  listDsarRequests(opts?: { subjectId?: string; status?: string; limit?: number }): Promise<DsarRequest[]>;
+  eraseAgentData(agent: string, nowIso: string): Promise<Record<string, number>>;
+
   // Publisher corrections / retractions (PRJ-5980)
   saveCorrection(rec: CorrectionRecord): Promise<void>;
   listCorrections(filter?: { sourceId?: string; clusterId?: string; storyId?: string; type?: string; severity?: string; since?: string; limit?: number }): Promise<CorrectionRecord[]>;
@@ -282,6 +290,7 @@ export class MemoryStore implements Store {
   private outletAppeals = new Map<string, OutletAppealRecord>();
   private memeFingerprints: MemeFingerprintRecord[] = [];
   private deadLetters = new Map<string, DeadLetterRecord>();
+  private dsarRequests = new Map<string, DsarRequest>();
 
   constructor(init?: { stories?: Story[]; clusters?: StoryCluster[]; apiKeys?: ApiKeyRecord[] }) {
     if (init?.stories) for (const s of init.stories) this.stories.set(s.id, { ...s });
@@ -639,6 +648,63 @@ export class MemoryStore implements Store {
       .sort((a, b) => b.lastFailedAt.localeCompare(a.lastFailedAt) || a.dlqId.localeCompare(b.dlqId))
       .slice(0, Math.max(1, Math.min(1000, opts.limit ?? 200)))
       .map((r) => ({ ...r }));
+  }
+
+  async saveDsarRequest(rec: DsarRequest): Promise<void> {
+    this.dsarRequests.set(rec.dsarId, JSON.parse(JSON.stringify(rec)));
+  }
+
+  async getDsarRequest(dsarId: string): Promise<DsarRequest | undefined> {
+    const r = this.dsarRequests.get(dsarId);
+    return r ? JSON.parse(JSON.stringify(r)) : undefined;
+  }
+
+  async updateDsarRequest(rec: DsarRequest): Promise<void> {
+    if (this.dsarRequests.has(rec.dsarId)) this.dsarRequests.set(rec.dsarId, JSON.parse(JSON.stringify(rec)));
+  }
+
+  async listDsarRequests(opts: { subjectId?: string; status?: string; limit?: number } = {}): Promise<DsarRequest[]> {
+    return [...this.dsarRequests.values()]
+      .filter((r) => !opts.subjectId || r.subjectId === opts.subjectId)
+      .filter((r) => !opts.status || r.status === opts.status)
+      .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt) || a.dsarId.localeCompare(b.dsarId))
+      .slice(0, Math.max(1, Math.min(500, opts.limit ?? 100)))
+      .map((r) => JSON.parse(JSON.stringify(r)));
+  }
+
+  async eraseAgentData(agent: string, nowIso: string): Promise<Record<string, number>> {
+    void nowIso;
+    const counts: Record<string, number> = {};
+    let n = 0;
+    for (const [id, c] of [...this.claims.entries()]) if (c.agent === agent) { this.claims.delete(id); n++; }
+    counts.claims = n;
+    n = this.feedback.filter((f) => f.agent === agent).length;
+    this.feedback = this.feedback.filter((f) => f.agent !== agent);
+    counts.feedback = n;
+    n = 0;
+    for (const [id, h] of [...this.handoffs.entries()]) if (h.agent === agent) { this.handoffs.delete(id); n++; }
+    counts.handoffs = n;
+    n = 0;
+    for (const [prefix, k] of [...this.apiKeys.entries()]) if (k.agent === agent) { this.apiKeys.delete(prefix); n++; }
+    counts.apiKeys = n;
+    n = this.costEvents.filter((e) => e.agent === agent).length;
+    this.costEvents = this.costEvents.filter((e) => e.agent !== agent);
+    counts.costEvents = n;
+    counts.reputationResets = this.reputationResets.has(agent) ? 1 : 0;
+    this.reputationResets.delete(agent);
+    this.dailyUsage = new Map([...this.dailyUsage.entries()].filter(([k]) => !k.startsWith(`${agent}:`)));
+    n = 0;
+    for (const ev of this.auditEvents) {
+      if (ev.actor === agent) { ev.actor = "erased_subject"; ev.actorProfile = null; n++; }
+      if (ev.targetId === agent) ev.targetId = "erased_subject";
+      if (ev.meta && typeof ev.meta === "object") {
+        const meta = { ...ev.meta } as Record<string, unknown>;
+        if ("profile" in meta) meta.profile = null;
+        ev.meta = meta;
+      }
+    }
+    counts.auditPseudonymised = n;
+    return counts;
   }
 
   async listMemeFingerprints(opts: { agent?: string; since?: string } = {}): Promise<MemeFingerprintRecord[]> {
