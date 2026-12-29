@@ -346,6 +346,8 @@ import {
   extractClaims,
   usableClaims,
   matchStoryFactChecks,
+  groundSummary,
+  composeClusterSummary,
   buildIndependentCorroboration,
   computeMisinformationRisk,
   buildClusterBullets,
@@ -745,9 +747,21 @@ export class BiasLensService {
     if (story.lifecycle === "quarantined" || cluster.lifecycle === "quarantined") throw new ApiError(404, "NOT_FOUND", "Story is unavailable");
     const members = await this.currentMembersOf(cluster);
     const live = refreshCluster(cluster, members, { now: this.now(), trustTierBySource: this.maps.trustTierBySource });
-    if (!live) return { story, cluster, members };
+    if (!live) return { story, cluster: this.withGroundedSummary(cluster, members), members };
     const storyId = story.id;
-    return { story: live.members.find((m) => m.id === storyId) ?? story, cluster: live.cluster, members: live.members };
+    return { story: live.members.find((m) => m.id === storyId) ?? story, cluster: this.withGroundedSummary(live.cluster, live.members), members: live.members };
+  }
+
+  /**
+   * Publish only summary sentences the member stories support (PRJ-5646). If none are, for example because the
+   * publisher has since changed the headline, use the current headline instead.
+   */
+  private withGroundedSummary(cluster: StoryCluster, members: Story[]): StoryCluster {
+    if (!cluster.summary || cluster.summaryStale || !members.length) return cluster;
+    const grounded = groundSummary(cluster.summary, members, this.maps.sourceNameBySource);
+    if (!grounded.withheld.length) return cluster;
+    const rep = members.find((m) => m.id === cluster.representativeArticleId) ?? members[0];
+    return { ...cluster, summary: grounded.text ?? composeClusterSummary(members.map((m) => this.sourceName(m.sourceId)), rep.title) };
   }
 
   storyView(story: Story, mode: Mode = "compact") {
@@ -1183,7 +1197,7 @@ export class BiasLensService {
     const page = cands.slice(offset, offset + limit);
     const items = [];
     for (const cand of page) {
-      const cluster = cand.cluster;
+      const cluster = this.withGroundedSummary(cand.cluster, cand.cluster.articleIds.map((id) => storyById.get(id)).filter((s): s is Story => Boolean(s)));
       const story = storyById.get(cluster.representativeArticleId) ?? cluster.articleIds.map((id) => storyById.get(id)).find((s): s is Story => Boolean(s));
       if (!story) continue;
       const claim = await this.activeClaimView(story.id);
@@ -1305,6 +1319,7 @@ export class BiasLensService {
       labels,
       outcomeCalibration: buildOutcomeCalibration(await this.store.listMemeOutcomes({ storyId: story.id, limit: 1000 }), story.id),
       ...(evidencePack ? { evidencePack } : {}),
+      ...(mode === "full" && cluster.summary && !cluster.summaryStale ? { groundedSummary: groundSummary(cluster.summary, members, this.maps.sourceNameBySource) } : {}),
     };
   }
 

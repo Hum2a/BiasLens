@@ -47,3 +47,4 @@ export * from "./languageBoundaries";
 export * from "./claims";
 export * from "./factCheckMatch";
 export * from "./misinformationRisk";
+export * from "./groundedSummary";

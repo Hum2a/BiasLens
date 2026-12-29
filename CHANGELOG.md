@@ -10,11 +10,13 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 - Freshness now decays between ingestion runs.
 
 ### Changed
+- Summaries are checked against their stories before they are shown. Unsupported sentences are withheld, and a summary quoting an outdated headline is replaced with the current one.
 - `pick_for_meme` skips stories with high misinformation risk unless `allowRisky` is set, and warns on elevated ones.
 - Bias scoring ignores framing words inside quotes or attributed to a named speaker.
 - Presets (`presets-v2`), violence risk (`risk-v2`) and memeability (`memeability-v2`) recalibrated. See `docs/legal/RANKING_CHANGELOG.md`.
 
 ### Added
+- Grounded summaries (`grounded-summary-v1`): the full story view returns `groundedSummary`, citing the exact source text for each summary sentence.
 - Misinformation risk (`misinfo-risk-v1`) and fact-check matching (`fact-check-match-v1`): `GET /api/v1/stories/:id/misinformation-risk`, MCP `misinformation_risk` and admin `GET /api/v1/admin/fact-check-matches`.
 - Atomic claim extraction (`claims-v1`): `GET /api/v1/stories/:id/claims` and MCP `story_claims` show what a story claims and who is claiming it.
 - MemeBrief `images`: cleared image URLs (licensed, owned or CC0 feeds only) and CC0/public-domain search links. Publisher images are still never included.
