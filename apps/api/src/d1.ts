@@ -99,6 +99,7 @@ function rowToStory(r: any): Story {
     ...(r.fandom_json ? { fandom: JSON.parse(r.fandom_json) } : {}),
     ...(r.novelty_json ? { novelty: JSON.parse(r.novelty_json) } : {}),
     ...(r.ownership_json ? { ownership: JSON.parse(r.ownership_json) } : {}),
+    ...(r.visual_json ? { visual: JSON.parse(r.visual_json) } : {}),
     ...(r.raw_hash ? { rawHash: r.raw_hash } : {}),
   };
 }
@@ -270,9 +271,9 @@ export class D1Store implements Store {
     const now = s.fetchedAt;
     await this.db
       .prepare(
-        `INSERT INTO articles (id,source_id,feed_id,title,excerpt,url,canonical_url,guid,author,published_at,fetched_at,updated_at,language,topics_json,entities_json,rights_json,content_hash,simhash,cluster_id,duplicate_of,lifecycle,scores_json,explanation_json,created_at,updated_at_ts,first_seen_at,last_seen_at,language_confidence,language_low_confidence,language_method,provenance_json,geo_json,translation_json,uk_relevance_json,topic_labels_json,sentiment_json,satire_json,syndication_json,uk_calendar_hooks_json,personas_json,numeric_claims_json,fandom_json,novelty_json,ownership_json,raw_hash)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-         ON CONFLICT(id) DO UPDATE SET title=excluded.title, excerpt=excluded.excerpt, cluster_id=excluded.cluster_id, duplicate_of=excluded.duplicate_of, lifecycle=excluded.lifecycle, scores_json=excluded.scores_json, explanation_json=excluded.explanation_json, updated_at_ts=excluded.updated_at_ts, last_seen_at=excluded.last_seen_at, language_confidence=excluded.language_confidence, language_low_confidence=excluded.language_low_confidence, language_method=excluded.language_method, provenance_json=excluded.provenance_json, geo_json=excluded.geo_json, translation_json=excluded.translation_json, uk_relevance_json=excluded.uk_relevance_json, entities_json=excluded.entities_json, topic_labels_json=excluded.topic_labels_json, sentiment_json=excluded.sentiment_json, satire_json=excluded.satire_json, syndication_json=excluded.syndication_json, uk_calendar_hooks_json=excluded.uk_calendar_hooks_json, personas_json=excluded.personas_json, numeric_claims_json=excluded.numeric_claims_json, fandom_json=excluded.fandom_json, novelty_json=excluded.novelty_json, ownership_json=excluded.ownership_json, raw_hash=excluded.raw_hash`,
+        `INSERT INTO articles (id,source_id,feed_id,title,excerpt,url,canonical_url,guid,author,published_at,fetched_at,updated_at,language,topics_json,entities_json,rights_json,content_hash,simhash,cluster_id,duplicate_of,lifecycle,scores_json,explanation_json,created_at,updated_at_ts,first_seen_at,last_seen_at,language_confidence,language_low_confidence,language_method,provenance_json,geo_json,translation_json,uk_relevance_json,topic_labels_json,sentiment_json,satire_json,syndication_json,uk_calendar_hooks_json,personas_json,numeric_claims_json,fandom_json,novelty_json,ownership_json,visual_json,raw_hash)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(id) DO UPDATE SET title=excluded.title, excerpt=excluded.excerpt, cluster_id=excluded.cluster_id, duplicate_of=excluded.duplicate_of, lifecycle=excluded.lifecycle, scores_json=excluded.scores_json, explanation_json=excluded.explanation_json, updated_at_ts=excluded.updated_at_ts, last_seen_at=excluded.last_seen_at, language_confidence=excluded.language_confidence, language_low_confidence=excluded.language_low_confidence, language_method=excluded.language_method, provenance_json=excluded.provenance_json, geo_json=excluded.geo_json, translation_json=excluded.translation_json, uk_relevance_json=excluded.uk_relevance_json, entities_json=excluded.entities_json, topic_labels_json=excluded.topic_labels_json, sentiment_json=excluded.sentiment_json, satire_json=excluded.satire_json, syndication_json=excluded.syndication_json, uk_calendar_hooks_json=excluded.uk_calendar_hooks_json, personas_json=excluded.personas_json, numeric_claims_json=excluded.numeric_claims_json, fandom_json=excluded.fandom_json, novelty_json=excluded.novelty_json, ownership_json=excluded.ownership_json, visual_json=excluded.visual_json, raw_hash=excluded.raw_hash`,
       )
       .bind(
         s.id, s.sourceId, s.feedId, s.title, s.excerpt ?? null, s.url, s.canonicalUrl, s.guid ?? null, s.author ?? null, s.publishedAt ?? null, s.fetchedAt, s.updatedAt ?? null,
@@ -285,7 +286,7 @@ export class D1Store implements Store {
         s.ukCalendarHooks ? JSON.stringify(s.ukCalendarHooks) : null, s.personas ? JSON.stringify(s.personas) : null,
         s.numericClaims ? JSON.stringify(s.numericClaims) : null,
         s.fandom ? JSON.stringify(s.fandom) : null, s.novelty ? JSON.stringify(s.novelty) : null,
-        s.ownership ? JSON.stringify(s.ownership) : null, s.rawHash ?? null,
+        s.ownership ? JSON.stringify(s.ownership) : null, s.visual ? JSON.stringify(s.visual) : null, s.rawHash ?? null,
       )
       .run();
   }

@@ -419,6 +419,54 @@ export const SyndicationGraphSchema = z.object({
 });
 export type SyndicationGraph = z.infer<typeof SyndicationGraphSchema>;
 
+/** Visual-potential + format-fit/structure mapping scores on every headline (PRJ-5762/5763/5765/5766/5767/5769). */
+export const VisualPotentialSchema = z.object({
+  version: z.string(),
+  score: z.number().min(0).max(100),
+  band: z.enum(["low", "medium", "high"]),
+  dimensions: z.object({
+    sceneClarity: z.number().min(0).max(100),
+    characterClarity: z.number().min(0).max(100),
+    propClarity: z.number().min(0).max(100),
+    imageability: z.number().min(0).max(100),
+    originalAssetReadiness: z.number().min(0).max(100),
+  }),
+  structures: z.array(z.object({ structure: z.enum(["list", "quote", "versus", "timeline", "explainer"]), mappedFormat: z.string(), matchedTerms: z.array(z.string()) })),
+  mappedFormats: z.array(
+    z.object({
+      structure: z.enum(["list", "quote", "versus", "timeline", "explainer"]),
+      formatId: z.string(),
+      assetPolicy: z.string(),
+      viableOriginalAsset: z.boolean(),
+    }),
+  ),
+  topFormat: z.string(),
+  topFormatScore: z.number(),
+  viableOriginalAssetFormats: z.array(z.string()),
+  metaphors: z.array(
+    z.object({
+      term: z.string(),
+      kind: z.enum(["metaphor", "visual_gag", "literal_scene"]),
+      field: z.enum(["headline", "excerpt"]),
+      start: z.number().int().min(0),
+      end: z.number().int().min(0),
+    }),
+  ),
+  props: z.array(z.string()),
+  characters: z.array(z.string()),
+  evidence: z.array(
+    z.object({
+      term: z.string(),
+      dimension: z.enum(["scene", "character", "prop", "metaphor", "gag", "literal_scene"]),
+      field: z.enum(["headline", "excerpt"]),
+      start: z.number().int().min(0),
+      end: z.number().int().min(0),
+    }),
+  ),
+  rubric: z.object({ version: z.string(), dimensions: z.array(z.string()), note: z.string() }),
+  provenance: z.object({ version: z.string(), rule: z.string(), computedAt: z.string().datetime() }),
+});
+
 export const StorySchema = z.object({
   id: z.string().regex(/^st_[a-z0-9]+$/),
   sourceId: z.string().min(1),
@@ -591,6 +639,8 @@ export const StorySchema = z.object({
   novelty: NoveltySchema.optional(),
   /** Publisher owner resolved from the dated ownership graph with provenance (PRJ-5707). */
   ownership: OwnershipSchema.optional(),
+  /** Visual potential + structure/format-fit scores on every headline (PRJ-5762..5769). */
+  visual: VisualPotentialSchema.optional(),
   /** Content-addressed SHA-256 of the raw feed payload this article was parsed from (PRJ-6089). */
   rawHash: z.string().regex(/^[a-f0-9]{64}$/).nullable().optional(),
 });
@@ -1166,6 +1216,8 @@ export const MemeBriefSchema = z.object({
   headlineRemix: HeadlineRemixSchema.optional(),
   /** Sectioned long-description draft (hook/lore/receipts/hashtags) for @unsolicited.lore.drops (PRJ-5890). */
   longDescription: LongDescriptionSchema.optional(),
+  /** Visual-potential/format-fit rubric result for this headline (PRJ-5762..5769). */
+  visual: VisualPotentialSchema.optional(),
   risk: z.object({
     level: z.enum(["low", "medium", "high", "blocked"]),
     flags: z.array(z.string()),

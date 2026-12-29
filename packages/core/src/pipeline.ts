@@ -26,6 +26,7 @@ import { computePersonas } from "./personas";
 import { extractNumericClaims } from "./numericClaims";
 import { buildIndependentCorroboration } from "./corroboration";
 import { computeFandomRelevance } from "./fandomRelevance";
+import { computeVisualPotential } from "@biaslens/shared";
 import { scoreCorpusNovelty } from "./novelty";
 import { classifyAngleNovelty } from "./angleNovelty";
 
@@ -106,6 +107,8 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
   const ageHours = publishedAt ? Math.max(0, (now.getTime() - Date.parse(publishedAt)) / 3600_000) : 24;
   const freshnessEst = ageHours <= 6 ? 90 : ageHours <= 24 ? 70 : ageHours <= 72 ? 45 : 25;
   const fandom = computeFandomRelevance({ title, excerpt, freshness: freshnessEst });
+  // Visual potential + structure/format-fit scores on every headline (PRJ-5762..5769).
+  const visual = computeVisualPotential({ title, excerpt, topics, now });
   // Satire/parody classification (PRJ-5674) and syndication/wire-copy attribution (PRJ-5619).
   const satire = detectSatire({
     title,
@@ -184,6 +187,7 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
     personas,
     numericClaims,
     fandom,
+    visual,
     ownership,
     rawHash: item.rawHash ?? null,
     topics,
