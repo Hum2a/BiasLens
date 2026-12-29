@@ -3,6 +3,15 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-29 — misinformation risk in meme picks (`misinfo-risk-v1`)
+
+**Why.** A story could be offered for a meme even when a registered fact-checker had rated its claim false.
+
+- `pick_for_meme` skips stories with `high` misinformation risk unless `allowRisky` is set. `elevated` ones carry a warning.
+- Ranking weights and order are unchanged. The score reads no bias, lean or framing input.
+
+**Evidence.** On 2,167 live stories the score's correlation with bias was 0.15, and none were `high`, so no pick would have changed that day. Details and limits: `docs/ops/MISINFORMATION_RISK.md`.
+
 ## 2026-12-29 — quoted words no longer count towards bias (`claims-v1`)
 
 **Why.** A politician's loaded words inside a quote, or after "minister says", were scored as the outlet's own framing.

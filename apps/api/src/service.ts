@@ -2,6 +2,7 @@ import { evaluateGate } from "./usage-gate";
 import {
   CLAIMS_VERSION,
   CLAIM_MIN_CONFIDENCE,
+  type ClaimReviewRecord,
   AdminIssueKeySchema,
   CaptionValidateRequestSchema,
   CaptionSyncRequestSchema,
@@ -343,6 +344,10 @@ import {
   KEYPHRASE_VERSION,
   buildEvidencePack,
   extractClaims,
+  usableClaims,
+  matchStoryFactChecks,
+  buildIndependentCorroboration,
+  computeMisinformationRisk,
   buildClusterBullets,
   computeBulletsMaterialHash,
   BULLETS_VERSION,
@@ -1400,6 +1405,7 @@ export class BiasLensService {
         meta: { endpoint: "pick", reason: cooldownOv.reason, requestId: requestId ?? null },
       });
     }
+    let claimReviews: ClaimReviewRecord[] | undefined;
     const attemptPick = async (presetName: string): Promise<{ response: Record<string, unknown> | null; riskySkipped: number }> => {
       const preset = presetName as keyof typeof PRESETS;
       const { ranked } = await this.rankInternal({ preset, filters: req.filters, limit: 100 }, { allowRisky: req.allowRisky, defaultPreset: "meme-hunt" });
@@ -1439,6 +1445,18 @@ export class BiasLensService {
               continue;
             }
           }
+          // A failed check must not block picking; the story is then offered without a warning.
+          let misinformation: Awaited<ReturnType<typeof this.assessMisinformation>>["risk"] | null = null;
+          try {
+            claimReviews ??= await this.store.listClaimReviews({ limit: 5000 });
+            misinformation = (await this.assessMisinformation(resolved.story, resolved.cluster, resolved.members, claimReviews)).risk;
+          } catch (err) {
+            console.error("misinformation risk failed", err instanceof Error ? err.message : err);
+          }
+          if (!req.allowRisky && misinformation?.band === "high") {
+            riskySkipped++;
+            continue;
+          }
           const ovPick = await this.applyStoryOverrides(resolved.story, resolved.cluster);
           const story = ovPick.story;
           const cluster = ovPick.cluster ?? resolved.cluster;
@@ -1469,6 +1487,9 @@ export class BiasLensService {
               riskAdjustment: item.riskAdjustment,
               weights: mode === "full" ? item.weights : Object.fromEntries(Object.entries(item.weights).filter(([, w]) => w > 0)),
             },
+            ...(misinformation && misinformation.band !== "low"
+              ? { misinformationRisk: { score: misinformation.score, band: misinformation.band, reason: misinformation.contributions[0].explanation, tool: "misinformation_risk" } }
+              : {}),
             ...(mode === "full" ? { members: members.map((m) => this.storyView(m, "compact")) } : {}),
             claimHint: {
               tool: "claim_story",
@@ -3176,6 +3197,55 @@ export class BiasLensService {
       provenance: { ...extracted[0].e.provenance, computedAt: this.now().toISOString() },
       note: "Claims are what the text says, not what is true. Act only on usable claims, and name the speaker when there is one.",
     };
+  }
+
+  /** Verification-based misinformation risk with matched fact-checks (PRJ-5662, PRJ-5672). Reads no bias score. */
+  private async assessMisinformation(story: Story, cluster: StoryCluster, members: Story[], reviews?: ClaimReviewRecord[]) {
+    const known = reviews ?? (await this.store.listClaimReviews({ limit: 5000 }));
+    const claims = usableClaims(extractClaims({ title: story.title, excerpt: story.excerpt }));
+    const matches = matchStoryFactChecks(story, claims, known, { now: this.now() });
+    const pub = this.registry.publishers.find((p) => p.id === story.sourceId);
+    const risk = computeMisinformationRisk({
+      story,
+      claims,
+      independentOrigins: buildIndependentCorroboration(members.length ? members : [story], cluster.syndicationGroups ?? [], { sourceNameBySource: this.maps.sourceNameBySource }).independentOriginCount,
+      reliabilityTier: pub ? computeSourceReliability(pub, { now: this.now() }).tier : null,
+      factCheckMatches: matches,
+      factChecksCompared: known.length,
+      corrections: await this.store.listCorrections({ clusterId: cluster.id, limit: 20 }),
+      now: this.now(),
+    });
+    return { risk, matches };
+  }
+
+  async misinformationRisk(id: string) {
+    const { story, cluster, members } = await this.resolve(id);
+    const { risk, matches } = await this.assessMisinformation(story, cluster, members);
+    return {
+      ...risk,
+      storyId: story.id,
+      clusterId: cluster.id,
+      headline: story.title,
+      factChecks: matches.filter((m) => m.band === "match"),
+      needsReview: matches.filter((m) => m.band === "review"),
+      note: risk.factChecksCompared
+        ? "A prompt to check, not a finding that the story is false. Entries in needsReview are possible matches nobody has confirmed."
+        : "A prompt to check, not a finding that the story is false. No fact-checks are loaded, so none could be compared.",
+    };
+  }
+
+  /** Borderline fact-check matches across recent stories, for a person to confirm (admin; PRJ-5662). */
+  async factCheckMatchQueue(raw: Record<string, unknown>, auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const limit = Math.min(200, Math.max(1, Math.floor(Number(raw.limit ?? 50)) || 50));
+    const reviews = await this.store.listClaimReviews({ limit: 5000 });
+    const stories = reviews.length ? await this.store.listStories() : [];
+    const items = stories
+      .filter((s) => s.lifecycle !== "takedown" && s.lifecycle !== "quarantined" && !s.duplicateOf)
+      .flatMap((s) => matchStoryFactChecks(s, usableClaims(extractClaims({ title: s.title, excerpt: s.excerpt })), reviews, { now: this.now() }).map((m) => ({ ...m, storyId: s.id, clusterId: s.clusterId ?? null, headline: s.title })))
+      .filter((m) => m.band === "review")
+      .sort((a, b) => b.similarity - a.similarity || a.storyId.localeCompare(b.storyId));
+    return { generatedAt: this.now().toISOString(), storiesChecked: stories.length, factChecksCompared: reviews.length, total: items.length, items: items.slice(0, limit) };
   }
 
   async evidencePack(id: string, raw: Record<string, unknown> = {}) {

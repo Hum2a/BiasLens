@@ -62,6 +62,14 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           responses: { "200": { description: "Claims, each a verbatim span with modality, speaker and confidence", content: json({ type: "object" }) }, "404": errResp, "410": errResp },
         },
       },
+      "/api/v1/stories/{id}/misinformation-risk": {
+        get: {
+          tags: ["Agents"],
+          summary: "Verification-based misinformation risk (misinformation_risk)",
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          responses: { "200": { description: "Score, contributions, confirmed fact-checks and borderline matches", content: json({ type: "object" }) }, "404": errResp, "410": errResp },
+        },
+      },
       "/api/v1/stories/{id}/brief": {
         get: {
           tags: ["Handoff"],

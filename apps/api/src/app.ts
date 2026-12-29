@@ -311,6 +311,7 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/presets/compare", async (c) => sendCached(c, await service.comparePresets(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/trends", async (c) => sendCached(c, await service.trendingTerms(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/stories/:id/claims", async (c) => sendCached(c, await service.storyClaims(c.req.param("id")), { maxAge: 60, swr: 120 }));
+  app.get("/api/v1/stories/:id/misinformation-risk", async (c) => sendCached(c, await service.misinformationRisk(c.req.param("id")), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/stories/:id/evidence-pack", async (c) =>
     sendCached(c, await service.evidencePack(c.req.param("id"), c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }),
   );
@@ -690,6 +691,11 @@ export function createApp(opts: CreateAppOptions) {
     const auth = await authOf(c);
     const body = (await readJson(c)) as Record<string, unknown>;
     return c.json(await service.moderateMemeArtifact(c.req.param("id"), body, auth, rid(c)));
+  });
+  /** Admin: possible fact-check matches that need a person (PRJ-5662). */
+  app.get("/api/v1/admin/fact-check-matches", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.factCheckMatchQueue(c.req.query() as Record<string, unknown>, auth));
   });
   /** Admin: ingest ClaimReview JSON-LD for a registered fact-check source (PRJ-5661). */
   app.post("/api/v1/admin/claim-reviews/ingest", async (c) => {
