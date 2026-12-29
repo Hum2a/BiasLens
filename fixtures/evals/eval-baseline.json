@@ -1,0 +1,57 @@
+{
+  "version": "eval-baseline-v1",
+  "generatedAt": "2026-12-28T12:30:00.000Z",
+  "productionVersions": {
+    "evalHarness": "eval-harness-v1",
+    "rubric": "scores-v1",
+    "presets": "presets-v1",
+    "verdictTaxonomy": "verdict-taxonomy-v1",
+    "clustering": "evals-v1"
+  },
+  "tasks": [
+    {
+      "taskId": "clustering",
+      "metric": "pairwise_f1",
+      "value": 1,
+      "slices": {
+        "source:bbc-news": 1,
+        "source:gdelt": 1,
+        "source:the-guardian": 1
+      }
+    },
+    {
+      "taskId": "bias_anchors",
+      "metric": "accuracy",
+      "value": 1,
+      "slices": {
+        "lean:left": 1,
+        "lean:centre": 1,
+        "lean:right": 1
+      }
+    },
+    {
+      "taskId": "verification_false_flag",
+      "metric": "false_label_rate",
+      "value": 0,
+      "slices": {
+        "verdict:corrected": 1,
+        "verdict:disputed": 1,
+        "verdict:false": 1,
+        "verdict:missing_context": 1,
+        "verdict:retracted": 1,
+        "verdict:satire": 1,
+        "verdict:supported": 1,
+        "verdict:unverified": 1
+      }
+    },
+    {
+      "taskId": "meme_safety",
+      "metric": "pass_rate",
+      "value": 1,
+      "slices": {
+        "expect_ok:true": 1,
+        "expect_ok:false": 1
+      }
+    }
+  ]
+}
