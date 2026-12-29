@@ -28,6 +28,7 @@ import type {
   OutletAppealAction,
   OutletAppealType,
   OutletAppealStatus,
+  MemeFingerprintRecord,
 } from "@biaslens/shared";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
@@ -1168,6 +1169,29 @@ export class D1Store implements Store {
   async listOutletAppeals() {
     const { results } = await this.db.prepare(`SELECT * FROM outlet_appeals ORDER BY created_at DESC, appeal_id ASC`).all<any>();
     return results.map(rowToOutletAppeal);
+  }
+
+  async saveMemeFingerprint(rec: MemeFingerprintRecord) {
+    await this.db
+      .prepare(`INSERT OR IGNORE INTO meme_fingerprints (fingerprint, cluster_id, story_id, agent, format, angle_key, caption_hash, handoff_id, created_at) VALUES (?,?,?,?,?,?,?,?,?)`)
+      .bind(rec.fingerprint, rec.clusterId, rec.storyId, rec.agent, rec.format, rec.angleKey, rec.captionHash, rec.handoffId, rec.createdAt)
+      .run();
+  }
+
+  async listMemeFingerprints(opts: { agent?: string; since?: string } = {}) {
+    const clauses: string[] = [];
+    const binds: unknown[] = [];
+    if (opts.agent) {
+      clauses.push("agent = ?");
+      binds.push(opts.agent);
+    }
+    if (opts.since) {
+      clauses.push("created_at >= ?");
+      binds.push(opts.since);
+    }
+    const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+    const { results } = await this.db.prepare(`SELECT * FROM meme_fingerprints ${where} ORDER BY created_at ASC, fingerprint ASC LIMIT 5000`).bind(...binds).all<any>();
+    return results.map((r: any) => ({ fingerprint: r.fingerprint, clusterId: r.cluster_id, storyId: r.story_id, agent: r.agent, format: r.format ?? null, angleKey: r.angle_key, captionHash: r.caption_hash, handoffId: r.handoff_id, createdAt: r.created_at })) as MemeFingerprintRecord[];
   }
 
   // ---- Raw payload archive metadata (PRJ-6089) ----

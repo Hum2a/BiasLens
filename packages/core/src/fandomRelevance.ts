@@ -208,6 +208,59 @@ export function computeFandomRelevance(input: {
   };
 }
 
+/**
+ * Audit recency bias for the fandom scorer (PRJ-5803): compares fresh vs stale fandom headlines and checks that
+ * deep-cut mentions still outscore surface mentions in each recency bucket and that stale scores do not collapse
+ * (stale/fresh mean ratio >= minStaleRatio). Uses publishedAt age when freshness is not supplied.
+ */
+export function auditFandomRecencyBias(
+  items: { title: string; excerpt?: string | null; publishedAt?: string | null; freshness?: number }[],
+  opts: { now?: Date; minStaleRatio?: number } = {},
+) {
+  const now = opts.now ?? new Date();
+  const minStaleRatio = opts.minStaleRatio ?? 0.5;
+  const freshnessFor = (it: { publishedAt?: string | null; freshness?: number }): number => {
+    if (typeof it.freshness === "number" && Number.isFinite(it.freshness)) return it.freshness;
+    if (it.publishedAt && Number.isFinite(Date.parse(it.publishedAt))) {
+      const ageHours = Math.max(0, (now.getTime() - Date.parse(it.publishedAt)) / 3600_000);
+      return ageHours <= 6 ? 90 : ageHours <= 24 ? 70 : ageHours <= 72 ? 45 : 25;
+    }
+    return 70;
+  };
+  const buckets: Record<"fresh" | "stale", { scores: number[]; deep: number[]; surface: number[]; spoilerFlags: number }> = {
+    fresh: { scores: [], deep: [], surface: [], spoilerFlags: 0 },
+    stale: { scores: [], deep: [], surface: [], spoilerFlags: 0 },
+  };
+  for (const it of items) {
+    const freshness = freshnessFor(it);
+    const res = computeFandomRelevance({ title: it.title, excerpt: it.excerpt, freshness });
+    if (!res.hasFandom) continue;
+    const bucket = freshness >= 70 ? "fresh" : freshness <= 45 ? "stale" : null;
+    if (!bucket) continue;
+    buckets[bucket].scores.push(res.score);
+    if (res.depth.band === "deep_cut") buckets[bucket].deep.push(res.score);
+    if (res.depth.band === "surface") buckets[bucket].surface.push(res.score);
+    if (res.spoilers.flagged) buckets[bucket].spoilerFlags++;
+  }
+  const mean = (a: number[]) => (a.length ? Math.round((a.reduce((x, y) => x + y, 0) / a.length) * 100) / 100 : 0);
+  const freshMean = mean(buckets.fresh.scores);
+  const staleMean = mean(buckets.stale.scores);
+  const ratio = freshMean > 0 ? Math.round((staleMean / freshMean) * 1000) / 1000 : 1;
+  const deepBeatsSurfaceFresh = !buckets.fresh.deep.length || !buckets.fresh.surface.length || mean(buckets.fresh.deep) > mean(buckets.fresh.surface);
+  const deepBeatsSurfaceStale = !buckets.stale.deep.length || !buckets.stale.surface.length || mean(buckets.stale.deep) > mean(buckets.stale.surface);
+  const withinTolerance = deepBeatsSurfaceFresh && deepBeatsSurfaceStale && (freshMean === 0 || ratio >= minStaleRatio);
+  return {
+    version: FANDOM_VERSION,
+    now: now.toISOString(),
+    counts: { fresh: buckets.fresh.scores.length, stale: buckets.stale.scores.length, freshDeep: buckets.fresh.deep.length, staleDeep: buckets.stale.deep.length },
+    fresh: { meanScore: freshMean, deepMean: mean(buckets.fresh.deep), surfaceMean: mean(buckets.fresh.surface), spoilerFlags: buckets.fresh.spoilerFlags, deepBeatsSurface: deepBeatsSurfaceFresh },
+    stale: { meanScore: staleMean, deepMean: mean(buckets.stale.deep), surfaceMean: mean(buckets.stale.surface), spoilerFlags: buckets.stale.spoilerFlags, deepBeatsSurface: deepBeatsSurfaceStale },
+    recencyRatio: ratio,
+    minStaleRatio,
+    withinTolerance,
+  };
+}
+
 /** Audit franchise favouritism: checks no single fandom dominates fandom-scored coverage beyond tolerance. */
 export function auditFandomFavouritism(
   items: { topFandom: string | null }[],

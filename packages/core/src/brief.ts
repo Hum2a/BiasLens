@@ -4,6 +4,10 @@ import {
   RUBRIC_VERSION,
   validateCaption,
   filterPublishableTemplates,
+  isTemplatePublishable,
+  suggestFormatsForStory,
+  suggestHashtags,
+  resolveFormatId,
   type MemeBrief,
   type PresetName,
   type Story,
@@ -212,6 +216,27 @@ export function buildMemeBrief(opts: BriefOptions): BuiltBrief {
   }
   // Publish gate (PRJ-6163): only templates with a provenance record, active licence and commercial-use permission are suggested.
   const suggestedFormats = filterPublishableTemplates([...formatSet], now).slice(0, 5);
+  // Format catalogue fit scores (PRJ-5881): scored per story and restricted to publishable catalogue templates.
+  const formatFit = suggestFormatsForStory(
+    {
+      title: story.title,
+      excerpt: story.excerpt,
+      topics: story.topics?.length ? story.topics : cluster.topics,
+      biasSpread: cluster.bias.spread,
+      memberCount: cluster.sourceIds.length,
+      riskScore,
+      fandomTop: story.fandom?.topFandom ?? null,
+      fandomDepth: story.fandom?.depth?.band ?? "none",
+    },
+    { limit: 4, filterIds: (id) => isTemplatePublishable(id, now) && Boolean(resolveFormatId(id)) },
+  );
+  // Hashtag & keyword strategy (PRJ-5894): ranked bank tags passing the banned check within the caption cap.
+  const discoverability = suggestHashtags({
+    title: story.title,
+    excerpt: story.excerpt,
+    topics: story.topics?.length ? story.topics : cluster.topics,
+    entities: (story.entities ?? []).map((e) => ({ name: e.name, type: e.type })),
+  });
   const hookTemplates = renderHookTemplates(suggestedFormats, {
     headline: story.title,
     sourceName,
@@ -326,6 +351,8 @@ export function buildMemeBrief(opts: BriefOptions): BuiltBrief {
     angleNovelty: cluster.angleNovelty,
     controversy: story.scores?.controversy,
     suggestedFormats,
+    formatFit,
+    discoverability,
     risk: {
       level: riskLevel,
       flags: riskFlagNames,

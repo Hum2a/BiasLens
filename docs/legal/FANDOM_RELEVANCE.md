@@ -24,3 +24,9 @@
 - **Deep-cut vs surface:** a deep-cut headline scores strictly higher depth/score than an equivalent surface mention (calibration fixture `fixtures/evals/fandom-eval.json`, 10 cases: exact `topFandom`, depth band and spoiler flag checked in tests).
 - **Franchise favouritism audit:** `auditFandomFavouritism(items, { tolerance })` returns per-fandom counts/shares, `topShare` and `withinTolerance` (top fandom share ≤ tolerance, default 0.5); used to check coverage is not dominated by one franchise.
 - **Exposure:** stories carry `fandom` in feed, full dossier and full MemeBrief (`fandom`); compact pick bundles omit it to preserve token budgets.
+
+## Recency bias audit (PRJ-5803)
+
+- `auditFandomRecencyBias(items, { now, minStaleRatio = 0.5 })` splits fandom-scored headlines into fresh (freshness >= 70 or age <= 24h) and stale (freshness <= 45 or age > 72h) buckets, using an explicit `freshness` value when supplied and otherwise deriving it from `publishedAt` age (<=6h: 90, <=24h: 70, <=72h: 45, older: 25).
+- Reports per-bucket counts, mean scores, deep-cut vs surface means, spoiler flag counts, `recencyRatio = staleMean / freshMean`, and `withinTolerance` (deep-cut means must outscore surface means in both buckets, and stale scores must retain >= `minStaleRatio` of fresh scores).
+- Guards against recency bias (stale stories collapsing) and depth preference (deep-cut mentions always outranking surface mentions, regardless of age). The calibration fixture `fixtures/evals/fandom-eval.json` and tests cover the audit across fresh/stale copies of the calibration set plus `auditFandomFavouritism`.

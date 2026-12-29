@@ -36,4 +36,8 @@ export * from "./rankingQuality";
 export * from "./breach";
 export * from "./degradation";
 export * from "./usageHeadroom";
+export * from "./formatCatalogue";
+export * from "./memeDedupe";
+export * from "./cooldowns";
+export * from "./hashtags";
 export * from "./verdictTaxonomy";

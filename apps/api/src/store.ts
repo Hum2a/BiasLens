@@ -22,6 +22,7 @@ import type {
   ReputationReset,
   SourceQuarantineRecord,
   OutletAppealRecord,
+  MemeFingerprintRecord,
 } from "@biaslens/shared";
 
 export interface AuditEventRecord {
@@ -134,6 +135,10 @@ export interface Store {
   getOutletAppeal(appealId: string): Promise<OutletAppealRecord | undefined>;
   listOutletAppeals(): Promise<OutletAppealRecord[]>;
 
+  // Meme fingerprint dedupe + cooldown history (PRJ-5872, PRJ-5873)
+  saveMemeFingerprint(rec: MemeFingerprintRecord): Promise<void>;
+  listMemeFingerprints(opts?: { agent?: string; since?: string }): Promise<MemeFingerprintRecord[]>;
+
   // Publisher corrections / retractions (PRJ-5980)
   saveCorrection(rec: CorrectionRecord): Promise<void>;
   listCorrections(filter?: { sourceId?: string; clusterId?: string; storyId?: string; type?: string; severity?: string; since?: string; limit?: number }): Promise<CorrectionRecord[]>;
@@ -245,6 +250,7 @@ export class MemoryStore implements Store {
   private reputationResets = new Map<string, ReputationReset>();
   private sourceQuarantines = new Map<string, SourceQuarantineRecord>();
   private outletAppeals = new Map<string, OutletAppealRecord>();
+  private memeFingerprints: MemeFingerprintRecord[] = [];
 
   constructor(init?: { stories?: Story[]; clusters?: StoryCluster[]; apiKeys?: ApiKeyRecord[] }) {
     if (init?.stories) for (const s of init.stories) this.stories.set(s.id, { ...s });
@@ -558,6 +564,20 @@ export class MemoryStore implements Store {
 
   async listOutletAppeals(): Promise<OutletAppealRecord[]> {
     return [...this.outletAppeals.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.appealId.localeCompare(b.appealId)).map((r) => JSON.parse(JSON.stringify(r)));
+  }
+
+  async saveMemeFingerprint(rec: MemeFingerprintRecord): Promise<void> {
+    if (this.memeFingerprints.some((f) => f.fingerprint === rec.fingerprint)) return;
+    this.memeFingerprints.push({ ...rec });
+    if (this.memeFingerprints.length > 5000) this.memeFingerprints.splice(0, this.memeFingerprints.length - 5000);
+  }
+
+  async listMemeFingerprints(opts: { agent?: string; since?: string } = {}): Promise<MemeFingerprintRecord[]> {
+    return this.memeFingerprints
+      .filter((f) => !opts.agent || f.agent === opts.agent)
+      .filter((f) => !opts.since || f.createdAt >= opts.since)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.fingerprint.localeCompare(b.fingerprint))
+      .map((f) => ({ ...f }));
   }
 
   async saveCorrection(rec: CorrectionRecord) {

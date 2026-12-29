@@ -42,6 +42,8 @@ export const MCP_TOOLS: McpToolDef[] = [
         excludeStoryIds: { type: "array", items: { type: "string" }, maxItems: 100 },
         mode: { type: "string", enum: ["compact", "full"], default: "compact" },
         agentContext: { type: "string", maxLength: 500 },
+        ignoreCooldown: { type: "boolean", default: false, description: "Override cooldown windows for this pick; requires cooldownReason and is audit-logged (PRJ-5873)." },
+        cooldownReason: { type: "string", maxLength: 300 },
       },
     },
   },

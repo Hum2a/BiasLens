@@ -123,6 +123,24 @@ import {
   DEGRADATION_VERSION,
   assessDegradation,
   resolveDegradationPolicy,
+  FORMAT_CATALOGUE_VERSION,
+  MEME_FORMATS,
+  resolveFormatId,
+  MEME_DEDUPE_VERSION,
+  computeMemeFingerprint,
+  findNearDuplicateMeme,
+  memeDedupeWindowHours,
+  type MemeFingerprintRecord,
+  COOLDOWNS_VERSION,
+  resolveCooldownPolicy,
+  assessCooldowns,
+  cooldownOverrideReason,
+  type CooldownHistoryItem,
+  HASHTAG_STRATEGY_VERSION,
+  HASHTAG_BANK,
+  BANNED_HASHTAGS,
+  HASHTAG_STRATEGY_CAP,
+  suggestHashtags,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -606,6 +624,8 @@ export class BiasLensService {
       novelty: undefined,
       angleNovelty: undefined,
       controversy: undefined,
+      formatFit: undefined,
+      discoverability: undefined,
     };
   }
 
@@ -1076,7 +1096,7 @@ export class BiasLensService {
     };
   }
 
-  async pickForMeme(raw: unknown, auth: AuthContext | null = null) {
+  async pickForMeme(raw: unknown, auth: AuthContext | null = null, requestId?: string | null) {
     const req = this.parse(PickRequestSchema, raw ?? {});
     const mode: Mode = req.mode ?? "compact";
     const requestedPreset = req.preset ?? "meme-hunt";
@@ -1084,6 +1104,25 @@ export class BiasLensService {
     const exclude = new Set(req.excludeStoryIds ?? []);
     const nowIso = this.now().toISOString();
     await this.expire(nowIso);
+    // Cooldown windows (PRJ-5873): pick skips stories whose topics/entities are cooling down for this agent.
+    const cooldownPolicy = resolveCooldownPolicy(this.env);
+    const cooldownOv = cooldownOverrideReason(raw);
+    if (cooldownOv.error) throw new ApiError(400, "VALIDATION_ERROR", cooldownOv.error);
+    const cooldownHistory = auth ? await this.cooldownHistoryFor(auth.agent) : [];
+    let cooldownSkipped = 0;
+    const cooldownSkippedCandidates: unknown[] = [];
+    if (auth && cooldownOv.override) {
+      await this.store.addAuditEvent({
+        ts: nowIso,
+        actor: auth.agent,
+        actorProfile: auth.profile ?? null,
+        action: "cooldown.override",
+        targetType: "agent",
+        targetId: auth.agent,
+        requestId: requestId ?? null,
+        meta: { endpoint: "pick", reason: cooldownOv.reason, requestId: requestId ?? null },
+      });
+    }
     const attemptPick = async (presetName: string): Promise<{ response: Record<string, unknown> | null; riskySkipped: number }> => {
       const preset = presetName as keyof typeof PRESETS;
       const { ranked } = await this.rankInternal({ preset, filters: req.filters, limit: 100 }, { allowRisky: req.allowRisky, defaultPreset: "meme-hunt" });
@@ -1098,6 +1137,24 @@ export class BiasLensService {
           const active = await this.store.getActiveClaimForStory(item.storyId);
           if (active && active.agent !== auth?.agent) continue;
           const resolved = await this.resolve(item.storyId);
+          if (auth && cooldownPolicy.enabled && !cooldownOv.override) {
+            const cd = assessCooldowns(
+              cooldownHistory,
+              {
+                topics: resolved.cluster.topics?.length ? resolved.cluster.topics : resolved.story.topics ?? [],
+                entities: (resolved.story.entities ?? []).map((e) => e.name),
+              },
+              this.now(),
+              cooldownPolicy,
+            );
+            if (cd.active) {
+              cooldownSkipped++;
+              if (cooldownSkippedCandidates.length < 5) {
+                cooldownSkippedCandidates.push({ storyId: item.storyId, clusterId: item.clusterId, matches: cd.matches.map((m) => ({ kind: m.kind, value: m.value, priorAt: m.priorAt, expiresAt: m.expiresAt })) });
+              }
+              continue;
+            }
+          }
           const ovPick = await this.applyStoryOverrides(resolved.story, resolved.cluster);
           const story = ovPick.story;
           const cluster = ovPick.cluster ?? resolved.cluster;
@@ -1135,6 +1192,17 @@ export class BiasLensService {
               note: "Call claim_story (or reserve_story) before drafting; claim expires after 30 minutes by default.",
               activeClaim: active && active.agent === auth?.agent ? { claimId: active.claimId, expiresAt: active.expiresAt } : null,
             },
+            ...(cooldownSkipped > 0 || cooldownOv.override
+              ? {
+                  cooldown: {
+                    version: COOLDOWNS_VERSION,
+                    policy: { enabled: cooldownPolicy.enabled, entityHours: cooldownPolicy.entityHours, topicHours: cooldownPolicy.topicHours, formatHours: cooldownPolicy.formatHours },
+                    skipped: cooldownSkipped,
+                    skippedCandidates: cooldownSkippedCandidates,
+                    override: cooldownOv.override ? { applied: true, reason: cooldownOv.reason, auditLogged: true } : { applied: false },
+                  },
+                }
+              : {}),
             // Meme-use provenance bundle for agents (PRJ-5614): attribution, rights, freshness and cluster lineage in one block.
             attributionBundle: {
               headline: story.title,
@@ -1791,6 +1859,14 @@ export class BiasLensService {
     const a = requireScope(auth, "handoff:write");
     const req = this.parse(HandoffRequestSchema, raw ?? {});
     const key = idemKey ?? null;
+    // Format catalogue gate (PRJ-5881): unknown formats are rejected at handoff; aliases resolve to canonical ids.
+    const canonicalFormat = req.format ? resolveFormatId(req.format) : null;
+    if (req.format && !canonicalFormat) {
+      throw new ApiError(400, "UNKNOWN_FORMAT", `Unknown meme format: ${req.format}`, { hint: `Known formats: ${MEME_FORMATS.map((f) => f.id).join(", ")}` });
+    }
+    const cooldownPolicy = resolveCooldownPolicy(this.env);
+    const cooldownOv = cooldownOverrideReason(raw);
+    if (cooldownOv.error) throw new ApiError(400, "VALIDATION_ERROR", cooldownOv.error);
     return this.idempotent("handoff", key, req, async () => {
       const { story, cluster, members } = await this.resolve(req.storyId);
       if ((cluster.scores?.risk ?? 0) >= 85) throw new ApiError(422, "UNSAFE_STORY", "Story is blocked by risk policy");
@@ -1842,6 +1918,64 @@ export class BiasLensService {
         targetSlot: targetSlotIso,
       });
       const expiresAt = new Date(Math.min(Date.parse(brief.expiresAt), now.getTime() + 6 * 3600_000)).toISOString();
+      // Meme-level dedupe (PRJ-5872): fingerprint cluster + angle tags + format + caption hash against prior submissions.
+      const dedupeWindowHours = memeDedupeWindowHours(this.env);
+      const fingerprintBase = computeMemeFingerprint({
+        clusterId: cluster.id,
+        storyId: story.id,
+        agent: a.agent,
+        format: canonicalFormat ?? brief.suggestedFormats[0] ?? null,
+        angleTags: brief.angles.slice(0, 2).map((x) => x.id),
+        caption: req.caption ?? brief.captionDrafts[0]?.text ?? brief.hookTemplates?.[0]?.text ?? "",
+      });
+      const sinceIso = new Date(now.getTime() - dedupeWindowHours * 3600_000).toISOString();
+      const fingerprintRegistry = await this.store.listMemeFingerprints({ since: sinceIso });
+      const duplicate = findNearDuplicateMeme(fingerprintBase, fingerprintRegistry, { windowHours: dedupeWindowHours, now });
+      if (duplicate) {
+        const priorPost = {
+          handoffId: duplicate.prior.handoffId,
+          fingerprint: duplicate.prior.fingerprint,
+          clusterId: duplicate.prior.clusterId,
+          storyId: duplicate.prior.storyId,
+          agent: duplicate.prior.agent,
+          format: duplicate.prior.format,
+          angleKey: duplicate.prior.angleKey,
+          createdAt: duplicate.prior.createdAt,
+        };
+        throw new ApiError(409, "DUPLICATE_MEME", `Near-duplicate meme submission (${duplicate.reason})`, {
+          hint: "Change the story cluster, angle, format or caption before submitting; the prior post reference is included.",
+          extra: { duplicate: { reason: duplicate.reason, similarity: duplicate.similarity, windowHours: dedupeWindowHours, priorPost }, priorPost },
+        });
+      }
+      // Cooldown window (PRJ-5873): format repetition is blocked at handoff; override requires flag + reason (audited).
+      if (cooldownOv.override) {
+        await this.store.addAuditEvent({
+          ts: nowIso,
+          actor: a.agent,
+          actorProfile: a.profile ?? null,
+          action: "cooldown.override",
+          targetType: "agent",
+          targetId: a.agent,
+          requestId: requestId ?? null,
+          meta: { endpoint: "handoff", reason: cooldownOv.reason, format: canonicalFormat, requestId: requestId ?? null },
+        });
+      } else if (canonicalFormat && cooldownPolicy.enabled && cooldownPolicy.formatHours > 0) {
+        const cd = assessCooldowns(await this.cooldownHistoryFor(a.agent), { topics: [], entities: [], format: canonicalFormat }, now, cooldownPolicy);
+        if (cd.active) {
+          throw new ApiError(409, "COOLDOWN_ACTIVE", `Format ${canonicalFormat} is on cooldown for this agent`, {
+            hint: "Choose a different format, wait until the cooldown expires, or pass ignoreCooldown: true with a cooldownReason (audit-logged).",
+            retryable: true,
+            extra: {
+              cooldown: {
+                version: COOLDOWNS_VERSION,
+                format: canonicalFormat,
+                matches: cd.matches,
+                policy: { enabled: cooldownPolicy.enabled, entityHours: cooldownPolicy.entityHours, topicHours: cooldownPolicy.topicHours, formatHours: cooldownPolicy.formatHours },
+              },
+            },
+          });
+        }
+      }
       const record: HandoffRecord = {
         handoffId,
         briefId: brief.briefId,
@@ -1857,6 +1991,8 @@ export class BiasLensService {
         requestId: requestId ?? null,
       };
       await this.store.addHandoff(record);
+      const fingerprintRecord: MemeFingerprintRecord = { ...fingerprintBase, handoffId, createdAt: nowIso };
+      await this.store.saveMemeFingerprint(fingerprintRecord);
       await this.store.addAuditEvent({
         ts: nowIso,
         actor: a.agent,
@@ -1865,7 +2001,7 @@ export class BiasLensService {
         targetType: "handoff",
         targetId: handoffId,
         requestId: requestId ?? null,
-        meta: { handoffId, storyId: story.id, clusterId: cluster.id, claimId: claim?.claimId ?? null, requestId: requestId ?? null },
+        meta: { handoffId, storyId: story.id, clusterId: cluster.id, claimId: claim?.claimId ?? null, fingerprint: fingerprintRecord.fingerprint, format: canonicalFormat ?? null, requestId: requestId ?? null },
       });
       try {
         await this.webhooks.emitAgentEvent(a.agent, "meme.completed", {
@@ -1887,6 +2023,13 @@ export class BiasLensService {
         clusterId: cluster.id,
         claimId: claim?.claimId ?? null,
         requestId: requestId ?? null,
+        memeFingerprint: {
+          version: MEME_DEDUPE_VERSION,
+          fingerprint: fingerprintRecord.fingerprint,
+          format: fingerprintRecord.format,
+          angleKey: fingerprintRecord.angleKey,
+          captionHash: fingerprintRecord.captionHash,
+        },
         deepLink: handoffPayload.deepLink,
         expiresAt,
         payload: handoffPayload,
@@ -4134,6 +4277,69 @@ export class BiasLensService {
       labelHistory,
       counts: { appeals: appeals.length, corrections: corrections.length, labelChanges: labelHistory.length },
     };
+  }
+
+  // ---------- Meme format catalogue, dedupe registry & cooldown helpers (PRJ-5881, PRJ-5872, PRJ-5873) ----------
+  memeFormats() {
+    return {
+      version: FORMAT_CATALOGUE_VERSION,
+      generatedAt: this.now().toISOString(),
+      formats: MEME_FORMATS,
+      rule: "Every suggested brief format must exist in this catalogue; handoff requests with unknown formats are rejected (400 UNKNOWN_FORMAT). All formats use original layouts/CC0/user-owned assets.",
+    };
+  }
+
+  hashtagStrategy() {
+    return {
+      version: HASHTAG_STRATEGY_VERSION,
+      generatedAt: this.now().toISOString(),
+      cap: HASHTAG_STRATEGY_CAP,
+      captionValidatorMaxHashtags: 10,
+      bank: HASHTAG_BANK,
+      banned: [...BANNED_HASHTAGS].sort(),
+      rule: "Suggested hashtags come from the topic/entity bank (plus org/place entities), pass the banned check and stay within the cap; personal names are never converted into hashtags.",
+    };
+  }
+
+  /** Admin: registered meme fingerprints for dedupe audit/debug (PRJ-5872). */
+  async listMemeFingerprints(raw: Record<string, unknown> = {}, auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    const since = typeof raw.since === "string" && Number.isFinite(Date.parse(raw.since)) ? new Date(raw.since).toISOString() : undefined;
+    const agent = typeof raw.agent === "string" && raw.agent ? raw.agent : undefined;
+    const items = await this.store.listMemeFingerprints({ ...(agent ? { agent } : {}), ...(since ? { since } : {}) });
+    return { version: MEME_DEDUPE_VERSION, generatedAt: this.now().toISOString(), windowHours: memeDedupeWindowHours(this.env), counts: { fingerprints: items.length }, fingerprints: items };
+  }
+
+  private async cooldownHistoryFor(agent: string): Promise<CooldownHistoryItem[]> {
+    const policy = resolveCooldownPolicy(this.env);
+    const now = this.now();
+    const maxHours = Math.max(policy.entityHours, policy.topicHours, policy.formatHours);
+    if (!policy.enabled || maxHours <= 0) return [];
+    const sinceIso = new Date(now.getTime() - maxHours * 3600_000).toISOString();
+    const [claimsAll, fingerprints, stories, clusters] = await Promise.all([
+      this.store.listAllClaims(),
+      this.store.listMemeFingerprints({ agent, since: sinceIso }),
+      this.store.listStories(),
+      this.store.listClusters(),
+    ]);
+    const storyById = new Map(stories.map((s) => [s.id, s]));
+    const clusterById = new Map(clusters.map((c) => [c.id, c]));
+    const sliceFor = (storyId: string | null | undefined, clusterId: string | null | undefined) => {
+      const story = storyId ? storyById.get(storyId) : undefined;
+      const cluster = clusterId ? clusterById.get(clusterId) : story?.clusterId ? clusterById.get(story.clusterId) : undefined;
+      return { topics: [...new Set([...(cluster?.topics ?? []), ...(story?.topics ?? [])])], entities: [...new Set((story?.entities ?? []).map((e) => e.name))] };
+    };
+    const history: CooldownHistoryItem[] = [];
+    for (const c of claimsAll) {
+      if (c.agent !== agent || c.createdAt < sinceIso) continue;
+      const s = sliceFor(c.storyId, c.clusterId);
+      history.push({ kind: "claim", at: c.createdAt, clusterId: c.clusterId, storyId: c.storyId, topics: s.topics, entities: s.entities, format: null });
+    }
+    for (const fp of fingerprints) {
+      const s = sliceFor(fp.storyId, fp.clusterId);
+      history.push({ kind: "handoff", at: fp.createdAt, clusterId: fp.clusterId, storyId: fp.storyId, topics: s.topics, entities: s.entities, format: fp.format });
+    }
+    return history;
   }
 
   // ---------- Free-tier usage metering & headroom dashboard (PRJ-6103) ----------
