@@ -1977,7 +1977,7 @@ export class BiasLensService {
 
   async releaseStory(claimId: string, auth: AuthContext | null, requestId?: string | null) {
     this.assertWritesEnabled();
-    const a = requireAuth(auth);
+    const a = requireScope(auth, "stories:claim");
     const claim = await this.store.getClaim(claimId);
     if (!claim) throw new ApiError(404, "NOT_FOUND", `Claim ${claimId} not found`);
     if (claim.agent !== a.agent && !a.scopes.includes("admin")) throw new ApiError(403, "FORBIDDEN_SCOPE", "Only the claim owner or admin can release this claim");
