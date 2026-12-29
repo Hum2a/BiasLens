@@ -215,6 +215,13 @@ import {
   assessRankedListDiversity,
   VIEWPOINT_DIVERSITY_VERSION,
   assessClusterViewpointDiversity,
+  MEME_OUTCOME_VERSION,
+  MemeOutcomeInputSchema,
+  buildMemeOutcome,
+  publicMemeOutcomeView,
+  buildOutcomeCalibration,
+  HEADLINE_VARIANT_VERSION,
+  groupHeadlineVariants,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -1129,6 +1136,7 @@ export class BiasLensService {
       membersTruncated: members.length > memberViews.length,
       corrections: rawCorrections.map((c) => correctionView(c, this.sourceName(c.sourceId))),
       labels,
+      outcomeCalibration: buildOutcomeCalibration(await this.store.listMemeOutcomes({ storyId: story.id, limit: 1000 }), story.id),
       ...(evidencePack ? { evidencePack } : {}),
     };
   }
@@ -4511,6 +4519,101 @@ export class BiasLensService {
     };
   }
 
+  // ---------- Headline-variant grouping for rewritten headlines (PRJ-5620) ----------
+  /** Public: group rewritten headlines of the same article using URL/article-id/body-hash first, then fuzzy headline+lede. */
+  async headlineVariants(raw: Record<string, unknown> = {}) {
+    const sourceId = typeof raw.sourceId === "string" && raw.sourceId.trim() ? raw.sourceId.trim() : null;
+    const thresholdRaw = raw.threshold !== undefined && raw.threshold !== "" ? Number(raw.threshold) : undefined;
+    if (thresholdRaw !== undefined && (!Number.isFinite(thresholdRaw) || thresholdRaw < 0.1 || thresholdRaw > 1)) throw new ApiError(400, "VALIDATION_ERROR", "threshold must be between 0.1 and 1");
+    const windowRaw = raw.maxWindowHours !== undefined && raw.maxWindowHours !== "" ? Number(raw.maxWindowHours) : undefined;
+    if (windowRaw !== undefined && (!Number.isFinite(windowRaw) || windowRaw < 0 || windowRaw > 1440)) throw new ApiError(400, "VALIDATION_ERROR", "maxWindowHours must be between 0 and 1440");
+    const includeSingletons = raw.includeSingletons === true || raw.includeSingletons === "true" || raw.includeSingletons === "1";
+    const now = this.now();
+    const stories = (await this.store.listStories()).filter((s) => !sourceId || s.sourceId === sourceId);
+    const report = groupHeadlineVariants(
+      stories.map((s) => ({
+        id: s.id,
+        storyId: s.id,
+        sourceId: s.sourceId,
+        title: s.title,
+        excerpt: s.excerpt ?? null,
+        url: s.url,
+        canonicalUrl: s.canonicalUrl,
+        contentHash: s.contentHash,
+        publishedAt: s.publishedAt ?? null,
+        firstSeenAt: s.firstSeenAt ?? s.fetchedAt ?? null,
+        lastSeenAt: s.lastSeenAt ?? s.fetchedAt ?? null,
+        biasScore: s.scores?.bias.score ?? null,
+      })),
+      { threshold: thresholdRaw, maxWindowHours: windowRaw, now },
+    );
+    const groups = includeSingletons ? report.groups : report.groups.filter((g) => g.collapsed);
+    return {
+      ...report,
+      version: HEADLINE_VARIANT_VERSION,
+      generatedAt: now.toISOString(),
+      groups,
+      collapsedGroups: report.collapsedGroups,
+      returnedGroups: groups.length,
+      filters: { sourceId, threshold: report.threshold, maxWindowHours: report.maxWindowHours, includeSingletons },
+      endpoint: "GET /api/v1/headline-variants",
+    };
+  }
+
+  // ---------- Meme outcome feedback loop: drafted/posted/performed/flopped (PRJ-5973) ----------
+  /** Agent (feedback:write/admin): record downstream outcome with posted link + optional metrics; public output is bucket-only. */
+  async recordMemeOutcome(raw: unknown, auth: AuthContext | null, requestId?: string | null) {
+    this.assertWritesEnabled();
+    const a = requireAuth(auth);
+    if (!a.scopes.includes("feedback:write") && !a.scopes.includes("admin")) throw new ApiError(403, "FORBIDDEN_SCOPE", "feedback:write scope required");
+    const req = this.parse(MemeOutcomeInputSchema, raw ?? {});
+    const story = await this.store.getStory(req.storyId);
+    if (!story) throw new ApiError(404, "NOT_FOUND", `Story ${req.storyId} not found`);
+    if (story.lifecycle === "takedown") throw new ApiError(410, "GONE", "Story has been removed (takedown)");
+    if (story.lifecycle === "quarantined") throw new ApiError(404, "NOT_FOUND", "Story is unavailable");
+    const now = this.now();
+    const outcome = buildMemeOutcome(req, { agent: a.agent, now, clusterId: story.clusterId ?? null });
+    if (await this.store.getMemeOutcome(outcome.outcomeId)) {
+      throw new ApiError(409, "OUTCOME_EXISTS", "The same meme outcome was already recorded", { hint: "Use a different note/postedUrl or wait for a new timestamp." });
+    }
+    await this.store.saveMemeOutcome(outcome);
+    await this.store.addAuditEvent({
+      ts: outcome.createdAt,
+      actor: a.agent,
+      actorProfile: a.profile ?? null,
+      action: "meme.outcome_recorded",
+      targetType: "meme_outcome",
+      targetId: outcome.outcomeId,
+      requestId: requestId ?? null,
+      meta: { outcomeId: outcome.outcomeId, storyId: outcome.storyId, clusterId: outcome.clusterId, state: outcome.state, performanceBucket: outcome.performanceBucket, hasMetrics: Boolean(outcome.metrics), hasPostedUrl: Boolean(outcome.postedUrl) },
+    });
+    const outcomes = await this.store.listMemeOutcomes({ storyId: story.id, limit: 1000 });
+    return {
+      version: MEME_OUTCOME_VERSION,
+      outcome: publicMemeOutcomeView(outcome),
+      calibration: buildOutcomeCalibration(outcomes, story.id),
+      recordedBy: a.agent,
+    };
+  }
+
+  /** Public: downstream states, bucket-only performance and calibration note for a story. */
+  async storyMemeOutcomes(storyId: string) {
+    const story = await this.store.getStory(storyId);
+    if (!story) throw new ApiError(404, "NOT_FOUND", `Story ${storyId} not found`);
+    const now = this.now();
+    const outcomes = await this.store.listMemeOutcomes({ storyId, limit: 1000 });
+    return {
+      version: MEME_OUTCOME_VERSION,
+      generatedAt: now.toISOString(),
+      storyId,
+      clusterId: story.clusterId ?? null,
+      outcomes: outcomes.map((o) => publicMemeOutcomeView(o)),
+      calibration: buildOutcomeCalibration(outcomes, storyId),
+      note: "Performance is shown as coarse buckets (flopped/steady/performed); exact vanity metrics are stored privately for bucketing only.",
+      endpoint: "GET /api/v1/stories/:id/outcomes",
+    };
+  }
+
   // ---------- Memeability leaderboard: today's most memeable clusters (PRJ-5969) ----------
   /** Public: ranked memeability board with 1h/24h/week windows, format filter and spectrum-spread bonus indicator. */
   async memeabilityLeaderboard(raw: Record<string, unknown> = {}) {
@@ -4821,6 +4924,27 @@ export class BiasLensService {
       summaryVersion: cluster.summaryVersion ?? SUMMARY_VERSION,
       labels,
       viewpointDiversity: assessClusterViewpointDiversity({ cluster, members: allMembers }),
+      headlineVariants: groupHeadlineVariants(
+        allMembers.map((m) => ({
+          id: m.id,
+          storyId: m.id,
+          sourceId: m.sourceId,
+          title: m.title,
+          excerpt: m.excerpt ?? null,
+          url: m.url,
+          canonicalUrl: m.canonicalUrl,
+          contentHash: m.contentHash,
+          publishedAt: m.publishedAt ?? null,
+          firstSeenAt: m.firstSeenAt ?? m.fetchedAt ?? null,
+          lastSeenAt: m.lastSeenAt ?? m.fetchedAt ?? null,
+          biasScore: m.scores?.bias.score ?? null,
+        })),
+        { now: this.now() },
+      ),
+      outcomeCalibration: buildOutcomeCalibration(
+        (await this.store.listMemeOutcomes({ limit: 1000 })).filter((o) => allMembers.some((m) => m.id === o.storyId)),
+        cluster.id,
+      ),
       rankingFeatures: {
         scores: cluster.scores ?? null,
         bias: { median: cluster.bias.median, min: cluster.bias.min, max: cluster.bias.max, spread: cluster.bias.spread, bySource: cluster.bias.bySource },
@@ -4852,7 +4976,7 @@ export class BiasLensService {
         contractVersion: STORY_BUNDLE_CONTRACT_VERSION,
         bundleId,
         generatedAt: nowIso,
-        rules: ["representative headline + cluster scores from cluster record", "members sorted sourceId/publishedAt desc/id; pagination offset cursor", "labels via explainStoryLabels; claims current store snapshot", "reliability via source-reliability-v1", `viewpoint diversity via ${VIEWPOINT_DIVERSITY_VERSION}`],
+        rules: ["representative headline + cluster scores from cluster record", "members sorted sourceId/publishedAt desc/id; pagination offset cursor", "labels via explainStoryLabels; claims current store snapshot", "reliability via source-reliability-v1", `viewpoint diversity via ${VIEWPOINT_DIVERSITY_VERSION}`, `headline variants via ${HEADLINE_VARIANT_VERSION}`],
         inputs: { clusterId: cluster.id, representativeArticleId: cluster.representativeArticleId, memberIds: allMembers.map((m) => m.id), claimCount: clusterClaims.length, sourceIds: cluster.sourceIds },
       },
       filters: { sourceId: sourceFilter },
