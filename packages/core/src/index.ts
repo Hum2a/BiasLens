@@ -35,3 +35,4 @@ export * from "./fandomRelevance";
 export * from "./novelty";
 export * from "./angleNovelty";
 export * from "./controversy";
+export * from "./biasAudit";
