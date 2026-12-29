@@ -33,6 +33,10 @@
 
 - `POST /api/v1/agents/cost/events` records per-agent/job token usage and cost; the admin dashboard (`GET /api/v1/admin/cost/dashboard?day=…`) reports daily totals, 80% budget alerts, per-job budget/anomaly alerts, cheaper-model fallback rules and the runaway-job kill switch (`AGENT_JOB_MAX_EVENTS`, `POST /api/v1/admin/cost/kill`). Under the default $0 policy any recorded paid spend raises `zero_spend_violation` and forces deterministic fallback. See `docs/ops/AGENT_COST_ANALYTICS.md`.
 
+## Per-source/API cost tracking & free-tier budget alerts (PRJ-5610)
+
+- Admin `GET /api/v1/admin/cost/sources` reports estimated monthly calls per source/API from enabled feed cadence (or an optional `calls` JSON override), free-quota ratio, $0 projected cost and 80%/95% alert thresholds (`budget_warning_80` / `budget_critical_95`). All policies enforce `paidSpendAllowed: false`; env overrides (`SOURCE_MONTHLY_QUOTA_<API>`) only lower quotas for drills. Offline snapshot: `npm run sources:report` → `docs/ops/SOURCE_API_COST_REPORT.md`; policy `docs/ops/SOURCE_API_COST_TRACKING.md`.
+
 ## Usage headroom & unit costs (PRJ-6103)
 
 - Admin `GET /api/v1/admin/usage/headroom` reports free-tier usage/headroom for Workers requests, D1 reads/writes/storage, R2 archive storage, Queues and Vectorize, with 80%/95% alerts, anomaly detection and unit costs per 1k stories/claims/handoffs/MCP calls. See `docs/ops/USAGE_HEADROOM.md`.
