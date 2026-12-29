@@ -24,6 +24,10 @@ import type {
   IncidentApproval,
   ReputationReset,
   SourceQuarantineRecord,
+  OutletAppealRecord,
+  OutletAppealAction,
+  OutletAppealType,
+  OutletAppealStatus,
 } from "@biaslens/shared";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
@@ -1145,6 +1149,27 @@ export class D1Store implements Store {
     return results.map(rowToSourceQuarantine);
   }
 
+  async saveOutletAppeal(rec: OutletAppealRecord) {
+    await this.db
+      .prepare(
+        `INSERT INTO outlet_appeals (appeal_id, source_id, contact_email, type, cluster_id, story_id, statement, evidence_urls_json, status, action, resolution, reviewer, created_at, updated_at, resolved_at, sla_due_at, sla_hours)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(appeal_id) DO UPDATE SET status=excluded.status, action=excluded.action, resolution=excluded.resolution, reviewer=excluded.reviewer, updated_at=excluded.updated_at, resolved_at=excluded.resolved_at`,
+      )
+      .bind(rec.appealId, rec.sourceId, rec.contactEmail, rec.type, rec.clusterId, rec.storyId, rec.statement, JSON.stringify(rec.evidenceUrls), rec.status, rec.action, rec.resolution, rec.reviewer, rec.createdAt, rec.updatedAt, rec.resolvedAt, rec.slaDueAt, rec.slaHours)
+      .run();
+  }
+
+  async getOutletAppeal(appealId: string) {
+    const r = await this.db.prepare(`SELECT * FROM outlet_appeals WHERE appeal_id = ?`).bind(appealId).first<any>();
+    return r ? rowToOutletAppeal(r) : undefined;
+  }
+
+  async listOutletAppeals() {
+    const { results } = await this.db.prepare(`SELECT * FROM outlet_appeals ORDER BY created_at DESC, appeal_id ASC`).all<any>();
+    return results.map(rowToOutletAppeal);
+  }
+
   // ---- Raw payload archive metadata (PRJ-6089) ----
   async saveRawArchive(rec: RawArchiveRecord) {
     await this.db
@@ -1335,7 +1360,29 @@ function rowToIncident(r: any): IncidentRecord {
   };
 }
 
-function rowToSourceQuarantine(r: any): SourceQuarantineRecord {
+function rowToOutletAppeal(r: any): OutletAppealRecord {
+  return {
+    appealId: r.appeal_id,
+    sourceId: r.source_id,
+    contactEmail: r.contact_email,
+    type: r.type as OutletAppealType,
+    clusterId: r.cluster_id ?? null,
+    storyId: r.story_id ?? null,
+    statement: r.statement,
+    evidenceUrls: JSON.parse(r.evidence_urls_json ?? "[]"),
+    status: r.status as OutletAppealStatus,
+    action: (r.action ?? null) as OutletAppealAction | null,
+    resolution: r.resolution ?? null,
+    reviewer: r.reviewer ?? null,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+    resolvedAt: r.resolved_at ?? null,
+    slaDueAt: r.sla_due_at,
+    slaHours: Number(r.sla_hours ?? 120),
+  };
+}
+
+function rowToSourceQuarantine(r: Record<string, any>): SourceQuarantineRecord {
   return {
     sourceId: r.source_id,
     reason: r.reason,

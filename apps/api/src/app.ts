@@ -181,6 +181,21 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/sources", async (c) => sendCached(c, await service.listSources(), { maxAge: 300, swr: 600 }));
   /** Meme template & image licensing provenance register with publishability audit (PRJ-6163). */
   app.get("/api/v1/meme-templates", async (c) => sendCached(c, service.memeTemplates(), { maxAge: 300, swr: 600 }));
+  /** Coverage diversity metrics dashboard with drift + feed-loss alerts (PRJ-6193). */
+  app.get("/api/v1/diversity", async (c) => sendCached(c, await service.coverageDiversity({ simulateFeedLoss: c.req.query("simulateFeedLoss") }), { maxAge: 30, swr: 60 }));
+  /** Multi-source outlet bias ratings with range/disagreement display (PRJ-6189). */
+  app.get("/api/v1/outlet-ratings", async (c) => sendCached(c, service.outletRatings(), { maxAge: 300, swr: 600 }));
+  app.get("/api/v1/outlet-ratings/:sourceId", async (c) => sendCached(c, service.outletRating(c.req.param("sourceId")), { maxAge: 300, swr: 600 }));
+  /** Public periodic moderation transparency report (volumes, overturns, slices) (PRJ-6187). */
+  app.get("/api/v1/moderation/report", async (c) => sendCached(c, await service.publicModerationReport(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
+  /** Outlet correction & bias-label appeal process (PRJ-6192). */
+  app.get("/api/v1/outlet-appeals/sla", async (c) => sendCached(c, service.outletAppealSla(), { maxAge: 300, swr: 600 }));
+  app.post("/api/v1/outlet-appeals", async (c) => {
+    rateLimit(c, null, "appeals", 30);
+    return c.json(await service.submitOutletAppeal(await readJson(c), rid(c)), 201);
+  });
+  app.get("/api/v1/outlet-appeals/history/:sourceId", async (c) => sendCached(c, await service.outletHistory(c.req.param("sourceId")), { maxAge: 60, swr: 120 }));
+  app.get("/api/v1/outlet-appeals/:id", async (c) => sendCached(c, await service.getOutletAppeal(c.req.param("id")), { maxAge: 30, swr: 60 }));
   app.get("/api/v1/presets", async (c) => sendCached(c, await service.presets(), { maxAge: 300, swr: 600 }));
   app.get("/api/v1/presets/compare", async (c) => sendCached(c, await service.comparePresets(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/trends", async (c) => sendCached(c, await service.trendingTerms(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
@@ -582,7 +597,38 @@ export function createApp(opts: CreateAppOptions) {
   app.post("/api/v1/admin/review/:clusterId", async (c) => {
     const auth = await authOf(c);
     const body = await readJson(c);
-    return c.json(await service.reviewCluster(c.req.param("clusterId"), body, auth));
+    return c.json(await service.reviewCluster(c.req.param("clusterId"), body, auth, rid(c)));
+  });
+  app.post("/api/v1/admin/diversity/review", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(await service.logDiversityReview(body as Record<string, unknown>, auth, rid(c)));
+  });
+  app.get("/api/v1/admin/moderation/report", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.moderationReportAdmin(c.req.query() as Record<string, unknown>, auth));
+  });
+  app.get("/api/v1/admin/outlet-appeals", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.listOutletAppeals(c.req.query() as Record<string, unknown>, auth));
+  });
+  app.post("/api/v1/admin/outlet-appeals/:id/decide", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(await service.decideOutletAppeal(c.req.param("id"), body, auth, rid(c)));
+  });
+  app.get("/api/v1/admin/experiments/template", async (c) => {
+    const auth = await authOf(c);
+    if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Admin token required");
+    if (!auth.scopes.includes("admin")) throw new ApiError(403, "FORBIDDEN_SCOPE", "admin scope required");
+    return c.json(service.rankingQualitySpec());
+  });
+  app.post("/api/v1/admin/experiments/validate", async (c) => {
+    const auth = await authOf(c);
+    if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Admin token required");
+    if (!auth.scopes.includes("admin")) throw new ApiError(403, "FORBIDDEN_SCOPE", "admin scope required");
+    const body = await readJson(c);
+    return c.json(service.validateExperimentTemplate(body));
   });
 
   app.post("/api/v1/admin/kill", async (c) => {
