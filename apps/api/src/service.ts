@@ -158,6 +158,10 @@ import {
   SOURCE_LIFECYCLE_VERSION,
   assessFeedLifecycle,
   evaluateRetentionPlan,
+  evaluateOperationalAlerts,
+  evaluateFraudAlerts,
+  buildChargebackEvidence,
+  FRAUD_CONTROLS_VERSION,
   type CaptionVersion,
 } from "@biaslens/shared";
 import {
@@ -4850,6 +4854,89 @@ export class BiasLensService {
       meta: { rawArchiveDeleted, storiesDeleted, flaggedForReview: plan.flaggedForReviewStoryIds.length, requestId: requestId ?? null },
     });
     return { version: SOURCE_LIFECYCLE_VERSION, sweptAt: this.now().toISOString(), plan, swept: { rawArchiveDeleted, storiesDeleted, flaggedForReviewStoryIds: plan.flaggedForReviewStoryIds } };
+  }
+
+  /** Admin: live operational alerts for freshness/feed outage, ranking latency and moderation SLA (PRJ-6212). */
+  async operationalAlerts(raw: Record<string, unknown> = {}, auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    const health = await this.sourceHealth();
+    const feeds = health.feeds.map((f) => ({
+      feedId: f.feedId,
+      sourceId: f.sourceId,
+      status: f.status as any,
+      lastSuccessAt: f.lastSuccessAt,
+      consecutiveFailures: f.consecutiveFailures,
+    }));
+    const rankingP95Ms = Number(raw.rankingP95Ms);
+    const moderationOverdueCount = Number(raw.moderationOverdueCount);
+    return evaluateOperationalAlerts(
+      {
+        now: this.now(),
+        feeds,
+        ...(Number.isFinite(rankingP95Ms) && rankingP95Ms > 0 ? { rankingP95Ms } : {}),
+        ...(Number.isFinite(moderationOverdueCount) && moderationOverdueCount > 0 ? { moderationOverdueCount: Math.floor(moderationOverdueCount) } : {}),
+      },
+      this.env,
+    );
+  }
+
+  /** Admin: live free-tier fraud alerts (abuse caps, key burst/spread, usage spikes, chargeback flags) (PRJ-6223). */
+  async fraudAlerts(auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const now = this.now();
+    const [claims, feedback, keys] = await Promise.all([this.store.listAllClaims(), this.store.listFeedback(), this.store.listApiKeys()]);
+    const agents = [...new Set([...claims.map((c) => c.agent), ...feedback.map((f) => f.agent), ...keys.map((k) => k.agent)])].sort();
+    const since24 = now.getTime() - 24 * 3600_000;
+    const result = evaluateFraudAlerts(
+      {
+        now,
+        agents: agents.map((agent) => {
+          const ak = keys.filter((k) => k.agent === agent && !k.revokedAt && (!k.expiresAt || Date.parse(k.expiresAt) > now.getTime()));
+          return {
+            agent,
+            claims: claims.filter((c) => c.agent === agent),
+            feedback: feedback.filter((f) => f.agent === agent),
+            activeKeyCount: ak.length,
+            keysCreatedLast24h: ak.filter((k) => k.createdAt && Number.isFinite(Date.parse(k.createdAt)) && Date.parse(k.createdAt) >= since24).length,
+            usageSpikeRatio: null,
+            chargebackFlag: null,
+          };
+        }),
+      },
+      this.env,
+    );
+    return { ...result, caps: { ...result.caps, dailyQuotaDefaults: { pick: 200, claim: 50, handoff: 50 }, feedbackHourlyLimit: 30 } };
+  }
+
+  /** Admin: build chargeback evidence pack from account usage/key/audit records (PRJ-6223). */
+  async chargebackEvidence(raw: Record<string, unknown>, auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const accountId = typeof raw.accountId === "string" ? raw.accountId.trim() : "";
+    const transactionRef = typeof raw.transactionRef === "string" ? raw.transactionRef.trim() : "";
+    if (!accountId || !transactionRef) throw new ApiError(400, "VALIDATION_ERROR", "accountId and transactionRef are required");
+    const now = this.now();
+    const [claims, feedback, keys, events] = await Promise.all([
+      this.store.listAllClaims(),
+      this.store.listFeedback(),
+      this.store.listApiKeys(),
+      this.store.listAuditEvents(500),
+    ]);
+    const ak = keys.filter((k) => k.agent === accountId || k.prefix === accountId);
+    const ac = claims.filter((c) => c.agent === accountId);
+    const af = feedback.filter((f) => f.agent === accountId);
+    const ae = events.filter((e) => e.actor === accountId);
+    const evidence = buildChargebackEvidence({
+      accountId,
+      transactionRef,
+      now,
+      termsVersion: typeof raw.termsVersion === "string" ? raw.termsVersion : "Terms of Service v1 / free-tier $0",
+      usageSummary: `usage: ${ac.length} claims, ${af.length} feedback events, ${ak.length} API keys`,
+      apiKeyInventory: ak.length ? ak.map((k) => `${k.id}:${k.prefix}:${k.revokedAt ? "revoked" : "active"}:${k.createdAt ?? "unknown"}`).join("; ") : null,
+      auditTrail: ae.length ? `${ae.length} audit events; latest ${ae[0].ts} ${ae[0].action}` : null,
+      deliveryProof: `service records: ${ac.filter((c) => c.status === "converted").length} converted claims, ${af.filter((f) => f.outcome === "posted").length} posted feedback`,
+      communicationLog: typeof raw.communicationLog === "string" && raw.communicationLog.trim() ? raw.communicationLog.trim() : "No prior communication log supplied; attach support emails.",
+    });
+    return { version: FRAUD_CONTROLS_VERSION, evidence };
   }
 
   async clearFeedAutoDisable(feedId: string, auth: AuthContext | null, requestId?: string | null) {

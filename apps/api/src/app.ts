@@ -436,6 +436,20 @@ export function createApp(opts: CreateAppOptions) {
   });
 
   // ---------- Admin / kill switches ----------
+  /** Operational alerts and free-tier fraud controls (PRJ-6212, PRJ-6223). */
+  app.get("/api/v1/admin/alerts", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.operationalAlerts(c.req.query() as Record<string, unknown>, auth));
+  });
+  app.get("/api/v1/admin/fraud/alerts", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.fraudAlerts(auth));
+  });
+  app.post("/api/v1/admin/fraud/chargeback-evidence", async (c) => {
+    const auth = await authOf(c);
+    const body = (await readJson(c)) as Record<string, unknown>;
+    return c.json(await service.chargebackEvidence(body, auth));
+  });
   /** Source retention plan/sweep and auto-disable re-enable (PRJ-5601, PRJ-5606). */
   app.get("/api/v1/admin/retention/plan", async (c) => {
     const auth = await authOf(c);

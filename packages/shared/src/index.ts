@@ -51,3 +51,5 @@ export * from "./feedRepair";
 export * from "./llmFallback";
 export * from "./deadLetter";
 export * from "./sourceLifecycle";
+export * from "./observabilityAlerts";
+export * from "./fraudControls";
