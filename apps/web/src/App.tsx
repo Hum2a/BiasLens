@@ -43,6 +43,7 @@ import {
   type TextSize,
 } from "./lib";
 import { BriefDrawer, ClusterCompare, Methodology, Onboarding, RiverCard, SavedLibrary, SourceHealth } from "./components";
+import { ActivityFeed } from "./activity";
 import { effectsOff } from "./effects";
 import { Insights } from "./insights";
 import { SharedQueuePage } from "./queue";
@@ -73,7 +74,7 @@ function store(key: string, value: string) {
 }
 
 export default function App() {
-  const [view, setView] = useState<"river" | "methodology" | "sources" | "saved" | "insights">("river");
+  const [view, setView] = useState<"river" | "methodology" | "sources" | "saved" | "insights" | "activity">("river");
   const [theme, setTheme] = useState<Theme>(() => {
     const t = readStored(THEME_KEY);
     return t === "light" || t === "dark" ? t : "auto";
@@ -642,6 +643,9 @@ export default function App() {
             <button type="button" className={`nav-btn ${view === "insights" ? "is-active" : ""}`} onClick={() => setView("insights")} aria-current={view === "insights" ? "page" : undefined}>
               Insights
             </button>
+            <button type="button" className={`nav-btn ${view === "activity" ? "is-active" : ""}`} onClick={() => setView("activity")} aria-current={view === "activity" ? "page" : undefined}>
+              Activity
+            </button>
             <button type="button" className={`nav-btn ${view === "methodology" ? "is-active" : ""}`} onClick={() => setView("methodology")} aria-current={view === "methodology" ? "page" : undefined}>
               Methodology
             </button>
@@ -730,6 +734,8 @@ export default function App() {
           <Methodology onBack={() => setView("river")} />
         ) : view === "sources" ? (
           <SourceHealth onBack={() => setView("river")} />
+        ) : view === "activity" ? (
+          <ActivityFeed onBack={() => setView("river")} />
         ) : view === "insights" ? (
           <Insights
             items={feed?.items ?? []}

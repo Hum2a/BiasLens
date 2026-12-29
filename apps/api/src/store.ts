@@ -55,6 +55,17 @@ import type { FeedFetchResult, FeedSyncState } from "@biaslens/ingestion";
 import type { ApiKeyRecord } from "./auth";
 import type { IngestionRunSummary } from "./ingest";
 
+export interface ActivityStoryRow {
+  /** The cluster or story id that was asked for. */
+  ref: string;
+  clusterId: string;
+  storyId: string;
+  headline: string;
+  url: string;
+  sourceId: string;
+  confidence: number;
+}
+
 export interface HandoffRecord {
   handoffId: string;
   briefId: string;
@@ -146,6 +157,10 @@ export interface Store {
   // Internal audit trail (PRJ-5867)
   addAuditEvent(ev: AuditEventRecord): Promise<void>;
   listAuditEvents(limit?: number, filter?: { requestId?: string; action?: string; targetId?: string }): Promise<AuditEventRecord[]>;
+  /** Latest events for the given actions, newest first (PRJ-5999). */
+  listAuditEventsByActions(actions: string[], limit: number): Promise<AuditEventRecord[]>;
+  /** Look up stories by cluster or story id in one go. Hidden and removed stories are left out (PRJ-5999). */
+  findActivityStories(refs: string[]): Promise<ActivityStoryRow[]>;
   /** Delete audit events older than the cutoff (retention policy, PRJ-5856). */
   pruneAuditEvents?(cutoffIso: string): Promise<number>;
 
@@ -644,6 +659,22 @@ export class MemoryStore implements Store {
     if (filter.action) items = items.filter((e) => e.action === filter.action);
     if (filter.targetId) items = items.filter((e) => e.targetId === filter.targetId);
     return items.slice(-Math.min(Math.max(limit, 1), 500)).map((e) => JSON.parse(JSON.stringify(e)));
+  }
+
+  async listAuditEventsByActions(actions: string[], limit: number): Promise<AuditEventRecord[]> {
+    return this.auditEvents.filter((e) => actions.includes(e.action)).slice(-limit).reverse().map((e) => JSON.parse(JSON.stringify(e)));
+  }
+
+  async findActivityStories(refs: string[]): Promise<ActivityStoryRow[]> {
+    const out: ActivityStoryRow[] = [];
+    for (const ref of refs) {
+      const clusterId = this.clusters.has(ref) ? ref : this.stories.get(ref)?.clusterId;
+      const cluster = clusterId ? this.clusters.get(clusterId) : undefined;
+      const story = cluster ? this.stories.get(cluster.representativeArticleId) : undefined;
+      if (!cluster || !story || [cluster.lifecycle, story.lifecycle].some((l) => l === "takedown" || l === "quarantined")) continue;
+      out.push({ ref, clusterId: cluster.id, storyId: story.id, headline: story.title, url: story.url, sourceId: story.sourceId, confidence: cluster.confidence });
+    }
+    return out;
   }
 
   async pruneAuditEvents(cutoffIso: string): Promise<number> {

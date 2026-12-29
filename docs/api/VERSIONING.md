@@ -85,6 +85,7 @@ D1 migrations run automatically from `migrations/*.sql` during `deploy.yml` (`wr
 | `0035_ai_cost_events` | New table `ai_cost_events` | `/api/v1`, MemeBrief 1.0 | Additive per-article/per-cluster AI cost events (`ai-cost-accounting-v1`: task/provider/model/tokens/calls/cache hit/usd/savedUsd/day + provenance) for admin dashboard/reconciliation and bundle cost summary; old Worker ignores table. |
 | `0036_usage_ledger` | New tables `usage_ledger`, `usage_runs`, `usage_alerts` | `/api/v1`, MemeBrief 1.0 | Additive free-tier usage ledger and hard budget gate; old Worker ignores tables. |
 | `0037_source_registry_admin` | New table `source_registry_revisions` | `/api/v1`, MemeBrief 1.0 | Additive registry snapshots from admin edits. The old Worker ignores the table and keeps using the seed. The new Worker uses the seed until the first admin edit, and also if the table is missing. |
-| `0039_runtime_settings` | New table `runtime_settings` | `/api/v1`, MemeBrief 1.0 | Additive store for settings changed at runtime (kill switches); old Worker ignores it. 0037 and 0038 are used by other open changes. |
+| `0038_activity_index` | New index `idx_audit_action` on `audit_events` | `/api/v1`, MemeBrief 1.0 | Additive index for the public activity feed (`activity-v1`); old Worker is unaffected. |
+| `0039_runtime_settings` | New table `runtime_settings` | `/api/v1`, MemeBrief 1.0 | Additive store for settings changed at runtime (kill switches); old Worker ignores it. |
 
 **Pending/upcoming migrations:** record each new migration here in the same PR (CI enforces `docs/api/VERSIONING.md` changes alongside `migrations/*.sql`).

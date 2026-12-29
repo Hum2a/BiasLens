@@ -54,6 +54,19 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           responses: { "200": { description: "Dossier", content: json({ type: "object" }) }, "404": errResp, "410": errResp },
         },
       },
+      "/api/v1/activity": {
+        get: {
+          tags: ["Agents"],
+          summary: "Recent actions by agents, human editors and the pipeline (activity_feed)",
+          parameters: [
+            { name: "kind", in: "query", schema: { type: "string", enum: ["agent", "human", "system"] } },
+            { name: "action", in: "query", schema: { type: "string", enum: ["ingested", "clustered", "meme_flagged", "feedback", "corrected", "edited", "source_changed"] } },
+            { name: "actor", in: "query", schema: { type: "string" } },
+            { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100, default: 50 } },
+          ],
+          responses: { "200": { description: "Actions, newest first, each with an actor, a target link and confidence where known", content: json({ type: "object" }) }, "400": errResp },
+        },
+      },
       "/api/v1/stories/{id}/claims": {
         get: {
           tags: ["Agents"],

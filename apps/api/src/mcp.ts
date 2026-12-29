@@ -151,6 +151,20 @@ export const MCP_TOOLS: McpToolDef[] = [
     },
   },
   {
+    name: "activity_feed",
+    description: "Recent actions by agents, human editors and the BiasLens pipeline: ingested, clustered, meme_flagged, feedback, corrected, edited or source_changed. Each links to the story, source or run it was about. Filters combine (PRJ-5999).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        kind: { type: "string", enum: ["agent", "human", "system"] },
+        action: { type: "string", enum: ["ingested", "clustered", "meme_flagged", "feedback", "corrected", "edited", "source_changed"] },
+        actor: { type: "string", description: "Exact actor name, as listed in actors[]" },
+        limit: { type: "integer", minimum: 1, maximum: 100, default: 50 },
+      },
+    },
+  },
+  {
     name: "trending_terms",
     description: "Windowed trending keyphrases across current clusters vs a baseline window; boilerplate and source names filtered (PRJ-5691).",
     inputSchema: {
@@ -338,6 +352,9 @@ export async function handleMcpRequest(body: unknown, service: BiasLensService, 
         break;
       case "compare_presets":
         result = await service.comparePresets(args);
+        break;
+      case "activity_feed":
+        result = await service.activityFeed(args);
         break;
       case "trending_terms":
         result = await service.trendingTerms(args);

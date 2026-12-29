@@ -23,6 +23,7 @@
 | `rank_stories` | `POST /api/v1/rank` | Ranked list with explanations | `{ preset?, weights?, filters?, limit?, mode?, explain? }` | `{ preset, weights, items[] }` |
 | `meme_brief` | `GET /api/v1/stories/:id/brief` | Structured creative brief | `{ id, preset?, tone?, mode? }` | `MemeBrief v1` (including `labels` + `summaryStatus`) + handoff payload |
 | `compare_presets` | `GET /api/v1/presets/compare` | A/B compare named presets for one story/cluster (`?storyId=&left=&right=` or `?presets=a,b,c`) | `{ storyId, left?, right?, presets? }` | `{ presets[] (rank/composite/weightsPercent/status/risk), delta, recommended, fallback }` |
+| `activity_feed` | `GET /api/v1/activity` | Recent actions by agents, human editors and the pipeline; `kind`, `action` and `actor` filters combine (`activity-v1`) |
 | `trending_terms` | `GET /api/v1/trends` | Windowed trending keyphrases vs baseline (boilerplate/source names filtered) | `{ windowHours?, baselineHours?, limit? }` | `{ version, windowHours, baselineHours, computedAt, terms[] (velocity/trendScore/clusterIds/provenance) }` |
 | `misinformation_risk` | `GET /api/v1/stories/:id/misinformation-risk` | How poorly verified a story is, with reasons and matching fact-checks | `{ id }` | `{ score, band, contributions[], factChecks[], needsReview[] }` |
 | `story_claims` | `GET /api/v1/stories/:id/claims` | Atomic claims with modality and who makes each one | `{ id }` | `{ version, claims[], quarantined[], minConfidence, note }` |

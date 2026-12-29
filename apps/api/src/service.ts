@@ -348,6 +348,14 @@ import {
   FETCH_COST_VERSION,
   D1_COST_VERSION,
   UNIT_ECONOMICS_VERSION,
+  ACTIVITY_ACTIONS,
+  ACTIVITY_KINDS,
+  ACTIVITY_VERSION,
+  PUBLIC_AUDIT_ACTIONS,
+  activityStoryRef,
+  auditToActivity,
+  runToActivity,
+  type ActivityItem,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -470,6 +478,9 @@ export type Mode = "compact" | "full";
 const DEFAULT_TTL_SECONDS = 1800;
 const MAX_TTL_SECONDS = 14400;
 const IDEMPOTENCY_TTL_HOURS = 24;
+
+/** How many recent log entries the activity feed looks through. */
+const ACTIVITY_WINDOW = 300;
 
 export class BiasLensService {
   readonly store: Store;
@@ -3666,6 +3677,41 @@ export class BiasLensService {
     return { ...record, ...patch, cannotLink };
   }
 
+
+  /** Public feed of agent, human and system actions (PRJ-5999). Only listed actions are read, and hidden stories are dropped. */
+  async activityFeed(raw: Record<string, unknown> = {}) {
+    const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+    const kind = str(raw.kind);
+    const action = str(raw.action);
+    const actor = str(raw.actor);
+    if (kind && !(ACTIVITY_KINDS as readonly string[]).includes(kind)) throw new ApiError(400, "VALIDATION_ERROR", `kind must be one of ${ACTIVITY_KINDS.join(", ")}`);
+    if (action && !(ACTIVITY_ACTIONS as readonly string[]).includes(action)) throw new ApiError(400, "VALIDATION_ERROR", `action must be one of ${ACTIVITY_ACTIONS.join(", ")}`);
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(raw.limit ?? 50)) || 50));
+    const wanted = Object.entries(PUBLIC_AUDIT_ACTIONS).filter(([, rule]) => !action || rule.action === action).map(([name]) => name);
+    const [events, runs, quarantines] = await Promise.all([
+      this.store.listAuditEventsByActions(wanted, ACTIVITY_WINDOW),
+      this.store.listIngestionRuns ? this.store.listIngestionRuns() : Promise.resolve([]),
+      this.store.listSourceQuarantines(true),
+    ]);
+    const refs = [...new Set(events.map(activityStoryRef).filter((r): r is string => r !== null))];
+    const paused = new Set(quarantines.map((q) => q.sourceId));
+    const stories = new Map((await this.store.findActivityStories(refs)).filter((s) => !paused.has(s.sourceId)).map((s) => [s.ref, { ...s, sourceName: this.sourceName(s.sourceId) }]));
+    const all: ActivityItem[] = [
+      ...events.map((e) => auditToActivity(e, (ref) => stories.get(ref), (id) => this.maps.sourceNameBySource[id])).filter((i): i is ActivityItem => i !== null),
+      ...runs.slice(0, 20).flatMap(runToActivity),
+    ];
+    const matching = all
+      .filter((i) => (!kind || i.actor.kind === kind) && (!action || i.action === action) && (!actor || i.actor.name === actor))
+      .sort((a, b) => b.at.localeCompare(a.at));
+    return {
+      version: ACTIVITY_VERSION,
+      items: matching.slice(0, limit),
+      count: Math.min(matching.length, limit),
+      filters: { kind, action, actor, limit },
+      actors: [...new Map(all.map((i) => [`${i.actor.kind}:${i.actor.name}`, i.actor])).values()].sort((a, b) => a.name.localeCompare(b.name)),
+      note: "Recent actions only. Actions about hidden or removed stories are left out. Human means the action was made with the admin key.",
+    };
+  }
 
   /** Windowed trending terms across clusters vs baseline (PRJ-5691). */
   async trendingTerms(raw: Record<string, unknown> = {}) {
