@@ -2,6 +2,11 @@ import {
   CAPTION_POLICY,
   CONTRACT_VERSION,
   RUBRIC_VERSION,
+  ABSURDITY_CUES,
+  BRIEF_IMAGES_VERSION,
+  freeImageSearches,
+  isUsableImageRights,
+  type BriefImages,
   validateCaption,
   filterPublishableTemplates,
   isTemplatePublishable,
@@ -17,7 +22,7 @@ import {
   type StoryCluster,
 } from "@biaslens/shared";
 import { idFromHash } from "./hash";
-import { computeCueScores } from "./scoring";
+import { textScores } from "./liveScores";
 import { explainStoryLabels } from "./labels";
 import { computeUkRelevance } from "./ukRelevance";
 import { computeLeanAxes } from "./leanAxes";
@@ -114,6 +119,42 @@ export function renderHookTemplates(formats: string[], ctx: HookTemplateContext)
   return out;
 }
 
+/** Search subject: the odd thing in the headline first, then named places/organisations. People are left out on purpose. */
+const NOT_DRAWABLE = new Set(["stuck", "wrong", "oops", "bizarre", "weird", "weirdest", "strangest", "baffled", "baffling", "trapped", "finale", "banned", "elected", "world record"]);
+
+export function imageSearchQuery(story: Story, cluster: StoryCluster): string {
+  const words = new Set(story.title.toLowerCase().split(/[^\p{L}\p{N}-]+/u));
+  const subjects = ABSURDITY_CUES.filter((c) => c.weight >= 0.35 && words.has(c.term) && !NOT_DRAWABLE.has(c.term)).map((c) => c.term);
+  const names = (story.entities ?? []).filter((e) => e.type === "place" || e.type === "org").map((e) => e.name);
+  const people = (story.entities ?? []).filter((e) => e.type === "person").map((e) => e.name.toLowerCase());
+  const phrases = (cluster.keyphrases ?? []).map((k) => k.term).filter((t) => !people.some((p) => p.includes(t.toLowerCase()) || t.toLowerCase().includes(p)));
+  const picked = [...new Set([...subjects.slice(0, 2), ...names.slice(0, 1)])];
+  if (!picked.length) picked.push(...phrases.slice(0, 1));
+  if (!picked.length) picked.push([...(story.topics ?? []), ...cluster.topics].find((t) => t !== "general") ?? "newspaper");
+  return picked.slice(0, 2).join(" ");
+}
+
+/** Cleared images plus free-to-use search links. Publisher images without recorded rights are never included. */
+export function buildBriefImages(story: Story, cluster: StoryCluster, members: Story[], sourceNameBySource?: Record<string, string>): BriefImages {
+  const usable: BriefImages["usable"] = [];
+  const seen = new Set<string>();
+  for (const s of [story, ...members]) {
+    const image = s.rights.image;
+    // Both the image and the feed must be cleared, so revoking a feed's rights takes effect at once.
+    if (!image || !isUsableImageRights(image.rights) || !isUsableImageRights(s.rights.imageRights) || seen.has(image.url)) continue;
+    seen.add(image.url);
+    const sourceName = sourceNameBySource?.[s.sourceId] ?? s.sourceId;
+    usable.push({ ...image, sourceName, credit: `Image: ${s.rights.attributionText ?? sourceName}` });
+    if (usable.length === 4) break;
+  }
+  return {
+    version: BRIEF_IMAGES_VERSION,
+    usable,
+    searches: freeImageSearches(imageSearchQuery(story, cluster)),
+    note: "Only usable images are cleared. Never reuse the publisher's photo; check the licence on any search result.",
+  };
+}
+
 export interface BuiltBrief {
   brief: MemeBrief;
   handoffPayload: MemeBrief;
@@ -128,7 +169,7 @@ export function buildMemeBrief(opts: BriefOptions): BuiltBrief {
   const url = story.canonicalUrl || story.url;
   const scores = cluster.scores ?? { virality: 0, memeability: 0, freshness: 0, risk: 0, diversity: 0 };
   const repScores = story.scores;
-  const derived = computeCueScores(story.title, story.excerpt);
+  const derived = textScores(story.title, story.excerpt).cues;
   const riskScore = scores.risk;
   const riskLevel: MemeBrief["risk"]["level"] = riskScore >= 85 ? "blocked" : riskScore >= 60 ? "high" : riskScore >= 30 ? "medium" : "low";
 
@@ -384,6 +425,7 @@ export function buildMemeBrief(opts: BriefOptions): BuiltBrief {
       imageRights: story.rights.imageRights,
       allowedAssetSources,
     },
+    images: buildBriefImages(story, cluster, opts.members, opts.sourceNameBySource),
     attributionLine,
     sourceCredit,
     altText: `Text-only meme card: "${story.title}" — via ${sourceName}`,

@@ -11,7 +11,7 @@
 | MCP tools | JSON-RPC `2025-06-18` (also accepts `2025-11-25` initialize) | Tool names stable; additive fields/optional args allowed; renames keep old name as alias ≥1 version (`reserve_story` → `claim_story`). Schema in `tools/list`. |
 | `MemeBrief` contract | `1.0` (`contractVersion`) | Breaking schema changes require new contract version + migration note; handoff producer/consumer pin version. |
 | Scoring rubrics | `scores-v1`, `lean-v1` | Changes bump version + `docs/legal/RANKING_CHANGELOG.md` + eval gate. |
-| Presets | `presets-v1` | Weight changes bump `PRESET_VERSION` + changelog. |
+| Presets | `presets-v2` | Weight changes bump `PRESET_VERSION` + changelog. |
 | CLI | `biaslens-cli 1.0.0` (`--version`) | SemVer; breaking flags/commands = major, new commands/options = minor, fixes = patch. |
 | TypeScript SDK | `SDK_VERSION = 1.0.0`, `SDK_API_VERSION = v1` | SemVer; tracks REST `/v1`; breaking request/response types = major, additive methods = minor. |
 | D1 schema | `migrations/0001_init` + expand-contract | Additive columns/tables first; deploy compatible Worker; contract later. Never destructive in same deploy. |
@@ -84,6 +84,8 @@ D1 migrations run automatically from `migrations/*.sql` during `deploy.yml` (`wr
 | `0034_cluster_timeline_updates` | New tables `cluster_versions`, `update_events` | `/api/v1`, MemeBrief 1.0 | Additive cluster snapshots for material-change/what-changed diffs and cursor-based updates feed (`timeline-events-v1`, `material-change-v1`, `what-changed-v1`, `updates-feed-v1`, `historical-links-v1`); timeline/updates/related endpoints and MCP tools are additive; old Worker ignores tables. |
 | `0035_ai_cost_events` | New table `ai_cost_events` | `/api/v1`, MemeBrief 1.0 | Additive per-article/per-cluster AI cost events (`ai-cost-accounting-v1`: task/provider/model/tokens/calls/cache hit/usd/savedUsd/day + provenance) for admin dashboard/reconciliation and bundle cost summary; old Worker ignores table. |
 | `0036_usage_ledger` | New tables `usage_ledger`, `usage_runs`, `usage_alerts` | `/api/v1`, MemeBrief 1.0 | Additive free-tier usage ledger and hard budget gate; old Worker ignores tables. |
-| `0038_activity_index` | New index `idx_audit_action` on `audit_events` | `/api/v1`, MemeBrief 1.0 | Additive index for the public activity feed (`activity-v1`); old Worker is unaffected. 0037 is used by the source registry admin change. |
+| `0038_activity_index` | New index `idx_audit_action` on `audit_events` | `/api/v1`, MemeBrief 1.0 | Additive index for the public activity feed (`activity-v1`); old Worker is unaffected. |
+| `0037_source_registry_admin` | New table `source_registry_revisions` | `/api/v1`, MemeBrief 1.0 | Additive registry snapshots from admin edits. The old Worker ignores the table and keeps using the seed. The new Worker uses the seed until the first admin edit, and also if the table is missing. |
+| `0039_runtime_settings` | New table `runtime_settings` | `/api/v1`, MemeBrief 1.0 | Additive store for settings changed at runtime (kill switches); old Worker ignores it. |
 
 **Pending/upcoming migrations:** record each new migration here in the same PR (CI enforces `docs/api/VERSIONING.md` changes alongside `migrations/*.sql`).

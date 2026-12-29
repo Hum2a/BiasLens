@@ -2,12 +2,13 @@
  * Scheduled weekly agent digest runner (PRJ-5905).
  * Builds the digest from real claim/feedback/store data and delivers it through the existing digest/webhook channel.
  */
-import { SOURCE_REGISTRY_SEED, buildWeeklyAgentDigest, mondayUtc, type WeeklyAgentDigest } from "@biaslens/shared";
+import { SOURCE_REGISTRY_SEED, type SourceRegistry, buildWeeklyAgentDigest, mondayUtc, type WeeklyAgentDigest } from "@biaslens/shared";
 import type { Store } from "./store";
 import { WebhookService, type FetchLike, type HostResolver } from "./webhooks";
 
 export interface RunWeeklyDigestOptions {
   store: Store;
+  registry?: SourceRegistry;
   env?: Record<string, string | undefined>;
   now?: () => Date;
   /** Skip the Monday-only schedule guard and send now (also used by admin endpoints/tests). */
@@ -53,7 +54,7 @@ export async function runWeeklyDigest(opts: RunWeeklyDigestOptions): Promise<Run
   }
   const webhooks = new WebhookService({
     store: opts.store,
-    registry: SOURCE_REGISTRY_SEED,
+    registry: opts.registry ?? SOURCE_REGISTRY_SEED,
     env,
     now: () => now,
     fetchImpl: opts.fetchImpl,

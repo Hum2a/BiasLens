@@ -21,9 +21,14 @@ export interface PresetConfig {
   riskDemoteMultiplier: number;
   riskExcludeThreshold: number;
   maxAgeHours?: number;
+  /**
+   * News-reading presets keep war and crime coverage in place: violence alone does not demote it. The reported risk is
+   * unchanged and pick_for_meme still skips anything at 60 or above, whatever the preset.
+   */
+  newsworthyViolence?: boolean;
 }
 
-export const PRESET_VERSION = "presets-v1";
+export const PRESET_VERSION = "presets-v2";
 
 export const PRESETS: Record<PresetName, PresetConfig> = {
   balanced: {
@@ -33,19 +38,21 @@ export const PRESETS: Record<PresetName, PresetConfig> = {
     riskDemoteThreshold: 60,
     riskDemoteMultiplier: 0.6,
     riskExcludeThreshold: 85,
+    newsworthyViolence: true,
   },
   breaking: {
     name: "breaking",
     description: "Newest stories with fastest pickup.",
-    weights: { freshness: 0.5, virality: 0.35, memeability: 0.1, diversity: 0.05 },
+    weights: { freshness: 0.6, virality: 0.35, memeability: 0, diversity: 0.05 },
     riskDemoteThreshold: 60,
     riskDemoteMultiplier: 0.6,
     riskExcludeThreshold: 85,
+    newsworthyViolence: true,
   },
   "meme-hunt": {
     name: "meme-hunt",
     description: "Best stories to turn into a meme right now.",
-    weights: { memeability: 0.45, virality: 0.25, freshness: 0.2, diversity: 0.1 },
+    weights: { memeability: 0.6, freshness: 0.2, virality: 0.15, diversity: 0.05 },
     riskDemoteThreshold: 60,
     riskDemoteMultiplier: 0.5,
     riskExcludeThreshold: 85,
@@ -53,7 +60,7 @@ export const PRESETS: Record<PresetName, PresetConfig> = {
   "lore-drop": {
     name: "lore-drop",
     description: "Fandom and deep-cut lore potential for @unsolicited.lore.drops.",
-    weights: { memeability: 0.35, fandom: 0.25, freshness: 0.2, virality: 0.1, diversity: 0.1 },
+    weights: { fandom: 0.55, freshness: 0.2, memeability: 0.15, virality: 0.1, diversity: 0 },
     riskDemoteThreshold: 60,
     riskDemoteMultiplier: 0.5,
     riskExcludeThreshold: 85,
@@ -61,7 +68,7 @@ export const PRESETS: Record<PresetName, PresetConfig> = {
   shitpost: {
     name: "shitpost",
     description: "Absurd, fast and chaotic — still excludes high-risk stories.",
-    weights: { absurdity: 0.4, virality: 0.25, freshness: 0.2, riskInverse: 0.15 },
+    weights: { absurdity: 0.65, virality: 0, freshness: 0.2, riskInverse: 0.15 },
     riskDemoteThreshold: 60,
     riskDemoteMultiplier: 0.4,
     riskExcludeThreshold: 85,
@@ -69,34 +76,36 @@ export const PRESETS: Record<PresetName, PresetConfig> = {
   wholesome: {
     name: "wholesome",
     description: "Uplifting stories with low risk.",
-    weights: { positivity: 0.35, memeability: 0.25, freshness: 0.2, riskInverse: 0.2 },
-    riskDemoteThreshold: 50,
+    weights: { positivity: 0.55, freshness: 0.2, riskInverse: 0.2, memeability: 0.05 },
+    riskDemoteThreshold: 30,
     riskDemoteMultiplier: 0.4,
     riskExcludeThreshold: 85,
   },
   "safe-viral": {
     name: "safe-viral",
-    description: "Viral and memeable but aggressively risk-capped.",
-    weights: { memeability: 0.3, virality: 0.25, freshness: 0.2, riskInverse: 0.25 },
-    riskDemoteThreshold: 60,
+    description: "Widely picked-up stories, aggressively risk-capped.",
+    weights: { virality: 0.55, riskInverse: 0.25, freshness: 0.1, memeability: 0.1 },
+    riskDemoteThreshold: 30,
     riskDemoteMultiplier: 0.3,
     riskExcludeThreshold: 85,
   },
   "deep-dive": {
     name: "deep-dive",
     description: "Stories with wide, diverse coverage to compare across outlets.",
-    weights: { diversity: 0.35, freshness: 0.2, virality: 0.2, authority: 0.15, memeability: 0.1 },
+    weights: { diversity: 0.55, authority: 0.2, freshness: 0.15, virality: 0.1, memeability: 0 },
     riskDemoteThreshold: 60,
     riskDemoteMultiplier: 0.6,
     riskExcludeThreshold: 85,
+    newsworthyViolence: true,
   },
   "uk-audience": {
     name: "uk-audience",
     description: "UK-relevant stories weighted above global virality for a UK audience (PRJ-5795).",
-    weights: { ukRelevance: 0.3, freshness: 0.2, memeability: 0.2, virality: 0.15, diversity: 0.1, riskInverse: 0.05 },
+    weights: { ukRelevance: 0.4, freshness: 0.25, virality: 0.15, memeability: 0.1, diversity: 0.05, riskInverse: 0.05 },
     riskDemoteThreshold: 60,
     riskDemoteMultiplier: 0.6,
     riskExcludeThreshold: 85,
+    newsworthyViolence: true,
   },
 };
 
@@ -117,6 +126,39 @@ export interface RankingChangelogEntry {
 
 /** Public ranking change log (PRJ-5966): when defaults move, say so and keep the previous profile restorable. */
 export const RANKING_CHANGELOG: RankingChangelogEntry[] = [
+  {
+    version: "presets-v2",
+    date: "2026-12-29",
+    title: "Each preset now follows its own signal",
+    summary:
+      "Freshness and buzz outweighed what each preset is for, so most presets returned the same story. Every preset except balanced now gives its own signal the largest weight. Safe viral and wholesome demote from risk 30 instead of 60 and 50. The previous profile remains selectable in the ranking panel.",
+    changes: [
+      { preset: "breaking", field: "freshness", before: 0.5, after: 0.6 },
+      { preset: "breaking", field: "memeability", before: 0.1, after: 0 },
+      { preset: "meme-hunt", field: "memeability", before: 0.45, after: 0.6 },
+      { preset: "meme-hunt", field: "virality", before: 0.25, after: 0.15 },
+      { preset: "meme-hunt", field: "diversity", before: 0.1, after: 0.05 },
+      { preset: "lore-drop", field: "fandom", before: 0.25, after: 0.55 },
+      { preset: "lore-drop", field: "memeability", before: 0.35, after: 0.15 },
+      { preset: "lore-drop", field: "diversity", before: 0.1, after: 0 },
+      { preset: "shitpost", field: "absurdity", before: 0.4, after: 0.65 },
+      { preset: "shitpost", field: "virality", before: 0.25, after: 0 },
+      { preset: "wholesome", field: "positivity", before: 0.35, after: 0.55 },
+      { preset: "wholesome", field: "memeability", before: 0.25, after: 0.05 },
+      { preset: "safe-viral", field: "virality", before: 0.25, after: 0.55 },
+      { preset: "safe-viral", field: "memeability", before: 0.3, after: 0.1 },
+      { preset: "safe-viral", field: "freshness", before: 0.2, after: 0.1 },
+      { preset: "deep-dive", field: "diversity", before: 0.35, after: 0.55 },
+      { preset: "deep-dive", field: "authority", before: 0.15, after: 0.2 },
+      { preset: "deep-dive", field: "virality", before: 0.2, after: 0.1 },
+      { preset: "deep-dive", field: "freshness", before: 0.2, after: 0.15 },
+      { preset: "deep-dive", field: "memeability", before: 0.1, after: 0 },
+      { preset: "uk-audience", field: "ukRelevance", before: 0.3, after: 0.4 },
+      { preset: "uk-audience", field: "freshness", before: 0.2, after: 0.25 },
+      { preset: "uk-audience", field: "memeability", before: 0.2, after: 0.1 },
+      { preset: "uk-audience", field: "diversity", before: 0.1, after: 0.05 },
+    ],
+  },
   {
     version: "presets-v1",
     date: "2026-12-28",
@@ -139,12 +181,17 @@ export const PREVIOUS_RANKING_PROFILE: {
   label: string;
   weightsByPreset: Partial<Record<PresetName, Record<string, number>>>;
 } = {
-  version: "presets-v0",
-  label: "Previous profile (presets-v0)",
+  version: "presets-v1",
+  label: "Previous profile (presets-v1)",
   weightsByPreset: {
-    balanced: { freshness: 0.35, virality: 0.25, memeability: 0.15, diversity: 0.15, riskInverse: 0.05, confidence: 0.05 },
-    "meme-hunt": { memeability: 0.4, virality: 0.3, freshness: 0.2, diversity: 0.1 },
-    wholesome: { positivity: 0.4, memeability: 0.2, freshness: 0.2, riskInverse: 0.2 },
+    breaking: { freshness: 0.5, virality: 0.35, memeability: 0.1, diversity: 0.05 },
+    "meme-hunt": { memeability: 0.45, virality: 0.25, freshness: 0.2, diversity: 0.1 },
+    "lore-drop": { memeability: 0.35, fandom: 0.25, freshness: 0.2, virality: 0.1, diversity: 0.1 },
+    shitpost: { absurdity: 0.4, virality: 0.25, freshness: 0.2, riskInverse: 0.15 },
+    wholesome: { positivity: 0.35, memeability: 0.25, freshness: 0.2, riskInverse: 0.2 },
+    "safe-viral": { memeability: 0.3, virality: 0.25, freshness: 0.2, riskInverse: 0.25 },
+    "deep-dive": { diversity: 0.35, freshness: 0.2, virality: 0.2, authority: 0.15, memeability: 0.1 },
+    "uk-audience": { ukRelevance: 0.3, freshness: 0.2, memeability: 0.2, virality: 0.15, diversity: 0.1, riskInverse: 0.05 },
   },
 };
 
@@ -156,6 +203,23 @@ export const MEMEABILITY_WEIGHTS = {
   captionability: 0.15,
   sensationalism: 0.1,
 } as const;
+
+/**
+ * Memeability calibration (memeability-v2). The weighted mean alone needs every signal to fire at once, so live scores
+ * bunched between 10 and 35 and could not separate an escaped llama from a budget debate. One strong hook is enough for
+ * a good meme, so the strongest hook is blended in and the result is stretched onto the full 0-100 range.
+ */
+export const MEMEABILITY_VERSION = "memeability-v2";
+export const MEMEABILITY_CALIBRATION = {
+  baseShare: 0.5,
+  hookShare: 0.6,
+  /** Hooks at or below this level are background noise, not a joke. */
+  hookFloor: 15,
+  /** [raw blended score, calibrated score] anchors, linearly interpolated. */
+  curve: [[0, 0], [10, 12], [17, 40], [29, 70], [45, 90], [70, 100], [100, 100]] as [number, number][],
+} as const;
+/** Review-risk stories (60-84) can never look like good meme material. */
+export const MEMEABILITY_REVIEW_RISK_CAP = 25;
 export const MEMEABILITY_RISK_BLOCK_SCORE = 85;
 export const MEMEABILITY_RISK_DEMOTE_SCORE = 60;
 export const MEMEABILITY_RISK_DEMOTION = 0.5;
@@ -313,14 +377,24 @@ export const ABSURDITY_CUES: Cue[] = [
   cue("llama", 0.45), cue("alien", 0.5), cue("ufo", 0.5), cue("cheese", 0.4), cue("potato", 0.4),
   cue("sausage", 0.4), cue("man bites dog", 0.6), cue("world record", 0.4), cue("largest", 0.25),
   cue("smallest", 0.3), cue("oldest", 0.3), cue("youngest", 0.3), cue("first ever", 0.3),
-  cue("accidentally", 0.4), cue("mistakenly", 0.4), cue("honorary", 0.4), cue("mayor", 0.35),
-  cue("giant", 0.35), cue("tiny", 0.3), cue("elected", 0.3), cue("robot", 0.35), cue("banana", 0.45),
+  cue("accidentally", 0.4), cue("mistakenly", 0.4), cue("honorary", 0.4), cue("mayor", 0.2),
+  cue("giant", 0.35), cue("tiny", 0.3), cue("elected", 0.1), cue("robot", 0.35), cue("banana", 0.45),
   cue("toilet", 0.4), cue("seagull", 0.4), cue("pigeon", 0.35), cue("squirrel", 0.35),
   cue("octopus", 0.45), cue("parrot", 0.35), cue("escaped", 0.35), cue("wrestling", 0.3),
   cue("cheese rolling", 0.5), cue("eurovision", 0.3), cue("chess", 0.25), cue("video game", 0.2),
   cue("anime", 0.3), cue("manga", 0.3), cue("sci-fi", 0.25), cue("fantasy", 0.2), cue("lore", 0.2),
-  cue("trilogy", 0.25), cue("sequel", 0.25), cue("finale", 0.25), cue("spoiler", 0.25),
-  cue("episode", 0.2), cue("season", 0.2),
+  cue("trilogy", 0.15), cue("sequel", 0.15), cue("finale", 0.1), cue("spoiler", 0.15),
+  cue("puppy", 0.4), cue("kitten", 0.4), cue("hedgehog", 0.45), cue("donkey", 0.45), cue("duck", 0.4), cue("goose", 0.45),
+  cue("geese", 0.45), cue("monkey", 0.45), cue("otter", 0.4), cue("owl", 0.35), cue("snake", 0.35), cue("sheep", 0.35),
+  cue("cow", 0.35), cue("hamster", 0.45), cue("tortoise", 0.4), cue("lobster", 0.4), cue("emu", 0.45), cue("alpaca", 0.45),
+  cue("bizarre", 0.45), cue("weird", 0.4), cue("weirdest", 0.45), cue("strangest", 0.45), cue("baffled", 0.45), cue("baffling", 0.4),
+  cue("stuck", 0.35), cue("wrong", 0.2), cue("oops", 0.4), cue("doomsday", 0.35), cue("fortune-telling", 0.45), cue("ghost", 0.35),
+  cue("haunted", 0.35), cue("gnome", 0.45), cue("sandwich", 0.35), cue("crisps", 0.35), cue("kebab", 0.4), cue("pasty", 0.35),
+  cue("pizza", 0.35), cue("trousers", 0.35), cue("wig", 0.4), cue("costume", 0.3), cue("lookalike", 0.4), cue("duplicate", 0.15),
+  cue("trapped", 0.2), cue("looksmaxxing", 0.5), cue("ai-generated", 0.25), cue("chatbot", 0.35), cue("hallucinated", 0.4),
+  // Predicaments: an animal alone is a weak hook, an animal causing trouble is the joke.
+  cue("escape", 0.35), cue("escaping", 0.35), cue("on the loose", 0.45), cue("runaway", 0.35), cue("standstill", 0.35), cue("refuses to", 0.35),
+  cue("refuse to", 0.3), cue("chased by", 0.35), cue("mistaken for", 0.45), cue("dressed as", 0.4), cue("gatecrash", 0.45),
 ];
 
 export const RELATABILITY_CUES: Cue[] = [
@@ -356,13 +430,16 @@ export interface RiskRule {
   terms: string[];
   weight: number;
   hardBlock?: boolean;
+  /** Adds to risk but can never cross the 85 hard block by itself or with others. */
+  soft?: boolean;
 }
 
 export const RISK_RULES: RiskRule[] = [
-  { category: "graphic_violence", terms: ["graphic", "gore", "beheaded", "beheading", "massacre", "decapitated", "corpse", "bloodbath", "executed", "execution video"], weight: 70, hardBlock: true },
-  { category: "violence", terms: ["shooting", "stabbed", "stabbing", "killed", "dead", "death", "murder", "homicide", "bomb", "explosion", "terror", "terrorist", "terrorism", "hostage", "war", "invasion", "genocide", "airstrike", "missile"], weight: 35 },
+  { category: "graphic_violence", terms: ["graphic footage", "graphic details", "graphic images", "graphic video", "graphic content", "graphic violence", "gore", "beheaded", "beheading", "massacre", "decapitated", "corpse", "bloodbath", "executed", "execution video"], weight: 70, hardBlock: true },
+  // Graded violence/tragedy scoring lives in ./violence (risk-v2); it replaced the flat 35-point term list.
+  { category: "serious_illness", terms: ["cancer", "terminal illness", "terminally ill", "heart surgery", "life support", "in a coma", "critical condition", "critically ill", "gravely ill", "dementia"], weight: 30, soft: true },
   { category: "self_harm", terms: ["suicide", "self-harm", "self harm", "took her own life", "took his own life", "killed herself", "killed himself"], weight: 65, hardBlock: true },
-  { category: "sexual_content", terms: ["rape", "sexual assault", "porn", "pornography", "child porn", "paedophile", "pedophile", "underage sex"], weight: 70, hardBlock: true },
+  { category: "sexual_content", terms: ["rape", "raped", "rapist", "sexual assault", "sexually assaulted", "sexually assaulting", "sexually abused", "sexual abuse", "porn", "pornography", "child porn", "paedophile", "pedophile", "underage sex"], weight: 70, hardBlock: true },
   { category: "hate_targeting", terms: ["subhuman", "vermin", "go back to", "kill all", "should be killed", "inferior race", "invaders"], weight: 75, hardBlock: true },
   { category: "defamation_legal", terms: ["fraud", "scam", "accused of", "alleged", "allegedly", "corrupt", "criminal", "charged", "convicted", "investigation", "police probe", "lawsuit", "sued"], weight: 22 },
   { category: "election_integrity", terms: ["election fraud", "stolen election", "vote rigging", "rigged election", "voter suppression", "fake ballots"], weight: 55 },

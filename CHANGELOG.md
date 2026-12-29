@@ -6,6 +6,27 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 - Activity feed showing what agents, human editors and the pipeline did, with a link to each story, source or run (web page, `GET /api/v1/activity`, MCP `activity_feed`).
+- Follow, mute and a personal trust label for each outlet, on story cards, comparison rows and the source page. Muted stories collapse to one line and muting can be undone.
+- Source registry admin (PRJ-5487): add, edit and remove publishers and feeds through `/api/v1/admin/source-registry`, with revision history, diffs and audit events (migration `0037_source_registry_admin`). See `docs/ops/SOURCE_REGISTRY_ADMIN.md`.
+- MemeBrief `images`: cleared image URLs (licensed, owned or CC0 feeds only) and CC0/public-domain search links. Publisher images are still never included.
+- Grounded summaries (`grounded-summary-v1`): the full story view returns `groundedSummary`, citing the exact source text for each summary sentence.
+- Misinformation risk (`misinfo-risk-v1`) and fact-check matching (`fact-check-match-v1`): `GET /api/v1/stories/:id/misinformation-risk`, MCP `misinformation_risk` and admin `GET /api/v1/admin/fact-check-matches`.
+- Atomic claim extraction (`claims-v1`): `GET /api/v1/stories/:id/claims` and MCP `story_claims` show what a story claims and who is claiming it.
+- Register of visual effects. CI rejects any that are unlisted, too big or ignore reduced motion, and each can be switched off on the live site.
+
+### Fixed
+- The page header no longer covers half the screen while scrolling on phones.
+- `pick_for_meme` no longer returns 404 when a ranked story's own cluster is missing. It resolves the story through a cluster that lists it, or moves on to the next candidate.
+- A story that moved between clusters is no longer ranked several times; ingestion removes the link it left behind.
+- Freshness now decays between ingestion runs.
+- `GET /api/v1/stories` loads reservations in one query instead of one per story. A page of 100 was taking about 14 seconds.
+- The admin kill switch (`POST /api/v1/admin/kill`) now takes effect on the live site. Before, it reported success but was forgotten after that one request. It also stops scheduled ingestion and still works when the free-tier budget is used up.
+
+### Changed
+- Presets (`presets-v2`), violence risk (`risk-v2`) and memeability (`memeability-v2`) recalibrated. See `docs/legal/RANKING_CHANGELOG.md`.
+- Summaries are checked against their stories before they are shown. Unsupported sentences are withheld, and a summary quoting an outdated headline is replaced with the current one.
+- `pick_for_meme` skips stories with high misinformation risk unless `allowRisky` is set, and warns on elevated ones.
+- Bias scoring ignores framing words inside quotes or attributed to a named speaker.
 
 ## [1.0.0] — 2026-12-28
 

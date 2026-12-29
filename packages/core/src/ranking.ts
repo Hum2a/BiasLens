@@ -7,7 +7,7 @@ import {
   type StoryCluster,
 } from "@biaslens/shared";
 import { clamp, round2 } from "./hash";
-import { computeCueScores } from "./scoring";
+import { nonViolenceRisk, textScores } from "./liveScores";
 import { computeUkRelevance } from "./ukRelevance";
 import { attachRankingUncertainty } from "./uncertainty";
 
@@ -136,7 +136,7 @@ export function factorValues(
   trustTierBySource?: Record<string, number>,
 ): Record<RankFactor, number> {
   const scores = cluster.scores ?? { virality: 0, memeability: 0, freshness: 0, risk: 0, diversity: 0 };
-  const derived = computeCueScores(rep.title, rep.excerpt);
+  const derived = textScores(rep.title, rep.excerpt).cues;
   const tiers = cluster.sourceIds.map((id) => trustTierBySource?.[id] ?? 3);
   const bestTier = Math.min(...tiers);
   const authority = cluster.scores?.authority ?? clamp((6 - bestTier) * 20, 0, 100);
@@ -301,7 +301,11 @@ export function rankClusters(input: RankInput): RankResult {
       excludedCount++;
       continue;
     }
-    const riskAdjusted = risk >= cfg.riskDemoteThreshold && !input.allowRisky;
+    const newsworthy =
+      Boolean(cfg.newsworthyViolence) &&
+      members.some((m) => textScores(m.title, m.excerpt).risk.score >= cfg.riskDemoteThreshold) &&
+      members.every((m) => nonViolenceRisk(m) < cfg.riskDemoteThreshold);
+    const riskAdjusted = risk >= cfg.riskDemoteThreshold && !input.allowRisky && !newsworthy;
     const multiplier = riskAdjusted ? cfg.riskDemoteMultiplier : 1;
 
     const contributions: { factor: string; raw: number; normalised: number; weight: number; contribution: number }[] = [];
@@ -353,19 +357,25 @@ export function rankClusters(input: RankInput): RankResult {
     });
   }
 
+  // Each headline ranks once, under the cluster it scores best in.
+  const clusterById = new Map(input.clusters.map((c) => [c.id, c]));
   items.sort((a, b) => {
     if (b.composite !== a.composite) return b.composite - a.composite;
     if (b.scores.freshness !== a.scores.freshness) return b.scores.freshness - a.scores.freshness;
     if (b.scores.virality !== a.scores.virality) return b.scores.virality - a.scores.virality;
-    const ca = input.clusters.find((c) => c.id === a.clusterId)!;
-    const cb = input.clusters.find((c) => c.id === b.clusterId)!;
+    const ca = clusterById.get(a.clusterId)!;
+    const cb = clusterById.get(b.clusterId)!;
     if (ca.firstSeenAt !== cb.firstSeenAt) return ca.firstSeenAt.localeCompare(cb.firstSeenAt);
     return a.clusterId.localeCompare(b.clusterId);
   });
+  const seenStories = new Set<string>();
+  const unique = items.filter((item) => !seenStories.has(item.storyId) && Boolean(seenStories.add(item.storyId)));
+  items.length = 0;
+  items.push(...unique);
   items.forEach((item, i) => (item.rank = i + 1));
   // Propagate score uncertainty into composite intervals and rank ranges (PRJ-5733).
   attachRankingUncertainty(items, (item) => {
-    const cluster = input.clusters.find((c) => c.id === item.clusterId);
+    const cluster = clusterById.get(item.clusterId);
     const rep = cluster ? getStory(input.storiesById, cluster.representativeArticleId) : undefined;
     const s = rep?.scores;
     if (!s) return 0.6;

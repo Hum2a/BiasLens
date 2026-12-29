@@ -20,6 +20,10 @@ import type { RawArchiveBucket } from "./archive";
 export interface CreateAppOptions {
   store: Store;
   registry?: SourceRegistry;
+  /** True when `registry` is already the active admin revision, so requests skip the revision lookup (PRJ-5487). */
+  registryResolved?: boolean;
+  /** Called after an admin edit so the caller can refresh its cached registry. */
+  onRegistryChange?: (registry: SourceRegistry) => void;
   env?: Record<string, string | undefined>;
   now?: () => Date;
   apiKeys?: ApiKeyRecord[];
@@ -69,6 +73,8 @@ export function createApp(opts: CreateAppOptions) {
   const service = new BiasLensService({
     store: opts.store,
     registry,
+    registryResolved: opts.registryResolved,
+    onRegistryChange: opts.onRegistryChange,
     env,
     now: opts.now,
     deepLinkBase: opts.deepLinkBase,
@@ -113,11 +119,14 @@ export function createApp(opts: CreateAppOptions) {
       const headers: Record<string, string> = { ...cors, ...securityHeaders(), "X-Request-Id": requestId };
       return new Response(null, { status: 204, headers });
     }
+    // Load the active admin registry revision unless the caller already resolved it (PRJ-5487).
+    await service.ensureRegistryLoaded();
     // Hard free-tier gate: refuse writes (public API, admin, MCP writes) when the D1 usage ledger is over budget.
     {
       const method = c.req.method.toUpperCase();
       const pathname = new URL(c.req.url).pathname;
-      if (opts.rawDb && pathname.startsWith("/api/v1/") && !["GET", "HEAD", "OPTIONS"].includes(method)) {
+      // The kill switch must still work when the budget has run out.
+      if (opts.rawDb && pathname !== "/api/v1/admin/kill" && pathname.startsWith("/api/v1/") && !["GET", "HEAD", "OPTIONS"].includes(method)) {
         let isWrite = true;
         if (pathname === "/api/v1/mcp") {
           isWrite = false;
@@ -142,6 +151,7 @@ export function createApp(opts: CreateAppOptions) {
         }
       }
     }
+    if (new URL(c.req.url).pathname.startsWith("/api/")) await service.refreshKillSwitches();
     await next();
     c.header("X-Request-Id", requestId);
     // Never let shared caches store responses to authenticated requests.
@@ -311,6 +321,8 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/presets/compare", async (c) => sendCached(c, await service.comparePresets(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/activity", async (c) => sendCached(c, await service.activityFeed(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/trends", async (c) => sendCached(c, await service.trendingTerms(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
+  app.get("/api/v1/stories/:id/claims", async (c) => sendCached(c, await service.storyClaims(c.req.param("id")), { maxAge: 60, swr: 120 }));
+  app.get("/api/v1/stories/:id/misinformation-risk", async (c) => sendCached(c, await service.misinformationRisk(c.req.param("id")), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/stories/:id/evidence-pack", async (c) =>
     sendCached(c, await service.evidencePack(c.req.param("id"), c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }),
   );
@@ -691,11 +703,53 @@ export function createApp(opts: CreateAppOptions) {
     const body = (await readJson(c)) as Record<string, unknown>;
     return c.json(await service.moderateMemeArtifact(c.req.param("id"), body, auth, rid(c)));
   });
+  /** Admin: possible fact-check matches that need a person (PRJ-5662). */
+  app.get("/api/v1/admin/fact-check-matches", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.factCheckMatchQueue(c.req.query() as Record<string, unknown>, auth));
+  });
   /** Admin: ingest ClaimReview JSON-LD for a registered fact-check source (PRJ-5661). */
   app.post("/api/v1/admin/claim-reviews/ingest", async (c) => {
     const auth = await authOf(c);
     const body = (await readJson(c)) as Record<string, unknown>;
     return c.json(await service.ingestClaimReviews(body, auth, rid(c)), 201);
+  });
+  // ---------- Source registry admin CRUD + audit history (PRJ-5487) ----------
+  app.get("/api/v1/admin/source-registry", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.adminSourceRegistry(auth));
+  });
+  app.get("/api/v1/admin/source-registry/history", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.adminSourceRegistryHistory(c.req.query() as Record<string, unknown>, auth));
+  });
+  app.get("/api/v1/admin/source-registry/history/:revision", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.adminSourceRegistryRevision(c.req.param("revision"), auth));
+  });
+  app.post("/api/v1/admin/source-registry/publishers", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.createRegistryPublisher(await readJson(c), auth, rid(c)), 201);
+  });
+  app.patch("/api/v1/admin/source-registry/publishers/:id", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.updateRegistryPublisher(c.req.param("id"), await readJson(c), auth, rid(c)));
+  });
+  app.delete("/api/v1/admin/source-registry/publishers/:id", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.deleteRegistryPublisher(c.req.param("id"), await readJson(c), auth, rid(c)));
+  });
+  app.post("/api/v1/admin/source-registry/feeds", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.createRegistryFeed(await readJson(c), auth, rid(c)), 201);
+  });
+  app.patch("/api/v1/admin/source-registry/feeds/:id", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.updateRegistryFeed(c.req.param("id"), await readJson(c), auth, rid(c)));
+  });
+  app.delete("/api/v1/admin/source-registry/feeds/:id", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.deleteRegistryFeed(c.req.param("id"), await readJson(c), auth, rid(c)));
   });
   app.post("/api/v1/admin/sources/:feedId/reenable", async (c) => {
     const auth = await authOf(c);
@@ -718,13 +772,13 @@ export function createApp(opts: CreateAppOptions) {
     if (!service.kill.ingestionEnabled) throw new ApiError(503, "KILL_SWITCH", "Ingestion is disabled by kill switch");
     if (!opts.workerEnv?.DB) {
       // In-memory/test mode (no D1 binding): run the plain ingestion pipeline.
-      const summary = await runIngestion({ store: service.store, registry, env, now: () => service.now(), fetcher: opts.ingestionFetcher, resolveHost: opts.resolveHost, forceAll: true, feedIds: [rec.feedId], respectRobots: true, archiveBucket: opts.archiveBucket });
+      const summary = await runIngestion({ store: service.store, registry: await service.registryForIngestion(), env, now: () => service.now(), fetcher: opts.ingestionFetcher, resolveHost: opts.resolveHost, forceAll: true, feedIds: [rec.feedId], respectRobots: true, archiveBucket: opts.archiveBucket });
       return c.json(await service.recordDeadLetterReplay(rec.dlqId, summary, auth, rid(c)));
     }
     const result = await runBudgetedIngestion({
       env: opts.workerEnv,
       trigger: "dlq",
-      registry,
+      registry: await service.registryForIngestion(),
       resolveHost: opts.resolveHost,
       fetcher: opts.ingestionFetcher,
       forceAll: true,
@@ -750,7 +804,7 @@ export function createApp(opts: CreateAppOptions) {
       let dispatched: { matched: number; breaking: number; digestsSent: number } | null = null;
       const summary = await runIngestion({
         store: service.store,
-        registry,
+        registry: await service.registryForIngestion(),
         env,
         now: () => service.now(),
         fetcher: opts.ingestionFetcher,
@@ -771,7 +825,7 @@ export function createApp(opts: CreateAppOptions) {
     const result = await runBudgetedIngestion({
       env: opts.workerEnv,
       trigger: "admin",
-      registry,
+      registry: await service.registryForIngestion(),
       resolveHost: opts.resolveHost,
       fetcher: opts.ingestionFetcher,
       forceAll: body.forceAll !== false,
@@ -987,13 +1041,7 @@ export function createApp(opts: CreateAppOptions) {
 
   app.post("/api/v1/admin/kill", async (c) => {
     const auth = await authOf(c);
-    if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Admin token required");
-    if (!auth.scopes.includes("admin")) throw new ApiError(403, "FORBIDDEN_SCOPE", "admin scope required");
-    const body = (await readJson(c)) as Record<string, unknown>;
-    if (typeof body.ingestion === "boolean") service.kill.ingestionEnabled = body.ingestion;
-    if (typeof body.mcpWrites === "boolean") service.kill.mcpWritesEnabled = body.mcpWrites;
-    if (Array.isArray(body.blockedPresets)) service.kill.blockedPresets = body.blockedPresets.filter((x): x is string => typeof x === "string");
-    return c.json({ ok: true, killSwitches: service.kill });
+    return c.json(await service.updateKillSwitches(await readJson(c), auth));
   });
 
   // ---------- Raw payload archive admin (PRJ-6089) ----------

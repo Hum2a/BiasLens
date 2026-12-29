@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { MEMEABILITY_RISK_BLOCK_SCORE, MEMEABILITY_RISK_DEMOTE_SCORE, MEMEABILITY_RISK_DEMOTION, MEMEABILITY_WEIGHTS, PRESET_VERSION } from "@biaslens/shared";
 import { Icon, IconGallery, type IconName } from "./icons";
+import { SourceControls } from "./sourcePrefs";
 import { AttributionBadge, AttributionLegend } from "./badges";
 import { CollectionsPanel, MemeQueueBoard } from "./queue";
 import {
@@ -161,7 +162,8 @@ export function RiverCard({
   copied,
   onToggleSave,
   onShare,
-  onHideSource,
+  mutedBySource,
+  onShowMuted,
 }: {
   item: FeedItem;
   onCompare: (item: FeedItem) => void;
@@ -172,10 +174,21 @@ export function RiverCard({
   copied?: boolean;
   onToggleSave?: (item: FeedItem) => void;
   onShare?: (item: FeedItem) => void;
-  onHideSource?: (item: FeedItem) => void;
+  /** The outlet is muted, so show one line instead of the card. */
+  mutedBySource?: boolean;
+  onShowMuted?: (item: FeedItem) => void;
 }) {
   const risk = riskTier(item.scores.risk);
   const spread = item.otherHeadlines.length > 0;
+  if (mutedBySource)
+    return (
+      <article className={`card card--muted ${focused ? "card--focused" : ""}`} data-river-card aria-label={`Muted story from ${item.sourceName}`} aria-current={focused ? "true" : undefined}>
+        <span>Story from {item.sourceName}, which you muted.</span>
+        <button type="button" className="btn btn--ghost" onClick={() => onShowMuted?.(item)} aria-label={`Show story from ${item.sourceName} anyway`}>
+          Show anyway
+        </button>
+      </article>
+    );
   return (
     <article className={`card ${focused ? "card--focused" : ""}`} data-river-card aria-labelledby={`headline-${item.storyId}`} aria-current={focused ? "true" : undefined}>
       <div className="card__top">
@@ -289,12 +302,8 @@ export function RiverCard({
             {copied ? "Link copied" : "Share"}
           </button>
         )}
-        {onHideSource && (
-          <button type="button" className="btn btn--ghost" onClick={() => onHideSource(item)} aria-label={`Hide all stories from ${item.sourceName}`}>
-            Hide {item.sourceName}
-          </button>
-        )}
       </div>
+      <SourceControls name={item.sourceName} />
       <WhyOrder item={item} />
     </article>
   );
@@ -347,7 +356,10 @@ export function ClusterCompare({ item, onClose }: { item: FeedItem; onClose: () 
           <tbody>
             {rows.map((h, i) => (
               <tr key={`${h.url}-${i}`}>
-                <th scope="row" data-label="Outlet">{blind ? maskOutletName(i) : h.sourceName}</th>
+                <th scope="row" data-label="Outlet">
+                  {blind ? maskOutletName(i) : h.sourceName}
+                  {!blind && <SourceControls name={h.sourceName} />}
+                </th>
                 <td data-label="Headline">
                   <a href={h.url} target="_blank" rel="noopener noreferrer">
                     {h.headline}
@@ -645,7 +657,7 @@ function batchItemToFeedLike(it: any, id: string): FeedItem | null {
     contributions: [],
     riskAdjustment: { included: true, multiplier: 1 },
     computedAt: st.fetchedAt ?? "",
-    presetVersion: "presets-v1",
+    presetVersion: PRESET_VERSION,
     weights: {},
     memberCount: cl.memberCount ?? sourceCount,
     lifecycle: "active",
@@ -805,7 +817,7 @@ export function SavedLibrary({
   const exportJson = () => {
     const bundle = buildPortableBundle({ savedIds, searchHistory, hiddenSources });
     download("biaslens-saved.json", JSON.stringify(bundle, null, 2), "application/json");
-    setStatus(`Exported ${bundle.savedClusterIds.length} saved item(s), ${bundle.searchHistory.length} search(es), ${bundle.hiddenSources.length} hidden source(s).`);
+    setStatus(`Exported ${bundle.savedClusterIds.length} saved item(s), ${bundle.searchHistory.length} search(es), ${bundle.hiddenSources.length} muted source(s).`);
   };
   const exportMarkdown = () => {
     const lines = ["# BiasLens saved headlines", "", ...(items ?? []).filter((x) => x.ok && x.story).map((x) => `- [${x.story.title}](${x.story.url}) — ${x.story.sourceName ?? x.story.sourceId} (\`${x.story.id}\`)`)];
@@ -829,7 +841,7 @@ export function SavedLibrary({
     if (!preview) return;
     const merged = applyPortableImport(preview, { savedIds, searchHistory, hiddenSources });
     onImportBundle(merged);
-    setStatus(`Imported ${preview.newSavedIds.length} new saved item(s) (${preview.duplicateSavedIds.length} duplicate(s) skipped), ${preview.newSearchHistory.length} new search(es), ${preview.newHiddenSources.length} hidden source(s).`);
+    setStatus(`Imported ${preview.newSavedIds.length} new saved item(s) (${preview.duplicateSavedIds.length} duplicate(s) skipped), ${preview.newSearchHistory.length} new search(es), ${preview.newHiddenSources.length} muted source(s).`);
     setPreview(null);
   };
 
@@ -940,7 +952,7 @@ export function SavedLibrary({
               Searches: <strong>{preview.newSearchHistory.length}</strong> new, <strong>{preview.duplicateSearchHistory.length}</strong> duplicate(s)
             </li>
             <li>
-              Hidden sources: <strong>{preview.newHiddenSources.length}</strong> new, <strong>{preview.duplicateHiddenSources.length}</strong> duplicate(s)
+              Muted sources: <strong>{preview.newHiddenSources.length}</strong> new, <strong>{preview.duplicateHiddenSources.length}</strong> duplicate(s)
             </li>
             {preview.invalidCount > 0 && <li>{preview.invalidCount} invalid/oversized entr{preview.invalidCount === 1 ? "y" : "ies"} ignored</li>}
           </ul>
@@ -1208,6 +1220,7 @@ export function SourceHealth({ onBack }: { onBack: () => void }) {
                   Licence: {f.licenceStatus}
                   {f.paywall ? " · paywall" : ""} · {f.enabled ? `next due ${formatClock(f.nextDueAt)}` : "disabled"}
                 </div>
+                <SourceControls name={f.sourceName} />
               </div>
             ))}
           </div>

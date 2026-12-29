@@ -30,7 +30,17 @@
         "excerptLimit": { "type": "integer", "minimum": 0, "maximum": 280 },
         "imageRights": { "type": "string", "enum": ["none", "unknown", "licensed", "cc0", "owned", "generated"] },
         "attributionText": { "type": "string", "maxLength": 200 },
-        "paywall": { "type": "boolean" }
+        "paywall": { "type": "boolean" },
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["url", "rights"],
+          "properties": {
+            "url": { "type": "string", "format": "uri", "pattern": "^https?://" },
+            "rights": { "type": "string", "enum": ["licensed", "owned", "cc0"] },
+            "altText": { "type": ["string", "null"], "maxLength": 300 }
+          }
+        }
       }
     },
     "contentHash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },

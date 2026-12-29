@@ -61,14 +61,14 @@ describe("ranking presets and policy", () => {
       expect(total).toBeGreaterThan(0.98);
       expect(total).toBeLessThan(1.02);
     }
-    expect(PRESET_VERSION).toBe("presets-v1");
+    expect(PRESET_VERSION).toBe("presets-v2");
   });
 
   it("clamps custom weights and protects safe presets' risk floor", () => {
     const w = effectiveWeights("safe-viral", { memeability: 99, riskInverse: 0, freshness: -5 });
     expect(w.memeability).toBeLessThanOrEqual(1);
     expect(w.freshness).toBe(0);
-    expect(w.riskInverse).toBeGreaterThanOrEqual(0.1 / 1.5); // normalised minimum from 0.1 floor
+    expect(w.riskInverse).toBeGreaterThanOrEqual(0.06); // 0.1 floor over a 1.65 total, rounded to 2 dp
   });
 
   it("excludes high-risk clusters and demotes review-risk clusters", () => {

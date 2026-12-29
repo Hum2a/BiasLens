@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { PRESET_VERSION } from "@biaslens/shared";
 import {
   QUEUE_COLUMNS,
   addToCollection,
@@ -67,7 +68,7 @@ function batchToFeedLike(it: any, id: string): FeedItem | null {
     contributions: [],
     riskAdjustment: { included: true, multiplier: 1 },
     computedAt: st.fetchedAt ?? "",
-    presetVersion: "presets-v1",
+    presetVersion: PRESET_VERSION,
     weights: {},
     memberCount: cl.memberCount ?? sourceCount,
     lifecycle: "active",

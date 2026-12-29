@@ -42,6 +42,9 @@ import type {
   ClusterVersionSnapshot,
   UpdateEvent,
   AiCostEvent,
+  SourceRegistryRevisionRecord,
+  SourceRegistryRevisionSummary,
+  SourceRegistryRevisionFilter,
 } from "@biaslens/shared";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
@@ -283,6 +286,12 @@ export class D1Store implements Store {
 
   private async ensureRegistryRows() {
     if (!this.registry) return;
+    // Saving an admin revision also writes these rows, so seeding would undo its edits (PRJ-5487).
+    try {
+      if (await this.db.prepare(`SELECT revision FROM source_registry_revisions LIMIT 1`).first()) return;
+    } catch (err) {
+      if (!/no such table/i.test(String((err as Error)?.message ?? err))) throw err;
+    }
     const now = new Date().toISOString();
     const stmts: D1Stmt[] = [];
     for (const p of this.registry.publishers) {
@@ -418,6 +427,23 @@ export class D1Store implements Store {
     }
     await this.execBatch(clusterStmts);
     await this.execBatch(linkStmts);
+    // A story belongs to one cluster. Drop the links it left behind when it moved, or its old cluster keeps ranking it.
+    const batchClusterIds = new Set(clusters.map((c) => c.id));
+    const homeByStory = new Map(stories.filter((s) => s.clusterId && batchClusterIds.has(s.clusterId)).map((s) => [s.id, s.clusterId as string]));
+    const linkedIn = new Map(clusters.map((c) => [c.id, new Set(c.articleIds)]));
+    const staleStmts: D1Stmt[] = [];
+    const staleLink = (clusterId: string, articleId: string) => {
+      const home = homeByStory.get(articleId);
+      return Boolean(home) && home !== clusterId && Boolean(linkedIn.get(home!)?.has(articleId));
+    };
+    const allLinks = new Set([...linkRows.map((l) => `${l.cluster_id}\0${l.article_id}`), ...clusters.flatMap((c) => c.articleIds.map((a) => `${c.id}\0${a}`))]);
+    for (const key of allLinks) {
+      const [clusterId, articleId] = key.split("\0");
+      if (staleLink(clusterId, articleId)) {
+        staleStmts.push(this.db.prepare(`DELETE FROM cluster_articles WHERE cluster_id = ? AND article_id = ?`).bind(clusterId, articleId));
+      }
+    }
+    await this.execBatch(staleStmts);
   }
 
   private async resolveStoryIds(stories: Story[], clusters: StoryCluster[]): Promise<{ stories: Story[]; clusters: StoryCluster[]; existingArticleIds: Set<string> }> {
@@ -580,6 +606,14 @@ export class D1Store implements Store {
     if (!r) return undefined;
     const { results } = await this.db.prepare(`SELECT article_id FROM cluster_articles WHERE cluster_id = ? ORDER BY added_at`).bind(id).all<{ article_id: string }>();
     return this.clusterFromRow(r, results.map((x) => x.article_id));
+  }
+
+  async findClusterForStory(storyId: string) {
+    const r = await this.db
+      .prepare(`SELECT ca.cluster_id AS id FROM cluster_articles ca JOIN story_clusters sc ON sc.id = ca.cluster_id WHERE ca.article_id = ? ORDER BY sc.last_seen_at DESC, sc.id LIMIT 1`)
+      .bind(storyId)
+      .first<{ id: string }>();
+    return r ? this.getCluster(r.id) : undefined;
   }
 
   async listClusters() {
@@ -1314,6 +1348,18 @@ export class D1Store implements Store {
       .bind(shareId, lim)
       .all<any>();
     return results.map(rowToSharedQueueEvent);
+  }
+
+  async getRuntimeSetting(key: string): Promise<unknown> {
+    const r = await this.db.prepare(`SELECT value_json FROM runtime_settings WHERE key = ?`).bind(key).first<{ value_json: string }>();
+    return r ? JSON.parse(r.value_json) : undefined;
+  }
+
+  async saveRuntimeSetting(key: string, value: unknown, updatedBy: string, atIso: string): Promise<void> {
+    await this.db
+      .prepare(`INSERT INTO runtime_settings (key, value_json, updated_at, updated_by) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
+      .bind(key, JSON.stringify(value), atIso, updatedBy)
+      .run();
   }
 
   async addAuditEvent(ev: AuditEventRecord) {
@@ -2064,6 +2110,99 @@ export class D1Store implements Store {
       : await this.db.prepare(`SELECT * FROM incident_updates ORDER BY created_at ASC, update_id ASC`).all<any>();
     return results.map(rowToIncidentUpdate);
   }
+
+  async getLatestSourceRegistryRevision(): Promise<SourceRegistryRevisionRecord | undefined> {
+    const r = await this.db.prepare(`SELECT * FROM source_registry_revisions ORDER BY revision DESC LIMIT 1`).first<any>();
+    return r ? rowToSourceRegistryRevision(r) : undefined;
+  }
+
+  async getSourceRegistryRevision(revision: number): Promise<SourceRegistryRevisionRecord | undefined> {
+    const r = await this.db.prepare(`SELECT * FROM source_registry_revisions WHERE revision = ?`).bind(revision).first<any>();
+    return r ? rowToSourceRegistryRevision(r) : undefined;
+  }
+
+  /** Summaries only: a full snapshot is tens of kilobytes, so history never loads them. */
+  async listSourceRegistryRevisions(filter: SourceRegistryRevisionFilter = {}): Promise<SourceRegistryRevisionSummary[]> {
+    const where: string[] = [];
+    const args: unknown[] = [];
+    if (filter.targetType) (where.push("target_type = ?"), args.push(filter.targetType));
+    if (filter.targetId) (where.push("target_id = ?"), args.push(filter.targetId));
+    const lim = Math.min(Math.max(Math.floor(filter.limit ?? 50), 1), 200);
+    const { results } = await this.db
+      .prepare(
+        `SELECT revision, saved_at, saved_by, action, target_type, target_id, summary, notes, request_id, publishers_count, feeds_count, enabled_feeds_count
+         FROM source_registry_revisions ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY revision DESC LIMIT ?`,
+      )
+      .bind(...args, lim)
+      .all<any>();
+    return results.map((r) => ({
+      ...rowToRevisionMeta(r),
+      counts: { publishers: Number(r.publishers_count), feeds: Number(r.feeds_count), enabledFeeds: Number(r.enabled_feeds_count) },
+    }));
+  }
+
+  /** Saves the snapshot and the changed registry rows as one batch, so a conflict or error saves nothing. */
+  async saveSourceRegistryRevision(rec: SourceRegistryRevisionRecord) {
+    const now = rec.savedAt;
+    const { publishers, feeds } = rec.registry;
+    const stmts: D1Stmt[] = [
+      this.db
+        .prepare(
+          `INSERT INTO source_registry_revisions (revision, saved_at, saved_by, action, target_type, target_id, summary, notes, registry_json, publishers_count, feeds_count, enabled_feeds_count, request_id)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        )
+        .bind(rec.revision, rec.savedAt, rec.savedBy, rec.action, rec.targetType, rec.targetId, rec.summary, rec.notes ?? null, JSON.stringify(rec.registry), publishers.length, feeds.length, feeds.filter((f) => f.enabled).length, rec.requestId ?? null),
+    ];
+    for (const p of publishers) {
+      stmts.push(
+        this.db
+          .prepare(
+            `INSERT INTO publishers (id,name,homepage,ownership,ownership_type,region,language,verticals_json,trust_tier,attribution_text,notes,created_at,updated_at)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+             ON CONFLICT(id) DO UPDATE SET name=excluded.name, homepage=excluded.homepage, ownership=excluded.ownership, ownership_type=excluded.ownership_type, region=excluded.region, language=excluded.language, verticals_json=excluded.verticals_json, trust_tier=excluded.trust_tier, attribution_text=excluded.attribution_text, notes=excluded.notes, updated_at=excluded.updated_at
+               WHERE (publishers.name,publishers.homepage,publishers.ownership,publishers.ownership_type,publishers.region,publishers.language,publishers.verticals_json,publishers.trust_tier,publishers.attribution_text,publishers.notes) IS NOT (excluded.name,excluded.homepage,excluded.ownership,excluded.ownership_type,excluded.region,excluded.language,excluded.verticals_json,excluded.trust_tier,excluded.attribution_text,excluded.notes)`,
+          )
+          .bind(p.id, p.name, p.homepage, p.ownership, p.ownershipType, p.region, p.language, JSON.stringify(p.verticals), p.trustTier, p.attributionText, p.notes ?? null, now, now),
+      );
+    }
+    for (const f of feeds) {
+      stmts.push(
+        this.db
+          .prepare(
+            `INSERT INTO feeds (id,source_id,kind,url,enabled,requires_key,key_env,cadence_minutes,priority,licence_status,paywall,excerpt_limit,image_rights,attribution_text,tos_url,tos_checked_at,robots_status,region,language,query,notes,created_at,updated_at)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+             ON CONFLICT(id) DO UPDATE SET source_id=excluded.source_id, kind=excluded.kind, url=excluded.url, enabled=excluded.enabled, requires_key=excluded.requires_key, key_env=excluded.key_env, cadence_minutes=excluded.cadence_minutes, priority=excluded.priority, licence_status=excluded.licence_status, paywall=excluded.paywall, excerpt_limit=excluded.excerpt_limit, image_rights=excluded.image_rights, attribution_text=excluded.attribution_text, tos_url=excluded.tos_url, tos_checked_at=excluded.tos_checked_at, robots_status=excluded.robots_status, region=excluded.region, language=excluded.language, query=excluded.query, notes=excluded.notes, updated_at=excluded.updated_at
+               WHERE (feeds.source_id,feeds.kind,feeds.url,feeds.enabled,feeds.requires_key,feeds.key_env,feeds.cadence_minutes,feeds.priority,feeds.licence_status,feeds.paywall,feeds.excerpt_limit,feeds.image_rights,feeds.attribution_text,feeds.tos_url,feeds.tos_checked_at,feeds.robots_status,feeds.region,feeds.language,feeds.query,feeds.notes) IS NOT (excluded.source_id,excluded.kind,excluded.url,excluded.enabled,excluded.requires_key,excluded.key_env,excluded.cadence_minutes,excluded.priority,excluded.licence_status,excluded.paywall,excluded.excerpt_limit,excluded.image_rights,excluded.attribution_text,excluded.tos_url,excluded.tos_checked_at,excluded.robots_status,excluded.region,excluded.language,excluded.query,excluded.notes)`,
+          )
+          .bind(
+            f.id, f.sourceId, f.kind, f.url, f.enabled ? 1 : 0, f.requiresKey ? 1 : 0, f.keyEnv ?? null, f.cadenceMinutes, f.priority, f.licenceStatus,
+            f.paywall ? 1 : 0, f.excerptLimit, f.imageRights, f.attributionText, f.tosUrl ?? null, f.tosCheckedAt ?? null, f.robotsStatus, f.region, f.language,
+            f.query ?? null, f.notes ?? null, now, now,
+          ),
+      );
+    }
+    await this.execBatch(stmts, stmts.length);
+    // Historical article rows keep referencing removed feeds/publishers, so retired registry rows stay in place
+    // (the revision snapshot table is authoritative for ingest/admin reads).
+  }
+}
+
+function rowToSourceRegistryRevision(r: any): SourceRegistryRevisionRecord {
+  return { ...rowToRevisionMeta(r), registry: JSON.parse(r.registry_json) };
+}
+
+function rowToRevisionMeta(r: any): Omit<SourceRegistryRevisionRecord, "registry"> {
+  return {
+    revision: Number(r.revision),
+    savedAt: r.saved_at,
+    savedBy: r.saved_by,
+    action: r.action,
+    targetType: r.target_type === "feed" ? "feed" : "publisher",
+    targetId: r.target_id,
+    summary: r.summary,
+    notes: r.notes ?? null,
+    requestId: r.request_id ?? null,
+  };
 }
 
 function rowToRawArchive(r: any): RawArchiveRecord {

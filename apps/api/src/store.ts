@@ -34,7 +34,11 @@ import type {
   ClusterVersionSnapshot,
   UpdateEvent,
   AiCostEvent,
+  SourceRegistryRevisionRecord,
+  SourceRegistryRevisionSummary,
+  SourceRegistryRevisionFilter,
 } from "@biaslens/shared";
+import { summariseRegistryRevision } from "@biaslens/shared";
 
 export interface AuditEventRecord {
   ts: string;
@@ -101,6 +105,8 @@ export interface Store {
   deleteStory(id: string): Promise<void>;
   getCluster(id: string): Promise<StoryCluster | undefined>;
   listClusters(): Promise<StoryCluster[]>;
+  /** Most recent cluster still listing a story; used when the story's own clusterId has no cluster row. */
+  findClusterForStory(storyId: string): Promise<StoryCluster | undefined>;
   replaceDataset(stories: Story[], clusters: StoryCluster[]): Promise<void>;
   upsertStoriesAndClusters(stories: Story[], clusters: StoryCluster[]): Promise<void>;
 
@@ -143,6 +149,10 @@ export interface Store {
   updateSharedQueue(rec: SharedQueueRecord): Promise<void>;
   addSharedQueueEvent(ev: SharedQueueEvent): Promise<void>;
   listSharedQueueEvents(shareId: string, limit?: number): Promise<SharedQueueEvent[]>;
+
+  /** Settings changed at runtime, such as kill switches. They must outlive the request that set them. */
+  getRuntimeSetting(key: string): Promise<unknown>;
+  saveRuntimeSetting(key: string, value: unknown, updatedBy: string, atIso: string): Promise<void>;
 
   // Internal audit trail (PRJ-5867)
   addAuditEvent(ev: AuditEventRecord): Promise<void>;
@@ -311,6 +321,13 @@ export interface Store {
   addIncidentUpdate(rec: IncidentUpdateRecord): Promise<void>;
   updateIncidentUpdate(updateId: string, patch: Partial<IncidentUpdateRecord>): Promise<void>;
   listIncidentUpdates(incidentId?: string): Promise<IncidentUpdateRecord[]>;
+
+  // Source registry admin CRUD revisions (PRJ-5487)
+  getLatestSourceRegistryRevision(): Promise<SourceRegistryRevisionRecord | undefined>;
+  getSourceRegistryRevision(revision: number): Promise<SourceRegistryRevisionRecord | undefined>;
+  listSourceRegistryRevisions(filter?: SourceRegistryRevisionFilter): Promise<SourceRegistryRevisionSummary[]>;
+  /** Must reject a revision number that already exists, so concurrent edits cannot overwrite each other. */
+  saveSourceRegistryRevision(rec: SourceRegistryRevisionRecord): Promise<void>;
 }
 
 export class MemoryStore implements Store {
@@ -354,6 +371,7 @@ export class MemoryStore implements Store {
   private clusterVersions = new Map<string, ClusterVersionSnapshot>();
   private updateEvents = new Map<string, UpdateEvent>();
   private aiCostEvents = new Map<string, AiCostEvent>();
+  private sourceRegistryRevisions = new Map<number, SourceRegistryRevisionRecord>();
   private claimReviews = new Map<string, ClaimReviewRecord>();
 
   constructor(init?: { stories?: Story[]; clusters?: StoryCluster[]; apiKeys?: ApiKeyRecord[] }) {
@@ -432,6 +450,13 @@ export class MemoryStore implements Store {
 
   async listClusters() {
     return [...this.clusters.values()].map((c) => ({ ...c }));
+  }
+
+  async findClusterForStory(storyId: string) {
+    const [c] = [...this.clusters.values()]
+      .filter((x) => x.articleIds.includes(storyId))
+      .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt) || a.id.localeCompare(b.id));
+    return c ? { ...c } : undefined;
   }
 
   async getClaim(claimId: string) {
@@ -611,6 +636,16 @@ export class MemoryStore implements Store {
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt)) // stable: preserves insertion order for same-millisecond events
       .slice(-Math.min(Math.max(limit, 1), 500))
       .map((e) => JSON.parse(JSON.stringify(e)));
+  }
+
+  private runtimeSettings = new Map<string, unknown>();
+
+  async getRuntimeSetting(key: string): Promise<unknown> {
+    return this.runtimeSettings.get(key);
+  }
+
+  async saveRuntimeSetting(key: string, value: unknown): Promise<void> {
+    this.runtimeSettings.set(key, JSON.parse(JSON.stringify(value)));
   }
 
   async addAuditEvent(ev: AuditEventRecord) {
@@ -1220,5 +1255,29 @@ export class MemoryStore implements Store {
       .filter((u) => !incidentId || u.incidentId === incidentId)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.updateId.localeCompare(b.updateId))
       .map((u) => JSON.parse(JSON.stringify(u)));
+  }
+
+  async getLatestSourceRegistryRevision(): Promise<SourceRegistryRevisionRecord | undefined> {
+    const latest = [...this.sourceRegistryRevisions.values()].sort((a, b) => b.revision - a.revision)[0];
+    return latest ? JSON.parse(JSON.stringify(latest)) : undefined;
+  }
+
+  async getSourceRegistryRevision(revision: number): Promise<SourceRegistryRevisionRecord | undefined> {
+    const r = this.sourceRegistryRevisions.get(revision);
+    return r ? JSON.parse(JSON.stringify(r)) : undefined;
+  }
+
+  async listSourceRegistryRevisions(filter: SourceRegistryRevisionFilter = {}): Promise<SourceRegistryRevisionSummary[]> {
+    const lim = Math.min(Math.max(Math.floor(filter.limit ?? 50), 1), 200);
+    return [...this.sourceRegistryRevisions.values()]
+      .filter((r) => (!filter.targetType || r.targetType === filter.targetType) && (!filter.targetId || r.targetId === filter.targetId))
+      .sort((a, b) => b.revision - a.revision)
+      .slice(0, lim)
+      .map(summariseRegistryRevision);
+  }
+
+  async saveSourceRegistryRevision(rec: SourceRegistryRevisionRecord): Promise<void> {
+    if (this.sourceRegistryRevisions.has(rec.revision)) throw new Error("UNIQUE constraint failed: source_registry_revisions.revision");
+    this.sourceRegistryRevisions.set(rec.revision, JSON.parse(JSON.stringify(rec)));
   }
 }

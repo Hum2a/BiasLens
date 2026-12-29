@@ -1,6 +1,8 @@
-import { SOURCE_REGISTRY_SEED } from "@biaslens/shared";
+import { SOURCE_REGISTRY_SEED, type SourceRegistry } from "@biaslens/shared";
 import { createApp } from "./app";
+import { SourceRegistryCache } from "./source-registry";
 import { D1Store, type D1Like } from "./d1";
+import { loadKillSwitches } from "./service";
 import { MemoryStore } from "./store";
 import type { RawArchiveBucket } from "./archive";
 import { runWeeklyDigest } from "./digest";
@@ -10,6 +12,9 @@ import { meterD1, type D1Meter } from "./usage-gate";
 
 /** Default production DNS resolver (DoH JSON; free, Workers-compatible) for SSRF/DNS-rebinding guards (PRJ-5613). */
 const defaultResolveHost = createDohHostResolver();
+
+/** Per-isolate copy of the active registry, so most requests need no revision lookup (PRJ-5487). */
+const registryCache = new SourceRegistryCache(SOURCE_REGISTRY_SEED);
 
 export interface WorkerEnv extends IngestionEnv {
   DB?: D1Like;
@@ -28,10 +33,11 @@ function meterEnv(env: WorkerEnv): { env: WorkerEnv; meter: D1Meter; rawDb?: D1L
 export default {
   async fetch(request: Request, env: WorkerEnv, ctx: unknown): Promise<Response> {
     const m = meterEnv(env);
-    const store = m.env.DB ? new D1Store(m.env.DB, SOURCE_REGISTRY_SEED) : new MemoryStore();
+    const registry = m.env.DB ? await registryCache.forReaders(new D1Store(m.env.DB)) : SOURCE_REGISTRY_SEED;
+    const store = m.env.DB ? new D1Store(m.env.DB, registry) : new MemoryStore();
     if (store instanceof D1Store) store.rawDb = m.rawDb;
     const archiveBucket = env.RAW ? (env.RAW as RawArchiveBucket) : undefined;
-    const app = createApp({ store, env: env as Record<string, string | undefined>, archiveBucket, resolveHost: defaultResolveHost, workerEnv: m.env, meter: m.meter, rawDb: m.rawDb });
+    const app = createApp({ store, registry, registryResolved: Boolean(m.env.DB), onRegistryChange: (r) => registryCache.set(r), env: env as Record<string, string | undefined>, archiveBucket, resolveHost: defaultResolveHost, workerEnv: m.env, meter: m.meter, rawDb: m.rawDb });
     return app.fetch(request, env as never, ctx as never);
   },
 
@@ -40,13 +46,26 @@ export default {
     if (env.INGESTION_ENABLED === "false") return;
     if (!env.DB) return;
     const m = meterEnv(env);
-    const result = await runBudgetedIngestion({ env: m.env, trigger: "cron", resolveHost: defaultResolveHost });
+    const kill = await loadKillSwitches(new D1Store(m.env.DB!, SOURCE_REGISTRY_SEED), env);
+    if (!kill.ingestionEnabled) {
+      console.log(JSON.stringify({ event: "scheduled_ingestion", status: "kill_switch" }));
+      return;
+    }
+    // Fails closed: if the active registry cannot be read, skip the run rather than poll feeds an admin may have stopped.
+    let registry: SourceRegistry;
+    try {
+      registry = await registryCache.forIngestion(new D1Store(m.env.DB!));
+    } catch (err) {
+      console.error(JSON.stringify({ event: "scheduled_ingestion_skipped", reason: "source_registry_unavailable", errorMessage: String((err as Error)?.message ?? err).slice(0, 500) }));
+      return;
+    }
+    const result = await runBudgetedIngestion({ env: m.env, trigger: "cron", registry, resolveHost: defaultResolveHost });
     console.log(JSON.stringify({ event: "scheduled_ingestion", status: result.status, d1RowsWritten: result.d1RowsWritten, d1RowsRead: result.d1RowsRead, neonActiveMs: result.neonActiveMs }));
     if (result.status !== "ok") return;
     if (env.WEEKLY_DIGEST_ENABLED !== "false") {
       try {
-        const store = new D1Store(m.env.DB!, SOURCE_REGISTRY_SEED);
-        const digest = await runWeeklyDigest({ store, env: env as Record<string, string | undefined> });
+        const store = new D1Store(m.env.DB!, registry);
+        const digest = await runWeeklyDigest({ store, registry, env: env as Record<string, string | undefined> });
         if (!digest.skipped) console.log(JSON.stringify({ event: "weekly_digest", weekStart: digest.digest.weekStart, empty: digest.digest.empty, deliveries: digest.deliveries }));
       } catch (err) {
         console.error(JSON.stringify({ event: "weekly_digest_error", errorName: (err as Error)?.name ?? "Error", errorMessage: String((err as Error)?.message ?? err).slice(0, 500) }));
