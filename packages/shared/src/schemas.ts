@@ -1056,6 +1056,29 @@ export const MemeBriefSchema = z.object({
     )
     .optional(),
   suggestedFormats: z.array(z.string()),
+  /** Scored format-fit ranking from the meme format catalogue (PRJ-5881); additive optional field. */
+  formatFit: z
+    .array(
+      z.object({
+        formatId: z.string(),
+        name: z.string(),
+        score: z.number().min(0).max(100),
+        reasons: z.array(z.string()),
+        assetPolicy: z.string(),
+      }),
+    )
+    .optional(),
+  /** Hashtag/keyword discoverability strategy (PRJ-5894); additive optional field. */
+  discoverability: z
+    .object({
+      version: z.string(),
+      cap: z.number().int().min(1).max(10),
+      hashtags: z.array(z.object({ tag: z.string(), score: z.number(), volume: z.number(), reasons: z.array(z.string()) })),
+      keywords: z.array(z.string()),
+      bannedRejected: z.array(z.string()),
+      note: z.string(),
+    })
+    .optional(),
   risk: z.object({
     level: z.enum(["low", "medium", "high", "blocked"]),
     flags: z.array(z.string()),

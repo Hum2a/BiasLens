@@ -181,6 +181,10 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/sources", async (c) => sendCached(c, await service.listSources(), { maxAge: 300, swr: 600 }));
   /** Meme template & image licensing provenance register with publishability audit (PRJ-6163). */
   app.get("/api/v1/meme-templates", async (c) => sendCached(c, service.memeTemplates(), { maxAge: 300, swr: 600 }));
+  /** Meme format catalogue with fit rules (PRJ-5881). */
+  app.get("/api/v1/formats", async (c) => sendCached(c, service.memeFormats(), { maxAge: 300, swr: 600 }));
+  /** Hashtag/keyword strategy bank, banned list and cap (PRJ-5894). */
+  app.get("/api/v1/hashtags", async (c) => sendCached(c, service.hashtagStrategy(), { maxAge: 300, swr: 600 }));
   /** Coverage diversity metrics dashboard with drift + feed-loss alerts (PRJ-6193). */
   app.get("/api/v1/diversity", async (c) => sendCached(c, await service.coverageDiversity({ simulateFeedLoss: c.req.query("simulateFeedLoss") }), { maxAge: 30, swr: 60 }));
   /** Multi-source outlet bias ratings with range/disagreement display (PRJ-6189). */
@@ -261,7 +265,7 @@ export function createApp(opts: CreateAppOptions) {
   app.post("/api/v1/pick", async (c) => {
     const auth = await authOf(c);
     const body = await readJson(c);
-    return c.json(await service.pickForMeme(body, auth));
+    return c.json(await service.pickForMeme(body, auth, rid(c)));
   });
 
   app.post("/api/v1/captions/validate", async (c) => {
@@ -620,6 +624,10 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/admin/usage/headroom", async (c) => {
     const auth = await authOf(c);
     return c.json(await service.usageHeadroom(auth));
+  });
+  app.get("/api/v1/admin/memes/fingerprints", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.listMemeFingerprints(c.req.query() as Record<string, unknown>, auth));
   });
   app.get("/api/v1/admin/experiments/template", async (c) => {
     const auth = await authOf(c);

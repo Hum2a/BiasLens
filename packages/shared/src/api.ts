@@ -39,6 +39,9 @@ export const PickRequestSchema = z.object({
   excludeStoryIds: z.array(z.string()).max(100).optional(),
   mode: z.enum(["compact", "full"]).optional(),
   agentContext: z.string().max(500).optional(),
+  /** Cooldown override (PRJ-5873): explicit flag + reason required, audit-logged. */
+  ignoreCooldown: z.boolean().optional(),
+  cooldownReason: z.string().max(300).optional(),
 });
 export type PickRequest = z.infer<typeof PickRequestSchema>;
 
@@ -72,6 +75,11 @@ export const HandoffRequestSchema = z.object({
   preset: z.enum(PRESET_NAMES).optional(),
   format: z.string().max(60).optional(),
   tone: z.string().max(60).optional(),
+  /** Optional caption submitted for meme-level fingerprint dedupe (PRJ-5872). */
+  caption: z.string().max(2200).optional(),
+  /** Cooldown override (PRJ-5873): explicit flag + reason required, audit-logged. */
+  ignoreCooldown: z.boolean().optional(),
+  cooldownReason: z.string().max(300).optional(),
   /** Optional scheduled-post target slot: ISO with offset/Z or naive YYYY-MM-DDTHH:mm = Europe/London (PRJ-5887). */
   targetSlot: z.string().max(80).optional(),
 });
