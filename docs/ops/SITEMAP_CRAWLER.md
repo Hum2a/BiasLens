@@ -29,6 +29,6 @@ Also: `respectRobots` default true (checks each URL with `RobotsManager`), `fall
 ## Known gaps
 
 - Sitemap indexes larger than the caps are intentionally truncated; raise caps only with a load/cost review (see `docs/ops/SOURCE_API_COST_REPORT.md`).
-- No index caching/lastmod short-circuit yet; each due feed poll re-fetches its children (conditional GET only on the root response).
+- No index caching/lastmod short-circuit in this base crawler; each due feed poll re-fetches its children (conditional GET only on the root response). The incremental adapter `crawlSitemapIncremental` (`docs/ops/INCREMENTAL_SITEMAP_ADAPTER.md`, PRJ-6071) adds index conditional GET / 304 short-circuit, child `lastmod` skip, stale/duplicate filtering, per-run caps, lineage and permission-gated extraction queue.
 - Standard sitemaps without news metadata rely on URL slug titles (`fallbackSlugTitle`), which may be low quality; prefer news sitemaps for ingestion feeds.
 - **Tests:** `packages/ingestion/test/feed-discovery-sitemap.test.ts` covers nested BFS, dedupe, all caps, clamping, fetch errors, robots, unsafe root/child URLs, and `fetchFeed` sitemap-index integration.

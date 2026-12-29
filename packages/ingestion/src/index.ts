@@ -14,3 +14,6 @@ export * from "./adapters";
 export * from "./scheduler";
 export * from "./adaptiveCadence";
 export * from "./fetchQueue";
+export * from "./incrementalSitemap";
+export * from "./htmlHeadlines";
+export * from "./newsProviders";
