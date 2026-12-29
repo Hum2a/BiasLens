@@ -499,6 +499,23 @@ export function createApp(opts: CreateAppOptions) {
   });
 
   // ---------- Admin / kill switches ----------
+  /** Admin: per-article/cluster AI cost accounting event ingest (PRJ-5712). */
+  app.post("/api/v1/admin/ai-cost/events", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(await service.recordAiCostEvent(body, auth), 201);
+  });
+  /** Admin: daily AI cost dashboard with budgets, alerts, cache savings and cost per ranked story (PRJ-5712). */
+  app.get("/api/v1/admin/ai-costs", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.aiCostDashboard(c.req.query() as Record<string, unknown>, auth));
+  });
+  /** Admin: reconcile ledger with provider usage within tolerance (PRJ-5712). */
+  app.post("/api/v1/admin/ai-costs/reconcile", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(await service.reconcileAiCosts(body, auth));
+  });
   /** Admin: append cluster snapshot, emit material change what-changed + update event if material (PRJ-5701, PRJ-5702, PRJ-5704). */
   app.post("/api/v1/admin/clusters/:id/versions", async (c) => {
     const auth = await authOf(c);

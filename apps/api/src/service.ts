@@ -257,6 +257,10 @@ import {
   type TimelineEvent,
   type UpdateEvent,
   type HistoricalLink,
+  AI_COST_ACCOUNTING_VERSION,
+  createAiCostEvent,
+  buildAiCostDashboard,
+  reconcileProviderUsage,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -4047,6 +4051,49 @@ export class BiasLensService {
     };
   }
 
+  // ---------- Per-article/cluster AI cost accounting (PRJ-5712) ----------
+  async recordAiCostEvent(raw: unknown, auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    let event;
+    try {
+      event = createAiCostEvent((raw ?? {}) as Record<string, unknown> as any, this.now());
+    } catch (err) {
+      throw new ApiError(400, "VALIDATION_ERROR", (err as Error).message);
+    }
+    await this.store.saveAiCostEvent(event);
+    await this.store.addAuditEvent({
+      ts: this.now().toISOString(),
+      actor: admin.agent,
+      actorProfile: admin.profile ?? null,
+      action: "ai_cost.event_recorded",
+      targetType: "ai_cost_event",
+      targetId: event.eventId,
+      meta: { day: event.day, task: event.task, provider: event.provider, usd: event.usd, savedUsd: event.savedUsd, cacheHit: event.cacheHit },
+      requestId: null,
+    });
+    const dashboard = buildAiCostDashboard({ events: await this.store.listAiCostEvents({ day: event.day, limit: 5000 }), now: this.now(), day: event.day, env: this.env });
+    return { event, dashboard, endpoint: "POST /api/v1/admin/ai-cost/events" };
+  }
+
+  async aiCostDashboard(raw: Record<string, unknown> = {}, auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    const now = this.now();
+    const day = typeof raw.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.day) ? raw.day : now.toISOString().slice(0, 10);
+    const events = await this.store.listAiCostEvents({ day, limit: 5000 });
+    const rankedIds = typeof raw.rankedStoryIds === "string" && raw.rankedStoryIds.trim() ? raw.rankedStoryIds.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
+    return { ...buildAiCostDashboard({ events, now, day, env: this.env, rankedStoryIds: rankedIds }), endpoint: "GET /api/v1/admin/ai-costs" };
+  }
+
+  async reconcileAiCosts(raw: unknown = {}, auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    const data = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+    const now = this.now();
+    const day = typeof data.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(data.day) ? data.day : now.toISOString().slice(0, 10);
+    const providerUsage = data.providerUsageUsd && typeof data.providerUsageUsd === "object" && !Array.isArray(data.providerUsageUsd) ? (data.providerUsageUsd as Record<string, number>) : {};
+    const events = await this.store.listAiCostEvents({ day, limit: 5000 });
+    return { ...reconcileProviderUsage(events, providerUsage), day, endpoint: "POST /api/v1/admin/ai-costs/reconcile" };
+  }
+
   async health() {
     await this.expire(this.now().toISOString());
     const [stories, clusters] = await Promise.all([this.store.listStories(), this.store.listClusters()]);
@@ -5262,7 +5309,17 @@ export class BiasLensService {
     const nextOffset = offset + page.length;
     const timelineEvents = extractTimelineEvents({ clusterId: cluster.id, members: this.timelineMembers(allMembers) });
     const related = await this.linkRelated(cluster, story);
+    const costEvents = await this.store.listAiCostEvents({ clusterId: cluster.id, limit: 1000 });
+    const aiCost = {
+      version: AI_COST_ACCOUNTING_VERSION,
+      events: costEvents.length,
+      calls: costEvents.reduce((s, e) => s + e.calls, 0),
+      cacheHits: costEvents.filter((e) => e.cacheHit).length,
+      usd: Math.round(costEvents.reduce((s, e) => s + e.usd, 0) * 1_000_000) / 1_000_000,
+      savedUsd: Math.round(costEvents.reduce((s, e) => s + e.savedUsd, 0) * 1_000_000) / 1_000_000,
+    };
     return {
+      aiCost,
       contractVersion: STORY_BUNDLE_CONTRACT_VERSION,
       bundleVersion: STORY_BUNDLE_VERSION,
       bundleId,

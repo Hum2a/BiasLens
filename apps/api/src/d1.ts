@@ -41,6 +41,7 @@ import type {
   ClaimReviewRecord,
   ClusterVersionSnapshot,
   UpdateEvent,
+  AiCostEvent,
 } from "@biaslens/shared";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
@@ -1677,6 +1678,26 @@ export class D1Store implements Store {
     const stmt = this.db.prepare(`SELECT * FROM update_events ${where} ORDER BY event_at DESC, event_id DESC LIMIT ?`);
     const { results } = opts.clusterId ? await stmt.bind(opts.clusterId, limit).all<any>() : await stmt.bind(limit).all<any>();
     return (results ?? []).map((r: any) => this.rowToUpdateEvent(r));
+  }
+
+  // ---- AI cost accounting events (PRJ-5712) ----
+  async saveAiCostEvent(event: AiCostEvent): Promise<void> {
+    await this.db
+      .prepare(`INSERT INTO ai_cost_events (event_id, day, occurred_at, task, provider, model, story_id, cluster_id, input_tokens, output_tokens, calls, cache_hit, usd, saved_usd, registry_entry_id, prompt_version, payload_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(event_id) DO NOTHING`)
+      .bind(event.eventId, event.day, event.occurredAt, event.task, event.provider, event.model, event.storyId, event.clusterId, event.inputTokens, event.outputTokens, event.calls, event.cacheHit ? 1 : 0, event.usd, event.savedUsd, event.registryEntryId, event.promptVersion, JSON.stringify(event))
+      .run();
+  }
+
+  async listAiCostEvents(opts: { day?: string; storyId?: string; clusterId?: string; limit?: number } = {}): Promise<AiCostEvent[]> {
+    const clauses: string[] = [];
+    const binds: unknown[] = [];
+    if (opts.day) { clauses.push("day = ?"); binds.push(opts.day); }
+    if (opts.storyId) { clauses.push("story_id = ?"); binds.push(opts.storyId); }
+    if (opts.clusterId) { clauses.push("cluster_id = ?"); binds.push(opts.clusterId); }
+    const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+    const limit = Math.max(1, Math.min(5000, opts.limit ?? 1000));
+    const { results } = await this.db.prepare(`SELECT payload_json FROM ai_cost_events ${where} ORDER BY occurred_at ASC, event_id ASC LIMIT ?`).bind(...binds, limit).all<any>();
+    return (results ?? []).map((r: any) => JSON.parse(r.payload_json) as AiCostEvent);
   }
 
   // ---- Raw payload archive metadata (PRJ-6089) ----

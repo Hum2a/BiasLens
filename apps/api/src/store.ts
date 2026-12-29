@@ -33,6 +33,7 @@ import type {
   ClaimReviewRecord,
   ClusterVersionSnapshot,
   UpdateEvent,
+  AiCostEvent,
 } from "@biaslens/shared";
 
 export interface AuditEventRecord {
@@ -197,6 +198,10 @@ export interface Store {
   getUpdateEvent(eventId: string): Promise<UpdateEvent | undefined>;
   listUpdateEvents(opts?: { clusterId?: string; limit?: number }): Promise<UpdateEvent[]>;
 
+  // AI cost accounting events (PRJ-5712)
+  saveAiCostEvent(event: AiCostEvent): Promise<void>;
+  listAiCostEvents(opts?: { day?: string; storyId?: string; clusterId?: string; limit?: number }): Promise<AiCostEvent[]>;
+
   // Publisher corrections / retractions (PRJ-5980)
   saveCorrection(rec: CorrectionRecord): Promise<void>;
   listCorrections(filter?: { sourceId?: string; clusterId?: string; storyId?: string; type?: string; severity?: string; since?: string; limit?: number }): Promise<CorrectionRecord[]>;
@@ -333,6 +338,7 @@ export class MemoryStore implements Store {
   private memeOutcomes = new Map<string, MemeOutcome>();
   private clusterVersions = new Map<string, ClusterVersionSnapshot>();
   private updateEvents = new Map<string, UpdateEvent>();
+  private aiCostEvents = new Map<string, AiCostEvent>();
   private claimReviews = new Map<string, ClaimReviewRecord>();
 
   constructor(init?: { stories?: Story[]; clusters?: StoryCluster[]; apiKeys?: ApiKeyRecord[] }) {
@@ -857,6 +863,20 @@ export class MemoryStore implements Store {
     return [...this.updateEvents.values()]
       .filter((e) => !opts.clusterId || e.clusterId === opts.clusterId)
       .sort((a, b) => b.eventAt.localeCompare(a.eventAt) || b.eventId.localeCompare(a.eventId))
+      .slice(0, Math.max(1, Math.min(5000, opts.limit ?? 1000)))
+      .map((e) => JSON.parse(JSON.stringify(e)));
+  }
+
+  async saveAiCostEvent(event: AiCostEvent): Promise<void> {
+    if (!this.aiCostEvents.has(event.eventId)) this.aiCostEvents.set(event.eventId, JSON.parse(JSON.stringify(event)));
+  }
+
+  async listAiCostEvents(opts: { day?: string; storyId?: string; clusterId?: string; limit?: number } = {}): Promise<AiCostEvent[]> {
+    return [...this.aiCostEvents.values()]
+      .filter((e) => !opts.day || e.day === opts.day)
+      .filter((e) => !opts.storyId || e.storyId === opts.storyId)
+      .filter((e) => !opts.clusterId || e.clusterId === opts.clusterId)
+      .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.eventId.localeCompare(b.eventId))
       .slice(0, Math.max(1, Math.min(5000, opts.limit ?? 1000)))
       .map((e) => JSON.parse(JSON.stringify(e)));
   }

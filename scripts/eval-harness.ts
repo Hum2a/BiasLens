@@ -18,6 +18,7 @@ import {
   evaluateVerificationSet,
   validateCaption,
   taxonomyCategoryForStatus,
+  GOLD_DATASET_VERSION,
   type EvalTaskResult,
   type EvalBaseline,
 } from "@biaslens/shared";
@@ -182,6 +183,7 @@ const productionVersions = {
   presets: "presets-v1",
   verdictTaxonomy: VERDICT_TAXONOMY_VERSION,
   clustering: "evals-v1",
+  goldDataset: GOLD_DATASET_VERSION,
 };
 
 if (args.includes("--simulate-regression")) {

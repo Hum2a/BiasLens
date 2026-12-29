@@ -6,7 +6,8 @@
     "rubric": "scores-v1",
     "presets": "presets-v1",
     "verdictTaxonomy": "verdict-taxonomy-v1",
-    "clustering": "evals-v1"
+    "clustering": "evals-v1",
+    "goldDataset": "gold-dataset-v1"
   },
   "tasks": [
     {

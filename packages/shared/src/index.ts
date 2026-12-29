@@ -73,3 +73,5 @@ export * from "./evalHarness";
 export * from "./pipelineQueue";
 export * from "./modelRegistry";
 export * from "./timelineUpdates";
+export * from "./aiCostAccounting";
+export * from "./feedbackDataset";
