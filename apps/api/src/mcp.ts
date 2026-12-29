@@ -184,6 +184,11 @@ export const MCP_TOOLS: McpToolDef[] = [
     inputSchema: { type: "object", additionalProperties: false, properties: { cursor: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100, default: 20 }, topic: { type: "string" }, entity: { type: "string" }, since: { type: "string" } } },
   },
   {
+    name: "get_predictions",
+    description: "Due/overdue predictive claims resurfaced with due dates, owner attribution and outcome links (PRJ-5658).",
+    inputSchema: { type: "object", additionalProperties: false, properties: { includeResolved: { type: "boolean", default: false } } },
+  },
+  {
     name: "get_related_stories",
     description: "Historical context links to related clusters with follow-up/sequel/anniversary/same-inquiry labels and confidence; weak links are filterable (PRJ-5705).",
     inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string" }, minConfidence: { type: "number", minimum: 0, maximum: 1, default: 0.55 }, includeWeak: { type: "boolean", default: true }, limit: { type: "integer", minimum: 1, maximum: 50, default: 10 } } },
@@ -276,6 +281,9 @@ export async function handleMcpRequest(body: unknown, service: BiasLensService, 
       }
       case "get_updates":
         result = await service.updatesFeed(args);
+        break;
+      case "get_predictions":
+        result = await service.predictionFeed(args);
         break;
       case "get_related_stories":
         result = await service.relatedClusters(asString(args.id), args);
