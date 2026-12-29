@@ -393,16 +393,20 @@ export interface KillSwitches {
   ingestionEnabled: boolean;
   mcpWritesEnabled: boolean;
   blockedPresets: string[];
+  /** Visual effects the web app must not use (PRJ-6008). */
+  disabledEffects: string[];
 }
 
 const KILL_SWITCH_KEY = "kill_switches";
 
 /** Switches from the deployed settings. */
 function envKillSwitches(env: Record<string, unknown>): KillSwitches {
+  const list = (v: unknown) => String(v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   return {
     ingestionEnabled: env.INGESTION_ENABLED !== "false",
     mcpWritesEnabled: env.MCP_WRITES_ENABLED !== "false",
-    blockedPresets: String(env.PRESET_BLOCKLIST ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+    blockedPresets: list(env.PRESET_BLOCKLIST),
+    disabledEffects: list(env.DISABLED_EFFECTS),
   };
 }
 
@@ -422,6 +426,7 @@ export async function loadKillSwitches(store: Pick<Store, "getRuntimeSetting">, 
     ingestionEnabled: base.ingestionEnabled && saved.ingestionEnabled !== false,
     mcpWritesEnabled: base.mcpWritesEnabled && saved.mcpWritesEnabled !== false,
     blockedPresets: [...new Set([...base.blockedPresets, ...(saved.blockedPresets ?? [])])],
+    disabledEffects: [...new Set([...base.disabledEffects, ...(saved.disabledEffects ?? [])])],
   };
 }
 
@@ -478,6 +483,7 @@ export class BiasLensService {
     if (typeof body.ingestion === "boolean") change.ingestionEnabled = body.ingestion;
     if (typeof body.mcpWrites === "boolean") change.mcpWritesEnabled = body.mcpWrites;
     if (Array.isArray(body.blockedPresets)) change.blockedPresets = body.blockedPresets.filter((x): x is string => typeof x === "string");
+    if (Array.isArray(body.disabledEffects)) change.disabledEffects = body.disabledEffects.filter((x): x is string => typeof x === "string");
     if (Object.keys(change).length > 0) {
       const saved = ((await this.store.getRuntimeSetting(KILL_SWITCH_KEY)) ?? {}) as Partial<KillSwitches>;
       const at = this.now().toISOString();

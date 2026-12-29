@@ -4,6 +4,9 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ## [Unreleased]
 
+### Added
+- Register of visual effects. CI rejects any that are unlisted, too big or ignore reduced motion, and each can be switched off on the live site.
+
 ### Fixed
 - The admin kill switch (`POST /api/v1/admin/kill`) now takes effect on the live site. Before, it reported success but was forgotten after that one request. It also stops scheduled ingestion and still works when the free-tier budget is used up.
 
