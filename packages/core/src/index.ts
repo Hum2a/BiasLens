@@ -45,3 +45,5 @@ export * from "./clusterQuality";
 export * from "./dedupeMaintenance";
 export * from "./languageBoundaries";
 export * from "./claims";
+export * from "./factCheckMatch";
+export * from "./misinformationRisk";
