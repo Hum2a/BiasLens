@@ -188,6 +188,29 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
       "/api/v1/admin/keys/{id}/rotate": {
         post: { tags: ["System"], summary: "Rotate API key with overlap grace window (admin scope; new plaintext returned once)", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: false, content: json({ type: "object", properties: { graceSeconds: { type: "integer", minimum: 0, maximum: 86400, default: 3600 }, expiresInDays: { type: "integer", minimum: 1, maximum: 3650, default: 90 } } }) }, responses: { "201": { description: "Rotated key pair", content: json({ type: "object" }) }, "404": errResp, "409": errResp } },
       },
+      "/api/v1/admin/source-registry": {
+        get: { tags: ["System"], summary: "Active source registry, revision, validation and seed drift (admin scope)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Registry", content: json({ type: "object" }) }, "403": errResp } },
+      },
+      "/api/v1/admin/source-registry/history": {
+        get: { tags: ["System"], summary: "Registry revisions and audit events (admin scope)", security: [{ bearerAuth: [] }], parameters: [{ name: "targetType", in: "query", schema: { type: "string", enum: ["publisher", "feed"] } }, { name: "targetId", in: "query", schema: { type: "string" } }, { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 200 } }], responses: { "200": { description: "History", content: json({ type: "object" }) }, "403": errResp } },
+      },
+      "/api/v1/admin/source-registry/history/{revision}": {
+        get: { tags: ["System"], summary: "Full registry snapshot at a revision, with its diff (admin scope)", security: [{ bearerAuth: [] }], parameters: [{ name: "revision", in: "path", required: true, schema: { type: "integer", minimum: 1 } }], responses: { "200": { description: "Revision", content: json({ type: "object" }) }, "403": errResp, "404": errResp } },
+      },
+      "/api/v1/admin/source-registry/publishers": {
+        post: { tags: ["System"], summary: "Add a publisher to the source registry (admin scope)", security: [{ bearerAuth: [] }], requestBody: { required: true, content: json({ type: "object", properties: { expectedRevision: { type: "integer" }, changeNote: { type: "string", maxLength: 1000 } } }) }, responses: { "201": { description: "Saved revision with diff", content: json({ type: "object" }) }, "400": errResp, "403": errResp, "409": errResp } },
+      },
+      "/api/v1/admin/source-registry/publishers/{id}": {
+        patch: { tags: ["System"], summary: "Edit a publisher (admin scope)", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: json({ type: "object", properties: { expectedRevision: { type: "integer" }, changeNote: { type: "string", maxLength: 1000 } } }) }, responses: { "200": { description: "Saved revision with diff", content: json({ type: "object" }) }, "400": errResp, "403": errResp, "404": errResp, "409": errResp } },
+        delete: { tags: ["System"], summary: "Remove a publisher (admin scope)", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Saved revision with diff", content: json({ type: "object" }) }, "403": errResp, "404": errResp, "409": errResp } },
+      },
+      "/api/v1/admin/source-registry/feeds": {
+        post: { tags: ["System"], summary: "Add a feed to the source registry (admin scope)", security: [{ bearerAuth: [] }], requestBody: { required: true, content: json({ type: "object", properties: { expectedRevision: { type: "integer" }, changeNote: { type: "string", maxLength: 1000 } } }) }, responses: { "201": { description: "Saved revision with diff", content: json({ type: "object" }) }, "400": errResp, "403": errResp, "409": errResp } },
+      },
+      "/api/v1/admin/source-registry/feeds/{id}": {
+        patch: { tags: ["System"], summary: "Edit a feed (admin scope)", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: json({ type: "object", properties: { expectedRevision: { type: "integer" }, changeNote: { type: "string", maxLength: 1000 } } }) }, responses: { "200": { description: "Saved revision with diff", content: json({ type: "object" }) }, "400": errResp, "403": errResp, "404": errResp, "409": errResp } },
+        delete: { tags: ["System"], summary: "Remove a feed (admin scope)", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Saved revision with diff", content: json({ type: "object" }) }, "403": errResp, "404": errResp, "409": errResp } },
+      },
       "/api/v1/admin/review": {
         get: { tags: ["System"], summary: "Human review queue: flagged clusters (risk>=60/quarantined/takedown) + unsafe/rejected feedback (admin scope)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Review queue", content: json({ type: "object" }) }, "403": errResp } },
       },
