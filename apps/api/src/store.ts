@@ -24,6 +24,7 @@ import type {
   OutletAppealRecord,
   MemeFingerprintRecord,
   CaptionVersion,
+  DeadLetterRecord,
 } from "@biaslens/shared";
 
 export interface AuditEventRecord {
@@ -148,6 +149,12 @@ export interface Store {
   listMemeFingerprints(opts?: { agent?: string; since?: string }): Promise<MemeFingerprintRecord[]>;
   deleteMemeFingerprint(handoffId: string): Promise<void>;
 
+  // Ingestion dead-letter queue (PRJ-5604)
+  saveDeadLetter(rec: DeadLetterRecord): Promise<void>;
+  getDeadLetter(dlqId: string): Promise<DeadLetterRecord | undefined>;
+  updateDeadLetter(rec: DeadLetterRecord): Promise<void>;
+  listDeadLetters(opts?: { status?: string; feedId?: string; limit?: number }): Promise<DeadLetterRecord[]>;
+
   // Publisher corrections / retractions (PRJ-5980)
   saveCorrection(rec: CorrectionRecord): Promise<void>;
   listCorrections(filter?: { sourceId?: string; clusterId?: string; storyId?: string; type?: string; severity?: string; since?: string; limit?: number }): Promise<CorrectionRecord[]>;
@@ -271,6 +278,7 @@ export class MemoryStore implements Store {
   private sourceQuarantines = new Map<string, SourceQuarantineRecord>();
   private outletAppeals = new Map<string, OutletAppealRecord>();
   private memeFingerprints: MemeFingerprintRecord[] = [];
+  private deadLetters = new Map<string, DeadLetterRecord>();
 
   constructor(init?: { stories?: Story[]; clusters?: StoryCluster[]; apiKeys?: ApiKeyRecord[] }) {
     if (init?.stories) for (const s of init.stories) this.stories.set(s.id, { ...s });
@@ -594,6 +602,36 @@ export class MemoryStore implements Store {
 
   async deleteMemeFingerprint(handoffId: string): Promise<void> {
     this.memeFingerprints = this.memeFingerprints.filter((f) => f.handoffId !== handoffId);
+  }
+
+  async saveDeadLetter(rec: DeadLetterRecord): Promise<void> {
+    if (this.deadLetters.has(rec.dlqId)) {
+      await this.updateDeadLetter({ ...this.deadLetters.get(rec.dlqId)!, ...rec });
+      return;
+    }
+    this.deadLetters.set(rec.dlqId, { ...rec });
+    if (this.deadLetters.size > 2000) {
+      const oldest = [...this.deadLetters.values()].sort((a, b) => a.firstFailedAt.localeCompare(b.firstFailedAt))[0];
+      if (oldest) this.deadLetters.delete(oldest.dlqId);
+    }
+  }
+
+  async getDeadLetter(dlqId: string): Promise<DeadLetterRecord | undefined> {
+    const r = this.deadLetters.get(dlqId);
+    return r ? { ...r } : undefined;
+  }
+
+  async updateDeadLetter(rec: DeadLetterRecord): Promise<void> {
+    if (this.deadLetters.has(rec.dlqId)) this.deadLetters.set(rec.dlqId, { ...rec });
+  }
+
+  async listDeadLetters(opts: { status?: string; feedId?: string; limit?: number } = {}): Promise<DeadLetterRecord[]> {
+    return [...this.deadLetters.values()]
+      .filter((r) => !opts.status || r.status === opts.status)
+      .filter((r) => !opts.feedId || r.feedId === opts.feedId)
+      .sort((a, b) => b.lastFailedAt.localeCompare(a.lastFailedAt) || a.dlqId.localeCompare(b.dlqId))
+      .slice(0, Math.max(1, Math.min(1000, opts.limit ?? 200)))
+      .map((r) => ({ ...r }));
   }
 
   async listMemeFingerprints(opts: { agent?: string; since?: string } = {}): Promise<MemeFingerprintRecord[]> {

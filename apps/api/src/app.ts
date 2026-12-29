@@ -436,6 +436,33 @@ export function createApp(opts: CreateAppOptions) {
   });
 
   // ---------- Admin / kill switches ----------
+  /** Ingestion dead-letter queue: list, replay single feed, discard (PRJ-5604). */
+  app.get("/api/v1/admin/dlq", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.deadLetters(c.req.query() as Record<string, unknown>, auth));
+  });
+  app.post("/api/v1/admin/dlq/:dlqId/replay", async (c) => {
+    const auth = await authOf(c);
+    const rec = await service.deadLetterForReplay(c.req.param("dlqId"), auth);
+    if (!service.kill.ingestionEnabled) throw new ApiError(503, "KILL_SWITCH", "Ingestion is disabled by kill switch");
+    const summary = await runIngestion({
+      store: service.store,
+      registry,
+      env,
+      now: () => service.now(),
+      fetcher: opts.ingestionFetcher,
+      forceAll: true,
+      feedIds: [rec.feedId],
+      respectRobots: true,
+      archiveBucket: opts.archiveBucket,
+    });
+    return c.json(await service.recordDeadLetterReplay(rec.dlqId, summary, auth, rid(c)));
+  });
+  app.post("/api/v1/admin/dlq/:dlqId/discard", async (c) => {
+    const auth = await authOf(c);
+    const body = (await readJson(c)) as { reason?: string };
+    return c.json(await service.discardDeadLetter(c.req.param("dlqId"), body, auth, rid(c)));
+  });
   app.post("/api/v1/admin/ingest", async (c) => {
     const auth = await authOf(c);
     if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Admin token required");

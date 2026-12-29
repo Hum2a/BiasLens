@@ -31,6 +31,7 @@ import type {
   MemeFingerprintRecord,
   CaptionVersion,
   MemeBrief,
+  DeadLetterRecord,
 } from "@biaslens/shared";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
@@ -1240,6 +1241,61 @@ export class D1Store implements Store {
 
   async deleteMemeFingerprint(handoffId: string): Promise<void> {
     await this.db.prepare(`DELETE FROM meme_fingerprints WHERE handoff_id = ?`).bind(handoffId).run();
+  }
+
+  private rowToDeadLetter(r: any): DeadLetterRecord {
+    return {
+      dlqId: r.dlq_id,
+      feedId: r.feed_id,
+      sourceId: r.source_id,
+      kind: r.kind,
+      errorClass: r.error_class,
+      errorMessage: r.error_message,
+      itemUrl: r.item_url ?? null,
+      itemTitle: r.item_title ?? null,
+      attempts: Number(r.attempts ?? 1),
+      status: r.status,
+      firstFailedAt: r.first_failed_at,
+      lastFailedAt: r.last_failed_at,
+      replayedAt: r.replayed_at ?? null,
+      replayedRunId: r.replayed_run_id ?? null,
+      replayedStories: r.replayed_stories ?? null,
+      discardedAt: r.discarded_at ?? null,
+    };
+  }
+
+  async saveDeadLetter(rec: DeadLetterRecord): Promise<void> {
+    await this.db
+      .prepare(
+        `INSERT INTO ingest_dlq (dlq_id,feed_id,source_id,kind,error_class,error_message,item_url,item_title,attempts,status,first_failed_at,last_failed_at,replayed_at,replayed_run_id,replayed_stories,discarded_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(dlq_id) DO UPDATE SET error_class=excluded.error_class, error_message=excluded.error_message, last_failed_at=excluded.last_failed_at`,
+      )
+      .bind(rec.dlqId, rec.feedId, rec.sourceId, rec.kind, rec.errorClass, rec.errorMessage, rec.itemUrl ?? null, rec.itemTitle ?? null, rec.attempts, rec.status, rec.firstFailedAt, rec.lastFailedAt, rec.replayedAt ?? null, rec.replayedRunId ?? null, rec.replayedStories ?? null, rec.discardedAt ?? null)
+      .run();
+  }
+
+  async getDeadLetter(dlqId: string): Promise<DeadLetterRecord | undefined> {
+    const r = await this.db.prepare(`SELECT * FROM ingest_dlq WHERE dlq_id = ?`).bind(dlqId).first<any>();
+    return r ? this.rowToDeadLetter(r) : undefined;
+  }
+
+  async updateDeadLetter(rec: DeadLetterRecord): Promise<void> {
+    await this.db
+      .prepare(`UPDATE ingest_dlq SET error_class=?, error_message=?, attempts=?, status=?, last_failed_at=?, replayed_at=?, replayed_run_id=?, replayed_stories=?, discarded_at=? WHERE dlq_id=?`)
+      .bind(rec.errorClass, rec.errorMessage, rec.attempts, rec.status, rec.lastFailedAt, rec.replayedAt ?? null, rec.replayedRunId ?? null, rec.replayedStories ?? null, rec.discardedAt ?? null, rec.dlqId)
+      .run();
+  }
+
+  async listDeadLetters(opts: { status?: string; feedId?: string; limit?: number } = {}): Promise<DeadLetterRecord[]> {
+    const clauses: string[] = [];
+    const binds: unknown[] = [];
+    if (opts.status) { clauses.push("status = ?"); binds.push(opts.status); }
+    if (opts.feedId) { clauses.push("feed_id = ?"); binds.push(opts.feedId); }
+    const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+    const limit = Math.max(1, Math.min(1000, opts.limit ?? 200));
+    const { results } = await this.db.prepare(`SELECT * FROM ingest_dlq ${where} ORDER BY last_failed_at DESC, dlq_id ASC LIMIT ?`).bind(...binds, limit).all<any>();
+    return results.map((r: any) => this.rowToDeadLetter(r));
   }
 
   // ---- Raw payload archive metadata (PRJ-6089) ----

@@ -1,4 +1,4 @@
-import { SOURCE_REGISTRY_SEED, type FeedItem, type Publisher, type SourceRegistry, type Story, type StoryCluster } from "@biaslens/shared";
+import { SOURCE_REGISTRY_SEED, createDeadLetterRecord, type FeedItem, type Publisher, type SourceRegistry, type Story, type StoryCluster } from "@biaslens/shared";
 import { SafeFetcher, fetchFeed, selectDueFeeds, type FeedFetchResult, type FeedSyncState } from "@biaslens/ingestion";
 import { runPipeline } from "@biaslens/core";
 import type { Store } from "./store";
@@ -23,6 +23,8 @@ export interface IngestionRunSummary {
   stories: number;
   clusters: number;
   errors: { feedId: string; errorClass?: string; errorMessage?: string }[];
+  /** Dead-letter records written/updated by this run (PRJ-5604). */
+  dlqWritten?: number;
 }
 
 export interface RunIngestionOptions {
@@ -33,6 +35,8 @@ export interface RunIngestionOptions {
   fetcher?: SafeFetcher;
   forceAll?: boolean;
   maxFeeds?: number;
+  /** Restrict this run to specific feed ids (used by DLQ replay, PRJ-5604). */
+  feedIds?: string[];
   respectRobots?: boolean;
   /** Called once per ingest cycle with clusters that did not exist before this run (PRJ-5906). */
   onNewClusters?: (clusters: StoryCluster[], stories: Story[]) => Promise<unknown>;
@@ -49,13 +53,18 @@ export async function runIngestion(opts: RunIngestionOptions): Promise<Ingestion
   const ext = opts.store as Store & IngestionStoreExtensions;
   const states = ext.getFeedStates ? await ext.getFeedStates() : {};
   const quarantinedSources = new Set(((await opts.store.listSourceQuarantines?.(true)) ?? []).map((q) => q.sourceId));
-  const dueAll = selectDueFeeds(registry, states, started, { maxFeeds: opts.maxFeeds ?? 50, forceAll: opts.forceAll });
+  let dueAll = selectDueFeeds(registry, states, started, { maxFeeds: opts.feedIds?.length ? 1000 : opts.maxFeeds ?? 50, forceAll: opts.forceAll });
+  if (opts.feedIds?.length) {
+    const wanted = new Set(opts.feedIds);
+    dueAll = dueAll.filter((d) => wanted.has(d.feed.id));
+  }
   // Quarantined sources are skipped until released by admin (PRJ-6213).
   const due = quarantinedSources.size ? dueAll.filter((d) => !quarantinedSources.has(d.feed.sourceId)) : dueAll;
   const fetcher = opts.fetcher ?? new SafeFetcher({ timeoutMs: 12_000, retries: 1, perHostMinIntervalMs: 1500 });
   const publisherById = new Map(registry.publishers.map((p) => [p.id, p]));
   const items: { item: FeedItem; feed: (typeof registry.feeds)[number]; publisher?: Publisher }[] = [];
   const results: FeedFetchResult[] = [];
+  let dlqWritten = 0;
 
   for (const d of due) {
     const feed = d.feed;
@@ -67,6 +76,25 @@ export async function runIngestion(opts: RunIngestionOptions): Promise<Ingestion
     });
     results.push(result);
     if (ext.saveFeedResult) await ext.saveFeedResult(feed.id, result);
+    if (result.status === "error") {
+      // Dead-letter failed feed fetches for replay/discard (PRJ-5604); repeated identical failures coalesce into attempts.
+      const existing = (await opts.store.listDeadLetters({ feedId: feed.id, status: "pending", limit: 100 })).find(
+        (r) => r.kind === "feed_error" && r.errorClass === (result.errorClass ?? "Error") && r.errorMessage === (result.errorMessage ?? "Unknown ingestion failure").slice(0, 500),
+      );
+      if (existing) {
+        await opts.store.updateDeadLetter({ ...existing, attempts: existing.attempts + 1, lastFailedAt: result.fetchedAt });
+      } else {
+        await opts.store.saveDeadLetter(createDeadLetterRecord({
+          feedId: feed.id,
+          sourceId: feed.sourceId,
+          kind: "feed_error",
+          errorClass: result.errorClass,
+          errorMessage: result.errorMessage,
+          at: result.fetchedAt,
+        }));
+      }
+      dlqWritten++;
+    }
     if (result.status === "ok") {
       // Archive the raw feed payload by SHA-256 in private R2 before parsing results enter the pipeline (PRJ-6089).
       let rawHash: string | null = null;
@@ -129,6 +157,7 @@ export async function runIngestion(opts: RunIngestionOptions): Promise<Ingestion
     stories: pipeline.stories.length,
     clusters: pipeline.clusters.length,
     errors: results.filter((r) => r.status === "error").map((r) => ({ feedId: r.feedId, errorClass: r.errorClass, errorMessage: r.errorMessage })),
+    dlqWritten,
   };
   if (ext.saveIngestionRun) await ext.saveIngestionRun(summary);
   return summary;

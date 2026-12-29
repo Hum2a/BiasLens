@@ -154,6 +154,7 @@ import {
   verifyHandoffLinkToken,
   HANDOFF_LINK_VERSION,
   HANDOFF_LINK_PURPOSE,
+  DEAD_LETTER_VERSION,
   type CaptionVersion,
 } from "@biaslens/shared";
 import {
@@ -4813,6 +4814,93 @@ export class BiasLensService {
       counts: totals,
       runs: recent,
     };
+  }
+
+  /** Admin: list ingestion dead-letter records with counts (PRJ-5604). */
+  async deadLetters(raw: Record<string, unknown> = {}, auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    const status = typeof raw.status === "string" && ["pending", "replayed", "discarded"].includes(raw.status) ? raw.status : undefined;
+    const feedId = typeof raw.feedId === "string" && raw.feedId ? raw.feedId : undefined;
+    const limit = Math.min(1000, Math.max(1, Number(raw.limit ?? 200) || 200));
+    const items = await this.store.listDeadLetters({ ...(status ? { status } : {}), ...(feedId ? { feedId } : {}), limit });
+    const all = await this.store.listDeadLetters({ limit: 1000 });
+    const counts = {
+      total: all.length,
+      pending: all.filter((r) => r.status === "pending").length,
+      replayed: all.filter((r) => r.status === "replayed").length,
+      discarded: all.filter((r) => r.status === "discarded").length,
+    };
+    return { version: DEAD_LETTER_VERSION, generatedAt: this.now().toISOString(), counts, items, filters: { status: status ?? null, feedId: feedId ?? null, limit } };
+  }
+
+  async deadLetterForReplay(dlqId: string, auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const rec = await this.store.getDeadLetter(dlqId);
+    if (!rec) throw new ApiError(404, "NOT_FOUND", `Dead-letter record ${dlqId} not found`);
+    if (rec.status !== "pending") throw new ApiError(409, "DLQ_NOT_PENDING", `Dead-letter record is ${rec.status}`, { hint: "Only pending DLQ records can be replayed." });
+    return rec;
+  }
+
+  async recordDeadLetterReplay(
+    dlqId: string,
+    summary: { runId: string; finishedAt: string; stories: number; feedsError: number; errors: { feedId: string; errorClass?: string; errorMessage?: string }[] },
+    auth: AuthContext | null,
+    requestId?: string | null,
+  ) {
+    this.requireAdmin(auth);
+    const rec = await this.store.getDeadLetter(dlqId);
+    if (!rec) throw new ApiError(404, "NOT_FOUND", `Dead-letter record ${dlqId} not found`);
+    const failure = summary.errors.find((e) => e.feedId === rec.feedId);
+    const updated = failure
+      ? {
+          ...rec,
+          attempts: rec.attempts + 1,
+          lastFailedAt: summary.finishedAt,
+          errorClass: failure.errorClass ?? rec.errorClass,
+          errorMessage: (failure.errorMessage ?? rec.errorMessage).slice(0, 500),
+          status: "pending" as const,
+        }
+      : {
+          ...rec,
+          attempts: rec.attempts + 1,
+          status: "replayed" as const,
+          replayedAt: summary.finishedAt,
+          replayedRunId: summary.runId,
+          replayedStories: summary.stories,
+        };
+    await this.store.updateDeadLetter(updated);
+    await this.store.addAuditEvent({
+      ts: this.now().toISOString(),
+      actor: auth!.agent,
+      actorProfile: auth!.profile ?? null,
+      action: "dlq.replay",
+      targetType: "dlq",
+      targetId: dlqId,
+      requestId: requestId ?? null,
+      meta: { dlqId, feedId: rec.feedId, runId: summary.runId, status: updated.status, attempts: updated.attempts, stories: summary.stories, requestId: requestId ?? null },
+    });
+    return { version: DEAD_LETTER_VERSION, replay: { ok: updated.status === "replayed", runId: summary.runId, stories: summary.stories }, record: updated };
+  }
+
+  async discardDeadLetter(dlqId: string, raw: { reason?: string }, auth: AuthContext | null, requestId?: string | null) {
+    this.requireAdmin(auth);
+    const rec = await this.store.getDeadLetter(dlqId);
+    if (!rec) throw new ApiError(404, "NOT_FOUND", `Dead-letter record ${dlqId} not found`);
+    const reason = typeof raw?.reason === "string" ? raw.reason.trim() : "";
+    if (reason.length < 3) throw new ApiError(400, "VALIDATION_ERROR", "reason is required (min 3 chars) to discard a DLQ record");
+    const updated = { ...rec, status: "discarded" as const, discardedAt: this.now().toISOString() };
+    await this.store.updateDeadLetter(updated);
+    await this.store.addAuditEvent({
+      ts: this.now().toISOString(),
+      actor: auth!.agent,
+      actorProfile: auth!.profile ?? null,
+      action: "dlq.discard",
+      targetType: "dlq",
+      targetId: dlqId,
+      requestId: requestId ?? null,
+      meta: { dlqId, feedId: rec.feedId, reason, requestId: requestId ?? null },
+    });
+    return { version: DEAD_LETTER_VERSION, record: updated };
   }
 
   effectivePresetWeights(preset: string, custom?: Record<string, number>) {
