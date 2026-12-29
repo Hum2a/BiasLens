@@ -197,11 +197,12 @@ When `search_stories` or the feed returns zero items, the response includes `rec
 5. Open `brief.deepLink` in meme.humza.website (or render with `brief` + your own/CC0/original assets only). Include `brief.attributionLine` and `brief.sourceCredit`. Automated captions must pass `validateCaption` (no personal names, no defamation, neutral voice).
 6. Report: `submit_feedback` `{ "storyId", "claimId", "reasonCode": "great", "outcome": "posted", "postedUrl": "..." }` (scope `feedback:write`). Or `report_story_issue` for wrong_facts/stale/unsafe/duplicate.
 
-### Sandbox (PRJ-5930)
+### Sandbox (PRJ-5930, PRJ-5934, PRJ-5931)
 
 - Offline fixture dataset: `npm run dev:api` seeds `MemoryStore` from `fixtures/rss/bbc-world.xml`, `fixtures/rss/guardian-atom.xml`, `fixtures/gdelt.json` (fictional stories, dated 2026-12-28). No network, no keys required for read/pick/rank.
-- `npm run demo:pipeline` runs the same corpus headless.
-- No write keys are generated automatically; set `API_KEYS_JSON` (hashed records from `scripts/issue-key.ts`) or pass test keys in code. Never commit keys.
+- **Mock/sandbox server (PRJ-5934):** `npm run mock:server` starts the offline mock API (default `http://localhost:8787`) with deterministic seed data and public dev-only scoped demo keys (`docs/api/SANDBOX.md`); the same core contract suite runs against both the mock and real app in CI.
+- **Worked examples (PRJ-5931):** `npm run examples:agents` runs three end-to-end personas (breaking-news picker, evergreen batch planner, cautious reviewer; risky caption lint caught) against the sandbox seed data; see `docs/api/AGENT_EXAMPLES.md`.
+- The dev server (`dev:api`) only generates write keys from `API_KEYS_JSON`; the mock server uses its documented public dev-only keys. Never reuse sandbox keys or commit production keys.
 
 ## Tool-selection guide (PRJ-5932)
 
