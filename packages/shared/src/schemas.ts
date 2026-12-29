@@ -841,6 +841,18 @@ export type SourceRegistry = z.infer<typeof SourceRegistrySchema>;
 
 export const RegistrySchema = SourceRegistrySchema;
 
+/** Image metadata extracted from feed/API payloads; never bytes or publisher images (PRJ-5597). */
+export const FeedImageSchema = z.object({
+  url: z.string().url(),
+  source: z.enum(["media_content", "media_thumbnail", "enclosure", "image_tag", "json_feed_image", "guardian_thumbnail"]),
+  altText: z.string().max(300).nullable().optional(),
+  /** Rights flag inherited from the feed registry (default none for publisher images). */
+  rights: z.enum(IMAGE_RIGHTS).optional(),
+  /** True only when the feed registry explicitly records licensed/owned/CC0 image rights; publisher images default false. */
+  usableInMemes: z.boolean().optional(),
+});
+export type FeedImage = z.infer<typeof FeedImageSchema>;
+
 export const FeedItemSchema = z.object({
   title: z.string(),
   url: z.string(),
@@ -851,6 +863,8 @@ export const FeedItemSchema = z.object({
   author: z.string().nullable().optional(),
   categories: z.array(z.string()).optional(),
   language: z.string().optional(),
+  /** Extracted image metadata + rights flag (metadata only; publisher image bytes are never fetched/stored) (PRJ-5597). */
+  image: FeedImageSchema.optional(),
   /** Content hash of the raw archived payload this item came from (PRJ-6089). */
   rawHash: z.string().regex(/^[a-f0-9]{64}$/).nullable().optional(),
 });

@@ -94,6 +94,44 @@ function resolveUrl(href: string | undefined, baseUrl: string | undefined): stri
   }
 }
 
+/** Extract image metadata only (URL/source/alt); rights are attached from the feed registry in fetchFeed (PRJ-5597). */
+function extractFeedImage(block: string, baseUrl: string | undefined): FeedItem["image"] | undefined {
+  for (const m of block.matchAll(/<(media:content|media:thumbnail)\b([^>]*?)\/?>/gi)) {
+    const attrs = m[2] ?? "";
+    const type = (getAttr(attrs, "type") ?? "").toLowerCase();
+    const medium = (getAttr(attrs, "medium") ?? "").toLowerCase();
+    if (m[1].toLowerCase() === "media:content" && ((type && !type.startsWith("image/")) || (medium && medium !== "image"))) continue;
+    const url = resolveUrl(getAttr(attrs, "url"), baseUrl);
+    if (!url) continue;
+    return {
+      url,
+      source: m[1].toLowerCase() === "media:content" ? "media_content" : "media_thumbnail",
+      altText: sanitizeText(getAttr(attrs, "description") ?? getAttr(attrs, "title") ?? "", 300) || null,
+    };
+  }
+  for (const m of block.matchAll(/<link\b([^>]*?)\/?>/gi)) {
+    const attrs = m[1] ?? "";
+    const rel = (getAttr(attrs, "rel") ?? "").toLowerCase();
+    const type = (getAttr(attrs, "type") ?? "").toLowerCase();
+    if (rel !== "enclosure" || !type.startsWith("image/")) continue;
+    const url = resolveUrl(getAttr(attrs, "href"), baseUrl);
+    if (url) return { url, source: "enclosure", altText: sanitizeText(getAttr(attrs, "title") ?? "", 300) || null };
+  }
+  for (const m of block.matchAll(/<enclosure\b([^>]*?)\/?>/gi)) {
+    const attrs = m[1] ?? "";
+    const type = (getAttr(attrs, "type") ?? "").toLowerCase();
+    if (type && !type.startsWith("image/")) continue;
+    const url = resolveUrl(getAttr(attrs, "url"), baseUrl);
+    if (url) return { url, source: "enclosure", altText: null };
+  }
+  const imageBlock = getTag(block, ["image"]);
+  if (imageBlock) {
+    const url = resolveUrl(cleanXmlText(getTag(imageBlock, ["url"]), 500), baseUrl);
+    if (url) return { url, source: "image_tag", altText: cleanXmlText(getTag(imageBlock, ["title"]), 300) || null };
+  }
+  return undefined;
+}
+
 /**
  * Parse RSS 2.0, RSS 1.0/RDF or Atom XML into FeedItems.
  * Hard-rejects DTD/ENTITY declarations (XXE / billion laughs protection, PRJ-5514).
@@ -158,6 +196,7 @@ export function parseFeedXml(xml: string, baseUrl?: string): FeedItem[] {
       }
       const langRaw = getTag(block, ["language", "dc:language"]);
       const language = langRaw ? cleanXmlText(langRaw, 12).toLowerCase() : undefined;
+      const image = extractFeedImage(block, baseUrl);
       items.push({
         title,
         url,
@@ -168,6 +207,7 @@ export function parseFeedXml(xml: string, baseUrl?: string): FeedItem[] {
         author,
         categories,
         language: language && /^[a-z]{2}(-[a-z0-9]+)?$/.test(language) ? language : undefined,
+        ...(image ? { image } : {}),
       });
     } catch {
       // Isolate per-item parse errors; skip malformed item.
