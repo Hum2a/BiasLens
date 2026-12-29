@@ -234,6 +234,11 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/sources/coverage-gaps", async (c) => sendCached(c, await service.coverageGaps(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
   /** Source headline style fingerprint (caps/questions/loaded language/clickbait) (PRJ-5982). */
   app.get("/api/v1/sources/:sourceId/style", async (c) => sendCached(c, await service.sourceStyle(c.req.param("sourceId")), { maxAge: 300, swr: 600 }));
+  /** Fact-check source registry with criteria/methodology/scope/review dates (PRJ-5660). */
+  app.get("/api/v1/fact-check-sources", async (c) => sendCached(c, service.factCheckSources(), { maxAge: 300, swr: 600 }));
+  app.get("/api/v1/fact-check-sources/:id", async (c) => sendCached(c, service.factCheckSource(c.req.param("id")), { maxAge: 300, swr: 600 }));
+  /** Normalised ClaimReview structured data (latest per review by default) (PRJ-5661). */
+  app.get("/api/v1/claim-reviews", async (c) => sendCached(c, await service.claimReviews(c.req.query() as Record<string, unknown>), { maxAge: 30, swr: 60 }));
   /** Transparent versioned source reliability tier with criteria, provenance, review dates and appeal path (PRJ-5709). */
   app.get("/api/v1/sources/:sourceId/reliability", async (c) => sendCached(c, await service.sourceReliability(c.req.param("sourceId")), { maxAge: 300, swr: 600 }));
   /** Versioned cluster story bundle: representative headline, paginated members, sources, labels, claims, ranking features (PRJ-5641). */
@@ -545,6 +550,12 @@ export function createApp(opts: CreateAppOptions) {
     const auth = await authOf(c);
     const body = (await readJson(c)) as Record<string, unknown>;
     return c.json(await service.moderateMemeArtifact(c.req.param("id"), body, auth, rid(c)));
+  });
+  /** Admin: ingest ClaimReview JSON-LD for a registered fact-check source (PRJ-5661). */
+  app.post("/api/v1/admin/claim-reviews/ingest", async (c) => {
+    const auth = await authOf(c);
+    const body = (await readJson(c)) as Record<string, unknown>;
+    return c.json(await service.ingestClaimReviews(body, auth, rid(c)), 201);
   });
   app.post("/api/v1/admin/sources/:feedId/reenable", async (c) => {
     const auth = await authOf(c);

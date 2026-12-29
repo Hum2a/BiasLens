@@ -222,6 +222,14 @@ import {
   buildOutcomeCalibration,
   HEADLINE_VARIANT_VERSION,
   groupHeadlineVariants,
+  FACT_CHECK_REGISTRY_VERSION,
+  FACT_CHECK_SOURCES_SEED,
+  buildFactCheckRegistryReport,
+  findFactCheckSource,
+  assessFactCheckSource,
+  CLAIM_REVIEW_VERSION,
+  planClaimReviewIngest,
+  latestClaimReviews,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -4516,6 +4524,85 @@ export class BiasLensService {
         ? { id: pub.id, name: pub.name, ownership: pub.ownership, ownershipType: pub.ownershipType, region: pub.region, language: pub.language, trustTier: pub.trustTier, attributionText: pub.attributionText }
         : { id: sourceId, name: this.sourceName(sourceId) },
       endpoint: "GET /api/v1/sources/:sourceId/style",
+    };
+  }
+
+  // ---------- Fact-check source registry and ClaimReview ingestion (PRJ-5660, PRJ-5661) ----------
+  /** Public: fact-check registry with explicit trust criteria, methodology links, scope and review dates. */
+  factCheckSources() {
+    const now = this.now();
+    return { ...buildFactCheckRegistryReport(FACT_CHECK_SOURCES_SEED, now), version: FACT_CHECK_REGISTRY_VERSION, endpoint: "GET /api/v1/fact-check-sources" };
+  }
+
+  /** Public: one registered fact-check source with assessment. */
+  factCheckSource(id: string) {
+    const source = findFactCheckSource(id, FACT_CHECK_SOURCES_SEED);
+    if (!source) throw new ApiError(404, "NOT_FOUND", `Unknown fact-check source ${id}`);
+    const now = this.now();
+    return { version: FACT_CHECK_REGISTRY_VERSION, generatedAt: now.toISOString(), source, assessment: assessFactCheckSource(source, now), endpoint: "GET /api/v1/fact-check-sources/:id" };
+  }
+
+  /** Admin: ingest ClaimReview JSON-LD for a registered, verified fact-check source; versions updates and skips duplicates. */
+  async ingestClaimReviews(raw: Record<string, unknown> = {}, auth: AuthContext | null = null, requestId?: string | null) {
+    const admin = this.requireAdmin(auth);
+    const sourceId = typeof raw.sourceId === "string" ? raw.sourceId.trim() : "";
+    if (!sourceId) throw new ApiError(400, "VALIDATION_ERROR", "sourceId is required");
+    const source = findFactCheckSource(sourceId, FACT_CHECK_SOURCES_SEED);
+    if (!source) throw new ApiError(400, "UNREGISTERED_FACT_CHECK_SOURCE", `Fact-check source "${sourceId}" is not in the registry and cannot publish verdict labels`);
+    const now = this.now();
+    const assessment = assessFactCheckSource(source, now);
+    if (!assessment.canPublishVerdict) {
+      throw new ApiError(400, "FACT_CHECK_SOURCE_UNAVAILABLE", "Fact-check source is disabled, stale or missing required trust criteria", { extra: { assessment } });
+    }
+    const payload = raw.payload ?? raw.raw ?? raw.items ?? raw;
+    const existing = await this.store.listClaimReviews({ sourceId: source.id, limit: 5000 });
+    const report = planClaimReviewIngest({ sourceId: source.id, raw: payload, existing, sources: FACT_CHECK_SOURCES_SEED, now });
+    const toSave = report.results.filter((r) => (r.outcome === "created" || r.outcome === "versioned") && r.record).map((r) => r.record!);
+    for (const rec of toSave) await this.store.saveClaimReview(rec);
+    await this.store.addAuditEvent({
+      ts: now.toISOString(),
+      actor: admin.agent,
+      actorProfile: admin.profile ?? null,
+      action: "claim_review.ingest",
+      targetType: "claim_review",
+      targetId: source.id,
+      requestId: requestId ?? null,
+      meta: { sourceId: source.id, nodesFound: report.nodesFound, created: report.created, versioned: report.versioned, duplicates: report.duplicates, rejected: report.rejected, saved: toSave.length },
+    });
+    return {
+      ...report,
+      version: CLAIM_REVIEW_VERSION,
+      saved: toSave.length,
+      savedRecordIds: toSave.map((r) => r.recordId),
+      ingestedBy: admin.agent,
+      endpoint: "POST /api/v1/admin/claim-reviews/ingest",
+    };
+  }
+
+  /** Public: list normalised ClaimReview records (latest per review by default; allVersions=true for history). */
+  async claimReviews(raw: Record<string, unknown> = {}) {
+    const reviewId = typeof raw.reviewId === "string" && raw.reviewId.trim() ? raw.reviewId.trim() : undefined;
+    const sourceId = typeof raw.sourceId === "string" && raw.sourceId.trim() ? raw.sourceId.trim() : undefined;
+    const allVersions = raw.allVersions === true || raw.allVersions === "true" || raw.allVersions === "1";
+    const limitRaw = raw.limit !== undefined && raw.limit !== "" ? Number(raw.limit) : 50;
+    if (!Number.isFinite(limitRaw) || limitRaw < 1) throw new ApiError(400, "VALIDATION_ERROR", "limit must be a positive integer");
+    const limit = Math.min(500, Math.floor(limitRaw));
+    const records = await this.store.listClaimReviews({ ...(reviewId ? { reviewId } : {}), ...(sourceId ? { sourceId } : {}), limit: 5000 });
+    const view = allVersions ? records : latestClaimReviews(records);
+    const items = view.slice(0, limit);
+    return {
+      version: CLAIM_REVIEW_VERSION,
+      registryVersion: FACT_CHECK_REGISTRY_VERSION,
+      generatedAt: this.now().toISOString(),
+      filters: { reviewId: reviewId ?? null, sourceId: sourceId ?? null, allVersions, limit },
+      totalRecords: records.length,
+      count: items.length,
+      items,
+      notes: [
+        "Original fact-check rating text and URL are retained; internal verdict category is a normalised mapping, not a new fact-check verdict.",
+        "Unregistered or disabled sources cannot publish verdict labels; updated reviews are versioned with `supersedes`.",
+      ],
+      endpoint: "GET /api/v1/claim-reviews",
     };
   }
 
