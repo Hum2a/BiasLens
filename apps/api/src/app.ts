@@ -496,6 +496,11 @@ export function createApp(opts: CreateAppOptions) {
     const auth = await authOf(c);
     return c.json(await service.retentionSweep({}, auth, rid(c)));
   });
+  /** Historical backfill plan with per-licence lookback/item limits (PRJ-5605). */
+  app.get("/api/v1/admin/backfill/plan", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.backfillPlan(c.req.query() as Record<string, unknown>, auth));
+  });
   app.post("/api/v1/admin/sources/:feedId/reenable", async (c) => {
     const auth = await authOf(c);
     return c.json(await service.clearFeedAutoDisable(c.req.param("feedId"), auth, rid(c)));

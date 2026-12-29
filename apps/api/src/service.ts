@@ -182,6 +182,8 @@ import {
   API_KEY_USAGE_MAX_WINDOW_DAYS,
   summariseApiKeyUsage,
   filterApiKeyUsage,
+  BACKFILL_POLICY_VERSION,
+  planRegistryBackfill,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -4448,6 +4450,37 @@ export class BiasLensService {
       rejected: rejected.slice(0, 20),
       retentionCutoff: new Date(this.now().getTime() - agg.retentionDays * 86_400_000).toISOString(),
     };
+  }
+
+  // ---------- Historical backfill strategy and per-licence limits (PRJ-5605) ----------
+  /** Admin: dry-run backfill plan across registry feeds (no fetching/writes; licence/robots/expiry/paywall limits). */
+  async backfillPlan(raw: Record<string, unknown> = {}, auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    const parseDate = (key: "from" | "to"): string | null => {
+      const v = raw[key];
+      if (typeof v !== "string" || !v.trim()) return null;
+      if (!Number.isFinite(Date.parse(v))) throw new ApiError(400, "VALIDATION_ERROR", `${key} must be a valid ISO date/datetime`);
+      return v.trim();
+    };
+    const from = parseDate("from");
+    const to = parseDate("to");
+    const requestedRaw = raw.requestedItems ?? raw.maxItems;
+    const requestedItems = typeof requestedRaw === "string" && requestedRaw.trim() !== "" ? Number(requestedRaw) : typeof requestedRaw === "number" ? requestedRaw : null;
+    if (requestedItems !== null && (!Number.isFinite(requestedItems) || requestedItems < 0)) throw new ApiError(400, "VALIDATION_ERROR", "requestedItems must be a non-negative number");
+    const sourceId = typeof raw.sourceId === "string" && raw.sourceId.trim() ? raw.sourceId.trim() : null;
+    if (sourceId && !this.registry.publishers.some((p) => p.id === sourceId)) throw new ApiError(404, "NOT_FOUND", `Unknown source ${sourceId}`);
+    const includeDisabled = raw.includeDisabled === true || raw.includeDisabled === "true" || raw.includeDisabled === "1";
+    const report = planRegistryBackfill({
+      registry: this.registry,
+      now: this.now(),
+      from,
+      to,
+      sourceId,
+      requestedItems,
+      includeDisabled,
+      env: this.env,
+    });
+    return { ok: true, ...report, version: BACKFILL_POLICY_VERSION, endpoint: "GET /api/v1/admin/backfill/plan" };
   }
 
   // ---------- Source feed discovery: homepage link tags + respectful well-known probing (PRJ-5502, PRJ-5503) ----------
