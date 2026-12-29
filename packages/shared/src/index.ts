@@ -88,3 +88,6 @@ export * from "./misinformationPolicy";
 export * from "./humanReview";
 export * from "./methodology";
 export * from "./cachingStrategy";
+export * from "./scalingOps";
+export * from "./abuseControls";
+export * from "./cloudflareIaC";

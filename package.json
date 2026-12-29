@@ -35,6 +35,7 @@
     "eval:summaries": "tsx scripts/summary-eval.ts --write docs/ops/SUMMARY_EVAL_REPORT.md",
     "cnt:backfill": "tsx scripts/projects-cnt-backfill.ts --write docs/ops/PROJECTS_CNT_BACKFILL_REPORT.md",
     "eval:clusters": "tsx scripts/cluster-quality.ts --write docs/ops/CLUSTER_QUALITY_REPORT.md",
+    "cf:bootstrap": "tsx scripts/cf-bootstrap.ts --env staging",
     "build": "npm run build --workspaces --if-present",
     "demo:pipeline": "tsx scripts/demo-pipeline.ts",
     "smoke:live": "tsx scripts/live-smoke.ts",
