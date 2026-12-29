@@ -29,6 +29,7 @@ import type {
   ApiKeyUsageRecord,
   MemeArtifact,
   MemeJob,
+  MemeOutcome,
 } from "@biaslens/shared";
 
 export interface AuditEventRecord {
@@ -175,6 +176,11 @@ export interface Store {
   getMemeArtifact(artifactId: string): Promise<MemeArtifact | undefined>;
   listMemeArtifacts(opts?: { storyId?: string; clusterId?: string; status?: string; limit?: number }): Promise<MemeArtifact[]>;
 
+  // Meme outcome feedback loop (PRJ-5973)
+  saveMemeOutcome(rec: MemeOutcome): Promise<void>;
+  getMemeOutcome(outcomeId: string): Promise<MemeOutcome | undefined>;
+  listMemeOutcomes(opts?: { storyId?: string; clusterId?: string; agent?: string; state?: string; limit?: number }): Promise<MemeOutcome[]>;
+
   // Publisher corrections / retractions (PRJ-5980)
   saveCorrection(rec: CorrectionRecord): Promise<void>;
   listCorrections(filter?: { sourceId?: string; clusterId?: string; storyId?: string; type?: string; severity?: string; since?: string; limit?: number }): Promise<CorrectionRecord[]>;
@@ -308,6 +314,7 @@ export class MemoryStore implements Store {
   private dsarRequests = new Map<string, DsarRequest>();
   private memeJobs = new Map<string, MemeJob>();
   private memeArtifacts = new Map<string, MemeArtifact>();
+  private memeOutcomes = new Map<string, MemeOutcome>();
 
   constructor(init?: { stories?: Story[]; clusters?: StoryCluster[]; apiKeys?: ApiKeyRecord[] }) {
     if (init?.stories) for (const s of init.stories) this.stories.set(s.id, { ...s });
@@ -759,6 +766,26 @@ export class MemoryStore implements Store {
       .filter((r) => !opts.status || r.moderationStatus === opts.status)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.artifactId.localeCompare(b.artifactId))
       .slice(0, Math.max(1, Math.min(500, opts.limit ?? 100)))
+      .map((r) => JSON.parse(JSON.stringify(r)));
+  }
+
+  async saveMemeOutcome(rec: MemeOutcome): Promise<void> {
+    this.memeOutcomes.set(rec.outcomeId, JSON.parse(JSON.stringify(rec)));
+  }
+
+  async getMemeOutcome(outcomeId: string): Promise<MemeOutcome | undefined> {
+    const r = this.memeOutcomes.get(outcomeId);
+    return r ? JSON.parse(JSON.stringify(r)) : undefined;
+  }
+
+  async listMemeOutcomes(opts: { storyId?: string; clusterId?: string; agent?: string; state?: string; limit?: number } = {}): Promise<MemeOutcome[]> {
+    return [...this.memeOutcomes.values()]
+      .filter((r) => !opts.storyId || r.storyId === opts.storyId)
+      .filter((r) => !opts.clusterId || r.clusterId === opts.clusterId)
+      .filter((r) => !opts.agent || r.agent === opts.agent)
+      .filter((r) => !opts.state || r.state === opts.state)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.outcomeId.localeCompare(b.outcomeId))
+      .slice(0, Math.max(1, Math.min(1000, opts.limit ?? 200)))
       .map((r) => JSON.parse(JSON.stringify(r)));
   }
 

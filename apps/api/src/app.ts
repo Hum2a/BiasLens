@@ -201,6 +201,8 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/diversity", async (c) => sendCached(c, await service.coverageDiversity({ simulateFeedLoss: c.req.query("simulateFeedLoss") }), { maxAge: 30, swr: 60 }));
   /** Memeability leaderboard: 1h/24h/week windows, format filter, spectrum-spread bonus indicator (PRJ-5969). */
   app.get("/api/v1/leaderboards/memeability", async (c) => sendCached(c, await service.memeabilityLeaderboard(c.req.query() as Record<string, unknown>), { maxAge: 30, swr: 60 }));
+  /** Headline-variant grouping for rewritten headlines (URL/id/hash first, fuzzy headline+lede second) (PRJ-5620). */
+  app.get("/api/v1/headline-variants", async (c) => sendCached(c, await service.headlineVariants(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
   /** Multi-source outlet bias ratings with range/disagreement display (PRJ-6189). */
   app.get("/api/v1/outlet-ratings", async (c) => sendCached(c, service.outletRatings(), { maxAge: 300, swr: 600 }));
   app.get("/api/v1/outlet-ratings/:sourceId", async (c) => sendCached(c, service.outletRating(c.req.param("sourceId")), { maxAge: 300, swr: 600 }));
@@ -282,6 +284,15 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/stories/:id/gaming-risk", async (c) => sendCached(c, await service.storyGamingRisk(c.req.param("id")), { maxAge: 60, swr: 120 }));
   /** Meme artifacts linked to a story (PRJ-6059). */
   app.get("/api/v1/stories/:id/meme-artifacts", async (c) => sendCached(c, await service.listMemeArtifacts({ ...(c.req.query() as Record<string, unknown>), storyId: c.req.param("id") }), { maxAge: 30, swr: 60 }));
+  /** Meme outcome feedback for a story: downstream state, bucket-only performance, calibration note (PRJ-5973). */
+  app.get("/api/v1/stories/:id/outcomes", async (c) => sendCached(c, await service.storyMemeOutcomes(c.req.param("id")), { maxAge: 30, swr: 60 }));
+  /** Agent feedback: record drafted/posted/performed/flopped meme outcome with posted link (PRJ-5973). */
+  app.post("/api/v1/meme-outcomes", async (c) => {
+    const auth = await authOf(c);
+    if (auth) rateLimit(c, auth, "outcomes", 60);
+    const body = await readJson(c);
+    return c.json(await service.recordMemeOutcome(body, auth, rid(c)), 201);
+  });
   /** Meme artifacts + lineage: list (PRJ-6059). */
   app.get("/api/v1/meme-artifacts", async (c) => sendCached(c, await service.listMemeArtifacts(c.req.query() as Record<string, unknown>), { maxAge: 30, swr: 60 }));
   /** Meme artifact detail with headline/cluster lineage, rights, attribution, expiry and moderation state (PRJ-6059). */

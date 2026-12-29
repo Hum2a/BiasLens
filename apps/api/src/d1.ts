@@ -37,6 +37,7 @@ import type {
   ApiKeyUsageRecord,
   MemeArtifact,
   MemeJob,
+  MemeOutcome,
 } from "@biaslens/shared";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
@@ -1532,6 +1533,51 @@ export class D1Store implements Store {
     const limit = Math.max(1, Math.min(500, opts.limit ?? 100));
     const { results } = await this.db.prepare(`SELECT * FROM meme_artifacts ${where} ORDER BY created_at DESC, artifact_id ASC LIMIT ?`).bind(...binds, limit).all<any>();
     return results.map((r: any) => this.rowToMemeArtifact(r));
+  }
+
+  // ---- Meme outcome feedback (PRJ-5973) ----
+  private rowToMemeOutcome(r: any): MemeOutcome {
+    return {
+      version: "meme-outcome-v1",
+      outcomeId: r.outcome_id,
+      storyId: r.story_id,
+      clusterId: r.cluster_id ?? null,
+      agent: r.agent,
+      claimId: r.claim_id ?? null,
+      state: r.state,
+      postedUrl: r.posted_url ?? null,
+      performanceBucket: r.performance_bucket,
+      platform: r.platform ?? null,
+      metrics: r.metrics_json ? JSON.parse(r.metrics_json) : null,
+      note: r.note ?? null,
+      createdAt: r.created_at,
+    };
+  }
+
+  async saveMemeOutcome(rec: MemeOutcome): Promise<void> {
+    await this.db
+      .prepare(`INSERT INTO meme_outcomes (outcome_id, story_id, cluster_id, agent, claim_id, state, posted_url, performance_bucket, platform, metrics_json, note, created_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(outcome_id) DO UPDATE SET note=excluded.note, posted_url=excluded.posted_url, state=excluded.state, performance_bucket=excluded.performance_bucket, metrics_json=excluded.metrics_json`)
+      .bind(rec.outcomeId, rec.storyId, rec.clusterId, rec.agent, rec.claimId, rec.state, rec.postedUrl, rec.performanceBucket, rec.platform, rec.metrics ? JSON.stringify(rec.metrics) : null, rec.note, rec.createdAt)
+      .run();
+  }
+
+  async getMemeOutcome(outcomeId: string): Promise<MemeOutcome | undefined> {
+    const r = await this.db.prepare(`SELECT * FROM meme_outcomes WHERE outcome_id = ?`).bind(outcomeId).first<any>();
+    return r ? this.rowToMemeOutcome(r) : undefined;
+  }
+
+  async listMemeOutcomes(opts: { storyId?: string; clusterId?: string; agent?: string; state?: string; limit?: number } = {}): Promise<MemeOutcome[]> {
+    const clauses: string[] = [];
+    const binds: unknown[] = [];
+    if (opts.storyId) { clauses.push("story_id = ?"); binds.push(opts.storyId); }
+    if (opts.clusterId) { clauses.push("cluster_id = ?"); binds.push(opts.clusterId); }
+    if (opts.agent) { clauses.push("agent = ?"); binds.push(opts.agent); }
+    if (opts.state) { clauses.push("state = ?"); binds.push(opts.state); }
+    const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+    const limit = Math.max(1, Math.min(1000, opts.limit ?? 200));
+    const { results } = await this.db.prepare(`SELECT * FROM meme_outcomes ${where} ORDER BY created_at DESC, outcome_id ASC LIMIT ?`).bind(...binds, limit).all<any>();
+    return results.map((r: any) => this.rowToMemeOutcome(r));
   }
 
   // ---- Raw payload archive metadata (PRJ-6089) ----
