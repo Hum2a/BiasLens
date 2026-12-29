@@ -1,6 +1,7 @@
 import {
   AdminIssueKeySchema,
   CaptionValidateRequestSchema,
+  CaptionSyncRequestSchema,
   ClaimBatchSchema,
   ClaimRequestSchema,
   FeedbackRequestSchema,
@@ -141,6 +142,19 @@ import {
   BANNED_HASHTAGS,
   HASHTAG_STRATEGY_CAP,
   suggestHashtags,
+  appendCaptionVersion,
+  findCaptionVariant,
+  styleFromCaptionVariantId,
+  makeCaptionVariantId,
+  CAPTION_VARIANT_VERSION,
+  CAPTION_HISTORY_VERSION,
+  resolveHandoffLinkPolicy,
+  signHandoffLink,
+  buildHandoffLinkUrl,
+  verifyHandoffLinkToken,
+  HANDOFF_LINK_VERSION,
+  HANDOFF_LINK_PURPOSE,
+  type CaptionVersion,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -586,13 +600,15 @@ export class BiasLensService {
     return {
       ...brief,
       angles: brief.angles.slice(0, 2),
-      facts: brief.facts.slice(0, 2),
+      // Compact keeps the headline fact/citation; full mode returns the excerpt fact too.
+      facts: brief.facts.slice(0, 1),
       captionDrafts: brief.captionDrafts.slice(0, 2),
       hookTemplates: brief.hookTemplates?.slice(0, 2),
       labels: brief.labels?.map((l) => ({
         ...l,
         citedSignals: l.citedSignals.slice(0, 1),
-        links: l.links.slice(0, 1),
+        // Compact mode keeps label id/explanation/signal but drops bulky documentation links (full mode retains them).
+        links: [],
       })),
       keyphrases: brief.keyphrases?.slice(0, 2),
       ukRelevance: brief.ukRelevance
@@ -626,6 +642,8 @@ export class BiasLensService {
       controversy: undefined,
       formatFit: undefined,
       discoverability: undefined,
+      headlineRemix: undefined,
+      longDescription: undefined,
     };
   }
 
@@ -1621,6 +1639,8 @@ export class BiasLensService {
       if (req.angleOutcome && !req.angleId) {
         throw new ApiError(400, "VALIDATION_ERROR", "angleId is required for angle feedback");
       }
+      const captionVariantId = req.captionVariantId ?? null;
+      const captionStyle = req.captionStyle ?? styleFromCaptionVariantId(captionVariantId);
       let claim: Claim | undefined;
       if (req.claimId) {
         claim = await this.store.getClaim(req.claimId);
@@ -1653,6 +1673,7 @@ export class BiasLensService {
         if (f.storyId !== req.storyId || f.reasonCode !== req.reasonCode || (f.outcome ?? null) !== (req.outcome ?? null)) return false;
         if ((f.angleId ?? null) !== (req.angleId ?? null) || (f.angleOutcome ?? null) !== (req.angleOutcome ?? null)) return false;
         if ((f.rejectionReason ?? null) !== (req.rejectionReason ?? null) || (f.briefVersion ?? null) !== (req.briefVersion ?? null)) return false;
+        if ((f.captionVariantId ?? null) !== captionVariantId || (f.captionStyle ?? null) !== captionStyle) return false;
         if ((f.postedUrl ?? null) !== (req.postedUrl ?? null)) return false;
         const prevNote = normNote(f.note);
         if (prevNote === reqNote) return true;
@@ -1673,6 +1694,8 @@ export class BiasLensService {
           angleId: req.angleId ?? null,
           angleOutcome: req.angleOutcome ?? null,
           briefVersion: req.briefVersion ?? null,
+          captionVariantId,
+          captionStyle,
         };
       }
       // Abuse guardrail (PRJ-5863): feedback velocity burst -> soft-throttle with cooldown + review flag.
@@ -1728,6 +1751,8 @@ export class BiasLensService {
         angleOutcome: req.angleOutcome ?? null,
         rejectionReason: req.rejectionReason ?? null,
         briefVersion: req.briefVersion ?? null,
+        captionVariantId,
+        captionStyle,
         createdAt: nowIso,
       };
       await this.store.addFeedback(record);
@@ -1739,7 +1764,16 @@ export class BiasLensService {
         targetType: "story",
         targetId: req.storyId,
         requestId: requestId ?? null,
-        meta: { feedbackId, storyId: req.storyId, claimId: req.claimId ?? null, reasonCode: req.reasonCode, outcome: req.outcome ?? null, requestId: requestId ?? null },
+        meta: {
+          feedbackId,
+          storyId: req.storyId,
+          claimId: req.claimId ?? null,
+          reasonCode: req.reasonCode,
+          outcome: req.outcome ?? null,
+          captionVariantId,
+          captionStyle,
+          requestId: requestId ?? null,
+        },
       });
       if (req.outcome === "posted" && req.postedUrl) {
         try {
@@ -1772,6 +1806,8 @@ export class BiasLensService {
         angleId: req.angleId ?? null,
         angleOutcome: req.angleOutcome ?? null,
         briefVersion: req.briefVersion ?? null,
+        captionVariantId,
+        captionStyle,
       };
     });
   }
@@ -1820,10 +1856,39 @@ export class BiasLensService {
     }
     const reasonCounts = new Map<string, number>();
     for (const f of rows) if (f.rejectionReason) reasonCounts.set(f.rejectionReason, (reasonCounts.get(f.rejectionReason) ?? 0) + 1);
+    // Caption A/B variant feedback breakdown by style (PRJ-5897).
+    const styleMap = new Map<string, { captionStyle: string; total: number; posted: number; rejected: number; draft: number; reasons: Map<string, number> }>();
+    for (const f of rows) {
+      if (!f.captionStyle && !f.captionVariantId) continue;
+      const style = f.captionStyle ?? "unspecified";
+      let entry = styleMap.get(style);
+      if (!entry) {
+        entry = { captionStyle: style, total: 0, posted: 0, rejected: 0, draft: 0, reasons: new Map() };
+        styleMap.set(style, entry);
+      }
+      entry.total++;
+      if (f.outcome === "posted") entry.posted++;
+      else if (f.outcome === "rejected") entry.rejected++;
+      else if (f.outcome === "draft") entry.draft++;
+      if (f.reasonCode) entry.reasons.set(f.reasonCode, (entry.reasons.get(f.reasonCode) ?? 0) + 1);
+    }
+    const captionOutcomeRate = (posted: number, other: number) => (posted + other > 0 ? Math.round((posted / (posted + other)) * 1000) / 1000 : null);
     return {
       generatedAt: this.now().toISOString(),
       totalFeedback: rows.length,
       totalAngleFeedback: rows.filter((f) => f.angleOutcome === "used" || f.angleOutcome === "rejected").length,
+      totalCaptionFeedback: rows.filter((f) => Boolean(f.captionStyle || f.captionVariantId)).length,
+      byCaptionStyle: [...styleMap.values()]
+        .map((s) => ({
+          captionStyle: s.captionStyle,
+          total: s.total,
+          posted: s.posted,
+          rejected: s.rejected,
+          draft: s.draft,
+          postedRate: captionOutcomeRate(s.posted, s.rejected + s.draft),
+          topReasons: [...s.reasons.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([reason, count]) => ({ reason, count })),
+        }))
+        .sort((a, b) => b.total - a.total || a.captionStyle.localeCompare(b.captionStyle)),
       byBriefVersion: [...byVersionMap.values()]
         .map((v) => ({
           briefVersion: v.briefVersion,
@@ -1918,6 +1983,40 @@ export class BiasLensService {
         targetSlot: targetSlotIso,
       });
       const expiresAt = new Date(Math.min(Date.parse(brief.expiresAt), now.getTime() + 6 * 3600_000)).toISOString();
+      // Caption A/B variant selection + versioned caption history (PRJ-5897, PRJ-5886).
+      const captionVariants = brief.captionDrafts.map((c) => ({
+        variantId: c.variantId ?? makeCaptionVariantId(c.style, c.text),
+        style: c.style,
+        text: c.text,
+      }));
+      let selectedVariant: { variantId: string; style: string; text: string } | null = null;
+      if (req.captionVariantId) {
+        selectedVariant = findCaptionVariant(captionVariants, req.captionVariantId);
+        if (!selectedVariant) {
+          throw new ApiError(400, "UNKNOWN_CAPTION_VARIANT", `Unknown caption variant: ${req.captionVariantId}`, {
+            hint: `Use one of the brief captionDrafts variantIds: ${captionVariants.map((v) => v.variantId).join(", ")}`,
+            extra: { variants: captionVariants },
+          });
+        }
+      } else if (!req.caption) {
+        selectedVariant = captionVariants[0] ?? null;
+      } else {
+        const matched = captionVariants.find((v) => v.text === req.caption);
+        if (matched) selectedVariant = matched;
+      }
+      const captionText: string | null = req.caption ?? selectedVariant?.text ?? captionVariants[0]?.text ?? null;
+      const captionSource: CaptionVersion["source"] = req.captionVariantId ? "variant_selection" : "handoff_draft";
+      const captionHistory: CaptionVersion[] = captionText
+        ? appendCaptionVersion([], {
+            text: captionText,
+            actor: a.agent,
+            at: nowIso,
+            source: captionSource,
+            variantId: selectedVariant?.variantId ?? null,
+            style: selectedVariant?.style ?? null,
+          })
+        : [];
+      const captionVersion = captionHistory[captionHistory.length - 1]?.version ?? 0;
       // Meme-level dedupe (PRJ-5872): fingerprint cluster + angle tags + format + caption hash against prior submissions.
       const dedupeWindowHours = memeDedupeWindowHours(this.env);
       const fingerprintBase = computeMemeFingerprint({
@@ -1926,7 +2025,7 @@ export class BiasLensService {
         agent: a.agent,
         format: canonicalFormat ?? brief.suggestedFormats[0] ?? null,
         angleTags: brief.angles.slice(0, 2).map((x) => x.id),
-        caption: req.caption ?? brief.captionDrafts[0]?.text ?? brief.hookTemplates?.[0]?.text ?? "",
+        caption: captionText ?? req.caption ?? brief.captionDrafts[0]?.text ?? brief.hookTemplates?.[0]?.text ?? "",
       });
       const sinceIso = new Date(now.getTime() - dedupeWindowHours * 3600_000).toISOString();
       const fingerprintRegistry = await this.store.listMemeFingerprints({ since: sinceIso });
@@ -1976,6 +2075,18 @@ export class BiasLensService {
           });
         }
       }
+      // Signed short-lived single-purpose deep link into the meme editor (PRJ-5880).
+      const linkPolicy = resolveHandoffLinkPolicy(this.env);
+      const signedLink = await signHandoffLink({
+        handoffId,
+        briefId: brief.briefId,
+        secret: linkPolicy.secret,
+        now,
+        ttlMinutes: linkPolicy.ttlMinutes,
+        notAfter: expiresAt,
+      });
+      const signedDeepLink = buildHandoffLinkUrl(this.deepLinkBase, handoffId, signedLink.token);
+      const linkedPayload: MemeBrief = { ...handoffPayload, deepLink: signedDeepLink };
       const record: HandoffRecord = {
         handoffId,
         briefId: brief.briefId,
@@ -1984,8 +2095,13 @@ export class BiasLensService {
         claimId: claim?.claimId ?? null,
         agent: a.agent,
         preset,
-        payload: handoffPayload,
+        payload: linkedPayload,
         targetSlot: targetSlotIso,
+        caption: captionText,
+        captionVersion,
+        captionHistory,
+        captionVariantId: selectedVariant?.variantId ?? null,
+        captionStyle: selectedVariant?.style ?? null,
         createdAt: nowIso,
         expiresAt,
         requestId: requestId ?? null,
@@ -1993,6 +2109,10 @@ export class BiasLensService {
       await this.store.addHandoff(record);
       const fingerprintRecord: MemeFingerprintRecord = { ...fingerprintBase, handoffId, createdAt: nowIso };
       await this.store.saveMemeFingerprint(fingerprintRecord);
+      // Sync the initial caption to the claimed story record (CNT-ready state, PRJ-5886).
+      if (claim && captionText) {
+        await this.store.updateClaim({ ...claim, caption: captionText, captionVersion, captionUpdatedAt: nowIso });
+      }
       await this.store.addAuditEvent({
         ts: nowIso,
         actor: a.agent,
@@ -2001,7 +2121,17 @@ export class BiasLensService {
         targetType: "handoff",
         targetId: handoffId,
         requestId: requestId ?? null,
-        meta: { handoffId, storyId: story.id, clusterId: cluster.id, claimId: claim?.claimId ?? null, fingerprint: fingerprintRecord.fingerprint, format: canonicalFormat ?? null, requestId: requestId ?? null },
+        meta: {
+          handoffId,
+          storyId: story.id,
+          clusterId: cluster.id,
+          claimId: claim?.claimId ?? null,
+          fingerprint: fingerprintRecord.fingerprint,
+          format: canonicalFormat ?? null,
+          captionVersion,
+          captionVariantId: selectedVariant?.variantId ?? null,
+          requestId: requestId ?? null,
+        },
       });
       try {
         await this.webhooks.emitAgentEvent(a.agent, "meme.completed", {
@@ -2030,9 +2160,24 @@ export class BiasLensService {
           angleKey: fingerprintRecord.angleKey,
           captionHash: fingerprintRecord.captionHash,
         },
-        deepLink: handoffPayload.deepLink,
+        caption: captionText,
+        captionVersion,
+        captionHistory,
+        captionVariantId: selectedVariant?.variantId ?? null,
+        captionStyle: selectedVariant?.style ?? null,
+        captionVariants: { version: CAPTION_VARIANT_VERSION, count: captionVariants.length, variants: captionVariants },
+        handoffLink: {
+          version: HANDOFF_LINK_VERSION,
+          purpose: HANDOFF_LINK_PURPOSE,
+          url: signedDeepLink,
+          token: signedLink.token,
+          expiresAt: signedLink.expiresAt,
+          ttlMinutes: linkPolicy.ttlMinutes,
+          devFallback: linkPolicy.devFallback,
+        },
+        deepLink: signedDeepLink,
         expiresAt,
-        payload: handoffPayload,
+        payload: linkedPayload,
         format: req.format ?? null,
         targetSlot: targetSlotIso,
         ...(targetSlotLabel ? { targetSlotLabel } : {}),
@@ -2054,6 +2199,178 @@ export class BiasLensService {
       throw new ApiError(410, "GONE", "Handoff or story has expired/been removed");
     }
     return h;
+  }
+
+  /** Meme tool edit-back caption sync: validates, versions, updates handoff/fingerprint/claim and audits (PRJ-5886). */
+  async syncHandoffCaption(handoffId: string, raw: unknown, auth: AuthContext | null, requestId?: string | null) {
+    this.assertWritesEnabled();
+    const a = requireAuth(auth);
+    if (!a.scopes.includes("handoff:write") && !a.scopes.includes("admin")) {
+      throw new ApiError(403, "FORBIDDEN_SCOPE", "Caption sync requires handoff:write (or admin) scope");
+    }
+    const req = this.parse(CaptionSyncRequestSchema, raw ?? {});
+    const h = await this.getHandoff(handoffId);
+    const isAdmin = a.scopes.includes("admin");
+    if (h.agent !== a.agent && !isAdmin) {
+      throw new ApiError(403, "FORBIDDEN_SCOPE", "Cannot update another agent's handoff caption");
+    }
+    const story = await this.store.getStory(h.storyId);
+    const sourceUrl = story?.canonicalUrl || story?.url || h.payload.source.url;
+    const validation = validateCaption(req.caption, { sourceUrl, allowSourceUrl: false });
+    if (!validation.ok) {
+      throw new ApiError(400, "CAPTION_INVALID", "Caption failed guardrail checks", {
+        hint: "Remove personal names/mentions, links and loaded or defamatory language; automated captions must contain no personal names.",
+        extra: { violations: validation.violations },
+      });
+    }
+    let variant: { variantId: string; style: string; text: string } | null = null;
+    if (req.variantId) {
+      variant = findCaptionVariant(h.payload.captionDrafts ?? [], req.variantId);
+      if (!variant) {
+        throw new ApiError(400, "UNKNOWN_CAPTION_VARIANT", `Unknown caption variant: ${req.variantId}`, {
+          hint: `Use one of the brief captionDrafts variantIds: ${(h.payload.captionDrafts ?? []).map((c) => c.variantId ?? c.style).join(", ")}`,
+          extra: { variants: h.payload.captionDrafts ?? [] },
+        });
+      }
+    }
+    const priorHistory = h.captionHistory ?? [];
+    const previousVersion = priorHistory[priorHistory.length - 1]?.version ?? h.captionVersion ?? 0;
+    const variantId = req.variantId ?? h.captionVariantId ?? null;
+    const style = req.style ?? variant?.style ?? h.captionStyle ?? null;
+    const now = this.now();
+    const at = now.toISOString();
+    const history = appendCaptionVersion(priorHistory, {
+      text: req.caption,
+      actor: a.agent,
+      at,
+      source: "edit_back",
+      variantId,
+      style,
+      note: req.note ?? null,
+    });
+    const version = history[history.length - 1].version;
+    await this.store.updateHandoffCaption(handoffId, {
+      caption: req.caption,
+      captionVersion: version,
+      captionHistory: history,
+      variantId,
+      style,
+    });
+    // Keep the meme dedupe registry aligned with the final caption (no stale fingerprint caption).
+    const fingerprints = await this.store.listMemeFingerprints();
+    const priorFp = fingerprints.find((f) => f.handoffId === handoffId);
+    let updatedFingerprint: MemeFingerprintRecord | null = null;
+    if (priorFp) {
+      const next = computeMemeFingerprint({
+        clusterId: priorFp.clusterId,
+        storyId: priorFp.storyId,
+        agent: priorFp.agent,
+        format: priorFp.format,
+        angleTags: (h.payload.angles ?? []).slice(0, 2).map((x) => x.id),
+        caption: req.caption,
+      });
+      updatedFingerprint = { ...next, handoffId, createdAt: priorFp.createdAt };
+      await this.store.deleteMemeFingerprint(handoffId);
+      await this.store.saveMemeFingerprint(updatedFingerprint);
+    }
+    let syncedToClaim = false;
+    if (h.claimId) {
+      const claim = await this.store.getClaim(h.claimId);
+      if (claim) {
+        await this.store.updateClaim({ ...claim, caption: req.caption, captionVersion: version, captionUpdatedAt: at });
+        syncedToClaim = true;
+      }
+    }
+    await this.store.addAuditEvent({
+      ts: at,
+      actor: a.agent,
+      actorProfile: a.profile ?? null,
+      action: "handoff.caption_updated",
+      targetType: "handoff",
+      targetId: handoffId,
+      requestId: requestId ?? null,
+      meta: {
+        handoffId,
+        claimId: h.claimId,
+        previousVersion,
+        version,
+        captionHash: updatedFingerprint?.captionHash ?? null,
+        captionVariantId: variantId,
+        captionStyle: style,
+        source: "edit_back",
+        requestId: requestId ?? null,
+      },
+    });
+    return {
+      handoffId,
+      briefId: h.briefId,
+      storyId: h.storyId,
+      claimId: h.claimId,
+      caption: req.caption,
+      captionVersion: version,
+      captionHistory: history,
+      captionVariantId: variantId,
+      captionStyle: style,
+      syncedToClaim,
+      memeFingerprint: updatedFingerprint
+        ? { version: MEME_DEDUPE_VERSION, fingerprint: updatedFingerprint.fingerprint, captionHash: updatedFingerprint.captionHash }
+        : null,
+      updatedAt: at,
+      requestId: requestId ?? null,
+    };
+  }
+
+  /** Verify a signed single-purpose deep-link token and return brief/caption preload for the meme editor (PRJ-5880). */
+  async verifyHandoffLink(handoffId: string, token: string, requestId?: string | null) {
+    const policy = resolveHandoffLinkPolicy(this.env);
+    const verified = await verifyHandoffLinkToken(token, {
+      secret: policy.secret,
+      expectedHandoffId: handoffId,
+      expectedPurpose: HANDOFF_LINK_PURPOSE,
+      now: this.now(),
+    });
+    if (!verified.ok) {
+      if (verified.reason === "expired") {
+        throw new ApiError(410, "LINK_EXPIRED", "Signed handoff link has expired", {
+          hint: "Create a fresh handoff or request a new link; links are short-lived.",
+          extra: { reason: verified.reason, version: HANDOFF_LINK_VERSION, requestId: requestId ?? null },
+        });
+      }
+      throw new ApiError(401, "INVALID_LINK", `Signed handoff link is invalid (${verified.reason})`, {
+        hint: "The token is tampered, wrong-purpose or does not belong to this handoff.",
+        extra: { reason: verified.reason, version: HANDOFF_LINK_VERSION, requestId: requestId ?? null },
+      });
+    }
+    const h = await this.store.getHandoff(handoffId);
+    if (!h) throw new ApiError(404, "NOT_FOUND", `Handoff ${handoffId} not found`);
+    const story = await this.store.getStory(h.storyId);
+    if (h.expiresAt <= this.now().toISOString() || !story || story.lifecycle === "takedown") {
+      throw new ApiError(410, "GONE", "Handoff or story has expired/been removed");
+    }
+    const expiresAt = new Date(verified.payload.exp * 1000).toISOString();
+    return {
+      version: HANDOFF_LINK_VERSION,
+      purpose: HANDOFF_LINK_PURPOSE,
+      singlePurpose: true,
+      handoffId,
+      briefId: h.briefId,
+      storyId: h.storyId,
+      clusterId: h.clusterId,
+      claimId: h.claimId,
+      expiresAt,
+      preload: {
+        brief: h.payload,
+        caption: h.caption ?? h.captionHistory?.[h.captionHistory.length - 1]?.text ?? null,
+        captionVersion: h.captionVersion ?? h.captionHistory?.length ?? 0,
+        captionHistory: h.captionHistory ?? [],
+        captionVariantId: h.captionVariantId ?? null,
+        captionStyle: h.captionStyle ?? null,
+        format: h.payload.suggestedFormats?.[0] ?? null,
+        targetSlot: h.targetSlot ?? null,
+      },
+      note: "Deep link is short-lived, purpose-bound to the meme editor and cannot be used as an API key.",
+      requestId: requestId ?? null,
+    };
   }
 
   async validateCaption(raw: unknown) {

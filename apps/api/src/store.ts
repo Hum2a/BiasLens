@@ -23,6 +23,7 @@ import type {
   SourceQuarantineRecord,
   OutletAppealRecord,
   MemeFingerprintRecord,
+  CaptionVersion,
 } from "@biaslens/shared";
 
 export interface AuditEventRecord {
@@ -50,6 +51,13 @@ export interface HandoffRecord {
   preset: string;
   payload: MemeBrief;
   targetSlot?: string | null;
+  /** Current/final caption and immutable version history (PRJ-5886). */
+  caption?: string | null;
+  captionVersion?: number;
+  captionHistory?: CaptionVersion[];
+  /** Selected caption A/B variant attribution (PRJ-5897). */
+  captionVariantId?: string | null;
+  captionStyle?: string | null;
   createdAt: string;
   expiresAt: string;
   /** X-Request-Id of the call that created this handoff (PRJ-5856). */
@@ -138,6 +146,7 @@ export interface Store {
   // Meme fingerprint dedupe + cooldown history (PRJ-5872, PRJ-5873)
   saveMemeFingerprint(rec: MemeFingerprintRecord): Promise<void>;
   listMemeFingerprints(opts?: { agent?: string; since?: string }): Promise<MemeFingerprintRecord[]>;
+  deleteMemeFingerprint(handoffId: string): Promise<void>;
 
   // Publisher corrections / retractions (PRJ-5980)
   saveCorrection(rec: CorrectionRecord): Promise<void>;
@@ -145,6 +154,17 @@ export interface Store {
 
   addHandoff(record: HandoffRecord): Promise<void>;
   getHandoff(handoffId: string): Promise<HandoffRecord | undefined>;
+  updateHandoffCaption(
+    handoffId: string,
+    patch: {
+      caption: string;
+      captionVersion: number;
+      captionHistory: CaptionVersion[];
+      payload?: MemeBrief;
+      variantId?: string | null;
+      style?: string | null;
+    },
+  ): Promise<void>;
 
   getIdempotency(key: string): Promise<IdempotencyRecord | undefined>;
   setIdempotency(rec: IdempotencyRecord): Promise<void>;
@@ -572,6 +592,10 @@ export class MemoryStore implements Store {
     if (this.memeFingerprints.length > 5000) this.memeFingerprints.splice(0, this.memeFingerprints.length - 5000);
   }
 
+  async deleteMemeFingerprint(handoffId: string): Promise<void> {
+    this.memeFingerprints = this.memeFingerprints.filter((f) => f.handoffId !== handoffId);
+  }
+
   async listMemeFingerprints(opts: { agent?: string; since?: string } = {}): Promise<MemeFingerprintRecord[]> {
     return this.memeFingerprints
       .filter((f) => !opts.agent || f.agent === opts.agent)
@@ -604,7 +628,31 @@ export class MemoryStore implements Store {
 
   async getHandoff(handoffId: string) {
     const h = this.handoffs.get(handoffId);
-    return h ? { ...h } : undefined;
+    return h ? { ...h, ...(h.captionHistory ? { captionHistory: h.captionHistory.map((c) => ({ ...c })) } : {}) } : undefined;
+  }
+
+  async updateHandoffCaption(
+    handoffId: string,
+    patch: {
+      caption: string;
+      captionVersion: number;
+      captionHistory: CaptionVersion[];
+      payload?: MemeBrief;
+      variantId?: string | null;
+      style?: string | null;
+    },
+  ) {
+    const h = this.handoffs.get(handoffId);
+    if (!h) return;
+    this.handoffs.set(handoffId, {
+      ...h,
+      caption: patch.caption,
+      captionVersion: patch.captionVersion,
+      captionHistory: patch.captionHistory.map((c) => ({ ...c })),
+      ...(patch.variantId !== undefined ? { captionVariantId: patch.variantId } : {}),
+      ...(patch.style !== undefined ? { captionStyle: patch.style } : {}),
+      ...(patch.payload ? { payload: patch.payload } : {}),
+    });
   }
 
   async getIdempotency(key: string) {

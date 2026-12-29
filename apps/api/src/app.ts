@@ -341,6 +341,18 @@ export function createApp(opts: CreateAppOptions) {
     return c.json(await service.createHandoff(body, auth, c.req.header("idempotency-key") ?? null, rid(c)));
   });
   app.get("/api/v1/handoffs/:handoffId", async (c) => c.json(await service.getHandoff(c.req.param("handoffId"))));
+  /** Edit-back caption sync from the meme tool before posting (PRJ-5886). */
+  app.patch("/api/v1/handoffs/:handoffId/caption", async (c) => {
+    const auth = await authOf(c);
+    if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Caption sync requires an API key");
+    rateLimit(c, auth, "handoff", 30);
+    const body = await readJson(c);
+    return c.json(await service.syncHandoffCaption(c.req.param("handoffId"), body, auth, rid(c)));
+  });
+  /** Verify short-lived signed deep link and return brief/caption preload (PRJ-5880). */
+  app.get("/api/v1/handoffs/:handoffId/link", async (c) => {
+    return c.json(await service.verifyHandoffLink(c.req.param("handoffId"), String(c.req.query("token") ?? ""), rid(c)));
+  });
 
   // ---------- Subscriptions, webhooks & events (PRJ-5906..5913) ----------
   app.post("/api/v1/subscriptions", async (c) => {

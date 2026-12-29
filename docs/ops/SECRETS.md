@@ -13,6 +13,7 @@
 | `CLOUDFLARE_ACCOUNT_ID` | GitHub Actions variable (not secret) | wrangler | — |
 | D1/R2 bindings | Cloudflare Worker bindings (not secrets) | Worker | Access controlled by Cloudflare account |
 | `ADMIN_TOKEN` | Not used in v1; admin via scoped API key | — | If added, hash-compare; never query param |
+| `HANDOFF_LINK_SECRET` | Cloudflare Worker secret (or `.dev.vars`/env) | HMAC-SHA256 signing of short-lived meme-editor deep links (PRJ-5880) | Required in production; local fallback is flagged `devFallback: true` and must never be used in prod. Rotate on exposure (invalidates outstanding links only). `HANDOFF_LINK_TTL_MINUTES` optional (default 30, capped at handoff expiry) |
 | `.dev.vars` / `.env` | Local machine only, gitignored | Local dev | Never commit; template `.env.example` only placeholders |
 
 ## Rules

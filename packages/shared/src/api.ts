@@ -65,6 +65,9 @@ export const FeedbackRequestSchema = z.object({
   angleOutcome: z.enum(["used", "rejected"]).optional(),
   rejectionReason: z.string().min(1).max(200).optional(),
   briefVersion: z.string().min(1).max(40).optional(),
+  /** Caption A/B variant used/posted (PRJ-5897); style derived from brief variant when omitted. */
+  captionVariantId: z.string().min(1).max(120).optional(),
+  captionStyle: z.string().min(1).max(60).optional(),
   idempotencyKey: z.string().max(200).optional(),
 });
 export type FeedbackRequest = z.infer<typeof FeedbackRequestSchema>;
@@ -75,8 +78,10 @@ export const HandoffRequestSchema = z.object({
   preset: z.enum(PRESET_NAMES).optional(),
   format: z.string().max(60).optional(),
   tone: z.string().max(60).optional(),
-  /** Optional caption submitted for meme-level fingerprint dedupe (PRJ-5872). */
+  /** Optional caption submitted for meme-level fingerprint dedupe (PRJ-5872) and caption version 1 (PRJ-5886). */
   caption: z.string().max(2200).optional(),
+  /** Selected caption A/B variant id from the brief (PRJ-5897); unknown ids are rejected. */
+  captionVariantId: z.string().min(1).max(120).optional(),
   /** Cooldown override (PRJ-5873): explicit flag + reason required, audit-logged. */
   ignoreCooldown: z.boolean().optional(),
   cooldownReason: z.string().max(300).optional(),
@@ -84,6 +89,16 @@ export const HandoffRequestSchema = z.object({
   targetSlot: z.string().max(80).optional(),
 });
 export type HandoffRequest = z.infer<typeof HandoffRequestSchema>;
+
+/** Edit-back caption sync from the meme tool before posting (PRJ-5886). */
+export const CaptionSyncRequestSchema = z.object({
+  caption: z.string().min(1).max(2200),
+  /** Optional A/B variant attribution carried from the brief; unknown ids are rejected. */
+  variantId: z.string().min(1).max(120).optional(),
+  style: z.string().min(1).max(60).optional(),
+  note: z.string().max(300).optional(),
+});
+export type CaptionSyncRequest = z.infer<typeof CaptionSyncRequestSchema>;
 
 export const CaptionValidateRequestSchema = z.object({
   text: z.string().min(1).max(5000),

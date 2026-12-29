@@ -8,6 +8,9 @@ import {
   suggestFormatsForStory,
   suggestHashtags,
   resolveFormatId,
+  buildHeadlineRemix,
+  buildCaptionVariants,
+  buildLongDescription,
   type MemeBrief,
   type PresetName,
   type Story,
@@ -254,17 +257,30 @@ export function buildMemeBrief(opts: BriefOptions): BuiltBrief {
     ...(injectionFlagged ? [] : [{ style: "plain", text: `Reported plainly: ${story.title}` }]),
     { style: "today", text: "The news cycle has outdone itself again today. #news" },
   ];
-  const captionDrafts: MemeBrief["captionDrafts"] = [];
-  for (const c of candidates) {
-    if (captionDrafts.length >= 3) break;
-    const v = validateCaption(c.text, { sourceUrl: url, allowSourceUrl: false });
-    if (v.ok) captionDrafts.push({ text: c.text, style: c.style, passesGuardrails: true });
-  }
-  if (captionDrafts.length === 0) {
-    const fallback = "When the news writes its own caption. #news";
-    const v = validateCaption(fallback, { sourceUrl: url, allowSourceUrl: false });
-    captionDrafts.push({ text: fallback, style: "fallback", passesGuardrails: v.ok });
-  }
+  // Caption A/B variants (PRJ-5897): 3 validated drafts with stable variant IDs; guardrail-failing drafts are skipped.
+  const captionDrafts: MemeBrief["captionDrafts"] = buildCaptionVariants(candidates, { limit: 3, sourceUrl: url });
+  // Headline-remix inputs (PRJ-5882): original headline + generated neutral/opposite-lean rewrites + traceable loaded words.
+  const headlineRemix = buildHeadlineRemix({
+    headline: story.title,
+    sourceName,
+    url,
+    biasScore,
+    now,
+  });
+  // Long-description generator inputs spec (PRJ-5890): hook/lore/receipts/hashtags with source links.
+  const longDescription = buildLongDescription({
+    headline: story.title,
+    excerpt: story.excerpt,
+    sourceName,
+    sourceUrl: url,
+    topics: story.topics?.length ? story.topics : cluster.topics,
+    entities: (story.entities ?? []).map((e) => ({ name: e.name, type: e.type })),
+    angle: angles[0] ? { id: angles[0].id, label: angles[0].label, description: angles[0].description } : null,
+    memeText: captionDrafts[0]?.text ?? null,
+    sourceLinks: [{ label: sourceName, url }, ...otherHeadlines.map((h) => ({ label: h.sourceName, url: h.url }))],
+    hashtags: discoverability.hashtags.map((h) => h.tag),
+    now,
+  });
 
   const rightFlags = story.scores?.risk.flags ?? [];
   const riskFlagNames = [...new Set(rightFlags.map((f) => f.type))];
@@ -353,6 +369,8 @@ export function buildMemeBrief(opts: BriefOptions): BuiltBrief {
     suggestedFormats,
     formatFit,
     discoverability,
+    headlineRemix,
+    longDescription,
     risk: {
       level: riskLevel,
       flags: riskFlagNames,
