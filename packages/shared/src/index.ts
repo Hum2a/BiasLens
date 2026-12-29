@@ -85,3 +85,5 @@ export * from "./multilingualRouting";
 export * from "./quoteVerification";
 export * from "./predictionTracking";
 export * from "./misinformationPolicy";
+export * from "./humanReview";
+export * from "./methodology";
