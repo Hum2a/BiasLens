@@ -316,6 +316,15 @@ import {
   SEMANTIC_NEAR_DUPLICATE_THRESHOLD,
   IMAGE_POLICY_VERSION,
   IMAGE_HANDLING_POLICY,
+  BACKPRESSURE_VERSION,
+  resolveBackpressurePolicy,
+  ABUSE_CONTROLS_VERSION,
+  resolveAbuseControlPolicy,
+  CLOUDFLARE_IAC_VERSION,
+  CLOUDFLARE_IAC_ADR,
+  FETCH_COST_VERSION,
+  D1_COST_VERSION,
+  UNIT_ECONOMICS_VERSION,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -4509,6 +4518,20 @@ export class BiasLensService {
       imagePolicy: IMAGE_HANDLING_POLICY,
       docs: ["docs/ops/CACHING_KV_SEMANTIC_IMAGE_POLICY.md", "docs/architecture/IMAGE_HANDLING_POLICY.md"],
       endpoint: "GET /api/v1/cache/strategy",
+    };
+  }
+
+  opsScalingPolicy() {
+    return {
+      version: "scaling-ops-policy-v1",
+      backpressure: resolveBackpressurePolicy(this.env),
+      abuseControls: resolveAbuseControlPolicy(this.env),
+      unitEconomics: { version: UNIT_ECONOMICS_VERSION, reviewCadence: "monthly", triggerThresholds: { optimise: 0.7, upgradeOrExit: 0.9 }, owner: "Humza (BiasLens owner)" },
+      costModels: { fetch: FETCH_COST_VERSION, d1: D1_COST_VERSION },
+      iac: CLOUDFLARE_IAC_ADR,
+      versions: { backpressure: BACKPRESSURE_VERSION, abuse: ABUSE_CONTROLS_VERSION, iac: CLOUDFLARE_IAC_VERSION },
+      docs: ["docs/ops/SCALING_COSTS_BACKPRESSURE.md", "docs/architecture/CLOUDFLARE_IAC_ADR.md"],
+      endpoint: "GET /api/v1/scaling/policy",
     };
   }
 
