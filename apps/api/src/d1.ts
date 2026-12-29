@@ -809,7 +809,7 @@ export class D1Store implements Store {
     const { results } = await this.db
       .prepare(
         `SELECT f.id, f.etag, f.last_modified, f.last_success_at, f.last_error_at, f.last_error_class, f.consecutive_failures, f.auto_disabled_at, f.auto_disabled_reason,
-                f.final_url, f.redirect_count,
+                f.final_url, f.redirect_count, f.items_per_hour,
                 (SELECT fa.status FROM fetch_attempts fa WHERE fa.feed_id = f.id ORDER BY fa.id DESC LIMIT 1) AS last_status,
                 (SELECT fa.items FROM fetch_attempts fa WHERE fa.feed_id = f.id ORDER BY fa.id DESC LIMIT 1) AS last_items
          FROM feeds f`,
@@ -828,6 +828,7 @@ export class D1Store implements Store {
         lastItems: r.last_items === null || r.last_items === undefined ? null : Number(r.last_items),
         finalUrl: r.final_url ?? null,
         redirectCount: r.redirect_count === null || r.redirect_count === undefined ? null : Number(r.redirect_count),
+        itemsPerHour: r.items_per_hour === null || r.items_per_hour === undefined ? null : Number(r.items_per_hour),
         consecutiveFailures: Number(r.consecutive_failures ?? 0),
         autoDisabledAt: r.auto_disabled_at ?? null,
         autoDisabledReason: r.auto_disabled_reason ?? null,
@@ -862,8 +863,8 @@ export class D1Store implements Store {
     const nowIso = result.fetchedAt;
     if (ok) {
       await this.db
-        .prepare(`UPDATE feeds SET etag = COALESCE(?, etag), last_modified = COALESCE(?, last_modified), last_success_at = ?, consecutive_failures = 0, final_url = COALESCE(?, final_url), redirect_count = COALESCE(?, redirect_count), updated_at = ? WHERE id = ?`)
-        .bind(result.etag ?? null, result.lastModified ?? null, nowIso, result.finalUrl ?? null, result.redirectCount ?? null, nowIso, feedId)
+        .prepare(`UPDATE feeds SET etag = COALESCE(?, etag), last_modified = COALESCE(?, last_modified), last_success_at = ?, consecutive_failures = 0, final_url = COALESCE(?, final_url), redirect_count = COALESCE(?, redirect_count), items_per_hour = COALESCE(?, items_per_hour), updated_at = ? WHERE id = ?`)
+        .bind(result.etag ?? null, result.lastModified ?? null, nowIso, result.finalUrl ?? null, result.redirectCount ?? null, result.itemsPerHour ?? null, nowIso, feedId)
         .run();
     } else if (result.status === "error") {
       await this.db

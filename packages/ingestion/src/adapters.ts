@@ -39,6 +39,8 @@ export interface FeedFetchResult {
   urlChanged?: boolean;
   urlUpdateRecommended?: boolean;
   urlCanonicalChanged?: boolean;
+  /** Estimated item velocity from this poll, normalised to items/hour (PRJ-5507). */
+  itemsPerHour?: number;
 }
 
 export interface FetchFeedOptions {
@@ -218,6 +220,7 @@ export async function fetchFeed(
       ...urlMetaFor(res, directUrlKind),
       status: "ok",
       items: applyImageRights(itemsCapped, feed),
+      itemsPerHour: Math.round((itemsCapped.length * (60 / Math.max(1, feed.cadenceMinutes))) * 100) / 100,
       etag: res.etag ?? null,
       lastModified: res.lastModified ?? null,
       httpStatus: res.status,

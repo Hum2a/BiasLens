@@ -1,5 +1,5 @@
 import { SOURCE_REGISTRY_SEED, createDeadLetterRecord, assessFeedLifecycle, DEFAULT_FEED_AUTO_DISABLE_FAILURES, type FeedItem, type Publisher, type SourceRegistry, type Story, type StoryCluster } from "@biaslens/shared";
-import { SafeFetcher, fetchFeed, selectDueFeeds, type FeedFetchResult, type FeedSyncState, type HostResolver } from "@biaslens/ingestion";
+import { SafeFetcher, fetchFeed, resolveAdaptiveCadencePolicy, selectDueFeeds, type FeedFetchResult, type FeedSyncState, type HostResolver } from "@biaslens/ingestion";
 import { runPipeline } from "@biaslens/core";
 import type { Store } from "./store";
 import { archiveRawPayload, archiveRetentionDays, type RawArchiveBucket } from "./archive";
@@ -59,7 +59,21 @@ export async function runIngestion(opts: RunIngestionOptions): Promise<Ingestion
   const ext = opts.store as Store & IngestionStoreExtensions;
   const states = ext.getFeedStates ? await ext.getFeedStates() : {};
   const quarantinedSources = new Set(((await opts.store.listSourceQuarantines?.(true)) ?? []).map((q) => q.sourceId));
-  let dueAll = selectDueFeeds(registry, states, started, { maxFeeds: opts.feedIds?.length ? 1000 : opts.maxFeeds ?? 50, forceAll: opts.forceAll, includeAutoDisabled: opts.includeAutoDisabled });
+  // Adaptive cadence + fair round-robin queue are on by default; env switches allow quick rollback (PRJ-5507, PRJ-5509).
+  const adaptiveCadence = env.FEED_ADAPTIVE_CADENCE !== "false";
+  const fairAcrossSources = env.FEED_FAIR_QUEUE !== "false";
+  const adaptivePolicy = resolveAdaptiveCadencePolicy(env);
+  const maxPerSourceRaw = Number(env.FEED_MAX_FEEDS_PER_SOURCE ?? "");
+  const maxPerSource = Number.isFinite(maxPerSourceRaw) && maxPerSourceRaw >= 1 ? Math.floor(maxPerSourceRaw) : undefined;
+  let dueAll = selectDueFeeds(registry, states, started, {
+    maxFeeds: opts.feedIds?.length ? 1000 : opts.maxFeeds ?? 50,
+    forceAll: opts.forceAll,
+    includeAutoDisabled: opts.includeAutoDisabled,
+    adaptiveCadence,
+    adaptivePolicy,
+    fairAcrossSources,
+    ...(maxPerSource !== undefined ? { maxPerSource } : {}),
+  });
   if (opts.feedIds?.length) {
     const wanted = new Set(opts.feedIds);
     dueAll = dueAll.filter((d) => wanted.has(d.feed.id));

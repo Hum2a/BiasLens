@@ -1,4 +1,6 @@
 import type { Feed, SourceRegistry } from "@biaslens/shared";
+import { resolveAdaptiveCadence, resolveAdaptiveCadencePolicy, type AdaptiveCadencePolicy, type CadenceBand } from "./adaptiveCadence";
+import { orderFairQueue } from "./fetchQueue";
 
 export interface FeedSyncState {
   feedId: string;
@@ -16,6 +18,8 @@ export interface FeedSyncState {
   /** Final URL after redirects and redirect hop count for feed-URL review (PRJ-5505). */
   finalUrl?: string | null;
   redirectCount?: number | null;
+  /** Estimated source item velocity from the last successful poll, items/hour (PRJ-5507). */
+  itemsPerHour?: number | null;
 }
 
 export interface SchedulerOptions {
@@ -25,6 +29,13 @@ export interface SchedulerOptions {
   maxBackoffMinutes?: number;
   /** Include feeds auto-disabled by failure threshold (admin replay/force paths only). */
   includeAutoDisabled?: boolean;
+  /** Use source-velocity adaptive cadence (PRJ-5507); off by default for deterministic legacy scheduling. */
+  adaptiveCadence?: boolean;
+  adaptivePolicy?: AdaptiveCadencePolicy;
+  /** Round-robin across sources so one source cannot hog the cycle (PRJ-5509). */
+  fairAcrossSources?: boolean;
+  /** Optional per-source cap per cycle when fairAcrossSources is enabled. */
+  maxPerSource?: number;
 }
 
 export interface DueFeed {
@@ -32,6 +43,12 @@ export interface DueFeed {
   dueAt: string;
   overdueMs: number;
   backoffMinutes: number;
+  /** Adaptive cadence metadata when adaptiveCadence is enabled (PRJ-5507). */
+  baseCadenceMinutes?: number;
+  effectiveCadenceMinutes?: number;
+  cadenceBand?: CadenceBand;
+  cadenceReason?: string;
+  itemsPerHour?: number | null;
 }
 
 /**
@@ -46,7 +63,8 @@ export function selectDueFeeds(
 ): DueFeed[] {
   const nowMs = now.getTime();
   const maxBackoffMin = opts.maxBackoffMinutes ?? 60;
-  const maxFeeds = opts.maxFeeds ?? 50;
+  const maxFeeds = Math.max(0, opts.maxFeeds ?? 50);
+  const adaptivePolicy = opts.adaptiveCadence ? opts.adaptivePolicy ?? resolveAdaptiveCadencePolicy() : null;
   const due: DueFeed[] = [];
 
   for (const feed of registry.feeds) {
@@ -57,8 +75,10 @@ export function selectDueFeeds(
     const lastAttempts = [st?.lastSuccessAt, st?.lastErrorAt].filter((x): x is string => Boolean(x)).map((x) => Date.parse(x)).filter(Number.isFinite);
     const lastAttemptMs = lastAttempts.length ? Math.max(...lastAttempts) : null;
     const failures = st?.consecutiveFailures ?? 0;
-    const backoffMinutes = failures > 0 ? Math.min(maxBackoffMin, feed.cadenceMinutes * Math.pow(2, Math.min(failures, 5))) : 0;
-    const intervalMs = (feed.cadenceMinutes + backoffMinutes) * 60_000;
+    const adaptive = adaptivePolicy ? resolveAdaptiveCadence(feed, st ?? { feedId: feed.id }, adaptivePolicy) : null;
+    const effectiveCadence = adaptive?.effectiveCadenceMinutes ?? feed.cadenceMinutes;
+    const backoffMinutes = failures > 0 ? Math.min(maxBackoffMin, effectiveCadence * Math.pow(2, Math.min(failures, 5))) : 0;
+    const intervalMs = (effectiveCadence + backoffMinutes) * 60_000;
     const dueAtMs = lastAttemptMs === null ? nowMs : lastAttemptMs + intervalMs;
     const isDue = opts.forceAll || lastAttemptMs === null || nowMs >= dueAtMs;
     if (!isDue) continue;
@@ -67,14 +87,26 @@ export function selectDueFeeds(
       dueAt: new Date(dueAtMs).toISOString(),
       overdueMs: Math.max(0, nowMs - Math.max(lastAttemptMs ?? nowMs, dueAtMs - intervalMs)),
       backoffMinutes,
+      ...(adaptive
+        ? {
+            baseCadenceMinutes: adaptive.baseCadenceMinutes,
+            effectiveCadenceMinutes: adaptive.effectiveCadenceMinutes,
+            cadenceBand: adaptive.band,
+            cadenceReason: adaptive.reason,
+            itemsPerHour: adaptive.itemsPerHour,
+          }
+        : {}),
     });
   }
 
+  if (opts.fairAcrossSources) {
+    return orderFairQueue(due, { maxFeeds, ...(opts.maxPerSource !== undefined ? { maxPerSource: opts.maxPerSource } : {}) }).items;
+  }
   due.sort((a, b) => {
     if (a.feed.priority !== b.feed.priority) return a.feed.priority - b.feed.priority;
     if (b.overdueMs !== a.overdueMs) return b.overdueMs - a.overdueMs;
     if (a.feed.id !== b.feed.id) return a.feed.id.localeCompare(b.feed.id);
     return 0;
   });
-  return due.slice(0, Math.max(0, maxFeeds));
+  return due.slice(0, maxFeeds);
 }
