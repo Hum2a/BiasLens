@@ -62,3 +62,5 @@ export * from "./headlineStyle";
 export * from "./gamingDetection";
 export * from "./sourceReliability";
 export * from "./storyBundle";
+export * from "./memeLeaderboard";
+export * from "./memeArtifact";

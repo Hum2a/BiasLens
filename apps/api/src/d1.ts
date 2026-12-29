@@ -35,6 +35,8 @@ import type {
   DsarRequest,
   BackupsTimetable,
   ApiKeyUsageRecord,
+  MemeArtifact,
+  MemeJob,
 } from "@biaslens/shared";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
@@ -1426,6 +1428,110 @@ export class D1Store implements Store {
     const aud = await this.db.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE actor = 'erased_subject'`).first<{ n: number }>();
     counts.auditPseudonymised = Number(aud?.n ?? 0);
     return counts;
+  }
+
+  // ---- Meme jobs & artifacts (PRJ-6059) ----
+  private rowToMemeJob(r: any): MemeJob {
+    return {
+      version: "meme-job-v1",
+      jobId: r.job_id,
+      storyId: r.story_id,
+      clusterId: r.cluster_id ?? null,
+      agent: r.agent,
+      templateId: r.template_id,
+      status: r.status,
+      artifactId: r.artifact_id ?? null,
+      error: r.error ?? null,
+      createdAt: r.created_at,
+      completedAt: r.completed_at ?? null,
+    };
+  }
+
+  async saveMemeJob(rec: MemeJob): Promise<void> {
+    await this.db
+      .prepare(`INSERT INTO meme_jobs (job_id,story_id,cluster_id,agent,template_id,status,artifact_id,error,created_at,completed_at) VALUES (?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(job_id) DO UPDATE SET status=excluded.status, artifact_id=excluded.artifact_id, error=excluded.error, completed_at=excluded.completed_at`)
+      .bind(rec.jobId, rec.storyId, rec.clusterId, rec.agent, rec.templateId, rec.status, rec.artifactId, rec.error, rec.createdAt, rec.completedAt)
+      .run();
+  }
+
+  async getMemeJob(jobId: string): Promise<MemeJob | undefined> {
+    const r = await this.db.prepare(`SELECT * FROM meme_jobs WHERE job_id = ?`).bind(jobId).first<any>();
+    return r ? this.rowToMemeJob(r) : undefined;
+  }
+
+  async listMemeJobs(opts: { storyId?: string; clusterId?: string; status?: string; limit?: number } = {}): Promise<MemeJob[]> {
+    const clauses: string[] = [];
+    const binds: unknown[] = [];
+    if (opts.storyId) { clauses.push("story_id = ?"); binds.push(opts.storyId); }
+    if (opts.clusterId) { clauses.push("cluster_id = ?"); binds.push(opts.clusterId); }
+    if (opts.status) { clauses.push("status = ?"); binds.push(opts.status); }
+    const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+    const limit = Math.max(1, Math.min(500, opts.limit ?? 100));
+    const { results } = await this.db.prepare(`SELECT * FROM meme_jobs ${where} ORDER BY created_at DESC, job_id ASC LIMIT ?`).bind(...binds, limit).all<any>();
+    return results.map((r: any) => this.rowToMemeJob(r));
+  }
+
+  private rowToMemeArtifact(r: any): MemeArtifact {
+    return {
+      version: "meme-artifact-v1",
+      artifactId: r.artifact_id,
+      jobId: r.job_id,
+      storyId: r.story_id,
+      clusterId: r.cluster_id ?? null,
+      briefId: r.brief_id ?? null,
+      claimId: r.claim_id ?? null,
+      templateId: r.template_id,
+      templateVersion: r.template_version,
+      inputStoryIds: JSON.parse(r.input_story_ids_json ?? "[]"),
+      inputClusterIds: JSON.parse(r.input_cluster_ids_json ?? "[]"),
+      caption: r.caption,
+      captionVariantId: r.caption_variant_id ?? null,
+      captionStyle: r.caption_style ?? null,
+      modelVersion: r.model_version,
+      r2Keys: JSON.parse(r.r2_keys_json ?? "[]"),
+      dimensions: { width: Number(r.width), height: Number(r.height) },
+      moderationStatus: r.moderation_status,
+      moderationReason: r.moderation_reason ?? null,
+      licence: JSON.parse(r.licence_json ?? "{}"),
+      attribution: r.attribution,
+      sourceUrl: r.source_url ?? null,
+      agent: r.agent,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+      expiresAt: r.expires_at,
+    };
+  }
+
+  async saveMemeArtifact(rec: MemeArtifact): Promise<void> {
+    await this.db
+      .prepare(`INSERT INTO meme_artifacts (artifact_id,job_id,story_id,cluster_id,brief_id,claim_id,template_id,template_version,input_story_ids_json,input_cluster_ids_json,caption,caption_variant_id,caption_style,model_version,r2_keys_json,width,height,moderation_status,moderation_reason,licence_json,attribution,source_url,agent,created_at,updated_at,expires_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(artifact_id) DO UPDATE SET moderation_status=excluded.moderation_status, moderation_reason=excluded.moderation_reason, updated_at=excluded.updated_at`)
+      .bind(
+        rec.artifactId, rec.jobId, rec.storyId, rec.clusterId, rec.briefId, rec.claimId, rec.templateId, rec.templateVersion,
+        JSON.stringify(rec.inputStoryIds), JSON.stringify(rec.inputClusterIds), rec.caption, rec.captionVariantId, rec.captionStyle,
+        rec.modelVersion, JSON.stringify(rec.r2Keys), rec.dimensions.width, rec.dimensions.height, rec.moderationStatus, rec.moderationReason,
+        JSON.stringify(rec.licence), rec.attribution, rec.sourceUrl, rec.agent, rec.createdAt, rec.updatedAt, rec.expiresAt,
+      )
+      .run();
+  }
+
+  async getMemeArtifact(artifactId: string): Promise<MemeArtifact | undefined> {
+    const r = await this.db.prepare(`SELECT * FROM meme_artifacts WHERE artifact_id = ?`).bind(artifactId).first<any>();
+    return r ? this.rowToMemeArtifact(r) : undefined;
+  }
+
+  async listMemeArtifacts(opts: { storyId?: string; clusterId?: string; status?: string; limit?: number } = {}): Promise<MemeArtifact[]> {
+    const clauses: string[] = [];
+    const binds: unknown[] = [];
+    if (opts.storyId) { clauses.push("story_id = ?"); binds.push(opts.storyId); }
+    if (opts.clusterId) { clauses.push("cluster_id = ?"); binds.push(opts.clusterId); }
+    if (opts.status) { clauses.push("moderation_status = ?"); binds.push(opts.status); }
+    const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+    const limit = Math.max(1, Math.min(500, opts.limit ?? 100));
+    const { results } = await this.db.prepare(`SELECT * FROM meme_artifacts ${where} ORDER BY created_at DESC, artifact_id ASC LIMIT ?`).bind(...binds, limit).all<any>();
+    return results.map((r: any) => this.rowToMemeArtifact(r));
   }
 
   // ---- Raw payload archive metadata (PRJ-6089) ----

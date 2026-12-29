@@ -199,6 +199,8 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/hashtags", async (c) => sendCached(c, service.hashtagStrategy(), { maxAge: 300, swr: 600 }));
   /** Coverage diversity metrics dashboard with drift + feed-loss alerts (PRJ-6193). */
   app.get("/api/v1/diversity", async (c) => sendCached(c, await service.coverageDiversity({ simulateFeedLoss: c.req.query("simulateFeedLoss") }), { maxAge: 30, swr: 60 }));
+  /** Memeability leaderboard: 1h/24h/week windows, format filter, spectrum-spread bonus indicator (PRJ-5969). */
+  app.get("/api/v1/leaderboards/memeability", async (c) => sendCached(c, await service.memeabilityLeaderboard(c.req.query() as Record<string, unknown>), { maxAge: 30, swr: 60 }));
   /** Multi-source outlet bias ratings with range/disagreement display (PRJ-6189). */
   app.get("/api/v1/outlet-ratings", async (c) => sendCached(c, service.outletRatings(), { maxAge: 300, swr: 600 }));
   app.get("/api/v1/outlet-ratings/:sourceId", async (c) => sendCached(c, service.outletRating(c.req.param("sourceId")), { maxAge: 300, swr: 600 }));
@@ -278,6 +280,19 @@ export function createApp(opts: CreateAppOptions) {
   });
   /** Explainable gaming signals (keyword stuffing/outrage bait/synthetic flooding) for a story cluster (PRJ-5833). */
   app.get("/api/v1/stories/:id/gaming-risk", async (c) => sendCached(c, await service.storyGamingRisk(c.req.param("id")), { maxAge: 60, swr: 120 }));
+  /** Meme artifacts linked to a story (PRJ-6059). */
+  app.get("/api/v1/stories/:id/meme-artifacts", async (c) => sendCached(c, await service.listMemeArtifacts({ ...(c.req.query() as Record<string, unknown>), storyId: c.req.param("id") }), { maxAge: 30, swr: 60 }));
+  /** Meme artifacts + lineage: list (PRJ-6059). */
+  app.get("/api/v1/meme-artifacts", async (c) => sendCached(c, await service.listMemeArtifacts(c.req.query() as Record<string, unknown>), { maxAge: 30, swr: 60 }));
+  /** Meme artifact detail with headline/cluster lineage, rights, attribution, expiry and moderation state (PRJ-6059). */
+  app.get("/api/v1/meme-artifacts/:id", async (c) => sendCached(c, await service.getMemeArtifact(c.req.param("id")), { maxAge: 15, swr: 30 }));
+  /** Agent/admin: register a generated meme artifact and completed job with lineage metadata (PRJ-6059). */
+  app.post("/api/v1/meme-artifacts", async (c) => {
+    const auth = await authOf(c);
+    if (auth) rateLimit(c, auth, "artifacts", 30);
+    const body = await readJson(c);
+    return c.json(await service.createMemeArtifact(body, auth, rid(c)), 201);
+  });
 
   app.post("/api/v1/rank", async (c) => {
     const body = await readJson(c);
@@ -513,6 +528,12 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/admin/gaming/report", async (c) => {
     const auth = await authOf(c);
     return c.json(await service.gamingReport(c.req.query() as Record<string, unknown>, auth));
+  });
+  /** Admin: moderate a meme artifact (approved/rejected/quarantined/pending) with audit trail (PRJ-6059). */
+  app.post("/api/v1/admin/meme-artifacts/:id/moderate", async (c) => {
+    const auth = await authOf(c);
+    const body = (await readJson(c)) as Record<string, unknown>;
+    return c.json(await service.moderateMemeArtifact(c.req.param("id"), body, auth, rid(c)));
   });
   app.post("/api/v1/admin/sources/:feedId/reenable", async (c) => {
     const auth = await authOf(c);

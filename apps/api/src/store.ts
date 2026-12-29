@@ -27,6 +27,8 @@ import type {
   DeadLetterRecord,
   DsarRequest,
   ApiKeyUsageRecord,
+  MemeArtifact,
+  MemeJob,
 } from "@biaslens/shared";
 
 export interface AuditEventRecord {
@@ -165,6 +167,14 @@ export interface Store {
   listDsarRequests(opts?: { subjectId?: string; status?: string; limit?: number }): Promise<DsarRequest[]>;
   eraseAgentData(agent: string, nowIso: string): Promise<Record<string, number>>;
 
+  // Meme jobs & artifacts with lineage/metadata (PRJ-6059)
+  saveMemeJob(rec: MemeJob): Promise<void>;
+  getMemeJob(jobId: string): Promise<MemeJob | undefined>;
+  listMemeJobs(opts?: { storyId?: string; clusterId?: string; status?: string; limit?: number }): Promise<MemeJob[]>;
+  saveMemeArtifact(rec: MemeArtifact): Promise<void>;
+  getMemeArtifact(artifactId: string): Promise<MemeArtifact | undefined>;
+  listMemeArtifacts(opts?: { storyId?: string; clusterId?: string; status?: string; limit?: number }): Promise<MemeArtifact[]>;
+
   // Publisher corrections / retractions (PRJ-5980)
   saveCorrection(rec: CorrectionRecord): Promise<void>;
   listCorrections(filter?: { sourceId?: string; clusterId?: string; storyId?: string; type?: string; severity?: string; since?: string; limit?: number }): Promise<CorrectionRecord[]>;
@@ -296,6 +306,8 @@ export class MemoryStore implements Store {
   private memeFingerprints: MemeFingerprintRecord[] = [];
   private deadLetters = new Map<string, DeadLetterRecord>();
   private dsarRequests = new Map<string, DsarRequest>();
+  private memeJobs = new Map<string, MemeJob>();
+  private memeArtifacts = new Map<string, MemeArtifact>();
 
   constructor(init?: { stories?: Story[]; clusters?: StoryCluster[]; apiKeys?: ApiKeyRecord[] }) {
     if (init?.stories) for (const s of init.stories) this.stories.set(s.id, { ...s });
@@ -710,6 +722,44 @@ export class MemoryStore implements Store {
     }
     counts.auditPseudonymised = n;
     return counts;
+  }
+
+  async saveMemeJob(rec: MemeJob): Promise<void> {
+    this.memeJobs.set(rec.jobId, JSON.parse(JSON.stringify(rec)));
+  }
+
+  async getMemeJob(jobId: string): Promise<MemeJob | undefined> {
+    const r = this.memeJobs.get(jobId);
+    return r ? JSON.parse(JSON.stringify(r)) : undefined;
+  }
+
+  async listMemeJobs(opts: { storyId?: string; clusterId?: string; status?: string; limit?: number } = {}): Promise<MemeJob[]> {
+    return [...this.memeJobs.values()]
+      .filter((r) => !opts.storyId || r.storyId === opts.storyId)
+      .filter((r) => !opts.clusterId || r.clusterId === opts.clusterId)
+      .filter((r) => !opts.status || r.status === opts.status)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.jobId.localeCompare(b.jobId))
+      .slice(0, Math.max(1, Math.min(500, opts.limit ?? 100)))
+      .map((r) => JSON.parse(JSON.stringify(r)));
+  }
+
+  async saveMemeArtifact(rec: MemeArtifact): Promise<void> {
+    this.memeArtifacts.set(rec.artifactId, JSON.parse(JSON.stringify(rec)));
+  }
+
+  async getMemeArtifact(artifactId: string): Promise<MemeArtifact | undefined> {
+    const r = this.memeArtifacts.get(artifactId);
+    return r ? JSON.parse(JSON.stringify(r)) : undefined;
+  }
+
+  async listMemeArtifacts(opts: { storyId?: string; clusterId?: string; status?: string; limit?: number } = {}): Promise<MemeArtifact[]> {
+    return [...this.memeArtifacts.values()]
+      .filter((r) => !opts.storyId || r.storyId === opts.storyId)
+      .filter((r) => !opts.clusterId || r.clusterId === opts.clusterId)
+      .filter((r) => !opts.status || r.moderationStatus === opts.status)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.artifactId.localeCompare(b.artifactId))
+      .slice(0, Math.max(1, Math.min(500, opts.limit ?? 100)))
+      .map((r) => JSON.parse(JSON.stringify(r)));
   }
 
   async listMemeFingerprints(opts: { agent?: string; since?: string } = {}): Promise<MemeFingerprintRecord[]> {

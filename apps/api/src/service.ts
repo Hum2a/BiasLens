@@ -198,6 +198,18 @@ import {
   STORY_BUNDLE_DEFAULT_LIMIT,
   STORY_BUNDLE_MAX_LIMIT,
   stableBundleId,
+  MEME_LEADERBOARD_VERSION,
+  MEME_LEADERBOARD_DEFAULT_LIMIT,
+  MEME_LEADERBOARD_MAX_LIMIT,
+  buildMemeabilityLeaderboard,
+  resolveLeaderboardWindow,
+  MEME_ARTIFACT_VERSION,
+  MEME_ARTIFACT_STATUSES,
+  MemeArtifactInputSchema,
+  buildMemeArtifactRecords,
+  publicMemeArtifactView,
+  type MemeArtifact,
+  type MemeArtifactStatus,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -4482,6 +4494,202 @@ export class BiasLensService {
         ? { id: pub.id, name: pub.name, ownership: pub.ownership, ownershipType: pub.ownershipType, region: pub.region, language: pub.language, trustTier: pub.trustTier, attributionText: pub.attributionText }
         : { id: sourceId, name: this.sourceName(sourceId) },
       endpoint: "GET /api/v1/sources/:sourceId/style",
+    };
+  }
+
+  // ---------- Memeability leaderboard: today's most memeable clusters (PRJ-5969) ----------
+  /** Public: ranked memeability board with 1h/24h/week windows, format filter and spectrum-spread bonus indicator. */
+  async memeabilityLeaderboard(raw: Record<string, unknown> = {}) {
+    const window = resolveLeaderboardWindow(raw.window);
+    const formatRaw = typeof raw.format === "string" && raw.format.trim() ? raw.format.trim() : null;
+    const format = formatRaw ? resolveFormatId(formatRaw) : null;
+    if (formatRaw && !format) {
+      throw new ApiError(400, "UNKNOWN_FORMAT", `Unknown meme format: ${formatRaw}`, { hint: `Known formats: ${MEME_FORMATS.map((f) => f.id).join(", ")}` });
+    }
+    const limitRaw = raw.limit !== undefined && raw.limit !== "" ? Number(raw.limit) : MEME_LEADERBOARD_DEFAULT_LIMIT;
+    if (!Number.isFinite(limitRaw) || limitRaw < 1) throw new ApiError(400, "VALIDATION_ERROR", "limit must be a positive integer");
+    const limit = Math.min(MEME_LEADERBOARD_MAX_LIMIT, Math.floor(limitRaw));
+    const minRaw = raw.minMeme !== undefined && raw.minMeme !== "" ? Number(raw.minMeme) : 0;
+    if (!Number.isFinite(minRaw) || minRaw < 0 || minRaw > 100) throw new ApiError(400, "VALIDATION_ERROR", "minMeme must be between 0 and 100");
+    const includeRisky = raw.includeRisky === true || raw.includeRisky === "true" || raw.includeRisky === "1" || raw.excludeHighRisk === "false" || raw.excludeHighRisk === false;
+    const now = this.now();
+    const [allClusters, allStoriesRaw] = await Promise.all([this.store.listClusters(), this.store.listStories()]);
+    const activeQuarantines = (await this.store.listSourceQuarantines?.(true)) ?? [];
+    const quarantined = new Set(activeQuarantines.map((q) => q.sourceId));
+    const visibleStories = quarantined.size ? allStoriesRaw.filter((s) => !quarantined.has(s.sourceId)) : allStoriesRaw;
+    const visibleIds = new Set(visibleStories.map((s) => s.id));
+    const clusters = quarantined.size ? allClusters.filter((c) => c.articleIds.some((id) => visibleIds.has(id))) : allClusters;
+    const board = buildMemeabilityLeaderboard({
+      clusters,
+      storiesById: new Map(visibleStories.map((s) => [s.id, s])),
+      now,
+      window,
+      format,
+      limit,
+      minMeme: minRaw,
+      excludeHighRisk: !includeRisky,
+    });
+    return { ...board, version: MEME_LEADERBOARD_VERSION, endpoint: "GET /api/v1/leaderboards/memeability", query: { window, format, limit, minMeme: minRaw, includeRisky } };
+  }
+
+  // ---------- Meme artifacts and headline/cluster lineage (PRJ-6059) ----------
+  private async artifactLineage(artifact: MemeArtifact, now: Date) {
+    const [story, cluster] = await Promise.all([this.store.getStory(artifact.storyId), artifact.clusterId ? this.store.getCluster(artifact.clusterId) : Promise.resolve(undefined)]);
+    return {
+      version: MEME_ARTIFACT_VERSION,
+      artifactId: artifact.artifactId,
+      story: story
+        ? {
+            id: story.id,
+            title: story.title,
+            url: story.canonicalUrl || story.url,
+            sourceId: story.sourceId,
+            sourceName: this.sourceName(story.sourceId),
+            attribution: story.rights.attributionText ?? this.sourceName(story.sourceId),
+            publishedAt: story.publishedAt ?? null,
+            excerpt: story.excerpt ?? null,
+          }
+        : null,
+      cluster: cluster
+        ? {
+            id: cluster.id,
+            representativeHeadline: cluster.representativeHeadline,
+            clusterUrl: `/api/v1/clusters/${cluster.id}/bundle`,
+            sourceCount: cluster.sourceIds.length,
+            memberCount: cluster.articleIds.length,
+          }
+        : null,
+      inputs: { storyIds: artifact.inputStoryIds, clusterIds: artifact.inputClusterIds, briefId: artifact.briefId, claimId: artifact.claimId },
+      template: { id: artifact.templateId, version: artifact.templateVersion },
+      caption: { caption: artifact.caption, variantId: artifact.captionVariantId, style: artifact.captionStyle },
+      modelVersion: artifact.modelVersion,
+      licence: artifact.licence,
+      attribution: artifact.attribution,
+      sourceUrl: artifact.sourceUrl,
+      expired: new Date(artifact.expiresAt).getTime() <= now.getTime(),
+      warning: "Source headline attribution does not imply endorsement by the publisher.",
+    };
+  }
+
+  /** Agent (handoff:write) or admin: register a generated meme artifact and completed job with lineage/moderation metadata. */
+  async createMemeArtifact(raw: unknown, auth: AuthContext | null, requestId?: string | null) {
+    this.assertWritesEnabled();
+    const a = requireAuth(auth);
+    if (!a.scopes.includes("handoff:write") && !a.scopes.includes("admin")) {
+      throw new ApiError(403, "FORBIDDEN_SCOPE", "handoff:write scope required");
+    }
+    const req = this.parse(MemeArtifactInputSchema, raw ?? {});
+    const story = await this.store.getStory(req.storyId);
+    if (!story) throw new ApiError(404, "NOT_FOUND", `Story ${req.storyId} not found`);
+    if (story.lifecycle === "takedown") throw new ApiError(410, "GONE", "Story has been removed (takedown)");
+    if (story.lifecycle === "quarantined") throw new ApiError(404, "NOT_FOUND", "Story is unavailable");
+    const storyClusterId = story.clusterId ?? null;
+    if (req.clusterId && storyClusterId && req.clusterId !== storyClusterId) {
+      throw new ApiError(400, "CLUSTER_MISMATCH", "clusterId does not match the story's cluster", { hint: "Use the story's current cluster id or omit clusterId." });
+    }
+    const clusterId = req.clusterId ?? storyClusterId;
+    const cluster = clusterId ? await this.store.getCluster(clusterId) : undefined;
+    if (clusterId && !cluster) throw new ApiError(404, "NOT_FOUND", `Cluster ${clusterId} not found`);
+    const now = this.now();
+    const { job, artifact } = buildMemeArtifactRecords(req, {
+      agent: a.agent,
+      now,
+      clusterId: cluster?.id ?? null,
+      clusterStoryIds: cluster?.articleIds ?? [],
+      sourceUrlFallback: story.canonicalUrl || story.url,
+    });
+    if (await this.store.getMemeArtifact(artifact.artifactId)) {
+      throw new ApiError(409, "ARTIFACT_EXISTS", "A meme artifact with the same payload already exists", { hint: "Adjust caption/template or wait a moment for a new artifact id." });
+    }
+    await this.store.saveMemeJob(job);
+    await this.store.saveMemeArtifact(artifact);
+    await this.store.addAuditEvent({
+      ts: artifact.createdAt,
+      actor: a.agent,
+      actorProfile: a.profile ?? null,
+      action: "meme.artifact_created",
+      targetType: "meme_artifact",
+      targetId: artifact.artifactId,
+      requestId: requestId ?? null,
+      meta: { jobId: job.jobId, storyId: artifact.storyId, clusterId: artifact.clusterId, templateId: artifact.templateId, templateVersion: artifact.templateVersion, modelVersion: artifact.modelVersion, moderationStatus: artifact.moderationStatus, r2KeyCount: artifact.r2Keys.length },
+    });
+    return {
+      version: MEME_ARTIFACT_VERSION,
+      job,
+      artifact: publicMemeArtifactView(artifact, now),
+      lineage: await this.artifactLineage(artifact, now),
+    };
+  }
+
+  /** Public: get a non-rejected/quarantined artifact with lineage (404 when unknown or withheld). */
+  async getMemeArtifact(artifactId: string) {
+    const artifact = await this.store.getMemeArtifact(artifactId);
+    if (!artifact) throw new ApiError(404, "NOT_FOUND", `Meme artifact ${artifactId} not found`);
+    if (artifact.moderationStatus === "rejected" || artifact.moderationStatus === "quarantined") {
+      throw new ApiError(404, "NOT_FOUND", "Meme artifact is not available");
+    }
+    const now = this.now();
+    return {
+      version: MEME_ARTIFACT_VERSION,
+      generatedAt: now.toISOString(),
+      artifact: publicMemeArtifactView(artifact, now),
+      lineage: await this.artifactLineage(artifact, now),
+      moderation: { status: artifact.moderationStatus, reason: artifact.moderationReason, updatedAt: artifact.updatedAt },
+      endpoint: "GET /api/v1/meme-artifacts/:id",
+    };
+  }
+
+  /** Public: list visible meme artifacts filtered by story/cluster/status with bounded limit. */
+  async listMemeArtifacts(raw: Record<string, unknown> = {}) {
+    const storyId = typeof raw.storyId === "string" && raw.storyId.trim() ? raw.storyId.trim() : undefined;
+    const clusterId = typeof raw.clusterId === "string" && raw.clusterId.trim() ? raw.clusterId.trim() : undefined;
+    const statusRaw = typeof raw.status === "string" && raw.status.trim() ? raw.status.trim() : undefined;
+    if (statusRaw && !(MEME_ARTIFACT_STATUSES as readonly string[]).includes(statusRaw)) throw new ApiError(400, "VALIDATION_ERROR", `status must be one of ${MEME_ARTIFACT_STATUSES.join(", ")}`);
+    const limitRaw = raw.limit !== undefined && raw.limit !== "" ? Number(raw.limit) : 50;
+    if (!Number.isFinite(limitRaw) || limitRaw < 1) throw new ApiError(400, "VALIDATION_ERROR", "limit must be a positive integer");
+    const limit = Math.min(200, Math.floor(limitRaw));
+    const all = await this.store.listMemeArtifacts({ ...(storyId ? { storyId } : {}), ...(clusterId ? { clusterId } : {}), ...(statusRaw ? { status: statusRaw } : {}), limit: 200 });
+    const visible = all.filter((a) => a.moderationStatus !== "rejected" && a.moderationStatus !== "quarantined").slice(0, limit);
+    const now = this.now();
+    return {
+      version: MEME_ARTIFACT_VERSION,
+      generatedAt: now.toISOString(),
+      filters: { storyId: storyId ?? null, clusterId: clusterId ?? null, status: statusRaw ?? null, limit },
+      count: visible.length,
+      items: visible.map((a) => publicMemeArtifactView(a, now)),
+      endpoint: "GET /api/v1/meme-artifacts",
+    };
+  }
+
+  /** Admin: moderate an artifact (approved/rejected/quarantined/pending) with reason + audit trail. */
+  async moderateMemeArtifact(artifactId: string, raw: Record<string, unknown>, auth: AuthContext | null, requestId?: string | null) {
+    const admin = this.requireAdmin(auth);
+    const artifact = await this.store.getMemeArtifact(artifactId);
+    if (!artifact) throw new ApiError(404, "NOT_FOUND", `Meme artifact ${artifactId} not found`);
+    const status = typeof raw.status === "string" ? raw.status.trim() : "";
+    if (!(MEME_ARTIFACT_STATUSES as readonly string[]).includes(status)) throw new ApiError(400, "VALIDATION_ERROR", `status must be one of ${MEME_ARTIFACT_STATUSES.join(", ")}`);
+    const reasonRaw = raw.reason;
+    if (raw.reason !== undefined && raw.reason !== null && typeof raw.reason !== "string") throw new ApiError(400, "VALIDATION_ERROR", "reason must be a string");
+    const reason = typeof reasonRaw === "string" && reasonRaw.trim() ? reasonRaw.trim().slice(0, 300) : null;
+    const now = this.now();
+    const updated: MemeArtifact = { ...artifact, moderationStatus: status as MemeArtifactStatus, moderationReason: reason, updatedAt: now.toISOString() };
+    await this.store.saveMemeArtifact(updated);
+    await this.store.addAuditEvent({
+      ts: updated.updatedAt,
+      actor: admin.agent,
+      actorProfile: admin.profile ?? null,
+      action: "meme.artifact_moderated",
+      targetType: "meme_artifact",
+      targetId: artifactId,
+      requestId: requestId ?? null,
+      meta: { artifactId, previousStatus: artifact.moderationStatus, status: updated.moderationStatus, reason },
+    });
+    return {
+      version: MEME_ARTIFACT_VERSION,
+      artifact: publicMemeArtifactView(updated, now),
+      lineage: await this.artifactLineage(updated, now),
+      moderatedBy: admin.agent,
+      moderatedAt: updated.updatedAt,
     };
   }
 
