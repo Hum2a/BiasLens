@@ -16,6 +16,7 @@
 | `firstSeenAt`, `lastSeenAt`, `sourceCount`, `confidence` | Cluster window/source/confidence metadata |
 | `summary`, `summaryStale`, `summaryAsOf`, `summaryVersion` | Summary with staleness fallback (`null` if stale) |
 | `labels` | `explainStoryLabels(story, cluster)` label explanations |
+| `viewpointDiversity` | `viewpoint-diversity-v1` contested/consensus assessment, stance distribution, balance gap warnings (settled topics report consensus, not false balance) — see `docs/ops/DIVERSITY_RANKING_VIEWPOINT.md` |
 | `rankingFeatures` | `scores {memeability,virality,freshness,risk,diversity,authority}`, `bias {median,min,max,spread,bySource}`, confidence/sourceCount + `sourceRoles` |
 | `sources[]` | Per source: `sourceId`, `sourceName`, `count`, `reliability {version,tier,tierLabel,score,provisional}` |
 | `membersBySource[]` | Per source count + member ids (grouped) |
