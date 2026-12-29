@@ -15,6 +15,8 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 - Register of visual effects. CI rejects any that are unlisted, too big or ignore reduced motion, and each can be switched off on the live site.
 
 ### Fixed
+- A story edited by its publisher is saved once, not on every ingestion run.
+- Public pages no longer reload every story and cluster from the database on each request. They reuse them until something changes, and hidden tabs stop polling. One open tab was using about 0.9 million of the 5 million free daily reads per hour.
 - The page header no longer covers half the screen while scrolling on phones.
 - `pick_for_meme` no longer returns 404 when a ranked story's own cluster is missing. It resolves the story through a cluster that lists it, or moves on to the next candidate.
 - A story that moved between clusters is no longer ranked several times; ingestion removes the link it left behind.

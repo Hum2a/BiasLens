@@ -1191,3 +1191,22 @@ export function uniqueFrom<T>(items: T[], key: (x: T) => string | undefined | nu
   }
   return [...set].sort((a, b) => a.localeCompare(b));
 }
+
+/** Repeats `run` while the tab is visible, and catches up when the reader returns to it. Returns a stop function. */
+export function pollWhileVisible(run: () => void, ms: number): () => void {
+  let last = Date.now();
+  const tick = () => {
+    if (document.hidden) return;
+    last = Date.now();
+    run();
+  };
+  const onVisible = () => {
+    if (!document.hidden && Date.now() - last >= ms) tick();
+  };
+  const timer = setInterval(tick, ms);
+  document.addEventListener("visibilitychange", onVisible);
+  return () => {
+    clearInterval(timer);
+    document.removeEventListener("visibilitychange", onVisible);
+  };
+}
