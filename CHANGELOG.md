@@ -5,6 +5,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 ## [Unreleased]
 
 ### Added
+- Outlet profile pages at `/sources/<id>`, listed in a new `sitemap.xml`, plus `GET /api/v1/sources/:sourceId/profile` and MCP `source_profile`. Anything not recorded is shown as unknown.
 - Activity feed showing what agents, human editors and the pipeline did, with a link to each story, source or run (web page, `GET /api/v1/activity`, MCP `activity_feed`).
 - Follow, mute and a personal trust label for each outlet, on story cards, comparison rows and the source page. Muted stories collapse to one line and muting can be undone.
 - Source registry admin (PRJ-5487): add, edit and remove publishers and feeds through `/api/v1/admin/source-registry`, with revision history, diffs and audit events (migration `0037_source_registry_admin`). See `docs/ops/SOURCE_REGISTRY_ADMIN.md`.
@@ -17,6 +18,8 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 ### Fixed
 - A story edited by its publisher is saved once, not on every ingestion run.
 - Public pages no longer reload every story and cluster from the database on each request. They reuse them until something changes, and hidden tabs stop polling. One open tab was using about 0.9 million of the 5 million free daily reads per hour.
+- Shared story links (`/?cluster=...`) now open that story. Before, they opened the front page.
+- `robots.txt` and `/.well-known/security.txt` now reach the Worker on the live site instead of returning the web app.
 - The page header no longer covers half the screen while scrolling on phones.
 - `pick_for_meme` no longer returns 404 when a ranked story's own cluster is missing. It resolves the story through a cluster that lists it, or moves on to the next candidate.
 - A story that moved between clusters is no longer ranked several times; ingestion removes the link it left behind.
