@@ -103,7 +103,7 @@ function ChartCard({
           <h3 id={`viz-title-${meta.id}`}>{meta.title}</h3>
           <p className="viz-card__question">{meta.question}</p>
         </div>
-        <button type="button" className="btn btn--ghost" onClick={() => exportSvgAsPng(svgRef.current, filename, caption)} disabled={isEmpty} aria-label={`Export ${meta.title} as PNG with caption`}>
+        <button type="button" className="btn btn--ghost" onClick={() => exportSvgAsPng(svgRef.current, filename, caption)} disabled={isEmpty} aria-label={`Export PNG with caption: ${meta.title}`}>
           Export PNG
         </button>
       </div>
@@ -151,7 +151,7 @@ export function Insights({ items, generatedAt, onQueue, onBack }: { items: FeedI
   const xBias = (b: number) => 40 + ((b + 100) / 200) * (W - 80);
 
   return (
-    <div className="insights" aria-label="Insights and data visualisations">
+    <div className="insights" role="group" aria-label="Insights and data visualisations">
       <div className="panel__head">
         <div>
           <p className="eyebrow">Insights · explainable data views · estimates, not verdicts</p>
@@ -232,7 +232,7 @@ export function Insights({ items, generatedAt, onQueue, onBack }: { items: FeedI
             </select>
           </label>
         </div>
-        <svg ref={spectrumRef} viewBox={`0 0 ${W} 250`} width="100%" height="250" role="img" aria-label={`Spectrum distribution for ${chosen?.headline ?? "selected cluster"}: outlet dots, median, IQR and confidence shading`}>
+        <svg ref={spectrumRef} viewBox={`0 0 ${W} 250`} width="100%" height="250" role="group" aria-label={`Spectrum distribution for ${chosen?.headline ?? "selected cluster"}: outlet dots, median, IQR and confidence shading`}>
           <title>Spectrum distribution per outlet</title>
           {(() => {
             const axisY = 180;
@@ -283,7 +283,14 @@ export function Insights({ items, generatedAt, onQueue, onBack }: { items: FeedI
                   const isActive = activeDot === i;
                   return (
                     <g key={d.sourceName}>
-                      <a href={d.url} target="_blank" rel="noopener noreferrer" aria-label={d.label}>
+                      <a
+                        href={d.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={d.label}
+                        onFocus={() => setActiveDot(i)}
+                        onBlur={() => setActiveDot((cur) => (cur === i ? null : cur))}
+                      >
                         <circle
                           cx={cx}
                           cy={cy}
@@ -291,12 +298,8 @@ export function Insights({ items, generatedAt, onQueue, onBack }: { items: FeedI
                           fill={d.bias <= -8 ? VIZ_COLORS.left : d.bias >= 8 ? VIZ_COLORS.right : VIZ_COLORS.mid}
                           stroke={VIZ_COLORS.ink}
                           strokeWidth={isActive ? 2 : 1}
-                          tabIndex={0}
-                          onFocus={() => setActiveDot(i)}
-                          onBlur={() => setActiveDot((cur) => (cur === i ? null : cur))}
                           onMouseEnter={() => setActiveDot(i)}
                           onMouseLeave={() => setActiveDot((cur) => (cur === i ? null : cur))}
-                          onClick={() => window.open(d.url, "_blank", "noopener")}
                         >
                           <title>{d.label}</title>
                         </circle>

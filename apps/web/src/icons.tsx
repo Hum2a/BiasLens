@@ -127,7 +127,7 @@ export function Icon({
 export function IconGallery() {
   const groups = [...new Set(ICON_GALLERY.map((i) => i.group))];
   return (
-    <div className="icon-gallery" aria-label="Icon set">
+    <div className="icon-gallery" role="group" aria-label="Icon set">
       {groups.map((group) => (
         <div key={group} className="icon-gallery__group">
           <h4>{group}</h4>

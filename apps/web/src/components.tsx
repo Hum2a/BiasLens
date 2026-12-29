@@ -185,7 +185,7 @@ export function RiverCard({
     return (
       <article className={`card card--muted ${focused ? "card--focused" : ""}`} data-river-card aria-label={`Muted story from ${item.sourceName}`} aria-current={focused ? "true" : undefined}>
         <span>Story from {item.sourceName}, which you muted.</span>
-        <button type="button" className="btn btn--ghost" onClick={() => onShowMuted?.(item)} aria-label={`Show story from ${item.sourceName} anyway`}>
+        <button type="button" className="btn btn--ghost" onClick={() => onShowMuted?.(item)} aria-label={`Show anyway: story from ${item.sourceName}`}>
           Show anyway
         </button>
       </article>
@@ -193,8 +193,9 @@ export function RiverCard({
   return (
     <article className={`card ${focused ? "card--focused" : ""}`} data-river-card aria-labelledby={`headline-${item.storyId}`} aria-current={focused ? "true" : undefined}>
       <div className="card__top">
-        <span className="rank" aria-label={`Rank ${item.rank} under ${item.preset}`}>
-          #{item.rank}
+        <span className="rank">
+          <span aria-hidden="true">#{item.rank}</span>
+          <span className="sr-only">Rank {item.rank}</span>
         </span>
         <LifecycleBadge lifecycle={item.lifecycle} />
         <AttributionBadge kind="imported" />
@@ -212,7 +213,7 @@ export function RiverCard({
         </a>
       </h2>
       {item.match && (
-        <p className="card__match" aria-label={`Search match explanation: matched in ${item.match.fields.map((f) => f.field).join(", ")}`}>
+        <p className="card__match">
           Matched in {item.match.fields.map((f) => f.field).join(" + ")} · relevance {item.match.score}
         </p>
       )}
@@ -291,7 +292,7 @@ export function RiverCard({
 
       <div className="card__actions">
         {(spread || item.memberCount > 1) && (
-          <button type="button" className="btn btn--ghost" onClick={() => onCompare(item)} aria-label={`Compare coverage for ${item.headline}`}>
+          <button type="button" className="btn btn--ghost" onClick={() => onCompare(item)} aria-label={`Compare coverage (${item.otherHeadlines.length + 1}) for ${item.headline}`}>
             Compare coverage ({item.otherHeadlines.length + 1})
           </button>
         )}
@@ -299,12 +300,12 @@ export function RiverCard({
           {activeBrief ? "Brief open" : "Send to meme queue"}
         </button>
         {onToggleSave && (
-          <button type="button" className="btn btn--ghost" onClick={() => onToggleSave(item)} aria-pressed={Boolean(saved)} aria-label={`${saved ? "Remove from" : "Save"} ${item.headline}`}>
+          <button type="button" className="btn btn--ghost" onClick={() => onToggleSave(item)} aria-pressed={Boolean(saved)} aria-label={`${saved ? "Saved" : "Save"}: ${item.headline}`}>
             <Icon name={saved ? "bookmarkFilled" : "bookmark"} size={15} /> {saved ? "Saved" : "Save"}
           </button>
         )}
         {onShare && (
-          <button type="button" className="btn btn--ghost" onClick={() => onShare(item)} aria-label={`Share ${item.headline}`}>
+          <button type="button" className="btn btn--ghost" onClick={() => onShare(item)} aria-label={`${copied ? "Link copied" : "Share"}: ${item.headline}`}>
             {copied ? "Link copied" : "Share"}
           </button>
         )}
@@ -375,7 +376,10 @@ export function ClusterCompare({ item, onClose }: { item: FeedItem; onClose: () 
                 </td>
                 <td data-label="Lean estimate">
                   {blind ? (
-                    <span className="lean-pill" aria-label="Lean estimate hidden in blind mode">? ? ?</span>
+                    <span className="lean-pill">
+                      <span aria-hidden="true">? ? ?</span>
+                      <span className="sr-only">Lean estimate hidden in blind mode</span>
+                    </span>
                   ) : (
                     <>
                       <span className="lean-pill">{h.bias > 0 ? `+${h.bias}` : h.bias}</span> <small>{biasPlainLabel(h.bias)}</small>
@@ -489,7 +493,7 @@ export function BriefDrawer({ item, onClose }: { item: FeedItem; onClose: () => 
         </div>
       )}
       {!data && !error && (
-        <div className="skeleton-lines" aria-label="Loading brief">
+        <div className="skeleton-lines" role="status" aria-label="Loading brief">
           <div className="skeleton skeleton--line" />
           <div className="skeleton skeleton--line" />
           <div className="skeleton skeleton--line skeleton--short" />
@@ -878,7 +882,8 @@ export function SavedLibrary({
     return (
       <li key={id} className={`queue-item ${read ? "queue-item--read" : ""}`}>
         <div className="queue-item__main">
-          <span className="queue-item__pos" aria-label={`Queue position ${idx + 1}`}>
+          <span className="queue-item__pos">
+            <span className="sr-only">Queue position </span>
             {idx + 1}
           </span>
           <div>

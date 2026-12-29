@@ -3,7 +3,7 @@
   color-scheme: light;
   --ink: #17181c;
   --ink-soft: #4b4e57;
-  --ink-faint: #6b6f7a;
+  --ink-faint: #5c606b;
   --paper: #fbf8f2;
   --paper-raised: #ffffff;
   --paper-sunken: #f2eee6;
@@ -763,7 +763,7 @@ select {
   background: var(--paper-raised);
 }
 .queue-item--read {
-  opacity: 0.72;
+  background: var(--paper-sunken);
 }
 .queue-item__main {
   display: flex;
@@ -861,7 +861,7 @@ select {
 }
 .share-item--revoked,
 .share-item--expired {
-  opacity: 0.65;
+  background: var(--paper-sunken);
   border-style: dashed;
 }
 .share-status {
@@ -1997,7 +1997,7 @@ code {
   background: var(--danger-soft);
 }
 .health-card--disabled {
-  opacity: 0.75;
+  border-style: dashed;
 }
 .health-card__top {
   display: flex;

@@ -29,7 +29,7 @@ describe("source controls (PRJ-5979)", () => {
   it("shows the current state, and nothing outside the app", () => {
     const api = { idByName: { Metro: "metro-uk" }, prefs: { muted: ["Metro"], followed: [], trust: { Metro: "less" as const } }, onMute: () => {}, onFollow: () => {}, onTrust: () => {} };
     const html = renderToStaticMarkup(createElement(SourcePrefsContext.Provider, { value: api }, createElement(SourceControls, { name: "Metro" })));
-    expect(html).toContain('aria-pressed="true" aria-label="Mute Metro">Muted');
+    expect(html).toContain('aria-pressed="true" aria-label="Muted Metro">Muted');
     expect(html).toContain('<option value="less" selected="">');
     expect(html).toContain('href="/sources/metro-uk"');
     expect(renderToStaticMarkup(createElement(SourceControls, { name: "Metro" }))).toBe("");

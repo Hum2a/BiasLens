@@ -25,7 +25,7 @@ export function AttributionBadge({ kind, label, detail }: { kind: AttributionKin
 /** Compact legend: shape + label + meaning for onboarding/footer (PRJ-6005). */
 export function AttributionLegend({ compact = false }: { compact?: boolean }) {
   return (
-    <div className={`attr-legend ${compact ? "attr-legend--compact" : ""}`} aria-label="Attribution badge legend">
+    <div className={`attr-legend ${compact ? "attr-legend--compact" : ""}`} role="group" aria-label="Attribution badge legend">
       <span className="attr-legend__title">Attribution badges:</span>
       {ATTRIBUTION_BADGES.map((b) => (
         <span key={b.kind} className="attr-legend__item" title={b.description}>
