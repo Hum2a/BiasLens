@@ -450,4 +450,30 @@ describe("Evidence pack for MCP agents (PRJ-5668)", () => {
     expect(doss.json.evidencePack.verdict.status).toBe("unverified");
     expect(doss.json.evidencePack.meta.estimatedTokens).toBeLessThanOrEqual(1200);
   });
+
+  it("exposes claims with attribution via REST and MCP story_claims (PRJ-5651, PRJ-5652)", async () => {
+    const story = normalizeArticle(
+      {
+        item: { title: "Rents will rise next year, says minister", url: "https://www.bbc.co.uk/news/rents-claims", excerpt: "The council approved a rent freeze in May.", publishedAt: "2026-12-28T11:00:00Z", updatedAt: null, guid: "claims-api", author: "Staff", categories: [], language: "en" },
+        feed: bbcFeed,
+        publisher: bbcPub,
+      },
+      { now: NOW },
+    )!;
+    story.clusterId = "cl_claims_api";
+    const store = new MemoryStore({ stories: [story], clusters: [makeCluster("cl_claims_api", story)], apiKeys: [] });
+    const { req } = await harness(store);
+    const rest = await req("GET", `/api/v1/stories/${story.id}/claims`);
+    expect(rest.status).toBe(200);
+    expect(rest.json).toMatchObject({ version: "claims-v1", storyId: story.id, clusterId: "cl_claims_api", storiesChecked: 1, quarantined: [] });
+    expect(rest.json.claims).toHaveLength(2);
+    expect(rest.json.claims[0]).toMatchObject({ text: "Rents will rise next year", modality: "predicted", usable: true, sourceId: story.sourceId, attribution: { type: "reported_claim", speaker: "minister" } });
+    expect(rest.json.claims[1]).toMatchObject({ field: "excerpt", subject: "The council", attribution: { type: "outlet_assertion", speaker: null } });
+    const byCluster = await req("GET", "/api/v1/stories/cl_claims_api/claims");
+    expect(byCluster.json.claims).toEqual(rest.json.claims);
+    const mcp = await req("POST", "/api/v1/mcp", { body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "story_claims", arguments: { id: story.id } } } });
+    expect(mcp.json.result.isError).toBe(false);
+    expect(mcp.json.result.structuredContent.claims).toEqual(rest.json.claims);
+    expect((await req("GET", "/api/v1/stories/st_missing/claims")).status).toBe(404);
+  });
 });

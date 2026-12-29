@@ -117,7 +117,8 @@ export function createApp(opts: CreateAppOptions) {
     {
       const method = c.req.method.toUpperCase();
       const pathname = new URL(c.req.url).pathname;
-      if (opts.rawDb && pathname.startsWith("/api/v1/") && !["GET", "HEAD", "OPTIONS"].includes(method)) {
+      // The kill switch must still work when the budget has run out.
+      if (opts.rawDb && pathname !== "/api/v1/admin/kill" && pathname.startsWith("/api/v1/") && !["GET", "HEAD", "OPTIONS"].includes(method)) {
         let isWrite = true;
         if (pathname === "/api/v1/mcp") {
           isWrite = false;
@@ -142,6 +143,7 @@ export function createApp(opts: CreateAppOptions) {
         }
       }
     }
+    if (new URL(c.req.url).pathname.startsWith("/api/")) await service.refreshKillSwitches();
     await next();
     c.header("X-Request-Id", requestId);
     // Never let shared caches store responses to authenticated requests.
@@ -310,6 +312,8 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/presets", async (c) => sendCached(c, await service.presets(), { maxAge: 300, swr: 600 }));
   app.get("/api/v1/presets/compare", async (c) => sendCached(c, await service.comparePresets(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/trends", async (c) => sendCached(c, await service.trendingTerms(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
+  app.get("/api/v1/stories/:id/claims", async (c) => sendCached(c, await service.storyClaims(c.req.param("id")), { maxAge: 60, swr: 120 }));
+  app.get("/api/v1/stories/:id/misinformation-risk", async (c) => sendCached(c, await service.misinformationRisk(c.req.param("id")), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/stories/:id/evidence-pack", async (c) =>
     sendCached(c, await service.evidencePack(c.req.param("id"), c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }),
   );
@@ -690,6 +694,11 @@ export function createApp(opts: CreateAppOptions) {
     const body = (await readJson(c)) as Record<string, unknown>;
     return c.json(await service.moderateMemeArtifact(c.req.param("id"), body, auth, rid(c)));
   });
+  /** Admin: possible fact-check matches that need a person (PRJ-5662). */
+  app.get("/api/v1/admin/fact-check-matches", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.factCheckMatchQueue(c.req.query() as Record<string, unknown>, auth));
+  });
   /** Admin: ingest ClaimReview JSON-LD for a registered fact-check source (PRJ-5661). */
   app.post("/api/v1/admin/claim-reviews/ingest", async (c) => {
     const auth = await authOf(c);
@@ -986,13 +995,7 @@ export function createApp(opts: CreateAppOptions) {
 
   app.post("/api/v1/admin/kill", async (c) => {
     const auth = await authOf(c);
-    if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Admin token required");
-    if (!auth.scopes.includes("admin")) throw new ApiError(403, "FORBIDDEN_SCOPE", "admin scope required");
-    const body = (await readJson(c)) as Record<string, unknown>;
-    if (typeof body.ingestion === "boolean") service.kill.ingestionEnabled = body.ingestion;
-    if (typeof body.mcpWrites === "boolean") service.kill.mcpWritesEnabled = body.mcpWrites;
-    if (Array.isArray(body.blockedPresets)) service.kill.blockedPresets = body.blockedPresets.filter((x): x is string => typeof x === "string");
-    return c.json({ ok: true, killSwitches: service.kill });
+    return c.json(await service.updateKillSwitches(await readJson(c), auth));
   });
 
   // ---------- Raw payload archive admin (PRJ-6089) ----------
