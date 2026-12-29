@@ -238,6 +238,25 @@ import {
   DEFAULT_TASK_ROUTES,
   buildModelRegistry,
   validateRoutingTable,
+  TIMELINE_EVENTS_VERSION,
+  MATERIAL_CHANGE_VERSION,
+  WHAT_CHANGED_VERSION,
+  UPDATES_FEED_VERSION,
+  HISTORICAL_LINKS_VERSION,
+  CLUSTER_SNAPSHOT_VERSION,
+  extractTimelineEvents,
+  detectMaterialChange,
+  buildWhatChanged,
+  buildUpdateEventFromChange,
+  buildCorrectionUpdateEvent,
+  paginateUpdatesFeed,
+  linkHistoricalContext,
+  extractEntities,
+  parseClusterSnapshotInput,
+  type ClusterVersionSnapshot,
+  type TimelineEvent,
+  type UpdateEvent,
+  type HistoricalLink,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -3810,6 +3829,224 @@ export class BiasLensService {
     };
   }
 
+  // ---------- Story timeline, material changes, updates feed & historical context (PRJ-5700..5705) ----------
+  private timelineMembers(members: Story[]) {
+    return members.map((m) => ({
+      id: m.id,
+      sourceId: m.sourceId,
+      headline: m.title,
+      excerpt: m.excerpt ?? null,
+      url: m.canonicalUrl || m.url || null,
+      publishedAt: m.publishedAt ?? m.fetchedAt ?? null,
+    }));
+  }
+
+  private historicalInput(cluster: StoryCluster, story: Story | undefined) {
+    const text = `${cluster.representativeHeadline} ${story?.excerpt ?? ""}`;
+    return {
+      clusterId: cluster.id,
+      headline: cluster.representativeHeadline,
+      excerpt: story?.excerpt ?? null,
+      eventDate: cluster.lastSeenAt ?? cluster.firstSeenAt ?? null,
+      topics: cluster.topics ?? [],
+      entities: extractEntities(text),
+      sourceIds: cluster.sourceIds ?? [],
+    };
+  }
+
+  private async linkRelated(cluster: StoryCluster, story: Story | undefined, raw: Record<string, unknown> = {}): Promise<{ links: HistoricalLink[]; threshold: number; includeWeak: boolean }> {
+    const minRaw = Number(raw.minConfidence ?? 0.55);
+    const minConfidence = Number.isFinite(minRaw) ? Math.max(0, Math.min(1, minRaw)) : 0.55;
+    const includeWeak = raw.includeWeak !== "false" && raw.includeWeak !== false;
+    const maxRaw = Number(raw.limit ?? 10);
+    const maxLinks = Number.isFinite(maxRaw) ? Math.max(1, Math.min(50, Math.floor(maxRaw))) : 10;
+    const [clusters, stories] = await Promise.all([this.store.listClusters(), this.store.listStories()]);
+    const storyById = new Map(stories.map((s) => [s.id, s]));
+    const candidates = clusters
+      .filter((c) => c.id !== cluster.id)
+      .map((c) => this.historicalInput(c, storyById.get(c.representativeArticleId)));
+    const links = linkHistoricalContext(this.historicalInput(cluster, story), candidates, { minConfidence, includeWeak, maxLinks });
+    return { links, threshold: minConfidence, includeWeak };
+  }
+
+  /** Public: dated timeline extracted from cluster headlines/excerpts with deduped citations (PRJ-5700). */
+  async clusterTimeline(id: string) {
+    const { story, cluster, members } = await this.resolve(id);
+    const events = extractTimelineEvents({ clusterId: cluster.id, members: this.timelineMembers(members) });
+    const nowIso = this.now().toISOString();
+    return {
+      version: TIMELINE_EVENTS_VERSION,
+      generatedAt: nowIso,
+      storyId: story.id,
+      clusterId: cluster.id,
+      events,
+      count: events.length,
+      provenance: {
+        version: TIMELINE_EVENTS_VERSION,
+        rule: "dated event extraction from headline/excerpt metadata only; dedupe by event date + normalised report text; ordered by event time; every event cites >=1 member source",
+        inputs: { memberIds: members.map((m) => m.id), clusterId: cluster.id },
+      },
+      endpoint: "GET /api/v1/clusters/:id/timeline",
+    };
+  }
+
+  /** Public: what-changed diff between latest cluster snapshot at/before since and current snapshot (PRJ-5702). */
+  async clusterWhatChanged(id: string, raw: Record<string, unknown> = {}) {
+    const { story, cluster } = await this.resolve(id);
+    const since = raw.since === undefined || raw.since === null || raw.since === "" ? null : String(raw.since);
+    if (since && !Number.isFinite(Date.parse(since))) throw new ApiError(400, "VALIDATION_ERROR", "since must be a valid ISO date-time");
+    const versions = await this.store.listClusterVersions(cluster.id, { limit: 1000 });
+    const summary = buildWhatChanged({ clusterId: cluster.id, versions, since });
+    return {
+      ...summary,
+      storyId: story.id,
+      generatedAt: this.now().toISOString(),
+      endpoint: "GET /api/v1/clusters/:id/what-changed",
+      notes: ["No material change is explicit via noMaterialChange=true and a clear summary.", "Snapshots are supplied through admin version ingest; until then versions may be empty."],
+    };
+  }
+
+  /** Public: historical context links to related clusters with relationship labels/confidence (PRJ-5705). */
+  async relatedClusters(id: string, raw: Record<string, unknown> = {}) {
+    const { story, cluster } = await this.resolve(id);
+    const { links, threshold, includeWeak } = await this.linkRelated(cluster, story, raw);
+    return {
+      version: HISTORICAL_LINKS_VERSION,
+      generatedAt: this.now().toISOString(),
+      storyId: story.id,
+      clusterId: cluster.id,
+      links,
+      count: links.length,
+      weakCount: links.filter((l) => l.weak).length,
+      threshold,
+      includeWeak,
+      provenance: { version: HISTORICAL_LINKS_VERSION, rule: "shared entities/topics + event-type cues (follow-up/sequel/anniversary/same-inquiry); weak links carry confidence and are excludable", inputs: { clusterId: cluster.id } },
+      endpoint: "GET /api/v1/clusters/:id/related",
+    };
+  }
+
+  /** Admin: append an idempotent cluster snapshot; material diffs emit update events and what-changed (PRJ-5701, PRJ-5702, PRJ-5704). */
+  async recordClusterVersion(id: string, raw: unknown, auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    const { story, cluster } = await this.resolve(id);
+    const parsed = parseClusterSnapshotInput(raw);
+    if (!parsed.ok) throw new ApiError(400, "VALIDATION_ERROR", parsed.errors.join("; "));
+    const existingVersions = await this.store.listClusterVersions(cluster.id, { limit: 1000 });
+    const nextVersion = parsed.value.snapshotVersion ?? (existingVersions.length ? existingVersions[existingVersions.length - 1].snapshotVersion + 1 : 1);
+    const existing = await this.store.getClusterVersion(cluster.id, nextVersion);
+    if (existing) {
+      return {
+        version: CLUSTER_SNAPSHOT_VERSION,
+        clusterId: cluster.id,
+        storyId: story.id,
+        idempotent: true,
+        applied: false,
+        snapshot: existing,
+        materialChange: null,
+        whatChanged: buildWhatChanged({ clusterId: cluster.id, versions: existingVersions }),
+        updateEvent: null,
+        updateEventPersisted: false,
+        endpoint: "POST /api/v1/admin/clusters/:id/versions",
+      };
+    }
+    const capturedAt = parsed.value.capturedAt ?? this.now().toISOString();
+    const snapshot: ClusterVersionSnapshot = {
+      version: MATERIAL_CHANGE_VERSION,
+      clusterId: cluster.id,
+      snapshotVersion: nextVersion,
+      capturedAt,
+      headline: parsed.value.headline,
+      claims: parsed.value.claims,
+      numbers: parsed.value.numbers,
+      verdicts: parsed.value.verdicts,
+      lifecycle: parsed.value.lifecycle ?? null,
+      topics: parsed.value.topics,
+      entities: parsed.value.entities.length ? parsed.value.entities : extractEntities(`${parsed.value.headline}`),
+      sourceIds: parsed.value.sourceIds.length ? parsed.value.sourceIds : cluster.sourceIds,
+    };
+    const previous = existingVersions.filter((v) => v.snapshotVersion < nextVersion).slice(-1)[0] ?? null;
+    let assessment = null as ReturnType<typeof detectMaterialChange> | null;
+    let updateEvent: UpdateEvent | null = null;
+    if (previous) {
+      assessment = detectMaterialChange(previous, snapshot);
+      updateEvent = buildUpdateEventFromChange({ assessment, previous, next: snapshot });
+    }
+    await this.store.saveClusterVersion(snapshot);
+    if (updateEvent) await this.store.saveUpdateEvent(updateEvent);
+    await this.store.addAuditEvent({
+      ts: this.now().toISOString(),
+      actor: admin.agent,
+      actorProfile: admin.profile ?? null,
+      action: "cluster.version_recorded",
+      targetType: "cluster",
+      targetId: cluster.id,
+      meta: { version: nextVersion, material: assessment?.material ?? false, cosmetic: assessment?.cosmetic ?? false, updateEventId: updateEvent?.eventId ?? null },
+      requestId: null,
+    });
+    const versions = [...existingVersions, snapshot].sort((a, b) => a.snapshotVersion - b.snapshotVersion);
+    return {
+      version: CLUSTER_SNAPSHOT_VERSION,
+      clusterId: cluster.id,
+      storyId: story.id,
+      idempotent: false,
+      applied: true,
+      snapshot,
+      materialChange: assessment,
+      whatChanged: buildWhatChanged({ clusterId: cluster.id, versions }),
+      updateEvent,
+      updateEventPersisted: Boolean(updateEvent),
+      endpoint: "POST /api/v1/admin/clusters/:id/versions",
+    };
+  }
+
+  /** Public: cursor-based updates feed of material changes, verdict moves and corrections (PRJ-5704). */
+  async updatesFeed(raw: Record<string, unknown> = {}) {
+    const cursor = typeof raw.cursor === "string" && raw.cursor.trim() ? raw.cursor.trim() : null;
+    const topic = typeof raw.topic === "string" && raw.topic.trim() ? raw.topic.trim() : null;
+    const entity = typeof raw.entity === "string" && raw.entity.trim() ? raw.entity.trim() : null;
+    const limitRaw = Number(raw.limit ?? 20);
+    const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(100, Math.floor(limitRaw))) : 20;
+    let sinceIso: string | null = null;
+    if (typeof raw.since === "string" && raw.since.trim()) {
+      const t = Date.parse(raw.since);
+      if (!Number.isFinite(t)) throw new ApiError(400, "VALIDATION_ERROR", "since must be a valid ISO date-time");
+      sinceIso = new Date(t).toISOString();
+    }
+    const stored = await this.store.listUpdateEvents({ limit: 5000 });
+    const clusters = await this.store.listClusters();
+    const clusterById = new Map(clusters.map((c) => [c.id, c]));
+    const corrections = await this.store.listCorrections({ limit: 500 });
+    const correctionEvents: UpdateEvent[] = corrections
+      .filter((c) => Boolean(c.clusterId))
+      .map((c) => {
+        const cl = clusterById.get(c.clusterId!);
+        return buildCorrectionUpdateEvent({
+          correctionId: c.id,
+          clusterId: c.clusterId!,
+          sourceId: c.sourceId,
+          eventAt: c.publishedAt || c.detectedAt,
+          title: c.correctedHeadline || c.originalHeadline || cl?.representativeHeadline || "Correction",
+          note: c.note,
+          topics: cl?.topics ?? [],
+          entities: extractEntities(`${c.correctedHeadline ?? ""} ${c.originalHeadline ?? ""} ${cl?.representativeHeadline ?? ""}`),
+          url: c.sourceUrl,
+        });
+      });
+    const all = [...stored, ...correctionEvents].filter((e) => !sinceIso || e.eventAt >= sinceIso);
+    let page;
+    try {
+      page = paginateUpdatesFeed(all, { cursor, limit, topic, entity });
+    } catch (err) {
+      throw new ApiError(400, "VALIDATION_ERROR", (err as Error).message);
+    }
+    return {
+      ...page,
+      generatedAt: this.now().toISOString(),
+      sources: { storedEvents: stored.length, correctionEvents: correctionEvents.length },
+      endpoint: "GET /api/v1/updates",
+    };
+  }
+
   async health() {
     await this.expire(this.now().toISOString());
     const [stories, clusters] = await Promise.all([this.store.listStories(), this.store.listClusters()]);
@@ -5023,12 +5260,16 @@ export class BiasLensService {
     const labels = explainStoryLabels(story, cluster);
     const bundleId = stableBundleId(cluster.id);
     const nextOffset = offset + page.length;
+    const timelineEvents = extractTimelineEvents({ clusterId: cluster.id, members: this.timelineMembers(allMembers) });
+    const related = await this.linkRelated(cluster, story);
     return {
       contractVersion: STORY_BUNDLE_CONTRACT_VERSION,
       bundleVersion: STORY_BUNDLE_VERSION,
       bundleId,
       generatedAt: nowIso,
       clusterId: cluster.id,
+      timeline: { version: TIMELINE_EVENTS_VERSION, count: timelineEvents.length, events: timelineEvents },
+      historicalContext: { version: HISTORICAL_LINKS_VERSION, count: related.links.length, weakCount: related.links.filter((l) => l.weak).length, threshold: related.threshold, includeWeak: related.includeWeak, links: related.links },
       cluster: this.clusterView(cluster, "full"),
       representativeHeadline: cluster.representativeHeadline,
       representativeStoryId: cluster.representativeArticleId,
@@ -5094,7 +5335,7 @@ export class BiasLensService {
         contractVersion: STORY_BUNDLE_CONTRACT_VERSION,
         bundleId,
         generatedAt: nowIso,
-        rules: ["representative headline + cluster scores from cluster record", "members sorted sourceId/publishedAt desc/id; pagination offset cursor", "labels via explainStoryLabels; claims current store snapshot", "reliability via source-reliability-v1", `viewpoint diversity via ${VIEWPOINT_DIVERSITY_VERSION}`, `headline variants via ${HEADLINE_VARIANT_VERSION}`],
+        rules: ["representative headline + cluster scores from cluster record", "members sorted sourceId/publishedAt desc/id; pagination offset cursor", "labels via explainStoryLabels; claims current store snapshot", "reliability via source-reliability-v1", `viewpoint diversity via ${VIEWPOINT_DIVERSITY_VERSION}`, `headline variants via ${HEADLINE_VARIANT_VERSION}`, `timeline via ${TIMELINE_EVENTS_VERSION}`, `historical context via ${HISTORICAL_LINKS_VERSION}`],
         inputs: { clusterId: cluster.id, representativeArticleId: cluster.representativeArticleId, memberIds: allMembers.map((m) => m.id), claimCount: clusterClaims.length, sourceIds: cluster.sourceIds },
       },
       filters: { sourceId: sourceFilter },
