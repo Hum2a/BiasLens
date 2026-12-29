@@ -1,5 +1,8 @@
 import { evaluateGate } from "./usage-gate";
 import {
+  CLAIMS_VERSION,
+  CLAIM_MIN_CONFIDENCE,
+  type ClaimReviewRecord,
   AdminIssueKeySchema,
   CaptionValidateRequestSchema,
   CaptionSyncRequestSchema,
@@ -359,6 +362,13 @@ import {
   computeTrendingTerms,
   KEYPHRASE_VERSION,
   buildEvidencePack,
+  extractClaims,
+  usableClaims,
+  matchStoryFactChecks,
+  groundSummary,
+  composeClusterSummary,
+  buildIndependentCorroboration,
+  computeMisinformationRisk,
   buildClusterBullets,
   computeBulletsMaterialHash,
   BULLETS_VERSION,
@@ -418,6 +428,41 @@ export interface KillSwitches {
   ingestionEnabled: boolean;
   mcpWritesEnabled: boolean;
   blockedPresets: string[];
+  /** Visual effects the web app must not use (PRJ-6008). */
+  disabledEffects: string[];
+}
+
+const KILL_SWITCH_KEY = "kill_switches";
+
+/** Switches from the deployed settings. */
+function envKillSwitches(env: Record<string, unknown>): KillSwitches {
+  const list = (v: unknown) => String(v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  return {
+    ingestionEnabled: env.INGESTION_ENABLED !== "false",
+    mcpWritesEnabled: env.MCP_WRITES_ENABLED !== "false",
+    blockedPresets: list(env.PRESET_BLOCKLIST),
+    disabledEffects: list(env.DISABLED_EFFECTS),
+  };
+}
+
+/**
+ * Deployed settings plus any change saved through the admin API. Something is off if either turns it off.
+ * If the saved value cannot be read, the deployed settings apply.
+ */
+export async function loadKillSwitches(store: Pick<Store, "getRuntimeSetting">, env: Record<string, unknown>): Promise<KillSwitches> {
+  const base = envKillSwitches(env);
+  let saved: Partial<KillSwitches> = {};
+  try {
+    saved = ((await store.getRuntimeSetting(KILL_SWITCH_KEY)) ?? {}) as Partial<KillSwitches>;
+  } catch (err) {
+    console.error(JSON.stringify({ event: "kill_switch_read_failed", errorName: (err as Error)?.name ?? "Error" }));
+  }
+  return {
+    ingestionEnabled: base.ingestionEnabled && saved.ingestionEnabled !== false,
+    mcpWritesEnabled: base.mcpWritesEnabled && saved.mcpWritesEnabled !== false,
+    blockedPresets: [...new Set([...base.blockedPresets, ...(saved.blockedPresets ?? [])])],
+    disabledEffects: [...new Set([...base.disabledEffects, ...(saved.disabledEffects ?? [])])],
+  };
 }
 
 export type Mode = "compact" | "full";
@@ -436,7 +481,7 @@ export class BiasLensService {
   private maps: ReturnType<typeof buildSourceMaps>;
   private registryHydrated: boolean;
   private onRegistryChange?: (registry: SourceRegistry) => void;
-  readonly kill: KillSwitches;
+  kill: KillSwitches;
   readonly webhooks: WebhookService;
   readonly archiveBucket?: RawArchiveBucket;
   private readonly ingestionFetcher?: SafeFetcher;
@@ -462,11 +507,35 @@ export class BiasLensService {
       fetchImpl: deps.fetchImpl,
       resolveHost: deps.resolveHost,
     });
-    this.kill = {
-      ingestionEnabled: this.env.INGESTION_ENABLED !== "false",
-      mcpWritesEnabled: this.env.MCP_WRITES_ENABLED !== "false",
-      blockedPresets: (this.env.PRESET_BLOCKLIST ?? "").split(",").map((s) => s.trim()).filter(Boolean),
-    };
+    this.kill = envKillSwitches(this.env);
+  }
+
+  /** Must run before each request: the Worker builds a new service every time. */
+  async refreshKillSwitches(): Promise<void> {
+    this.kill = await loadKillSwitches(this.store, this.env);
+  }
+
+  /** Save the switches named in the request and leave the others as they were. */
+  async updateKillSwitches(raw: unknown, auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const change: Partial<KillSwitches> = {};
+    if (typeof body.ingestion === "boolean") change.ingestionEnabled = body.ingestion;
+    if (typeof body.mcpWrites === "boolean") change.mcpWritesEnabled = body.mcpWrites;
+    if (Array.isArray(body.blockedPresets)) change.blockedPresets = body.blockedPresets.filter((x): x is string => typeof x === "string");
+    if (Array.isArray(body.disabledEffects)) change.disabledEffects = body.disabledEffects.filter((x): x is string => typeof x === "string");
+    if (Object.keys(change).length > 0) {
+      const saved = ((await this.store.getRuntimeSetting(KILL_SWITCH_KEY)) ?? {}) as Partial<KillSwitches>;
+      const at = this.now().toISOString();
+      await this.store.saveRuntimeSetting(KILL_SWITCH_KEY, { ...saved, ...change }, admin.agent, at);
+      await this.refreshKillSwitches();
+      try {
+        await this.store.addAuditEvent({ ts: at, actor: admin.agent, actorProfile: admin.profile ?? null, action: "kill_switch.changed", targetType: "runtime_setting", targetId: KILL_SWITCH_KEY, meta: { change } });
+      } catch {
+        // The switch is already saved. A failed log entry must not make it look as if it was not.
+      }
+    }
+    return { ok: true, killSwitches: this.kill };
   }
 
   now(): Date {
@@ -796,9 +865,21 @@ export class BiasLensService {
     if (story.lifecycle === "quarantined" || cluster.lifecycle === "quarantined") throw new ApiError(404, "NOT_FOUND", "Story is unavailable");
     const members = await this.currentMembersOf(cluster);
     const live = refreshCluster(cluster, members, { now: this.now(), trustTierBySource: this.maps.trustTierBySource });
-    if (!live) return { story, cluster, members };
+    if (!live) return { story, cluster: this.withGroundedSummary(cluster, members), members };
     const storyId = story.id;
-    return { story: live.members.find((m) => m.id === storyId) ?? story, cluster: live.cluster, members: live.members };
+    return { story: live.members.find((m) => m.id === storyId) ?? story, cluster: this.withGroundedSummary(live.cluster, live.members), members: live.members };
+  }
+
+  /**
+   * Publish only summary sentences the member stories support (PRJ-5646). If none are, for example because the
+   * publisher has since changed the headline, use the current headline instead.
+   */
+  private withGroundedSummary(cluster: StoryCluster, members: Story[]): StoryCluster {
+    if (!cluster.summary || cluster.summaryStale || !members.length) return cluster;
+    const grounded = groundSummary(cluster.summary, members, this.maps.sourceNameBySource);
+    if (!grounded.withheld.length) return cluster;
+    const rep = members.find((m) => m.id === cluster.representativeArticleId) ?? members[0];
+    return { ...cluster, summary: grounded.text ?? composeClusterSummary(members.map((m) => this.sourceName(m.sourceId)), rep.title) };
   }
 
   storyView(story: Story, mode: Mode = "compact") {
@@ -1007,7 +1088,10 @@ export class BiasLensService {
   }
 
   private async activeClaimView(storyId: string) {
-    const c = await this.store.getActiveClaimForStory(storyId);
+    return this.claimSummary(await this.store.getActiveClaimForStory(storyId));
+  }
+
+  private claimSummary(c: Claim | undefined) {
     return c ? { claimId: c.claimId, agent: c.agent, expiresAt: c.expiresAt } : null;
   }
 
@@ -1172,10 +1256,11 @@ export class BiasLensService {
     const mode: Mode = q.mode ?? "compact";
     const limit = q.limit ?? 20;
     const offset = this.decodeCursor(q.cursor);
-    let clusters = await this.store.listClusters();
-    const activeQuarantines = await this.store.listSourceQuarantines(true);
+    // Reservations are loaded once: a lookup per story made a page of 100 take about 14 seconds.
+    const [allClusters, activeQuarantines, allStoriesRaw, activeClaims] = await Promise.all([this.store.listClusters(), this.store.listSourceQuarantines(true), this.store.listStories(), this.store.listActiveClaims()]);
+    let clusters = allClusters;
+    const claimByStory = new Map(activeClaims.map((c) => [c.storyId, c]));
     const quarantinedSourceIds = new Set(activeQuarantines.map((x) => x.sourceId));
-    const allStoriesRaw = await this.store.listStories();
     // Quarantined sources are hidden from search too; clusters with no remaining source are dropped (PRJ-6213).
     const allStories = quarantinedSourceIds.size ? allStoriesRaw.filter((s) => !quarantinedSourceIds.has(s.sourceId)) : allStoriesRaw;
     const searchable = new Map(allStories.map((s) => [s.id, s]));
@@ -1234,10 +1319,10 @@ export class BiasLensService {
     const page = cands.slice(offset, offset + limit);
     const items = [];
     for (const cand of page) {
-      const cluster = cand.cluster;
+      const cluster = this.withGroundedSummary(cand.cluster, cand.cluster.articleIds.map((id) => storyById.get(id)).filter((s): s is Story => Boolean(s)));
       const story = storyById.get(cluster.representativeArticleId) ?? cluster.articleIds.map((id) => storyById.get(id)).find((s): s is Story => Boolean(s));
       if (!story) continue;
-      const claim = await this.activeClaimView(story.id);
+      const claim = this.claimSummary(claimByStory.get(story.id));
       if (mode === "full") {
         items.push({
           story: this.storyView(story, "full"),
@@ -1356,6 +1441,7 @@ export class BiasLensService {
       labels,
       outcomeCalibration: buildOutcomeCalibration(await this.store.listMemeOutcomes({ storyId: story.id, limit: 1000 }), story.id),
       ...(evidencePack ? { evidencePack } : {}),
+      ...(mode === "full" && cluster.summary && !cluster.summaryStale ? { groundedSummary: groundSummary(cluster.summary, members, this.maps.sourceNameBySource) } : {}),
     };
   }
 
@@ -1456,6 +1542,7 @@ export class BiasLensService {
         meta: { endpoint: "pick", reason: cooldownOv.reason, requestId: requestId ?? null },
       });
     }
+    let claimReviews: ClaimReviewRecord[] | undefined;
     const attemptPick = async (presetName: string): Promise<{ response: Record<string, unknown> | null; riskySkipped: number }> => {
       const preset = presetName as keyof typeof PRESETS;
       const { ranked } = await this.rankInternal({ preset, filters: req.filters, limit: 100 }, { allowRisky: req.allowRisky, defaultPreset: "meme-hunt" });
@@ -1495,6 +1582,18 @@ export class BiasLensService {
               continue;
             }
           }
+          // A failed check must not block picking; the story is then offered without a warning.
+          let misinformation: Awaited<ReturnType<typeof this.assessMisinformation>>["risk"] | null = null;
+          try {
+            claimReviews ??= await this.store.listClaimReviews({ limit: 5000 });
+            misinformation = (await this.assessMisinformation(resolved.story, resolved.cluster, resolved.members, claimReviews)).risk;
+          } catch (err) {
+            console.error("misinformation risk failed", err instanceof Error ? err.message : err);
+          }
+          if (!req.allowRisky && misinformation?.band === "high") {
+            riskySkipped++;
+            continue;
+          }
           const ovPick = await this.applyStoryOverrides(resolved.story, resolved.cluster);
           const story = ovPick.story;
           const cluster = ovPick.cluster ?? resolved.cluster;
@@ -1525,6 +1624,9 @@ export class BiasLensService {
               riskAdjustment: item.riskAdjustment,
               weights: mode === "full" ? item.weights : Object.fromEntries(Object.entries(item.weights).filter(([, w]) => w > 0)),
             },
+            ...(misinformation && misinformation.band !== "low"
+              ? { misinformationRisk: { score: misinformation.score, band: misinformation.band, reason: misinformation.contributions[0].explanation, tool: "misinformation_risk" } }
+              : {}),
             ...(mode === "full" ? { members: members.map((m) => this.storyView(m, "compact")) } : {}),
             claimHint: {
               tool: "claim_story",
@@ -3213,6 +3315,76 @@ export class BiasLensService {
   }
 
   /** Token-bounded evidence pack per story/cluster claim (PRJ-5668). */
+  /** Atomic claims in a story, or in every story of a cluster, with who is making each one (PRJ-5651, PRJ-5652). */
+  async storyClaims(id: string) {
+    const { story, cluster, members } = await this.resolve(id);
+    const scope = (id.startsWith("cl_") && members.length ? members : [story]).slice(0, 20);
+    const extracted = scope.map((m) => ({ m, e: extractClaims({ title: m.title, excerpt: m.excerpt }) }));
+    const claims = extracted.flatMap(({ m, e }) =>
+      e.claims.map((c) => ({ ...c, usable: c.confidence >= CLAIM_MIN_CONFIDENCE, storyId: m.id, sourceId: m.sourceId, sourceName: this.sourceName(m.sourceId), url: m.canonicalUrl || m.url })),
+    );
+    return {
+      version: CLAIMS_VERSION,
+      storyId: story.id,
+      clusterId: cluster.id,
+      storiesChecked: scope.length,
+      claims,
+      quarantined: extracted.flatMap(({ m, e }) => e.quarantined.map((q) => ({ ...q, storyId: m.id }))),
+      minConfidence: CLAIM_MIN_CONFIDENCE,
+      provenance: { ...extracted[0].e.provenance, computedAt: this.now().toISOString() },
+      note: "Claims are what the text says, not what is true. Act only on usable claims, and name the speaker when there is one.",
+    };
+  }
+
+  /** Verification-based misinformation risk with matched fact-checks (PRJ-5662, PRJ-5672). Reads no bias score. */
+  private async assessMisinformation(story: Story, cluster: StoryCluster, members: Story[], reviews?: ClaimReviewRecord[]) {
+    const known = reviews ?? (await this.store.listClaimReviews({ limit: 5000 }));
+    const claims = usableClaims(extractClaims({ title: story.title, excerpt: story.excerpt }));
+    const matches = matchStoryFactChecks(story, claims, known, { now: this.now() });
+    const pub = this.registry.publishers.find((p) => p.id === story.sourceId);
+    const risk = computeMisinformationRisk({
+      story,
+      claims,
+      independentOrigins: buildIndependentCorroboration(members.length ? members : [story], cluster.syndicationGroups ?? [], { sourceNameBySource: this.maps.sourceNameBySource }).independentOriginCount,
+      reliabilityTier: pub ? computeSourceReliability(pub, { now: this.now() }).tier : null,
+      factCheckMatches: matches,
+      factChecksCompared: known.length,
+      corrections: await this.store.listCorrections({ clusterId: cluster.id, limit: 20 }),
+      now: this.now(),
+    });
+    return { risk, matches };
+  }
+
+  async misinformationRisk(id: string) {
+    const { story, cluster, members } = await this.resolve(id);
+    const { risk, matches } = await this.assessMisinformation(story, cluster, members);
+    return {
+      ...risk,
+      storyId: story.id,
+      clusterId: cluster.id,
+      headline: story.title,
+      factChecks: matches.filter((m) => m.band === "match"),
+      needsReview: matches.filter((m) => m.band === "review"),
+      note: risk.factChecksCompared
+        ? "A prompt to check, not a finding that the story is false. Entries in needsReview are possible matches nobody has confirmed."
+        : "A prompt to check, not a finding that the story is false. No fact-checks are loaded, so none could be compared.",
+    };
+  }
+
+  /** Borderline fact-check matches across recent stories, for a person to confirm (admin; PRJ-5662). */
+  async factCheckMatchQueue(raw: Record<string, unknown>, auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const limit = Math.min(200, Math.max(1, Math.floor(Number(raw.limit ?? 50)) || 50));
+    const reviews = await this.store.listClaimReviews({ limit: 5000 });
+    const stories = reviews.length ? await this.store.listStories() : [];
+    const items = stories
+      .filter((s) => s.lifecycle !== "takedown" && s.lifecycle !== "quarantined" && !s.duplicateOf)
+      .flatMap((s) => matchStoryFactChecks(s, usableClaims(extractClaims({ title: s.title, excerpt: s.excerpt })), reviews, { now: this.now() }).map((m) => ({ ...m, storyId: s.id, clusterId: s.clusterId ?? null, headline: s.title })))
+      .filter((m) => m.band === "review")
+      .sort((a, b) => b.similarity - a.similarity || a.storyId.localeCompare(b.storyId));
+    return { generatedAt: this.now().toISOString(), storiesChecked: stories.length, factChecksCompared: reviews.length, total: items.length, items: items.slice(0, limit) };
+  }
+
   async evidencePack(id: string, raw: Record<string, unknown> = {}) {
     const { story, cluster, members } = await this.resolve(id);
     const corrections = await this.store.listCorrections({ clusterId: cluster.id, limit: 20 });

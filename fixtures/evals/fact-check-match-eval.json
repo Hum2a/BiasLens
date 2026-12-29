@@ -1,0 +1,106 @@
+{
+  "version": "fact-check-match-eval-v1",
+  "note": "Invented pairs, written alongside the rules. \"missed\" marks a true match that word comparison cannot find.",
+  "pairs": [
+    {
+      "claim": "5G masts cause cancer in children",
+      "review": "5G masts cause cancer in children",
+      "expected": "match"
+    },
+    {
+      "claim": "5G masts caused cancer in children",
+      "review": "5G masts cause cancer in children",
+      "expected": "match"
+    },
+    {
+      "claim": "Drinking bleach cures the flu virus",
+      "review": "Drinking bleach cures flu virus",
+      "expected": "match"
+    },
+    {
+      "claim": "The council banned Christmas lights in Leeds",
+      "review": "Council banned Christmas lights in Leeds",
+      "expected": "match"
+    },
+    {
+      "claim": "Schools will teach lessons in Klingon language",
+      "review": "Schools will teach lessons in the Klingon language",
+      "expected": "match"
+    },
+    {
+      "claim": "Hospital charges patients £50 for parking",
+      "review": "Hospital charges patients £50 for parking",
+      "expected": "match"
+    },
+    {
+      "claim": "Vaccines contain tracking microchips",
+      "review": "Vaccines contain tracking microchips",
+      "expected": "match"
+    },
+    {
+      "claim": "The moon landing was filmed in studio",
+      "review": "Moon landing was filmed in a studio",
+      "expected": "match"
+    },
+    {
+      "claim": "Vaccines do not contain tracking microchips",
+      "review": "Vaccines contain tracking microchips",
+      "expected": "review"
+    },
+    {
+      "claim": "France beats Spain in final",
+      "review": "Spain beats France in final",
+      "expected": "review"
+    },
+    {
+      "claim": "Hospital charges patients for parking",
+      "review": "Hospital charges patients £50 for parking",
+      "expected": "review"
+    },
+    {
+      "claim": "Drinking hot lemon water cures the flu",
+      "review": "Drinking bleach and water cures flu",
+      "expected": "review"
+    },
+    {
+      "claim": "Hospital charges patients £80 for parking",
+      "review": "Hospital charges patients £50 for parking",
+      "expected": "none"
+    },
+    {
+      "claim": "Unemployment rose by 3% in March",
+      "review": "Unemployment rose by 9% in March",
+      "expected": "none"
+    },
+    {
+      "claim": "Council approves new cycle lane",
+      "review": "5G masts cause cancer in children",
+      "expected": "none"
+    },
+    {
+      "claim": "Mayor opens new hospital wing",
+      "review": "Hospital charges patients £50 for parking",
+      "expected": "none"
+    },
+    {
+      "claim": "Schools close early after heavy snow",
+      "review": "Schools will teach lessons in the Klingon language",
+      "expected": "none"
+    },
+    {
+      "claim": "Vaccines arrive at rural clinics",
+      "review": "Vaccines contain tracking microchips",
+      "expected": "none"
+    },
+    {
+      "claim": "Moon photographed from new space telescope",
+      "review": "Moon landing was filmed in a studio",
+      "expected": "none"
+    },
+    {
+      "claim": "Mobile phone towers give kids tumours",
+      "review": "5G masts cause cancer in children",
+      "expected": "missed"
+    }
+  ]
+}

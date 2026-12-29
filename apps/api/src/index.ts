@@ -2,6 +2,7 @@ import { SOURCE_REGISTRY_SEED, type SourceRegistry } from "@biaslens/shared";
 import { createApp } from "./app";
 import { SourceRegistryCache } from "./source-registry";
 import { D1Store, type D1Like } from "./d1";
+import { loadKillSwitches } from "./service";
 import { MemoryStore } from "./store";
 import type { RawArchiveBucket } from "./archive";
 import { runWeeklyDigest } from "./digest";
@@ -45,6 +46,11 @@ export default {
     if (env.INGESTION_ENABLED === "false") return;
     if (!env.DB) return;
     const m = meterEnv(env);
+    const kill = await loadKillSwitches(new D1Store(m.env.DB!, SOURCE_REGISTRY_SEED), env);
+    if (!kill.ingestionEnabled) {
+      console.log(JSON.stringify({ event: "scheduled_ingestion", status: "kill_switch" }));
+      return;
+    }
     // Fails closed: if the active registry cannot be read, skip the run rather than poll feeds an admin may have stopped.
     let registry: SourceRegistry;
     try {
