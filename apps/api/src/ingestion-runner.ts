@@ -1,0 +1,392 @@
+/**
+ * Budgeted ingestion run: Neon working store + lean D1 read model + free-tier gate.
+ *
+ * 1. Check the D1 usage ledger against budgets; skip (and alert) if over budget.
+ * 2. Open Neon (via Hyperdrive), make sure the schema exists, seed it from D1 once.
+ * 3. Run ingestion against a store that keeps feed state, fetch attempts, run logs and raw-archive links in Neon.
+ * 4. Stabilise cluster ids against Neon history, then write only NEW or CHANGED stories/clusters to D1.
+ * 5. Retention sweep (Neon + D1 logs), record usage in the ledger, close Neon so it can suspend.
+ */
+import { SOURCE_REGISTRY_SEED, type SourceRegistry, type Story, type StoryCluster } from "@biaslens/shared";
+import type { FeedFetchResult, FeedSyncState, HostResolver, SafeFetcher } from "@biaslens/ingestion";
+import { D1Store, type D1Like } from "./d1";
+import { runIngestion, type IngestionRunSummary } from "./ingest";
+import type { RawArchiveBucket } from "./archive";
+import { WebhookService } from "./webhooks";
+import { NeonWorkingStore, type HyperdriveLike } from "./neon";
+import { addLedgerUsage, evaluateGate, meterD1, recordAlert, resolveBudgets, type D1Meter } from "./usage-gate";
+
+export interface IngestionEnv extends Record<string, unknown> {
+  DB?: D1Like;
+  RAW?: unknown;
+  HYPERDRIVE?: HyperdriveLike;
+  NEON_DATABASE_URL?: string;
+}
+
+export interface BudgetedRunResult {
+  status: "ok" | "skipped_budget" | "error" | "disabled";
+  runId?: string;
+  reasons?: string[];
+  summary?: IngestionRunSummary;
+  d1RowsRead: number;
+  d1RowsWritten: number;
+  neonActiveMs: number;
+  neonQueries?: number;
+  stories?: { incoming: number; new: number; changed: number; unchanged: number; writtenToD1: number };
+  clusters?: { incoming: number; writtenToD1: number; remapped: number };
+  retention?: Record<string, unknown>;
+  error?: string;
+}
+
+const NEON_CU = 0.25;
+/** Neon keeps the compute active for the scale-to-zero idle window (5 min on Free) after the last query. */
+const NEON_SUSPEND_TAIL_MS = 5 * 60_000;
+
+function days(env: Record<string, string | undefined>, key: string, fallback: number): number {
+  const n = Number(env[key] ?? "");
+  return Number.isFinite(n) && n >= 1 ? Math.floor(n) : fallback;
+}
+
+function storyFingerprint(s: { contentHash?: string | null; title: string; excerpt?: string | null; clusterId?: string | null; duplicateOf?: string | null; lifecycle?: string | null; updatedAt?: string | null }): string {
+  return JSON.stringify([s.contentHash ?? null, s.title, s.excerpt ?? null, s.clusterId ?? null, s.duplicateOf ?? null, s.lifecycle ?? null, s.updatedAt ?? null]);
+}
+
+/** Store view used by ingestion: D1 for the read model, Neon for ingestion-side state and logs. */
+class IngestionStore extends D1Store {
+  captured: { stories: Story[]; clusters: StoryCluster[] } | null = null;
+  private neonFeedStates: Record<string, FeedSyncState> | null = null;
+
+  constructor(db: D1Like, registry: SourceRegistry, private neon: NeonWorkingStore | null, private r2Counter: { ops: number }) {
+    super(db, registry);
+  }
+
+  override async getFeedStates(): Promise<Record<string, FeedSyncState>> {
+    if (!this.neon) return super.getFeedStates();
+    this.neonFeedStates = await this.neon.getFeedStates();
+    return this.neonFeedStates;
+  }
+
+  override async saveFeedResult(feedId: string, result: FeedFetchResult): Promise<void> {
+    if (!this.neon) return super.saveFeedResult(feedId, result);
+    const prev = this.neonFeedStates?.[feedId];
+    await this.neon.saveFeedResult(feedId, result, prev);
+    // Mirror feed-state changes to D1 (source health reads D1) but never write fetch_attempts rows to D1.
+    if (result.status === "ok" || result.status === "not_modified") await this.mirrorFeedSuccess(feedId, result);
+    else if (result.status === "error") await this.mirrorFeedError(feedId, result);
+  }
+
+  override async saveIngestionRun(run: IngestionRunSummary): Promise<void> {
+    if (this.neon) await this.neon.saveIngestionRun(run);
+    else await super.saveIngestionRun(run);
+  }
+
+  override async linkRawArchives(links: { contentHash: string; articleId: string }[]): Promise<void> {
+    if (this.neon) await this.neon.linkRawArchives(links);
+    else await super.linkRawArchives(links);
+  }
+
+  override async linkRawArchive(contentHash: string, articleId: string): Promise<void> {
+    await this.linkRawArchives([{ contentHash, articleId }]);
+  }
+
+  override async getRawArchive(contentHash: string) {
+    this.r2Counter.ops++;
+    return super.getRawArchive(contentHash);
+  }
+
+  override async saveRawArchive(rec: Parameters<D1Store["saveRawArchive"]>[0]) {
+    this.r2Counter.ops++;
+    if (this.neon) await this.neon.saveRawArchive(rec);
+    return super.saveRawArchive(rec);
+  }
+
+  /** Capture pipeline output; the runner writes only new/changed rows to D1 afterwards. */
+  override async upsertStoriesAndClusters(stories: Story[], clusters: StoryCluster[]): Promise<void> {
+    this.captured = { stories, clusters };
+  }
+}
+
+export async function runBudgetedIngestion(opts: {
+  env: IngestionEnv;
+  trigger: "cron" | "admin" | "dlq";
+  registry?: SourceRegistry;
+  resolveHost?: HostResolver;
+  fetcher?: SafeFetcher;
+  forceAll?: boolean;
+  maxFeeds?: number;
+  feedIds?: string[];
+  now?: () => Date;
+}): Promise<BudgetedRunResult> {
+  const env = opts.env;
+  const envVars = env as Record<string, string | undefined>;
+  const nowFn = opts.now ?? (() => new Date());
+  const startedAt = nowFn();
+  const runId = `run_${startedAt.getTime().toString(36)}`;
+  if (!env.DB) return { status: "error", error: "DB binding missing", d1RowsRead: 0, d1RowsWritten: 0, neonActiveMs: 0 };
+  const meter: D1Meter = { rowsRead: 0, rowsWritten: 0 };
+  const db = meterD1(env.DB, meter);
+  const day = startedAt.toISOString().slice(0, 10);
+  const budgets = resolveBudgets(envVars);
+
+  const gate = await evaluateGate(db, envVars, startedAt);
+  if (!gate.allowed) {
+    await recordAlert(db, "ingestion_skipped_budget", { runId, trigger: opts.trigger, reasons: gate.reasons });
+    await addLedgerUsage(db, day, { skippedRuns: 1, d1RowsRead: meter.rowsRead, d1RowsWritten: meter.rowsWritten });
+    console.log(JSON.stringify({ event: "ingestion_skipped_budget", runId, reasons: gate.reasons }));
+    return { status: "skipped_budget", runId, reasons: gate.reasons, d1RowsRead: meter.rowsRead, d1RowsWritten: meter.rowsWritten, neonActiveMs: 0 };
+  }
+
+  const registry = opts.registry ?? SOURCE_REGISTRY_SEED;
+  const conn = env.HYPERDRIVE?.connectionString ?? env.NEON_DATABASE_URL;
+  let neon: NeonWorkingStore | null = null;
+  let neonStart = 0;
+  const r2Counter = { ops: 0 };
+  const result: BudgetedRunResult = { status: "ok", runId, d1RowsRead: 0, d1RowsWritten: 0, neonActiveMs: 0 };
+  try {
+    if (conn) {
+      neonStart = Date.now();
+      neon = await NeonWorkingStore.connect(conn);
+      await neon.ensureSchema();
+    } else {
+      console.log(JSON.stringify({ event: "neon_not_configured", note: "falling back to D1-only ingestion with change detection" }));
+    }
+    const d1 = new D1Store(db, registry);
+    if (neon && (await neon.getMeta("seeded_from_d1_at")) === null) {
+      const [stories, clusters, states] = await Promise.all([d1.listStories(), d1.listClusters(), d1.getFeedStates()]);
+      await neon.seedFromD1(stories, clusters, states);
+      // Existing D1 raw-archive metadata is mirrored so retention on Neon sees it.
+      for (const rec of await d1.listRawArchive()) await neon.saveRawArchive(rec);
+    }
+
+    const store = new IngestionStore(db, registry, neon, r2Counter);
+    const webhooks = new WebhookService({ store: d1, registry, env: envVars, resolveHost: opts.resolveHost });
+    const summary = await runIngestion({
+      store,
+      registry,
+      env: envVars,
+      now: nowFn,
+      fetcher: opts.fetcher,
+      resolveHost: opts.resolveHost,
+      forceAll: opts.forceAll ?? false,
+      maxFeeds: opts.maxFeeds,
+      feedIds: opts.feedIds,
+      archiveBucket: env.RAW ? (env.RAW as RawArchiveBucket) : undefined,
+    });
+    result.summary = summary;
+
+    const captured = store.captured ?? { stories: [], clusters: [] };
+    const stats = await syncChangedToD1({ d1, neon, incoming: captured, meter, budgets, day, db, envVars });
+    result.stories = stats.stories;
+    result.clusters = stats.clusters;
+
+    // Webhooks: only for clusters that are new to the read model.
+    if (stats.newClusterIds.size) {
+      try {
+        const newClusters = stats.clustersForD1.filter((c) => stats.newClusterIds.has(c.id));
+        if (newClusters.length) await webhooks.dispatchNewClusters(newClusters, stats.storiesForD1);
+      } catch (err) {
+        console.error(JSON.stringify({ event: "ingest_event_dispatch_error", errorName: (err as Error)?.name ?? "Error" }));
+      }
+    }
+    await webhooks.processDue();
+
+    // Retention sweep.
+    result.retention = await retentionSweep({ d1, neon, env: envVars, now: nowFn(), bucket: env.RAW as RawArchiveBucket | undefined, r2Counter });
+
+    if (neon) await neon.saveIngestionRun(summary, { d1Sync: { stories: stats.stories, clusters: stats.clusters } });
+  } catch (err) {
+    result.status = "error";
+    result.error = String((err as Error)?.message ?? err).slice(0, 500);
+    console.error(JSON.stringify({ event: "ingestion_error", runId, errorName: (err as Error)?.name ?? "Error", errorMessage: result.error }));
+  } finally {
+    if (neon) await neon.close();
+  }
+  const neonActiveMs = neon ? Date.now() - neonStart : 0;
+  result.neonActiveMs = neonActiveMs;
+  result.neonQueries = neon?.queries;
+  const finishedAt = nowFn().toISOString();
+  // Ledger: include the ledger writes themselves (small constant).
+  await db
+    .prepare(
+      `INSERT INTO usage_runs (run_id, started_at, finished_at, trigger, status, d1_rows_read, d1_rows_written, neon_active_ms, stories_new, stories_changed, stories_unchanged, detail_json)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+    )
+    .bind(runId, startedAt.toISOString(), finishedAt, opts.trigger, result.status, meter.rowsRead, meter.rowsWritten, neonActiveMs, result.stories?.new ?? 0, result.stories?.changed ?? 0, result.stories?.unchanged ?? 0, JSON.stringify({ stories: result.stories, clusters: result.clusters, retention: result.retention, summary: result.summary ? { feedsAttempted: result.summary.feedsAttempted, feedsOk: result.summary.feedsOk, rawItems: result.summary.rawItems, stories: result.summary.stories, clusters: result.summary.clusters } : null, neonQueries: neon?.queries ?? 0, error: result.error ?? null }))
+    .run();
+  await addLedgerUsage(db, day, {
+    d1RowsRead: meter.rowsRead,
+    d1RowsWritten: meter.rowsWritten,
+    neonActiveMs,
+    neonCuMs: neon ? (neonActiveMs + NEON_SUSPEND_TAIL_MS) * NEON_CU : 0,
+    r2Ops: r2Counter.ops,
+    ingestionRuns: 1,
+  });
+  result.d1RowsRead = meter.rowsRead;
+  result.d1RowsWritten = meter.rowsWritten;
+  console.log(JSON.stringify({ event: "ingestion_run", ...result }));
+  return result;
+}
+
+async function syncChangedToD1(args: {
+  d1: D1Store;
+  neon: NeonWorkingStore | null;
+  incoming: { stories: Story[]; clusters: StoryCluster[] };
+  meter: D1Meter;
+  budgets: ReturnType<typeof resolveBudgets>;
+  day: string;
+  db: D1Like;
+  envVars: Record<string, string | undefined>;
+}) {
+  const { d1, neon, incoming } = args;
+  // Existing read-model fingerprints.
+  const existing = await d1.storyFingerprints();
+  const byId = new Map(existing.map((r) => [r.id, r]));
+  const bySourceUrl = new Map(existing.map((r) => [`${r.sourceId}\0${r.canonicalUrl}`, r]));
+
+  // Neon history: stable ids and cluster assignment across runs.
+  const neonIndex = neon ? await neon.storyIndex() : existing.map((r) => ({ id: r.id, sourceId: r.sourceId, canonicalUrl: r.canonicalUrl, clusterId: r.clusterId }));
+  const neonBySourceUrl = new Map(neonIndex.map((r) => [`${r.sourceId}\0${r.canonicalUrl}`, r]));
+  const neonIdToCluster = new Map(neonIndex.map((r) => [r.id, r.clusterId]));
+
+  // 1. Remap incoming story ids to known ids by (source, canonical url).
+  const idRemap = new Map<string, string>();
+  for (const s of incoming.stories) {
+    const known = neonBySourceUrl.get(`${s.sourceId}\0${s.canonicalUrl}`) ?? bySourceUrl.get(`${s.sourceId}\0${s.canonicalUrl}`);
+    if (known && known.id !== s.id) idRemap.set(s.id, known.id);
+  }
+  const rid = (id: string) => idRemap.get(id) ?? id;
+
+  // 2. Stabilise cluster ids: if any member already belongs to a stored cluster, reuse that cluster id.
+  const clusterRemap = new Map<string, string>();
+  const clusterMembers = new Map<string, string[]>();
+  for (const c of incoming.clusters) clusterMembers.set(c.id, c.articleIds.map(rid));
+  for (const c of incoming.clusters) {
+    const votes = new Map<string, number>();
+    for (const aid of clusterMembers.get(c.id) ?? []) {
+      const prev = neonIdToCluster.get(aid) ?? byId.get(aid)?.clusterId ?? null;
+      if (prev) votes.set(prev, (votes.get(prev) ?? 0) + 1);
+    }
+    if (!votes.size) continue;
+    const best = [...votes.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
+    if (best !== c.id) clusterRemap.set(c.id, best);
+  }
+  // Two incoming clusters may map onto the same stored cluster: merge them.
+  const mergedClusters = new Map<string, StoryCluster>();
+  for (const c of incoming.clusters) {
+    const id = clusterRemap.get(c.id) ?? c.id;
+    const articleIds = (clusterMembers.get(c.id) ?? []).slice();
+    const prev = mergedClusters.get(id);
+    if (prev) {
+      mergedClusters.set(id, { ...prev, articleIds: Array.from(new Set([...prev.articleIds, ...articleIds])) });
+    } else {
+      mergedClusters.set(id, { ...c, id, representativeArticleId: rid(c.representativeArticleId), articleIds });
+    }
+  }
+  const storiesById = new Map<string, Story>();
+  for (const s of incoming.stories) {
+    const id = rid(s.id);
+    if (storiesById.has(id)) continue;
+    const clusterId = s.clusterId ? clusterRemap.get(s.clusterId) ?? s.clusterId : s.clusterId ?? null;
+    const duplicateOf = s.duplicateOf ? rid(s.duplicateOf) : null;
+    storiesById.set(id, { ...s, id, clusterId, duplicateOf: duplicateOf && duplicateOf !== id ? duplicateOf : null });
+  }
+  const stories = [...storiesById.values()];
+  const clusters = [...mergedClusters.values()];
+
+  // 3. Classify against D1.
+  let nNew = 0, nChanged = 0, nUnchanged = 0;
+  const toWrite: Story[] = [];
+  for (const s of stories) {
+    const prev = byId.get(s.id);
+    if (!prev) {
+      nNew++;
+      toWrite.push(s);
+    } else if (prev.fingerprint !== storyFingerprint(s)) {
+      nChanged++;
+      toWrite.push(s);
+    } else {
+      nUnchanged++;
+    }
+  }
+  const existingClusters = await d1.clusterFingerprints();
+  const clustersToWrite = clusters.filter((c) => {
+    const prev = existingClusters.get(c.id);
+    if (!prev) return true;
+    if (prev.representativeHeadline !== c.representativeHeadline || prev.representativeArticleId !== c.representativeArticleId || prev.lifecycle !== c.lifecycle) return true;
+    return c.articleIds.some((a) => !prev.articleIds.has(a));
+  });
+  const newClusterIds = new Set(clustersToWrite.filter((c) => !existingClusters.has(c.id)).map((c) => c.id));
+
+  // 4. Per-run write cap: estimate ~8 D1 rows written per story (row + indexes + FTS) and ~4 per cluster.
+  const ledger = await evaluateGate(args.db, args.envVars, new Date());
+  const remainingDay = Math.max(0, ledger.budgets.d1RowsWrittenPerDay - ledger.day.d1RowsWritten - args.meter.rowsWritten);
+  const runCap = Math.min(ledger.budgets.d1RowsWrittenPerRun, remainingDay);
+  const maxStories = Math.max(0, Math.floor(runCap / 8));
+  let storiesForD1 = toWrite;
+  let capped = false;
+  if (toWrite.length > maxStories) {
+    storiesForD1 = toWrite.slice(0, maxStories);
+    capped = true;
+  }
+  const writtenIds = new Set(storiesForD1.map((s) => s.id));
+  let clustersForD1 = clustersToWrite
+    .map((c) => ({ ...c, articleIds: c.articleIds.filter((a) => writtenIds.has(a) || byId.has(a)) }))
+    .filter((c) => c.articleIds.length > 0 && (writtenIds.has(c.representativeArticleId) || byId.has(c.representativeArticleId)));
+  if (capped) {
+    await recordAlert(args.db, "ingestion_write_cap", { storiesWanted: toWrite.length, storiesWritten: storiesForD1.length, runCap });
+  }
+
+  // 5. Neon keeps the full working copy/history.
+  if (neon) {
+    await neon.upsertStories(stories);
+    await neon.upsertClusters(clusters);
+  }
+  // 6. D1 receives only new/changed rows.
+  if (storiesForD1.length || clustersForD1.length) {
+    await d1.upsertStoriesAndClusters(storiesForD1, clustersForD1);
+  }
+  return {
+    stories: { incoming: stories.length, new: nNew, changed: nChanged, unchanged: nUnchanged, writtenToD1: storiesForD1.length, capped },
+    clusters: { incoming: clusters.length, writtenToD1: clustersForD1.length, remapped: clusterRemap.size },
+    newClusterIds,
+    storiesForD1,
+    clustersForD1,
+  };
+}
+
+async function retentionSweep(args: { d1: D1Store; neon: NeonWorkingStore | null; env: Record<string, string | undefined>; now: Date; bucket?: RawArchiveBucket; r2Counter: { ops: number } }) {
+  const logDays = days(args.env, "LOG_RETENTION_DAYS", 7);
+  const storyDays = days(args.env, "READ_MODEL_RETENTION_DAYS", 30);
+  const out: Record<string, unknown> = {};
+  const logCut = new Date(args.now.getTime() - logDays * 86_400_000).toISOString();
+  const storyCut = new Date(args.now.getTime() - storyDays * 86_400_000).toISOString();
+  out.d1 = await args.d1.pruneForRetention({ logCut, storyCut, nowIso: args.now.toISOString() });
+  // Expired raw archive objects in R2 (metadata in D1).
+  const expired = await args.d1.listExpiredRawArchive(args.now.toISOString());
+  let purged = 0;
+  for (const rec of expired.slice(0, 200)) {
+    if (args.bucket) {
+      try {
+        await args.bucket.delete(rec.r2Key);
+        args.r2Counter.ops++;
+      } catch {
+        /* metadata deletion still proceeds */
+      }
+    }
+    await args.d1.deleteRawArchive(rec.contentHash);
+    if (args.neon) await args.neon.deleteRawArchive(rec.contentHash);
+    purged++;
+  }
+  (out.d1 as Record<string, unknown>).rawArchiveExpired = purged;
+  if (args.neon) {
+    out.neon = await args.neon.prune({ logRetentionDays: logDays, storyRetentionDays: Math.max(storyDays, 60), now: args.now });
+    const bytes = await args.neon.databaseBytes();
+    out.neonStorageBytes = bytes;
+    const budget = resolveBudgets(args.env).neonStorageGb;
+    if (bytes / 1e9 >= budget) {
+      // Over storage budget: prune Neon history harder (keep 14 days).
+      out.neonEmergency = await args.neon.prune({ logRetentionDays: 2, storyRetentionDays: 14, now: args.now });
+    }
+  }
+  return out;
+}

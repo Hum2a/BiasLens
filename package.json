@@ -55,7 +55,8 @@
     "mock:server": "tsx scripts/mock-server.ts",
     "examples:agents": "tsx scripts/agent-examples.ts",
     "rotate:api-keys": "tsx scripts/rotate-api-keys.ts",
-    "rotate:cloudflare-deploy-token": "node scripts/rotate-cloudflare-deploy-token.mjs"
+    "rotate:cloudflare-deploy-token": "node scripts/rotate-cloudflare-deploy-token.mjs",
+    "rotate:neon-connection": "node scripts/rotate-neon-connection.mjs"
   },
   "devDependencies": {
     "@types/node": "22.20.8",

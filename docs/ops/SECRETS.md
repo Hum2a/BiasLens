@@ -11,6 +11,7 @@
 | `GUARDIAN_API_KEY` | Cloudflare secret / `.dev.vars` | Guardian Content API adapter | Optional; skip feed if absent; never logged; rotate at Guardian Open Platform; URLs containing api-key never logged |
 | `CLOUDFLARE_API_TOKEN` | GitHub Actions secret (deploy workflow, fast-follow) | wrangler deploy | Scoped to Workers/D1/R2 for this account only; rotate on team change |
 | `CLOUDFLARE_ACCOUNT_ID` | GitHub Actions variable (not secret) | wrangler | — |
+| Neon connection (project `autumn-poetry-19145247`) | Cloudflare Hyperdrive config `biaslens-neon` (`b5874ba5086d40bcbd363675dcc816df`, binding `HYPERDRIVE`) only; optional Worker secret `NEON_DATABASE_URL` fallback | Ingestion runs only (3x/day) | Rotate with `NEON_API_KEY=... CLOUDFLARE_API_TOKEN=... npm run rotate:neon-connection` (resets the Neon role password and updates Hyperdrive, plus the Worker/GitHub secret if present). Never printed or committed. |
 | D1/R2 bindings | Cloudflare Worker bindings (not secrets) | Worker | Access controlled by Cloudflare account |
 | `ADMIN_TOKEN` | Not used in v1; admin via scoped API key | — | If added, hash-compare; never query param |
 | `HANDOFF_LINK_SECRET` | Cloudflare Worker secret (or `.dev.vars`/env) | HMAC-SHA256 signing of short-lived meme-editor deep links (PRJ-5880) | Required in production; local fallback is flagged `devFallback: true` and must never be used in prod. Rotate on exposure (invalidates outstanding links only). `HANDOFF_LINK_TTL_MINUTES` optional (default 30, capped at handoff expiry) |

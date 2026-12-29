@@ -5,6 +5,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 ## [1.0.0] — 2026-12-28
 
 ### Added
+- Neon Free working store for ingestion via Hyperdrive, 3 runs/day cron (`0 6,13,20 * * *`), change-only D1 sync, retention sweep, and hard free-tier usage gate with ledger (migration `0036_usage_ledger`, `GET /api/v1/usage/gate`).
 - New-build repository foundation, archive tag `legacy-2025-archive`, archived legacy Python/Firebase code (ADR 0001–0004).
 - Shared Zod/JSON Schema contracts, rubrics/presets/lexicons, caption and neutral-voice guardrails, source registry seed + outlet-bias seeds.
 - Pure core pipeline: canonical URL, SHA-256/SimHash dedupe, online clustering, deterministic explainable scoring (bias/virality/memeability/freshness/risk/sensationalism), preset ranking with explanations, MemeBrief v1 builder, evals harness.

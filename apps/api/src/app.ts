@@ -8,6 +8,9 @@ import type { FetchLike, HostResolver } from "./webhooks";
 import { QueueShareService } from "./queue-share";
 import { BiasLensService } from "./service";
 import { runIngestion } from "./ingest";
+import { runBudgetedIngestion, type IngestionEnv } from "./ingestion-runner";
+import { addLedgerUsage, evaluateGate, gateStatus, meterD1, type D1Meter } from "./usage-gate";
+import type { D1Like } from "./d1";
 import { MCP_SERVER_INFO, MCP_TOOLS, handleMcpRequest } from "./mcp";
 import { buildOpenApi } from "./openapi";
 import { TokenBucketLimiter } from "./rate-limit";
@@ -29,6 +32,11 @@ export interface CreateAppOptions {
   resolveHost?: HostResolver;
   /** Private R2-compatible bucket for the content-addressed raw payload archive (PRJ-6089). */
   archiveBucket?: RawArchiveBucket;
+  /** Raw Worker env (bindings: DB, RAW, HYPERDRIVE) for budgeted ingestion runs. */
+  workerEnv?: IngestionEnv;
+  /** D1 usage meter shared with the Worker entry (free-tier ledger). */
+  meter?: D1Meter;
+  rawDb?: D1Like;
 }
 
 /** ETag + Cache-Control responder for public GET reads (PRJ-5853). Supports If-None-Match -> 304. */
@@ -105,6 +113,35 @@ export function createApp(opts: CreateAppOptions) {
       const headers: Record<string, string> = { ...cors, ...securityHeaders(), "X-Request-Id": requestId };
       return new Response(null, { status: 204, headers });
     }
+    // Hard free-tier gate: refuse writes (public API, admin, MCP writes) when the D1 usage ledger is over budget.
+    {
+      const method = c.req.method.toUpperCase();
+      const pathname = new URL(c.req.url).pathname;
+      if (opts.rawDb && pathname.startsWith("/api/v1/") && !["GET", "HEAD", "OPTIONS"].includes(method)) {
+        let isWrite = true;
+        if (pathname === "/api/v1/mcp") {
+          isWrite = false;
+          try {
+            const body = (await c.req.raw.clone().json()) as { method?: string; params?: { name?: string } } | { method?: string; params?: { name?: string } }[];
+            const calls = Array.isArray(body) ? body : [body];
+            const writeTools = new Set(["claim_story", "reserve_story", "claim_batch", "release_story", "heartbeat_claim", "submit_feedback", "report_story_issue"]);
+            isWrite = calls.some((b) => b?.method === "tools/call" && writeTools.has(String(b?.params?.name ?? "")));
+          } catch {
+            isWrite = false;
+          }
+        }
+        if (isWrite) {
+          try {
+            const decision = await evaluateGate(opts.rawDb, env as Record<string, string | undefined>);
+            if (!decision.allowed) {
+              return c.json({ type: "about:blank", title: "Free-tier budget exhausted", status: 503, code: "FREE_TIER_BUDGET", detail: "Writes are paused because BiasLens usage reached its free-tier budget.", reasons: decision.reasons }, 503);
+            }
+          } catch {
+            // Ledger unavailable (e.g. migration pending): do not block writes.
+          }
+        }
+      }
+    }
     await next();
     c.header("X-Request-Id", requestId);
     // Never let shared caches store responses to authenticated requests.
@@ -133,6 +170,18 @@ export function createApp(opts: CreateAppOptions) {
         // Audit write failure must never break the API response.
       }
       console.log(JSON.stringify({ event: "api_call", requestId, method, path: pathname, status, agent }));
+    }
+    if (opts.rawDb && opts.meter && pathname.startsWith("/api/v1/")) {
+      const m = opts.meter;
+      if (m.rowsRead || m.rowsWritten) {
+        const rr = m.rowsRead, rw = m.rowsWritten;
+        m.rowsRead = 0; m.rowsWritten = 0;
+        try {
+          await addLedgerUsage(opts.rawDb, new Date().toISOString().slice(0, 10), { d1RowsRead: rr, d1RowsWritten: rw });
+        } catch {
+          // Ledger write failure must never break the API response.
+        }
+      }
     }
   });
 
@@ -666,19 +715,23 @@ export function createApp(opts: CreateAppOptions) {
     const auth = await authOf(c);
     const rec = await service.deadLetterForReplay(c.req.param("dlqId"), auth);
     if (!service.kill.ingestionEnabled) throw new ApiError(503, "KILL_SWITCH", "Ingestion is disabled by kill switch");
-    const summary = await runIngestion({
-      store: service.store,
+    if (!opts.workerEnv?.DB) {
+      // In-memory/test mode (no D1 binding): run the plain ingestion pipeline.
+      const summary = await runIngestion({ store: service.store, registry, env, now: () => service.now(), fetcher: opts.ingestionFetcher, resolveHost: opts.resolveHost, forceAll: true, feedIds: [rec.feedId], respectRobots: true, archiveBucket: opts.archiveBucket });
+      return c.json(await service.recordDeadLetterReplay(rec.dlqId, summary, auth, rid(c)));
+    }
+    const result = await runBudgetedIngestion({
+      env: opts.workerEnv,
+      trigger: "dlq",
       registry,
-      env,
-      now: () => service.now(),
-      fetcher: opts.ingestionFetcher,
       resolveHost: opts.resolveHost,
+      fetcher: opts.ingestionFetcher,
       forceAll: true,
       feedIds: [rec.feedId],
-      respectRobots: true,
-      archiveBucket: opts.archiveBucket,
+      now: () => service.now(),
     });
-    return c.json(await service.recordDeadLetterReplay(rec.dlqId, summary, auth, rid(c)));
+    const summary = result.summary ?? ({ runId: result.runId ?? "skipped", startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), feedsAttempted: 0, feedsOk: 0, feedsNotModified: 0, feedsError: 0, feedsSkipped: 0, rawItems: 0, stories: 0, clusters: 0, errors: [] } as never);
+    return c.json({ ...(await service.recordDeadLetterReplay(rec.dlqId, summary, auth, rid(c)) as object), budgetedRun: { status: result.status, reasons: result.reasons } });
   });
   app.post("/api/v1/admin/dlq/:dlqId/discard", async (c) => {
     const auth = await authOf(c);
@@ -691,26 +744,47 @@ export function createApp(opts: CreateAppOptions) {
     if (!auth.scopes.includes("admin")) throw new ApiError(403, "FORBIDDEN_SCOPE", "admin scope required");
     if (!service.kill.ingestionEnabled) throw new ApiError(503, "KILL_SWITCH", "Ingestion is disabled by kill switch");
     const body = (await readJson(c)) as { forceAll?: boolean; maxFeeds?: number };
-    let dispatched: { matched: number; breaking: number; digestsSent: number } | null = null;
-    const summary = await runIngestion({
-      store: service.store,
+    if (!opts.workerEnv?.DB) {
+      // In-memory/test mode (no D1 binding): run the plain ingestion pipeline.
+      let dispatched: { matched: number; breaking: number; digestsSent: number } | null = null;
+      const summary = await runIngestion({
+        store: service.store,
+        registry,
+        env,
+        now: () => service.now(),
+        fetcher: opts.ingestionFetcher,
+        resolveHost: opts.resolveHost,
+        forceAll: body.forceAll !== false,
+        maxFeeds: typeof body.maxFeeds === "number" ? body.maxFeeds : undefined,
+        archiveBucket: opts.archiveBucket,
+        onNewClusters: async (clusters, stories) => {
+          dispatched = await service.dispatchNewClusters(clusters, stories);
+          return dispatched;
+        },
+      });
+      const due = await service.webhooks.processDue();
+      const d = (dispatched ?? { matched: 0, breaking: 0, digestsSent: 0 }) as { matched: number; breaking: number; digestsSent: number };
+      const webhooks = { ...due, matched: d.matched, breaking: d.breaking, digestsSent: d.digestsSent + due.digestsSent };
+      return c.json({ ok: true, summary, webhooks });
+    }
+    const result = await runBudgetedIngestion({
+      env: opts.workerEnv,
+      trigger: "admin",
       registry,
-      env,
-      now: () => service.now(),
-      fetcher: opts.ingestionFetcher,
       resolveHost: opts.resolveHost,
+      fetcher: opts.ingestionFetcher,
       forceAll: body.forceAll !== false,
       maxFeeds: typeof body.maxFeeds === "number" ? body.maxFeeds : undefined,
-      archiveBucket: opts.archiveBucket,
-      onNewClusters: async (clusters, stories) => {
-        dispatched = await service.dispatchNewClusters(clusters, stories);
-        return dispatched;
-      },
+      now: () => service.now(),
     });
-    const due = await service.webhooks.processDue();
-    const d = (dispatched ?? { matched: 0, breaking: 0, digestsSent: 0 }) as { matched: number; breaking: number; digestsSent: number };
-    const webhooks = { ...due, matched: d.matched, breaking: d.breaking, digestsSent: d.digestsSent + due.digestsSent };
-    return c.json({ ok: true, summary, webhooks });
+    return c.json({ ok: result.status === "ok", ...result }, result.status === "skipped_budget" ? 503 : 200);
+  });
+
+  /** Public, D1-only free-tier gate state (never touches Neon). */
+  app.get("/api/v1/usage/gate", async (c) => {
+    if (!opts.rawDb) return c.json({ gate: "unknown", detail: "D1 binding unavailable" }, 503);
+    const status = await gateStatus(opts.rawDb, env as Record<string, string | undefined>, service.now());
+    return c.json(status, status.gate === "blocked" ? 503 : 200);
   });
 
   app.post("/api/v1/admin/webhooks/process", async (c) => {
