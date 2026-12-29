@@ -309,6 +309,7 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/outlet-appeals/:id", async (c) => sendCached(c, await service.getOutletAppeal(c.req.param("id")), { maxAge: 30, swr: 60 }));
   app.get("/api/v1/presets", async (c) => sendCached(c, await service.presets(), { maxAge: 300, swr: 600 }));
   app.get("/api/v1/presets/compare", async (c) => sendCached(c, await service.comparePresets(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
+  app.get("/api/v1/activity", async (c) => sendCached(c, await service.activityFeed(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/trends", async (c) => sendCached(c, await service.trendingTerms(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/stories/:id/evidence-pack", async (c) =>
     sendCached(c, await service.evidencePack(c.req.param("id"), c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }),

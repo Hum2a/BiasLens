@@ -45,7 +45,7 @@ import type {
 } from "@biaslens/shared";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
-import type { AuditEventRecord, HandoffRecord, IdempotencyRecord, Store } from "./store";
+import type { ActivityStoryRow, AuditEventRecord, HandoffRecord, IdempotencyRecord, Store } from "./store";
 
 export interface D1Stmt {
   bind(...values: unknown[]): D1Stmt;
@@ -242,6 +242,19 @@ function rowToClaim(r: any): Claim {
 }
 
 /** D1-backed Store for the Cloudflare Worker. SQL matches migrations/0001_init.sql. */
+function rowToAuditEvent(r: any): AuditEventRecord {
+  return {
+    ts: r.ts,
+    actor: r.actor,
+    actorProfile: r.actor_profile_json ? JSON.parse(r.actor_profile_json) : null,
+    action: r.action,
+    targetType: r.target_type,
+    targetId: r.target_id,
+    meta: r.meta_json ? JSON.parse(r.meta_json) : {},
+    ...(r.request_id ? { requestId: r.request_id } : {}),
+  };
+}
+
 export class D1Store implements Store {
   private db: D1Like;
   private registry?: SourceRegistry;
@@ -1388,16 +1401,36 @@ export class D1Store implements Store {
       .prepare(`SELECT * FROM (SELECT * FROM audit_events ${where} ORDER BY id DESC LIMIT ?) ORDER BY id ASC`)
       .bind(...binds, lim)
       .all<any>();
-    return results.map((r: any) => ({
-      ts: r.ts,
-      actor: r.actor,
-      actorProfile: r.actor_profile_json ? JSON.parse(r.actor_profile_json) : null,
-      action: r.action,
-      targetType: r.target_type,
-      targetId: r.target_id,
-      meta: r.meta_json ? JSON.parse(r.meta_json) : {},
-      ...(r.request_id ? { requestId: r.request_id } : {}),
-    })) as AuditEventRecord[];
+    return results.map(rowToAuditEvent);
+  }
+
+  async listAuditEventsByActions(actions: string[], limit: number) {
+    if (actions.length === 0) return [];
+    const { results } = await this.db
+      .prepare(`SELECT * FROM audit_events WHERE action IN (${actions.map(() => "?").join(",")}) ORDER BY id DESC LIMIT ?`)
+      .bind(...actions, limit)
+      .all<any>();
+    return results.map(rowToAuditEvent);
+  }
+
+  async findActivityStories(refs: string[]): Promise<ActivityStoryRow[]> {
+    const out: ActivityStoryRow[] = [];
+    // D1 allows 100 bound values per query.
+    for (const [column, ids] of [["c.id", refs.filter((r) => r.startsWith("cl_"))], ["s.id", refs.filter((r) => !r.startsWith("cl_"))]] as const) {
+      const from = column === "c.id" ? "story_clusters c" : "articles s JOIN story_clusters c ON c.id = s.cluster_id";
+      for (let i = 0; i < ids.length; i += 90) {
+        const chunk = ids.slice(i, i + 90);
+        const { results } = await this.db
+          .prepare(
+            `SELECT ${column} AS ref, c.id AS cluster_id, c.confidence, a.id AS story_id, a.title, a.url, a.source_id FROM ${from} JOIN articles a ON a.id = c.representative_article_id
+             WHERE ${column} IN (${chunk.map(() => "?").join(",")}) AND c.lifecycle NOT IN ('takedown','quarantined') AND a.lifecycle NOT IN ('takedown','quarantined')`,
+          )
+          .bind(...chunk)
+          .all<any>();
+        for (const r of results) out.push({ ref: r.ref, clusterId: r.cluster_id, storyId: r.story_id, headline: r.title, url: r.url, sourceId: r.source_id, confidence: r.confidence });
+      }
+    }
+    return out;
   }
 
   async pruneAuditEvents(cutoffIso: string): Promise<number> {

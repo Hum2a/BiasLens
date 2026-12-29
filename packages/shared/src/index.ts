@@ -91,3 +91,4 @@ export * from "./cachingStrategy";
 export * from "./scalingOps";
 export * from "./abuseControls";
 export * from "./cloudflareIaC";
+export * from "./agentActivity";

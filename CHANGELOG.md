@@ -2,6 +2,11 @@
 
 All notable changes to BiasLens (new build) are documented here. Format loosely follows Keep a Changelog; versions follow API path `/v1` and contract versions (`MemeBrief 1.0`, `scores-v1`, `presets-v1`, `lean-v1`).
 
+## [Unreleased]
+
+### Added
+- Activity feed showing what agents, human editors and the pipeline did, with a link to each story, source or run (web page, `GET /api/v1/activity`, MCP `activity_feed`).
+
 ## [1.0.0] — 2026-12-28
 
 ### Added

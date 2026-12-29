@@ -2307,3 +2307,35 @@ code {
     color: #000;
   }
 }
+
+.activity-list {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+}
+.activity {
+  display: grid;
+  grid-template-columns: 2.2rem minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--line);
+}
+.activity p {
+  margin: 0 0 0.2rem;
+  overflow-wrap: anywhere;
+}
+.activity__avatar {
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 0.5rem;
+  background: var(--paper-sunken);
+  border: 1px solid var(--line-strong);
+  font-weight: 700;
+}
+.activity--human .activity__avatar {
+  border-radius: 50%;
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
