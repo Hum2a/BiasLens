@@ -169,6 +169,26 @@ export const MCP_TOOLS: McpToolDef[] = [
     },
   },
   {
+    name: "get_story_timeline",
+    description: "Dated timeline of events for a story/cluster extracted from headline/excerpt metadata, deduplicated across outlets, ordered by event time with citations (PRJ-5700).",
+    inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string", description: "Cluster or story id (cl_... / st_...)" } } },
+  },
+  {
+    name: "get_what_changed",
+    description: "Material diff summary for a story/cluster since a timestamp (new/changed/removed claims, numbers, verdict moves) with explicit no-material-change state (PRJ-5702).",
+    inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string" }, since: { type: "string", description: "ISO timestamp to diff from" } } },
+  },
+  {
+    name: "get_updates",
+    description: "Cursor-based updates feed of material changes, verdict moves and corrections, filterable by topic/entity, with idempotent event IDs (PRJ-5704).",
+    inputSchema: { type: "object", additionalProperties: false, properties: { cursor: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100, default: 20 }, topic: { type: "string" }, entity: { type: "string" }, since: { type: "string" } } },
+  },
+  {
+    name: "get_related_stories",
+    description: "Historical context links to related clusters with follow-up/sequel/anniversary/same-inquiry labels and confidence; weak links are filterable (PRJ-5705).",
+    inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string" }, minConfidence: { type: "number", minimum: 0, maximum: 1, default: 0.55 }, includeWeak: { type: "boolean", default: true }, limit: { type: "integer", minimum: 1, maximum: 50, default: 10 } } },
+  },
+  {
     name: "get_model_registry",
     description: "Public model registry, task routing table, prompt/model provenance stamps, deterministic cache policy and provider fallback ladders (PRJ-5711, PRJ-5716, PRJ-5717).",
     inputSchema: { type: "object", additionalProperties: false, properties: {} },
@@ -245,6 +265,20 @@ export async function handleMcpRequest(body: unknown, service: BiasLensService, 
         break;
       case "get_story_bundle":
         result = await service.clusterBundle(asString(args.id), args);
+        break;
+      case "get_story_timeline":
+        result = await service.clusterTimeline(asString(args.id));
+        break;
+      case "get_what_changed": {
+        const since = typeof args.since === "string" ? { since: args.since } : {};
+        result = await service.clusterWhatChanged(asString(args.id), since);
+        break;
+      }
+      case "get_updates":
+        result = await service.updatesFeed(args);
+        break;
+      case "get_related_stories":
+        result = await service.relatedClusters(asString(args.id), args);
         break;
       case "get_model_registry":
         result = service.modelRegistry();

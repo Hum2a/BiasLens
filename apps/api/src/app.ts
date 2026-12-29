@@ -245,6 +245,14 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/sources/:sourceId/reliability", async (c) => sendCached(c, await service.sourceReliability(c.req.param("sourceId")), { maxAge: 300, swr: 600 }));
   /** Versioned cluster story bundle: representative headline, paginated members, sources, labels, claims, ranking features (PRJ-5641). */
   app.get("/api/v1/clusters/:id/bundle", async (c) => sendCached(c, await service.clusterBundle(c.req.param("id"), c.req.query() as Record<string, unknown>), { maxAge: 30, swr: 60 }));
+  /** Dated story timeline extracted from cluster headline/excerpt metadata with citations (PRJ-5700). */
+  app.get("/api/v1/clusters/:id/timeline", async (c) => sendCached(c, await service.clusterTimeline(c.req.param("id")), { maxAge: 60, swr: 120 }));
+  /** What-changed diff summary between cluster versions for agents (PRJ-5702). */
+  app.get("/api/v1/clusters/:id/what-changed", async (c) => sendCached(c, await service.clusterWhatChanged(c.req.param("id"), c.req.query() as Record<string, unknown>), { maxAge: 30, swr: 60 }));
+  /** Historical context links with relationship labels/confidence (PRJ-5705). */
+  app.get("/api/v1/clusters/:id/related", async (c) => sendCached(c, await service.relatedClusters(c.req.param("id"), c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
+  /** Cursor-based updates feed: material changes, verdict moves and corrections (PRJ-5704). */
+  app.get("/api/v1/updates", async (c) => sendCached(c, await service.updatesFeed(c.req.query() as Record<string, unknown>), { maxAge: 30, swr: 60 }));
   app.get("/api/v1/corrections", async (c) => sendCached(c, await service.listCorrections(c.req.query()), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/health/pipeline", async (c) => sendCached(c, await service.pipelineHealth(), { maxAge: 30, swr: 60 }));
 
@@ -491,6 +499,12 @@ export function createApp(opts: CreateAppOptions) {
   });
 
   // ---------- Admin / kill switches ----------
+  /** Admin: append cluster snapshot, emit material change what-changed + update event if material (PRJ-5701, PRJ-5702, PRJ-5704). */
+  app.post("/api/v1/admin/clusters/:id/versions", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(await service.recordClusterVersion(c.req.param("id"), body, auth), 201);
+  });
   /** Privacy DSAR export/erasure workflow (admin scope; PRJ-6173). */
   app.post("/api/v1/admin/dsar", async (c) => {
     const auth = await authOf(c);

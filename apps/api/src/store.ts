@@ -31,6 +31,8 @@ import type {
   MemeJob,
   MemeOutcome,
   ClaimReviewRecord,
+  ClusterVersionSnapshot,
+  UpdateEvent,
 } from "@biaslens/shared";
 
 export interface AuditEventRecord {
@@ -187,6 +189,14 @@ export interface Store {
   getClaimReview(recordId: string): Promise<ClaimReviewRecord | undefined>;
   listClaimReviews(opts?: { reviewId?: string; sourceId?: string; limit?: number }): Promise<ClaimReviewRecord[]>;
 
+  // Story timeline snapshots and cursor updates feed (PRJ-5700..5705)
+  saveClusterVersion(snapshot: ClusterVersionSnapshot): Promise<void>;
+  getClusterVersion(clusterId: string, version: number): Promise<ClusterVersionSnapshot | undefined>;
+  listClusterVersions(clusterId: string, opts?: { limit?: number }): Promise<ClusterVersionSnapshot[]>;
+  saveUpdateEvent(event: UpdateEvent): Promise<void>;
+  getUpdateEvent(eventId: string): Promise<UpdateEvent | undefined>;
+  listUpdateEvents(opts?: { clusterId?: string; limit?: number }): Promise<UpdateEvent[]>;
+
   // Publisher corrections / retractions (PRJ-5980)
   saveCorrection(rec: CorrectionRecord): Promise<void>;
   listCorrections(filter?: { sourceId?: string; clusterId?: string; storyId?: string; type?: string; severity?: string; since?: string; limit?: number }): Promise<CorrectionRecord[]>;
@@ -321,6 +331,8 @@ export class MemoryStore implements Store {
   private memeJobs = new Map<string, MemeJob>();
   private memeArtifacts = new Map<string, MemeArtifact>();
   private memeOutcomes = new Map<string, MemeOutcome>();
+  private clusterVersions = new Map<string, ClusterVersionSnapshot>();
+  private updateEvents = new Map<string, UpdateEvent>();
   private claimReviews = new Map<string, ClaimReviewRecord>();
 
   constructor(init?: { stories?: Story[]; clusters?: StoryCluster[]; apiKeys?: ApiKeyRecord[] }) {
@@ -812,6 +824,41 @@ export class MemoryStore implements Store {
       .sort((a, b) => b.logicalVersion - a.logicalVersion || (b.reviewDate ?? "").localeCompare(a.reviewDate ?? "") || a.recordId.localeCompare(b.recordId))
       .slice(0, Math.max(1, Math.min(5000, opts.limit ?? 500)))
       .map((r) => JSON.parse(JSON.stringify(r)));
+  }
+
+  async saveClusterVersion(snapshot: ClusterVersionSnapshot): Promise<void> {
+    const key = `${snapshot.clusterId}:${snapshot.snapshotVersion}`;
+    if (!this.clusterVersions.has(key)) this.clusterVersions.set(key, JSON.parse(JSON.stringify(snapshot)));
+  }
+
+  async getClusterVersion(clusterId: string, version: number): Promise<ClusterVersionSnapshot | undefined> {
+    const r = this.clusterVersions.get(`${clusterId}:${version}`);
+    return r ? JSON.parse(JSON.stringify(r)) : undefined;
+  }
+
+  async listClusterVersions(clusterId: string, opts: { limit?: number } = {}): Promise<ClusterVersionSnapshot[]> {
+    return [...this.clusterVersions.values()]
+      .filter((v) => v.clusterId === clusterId)
+      .sort((a, b) => a.snapshotVersion - b.snapshotVersion || a.capturedAt.localeCompare(b.capturedAt))
+      .slice(-Math.max(1, Math.min(1000, opts.limit ?? 200)))
+      .map((v) => JSON.parse(JSON.stringify(v)));
+  }
+
+  async saveUpdateEvent(event: UpdateEvent): Promise<void> {
+    if (!this.updateEvents.has(event.eventId)) this.updateEvents.set(event.eventId, JSON.parse(JSON.stringify(event)));
+  }
+
+  async getUpdateEvent(eventId: string): Promise<UpdateEvent | undefined> {
+    const r = this.updateEvents.get(eventId);
+    return r ? JSON.parse(JSON.stringify(r)) : undefined;
+  }
+
+  async listUpdateEvents(opts: { clusterId?: string; limit?: number } = {}): Promise<UpdateEvent[]> {
+    return [...this.updateEvents.values()]
+      .filter((e) => !opts.clusterId || e.clusterId === opts.clusterId)
+      .sort((a, b) => b.eventAt.localeCompare(a.eventAt) || b.eventId.localeCompare(a.eventId))
+      .slice(0, Math.max(1, Math.min(5000, opts.limit ?? 1000)))
+      .map((e) => JSON.parse(JSON.stringify(e)));
   }
 
   async listMemeFingerprints(opts: { agent?: string; since?: string } = {}): Promise<MemeFingerprintRecord[]> {

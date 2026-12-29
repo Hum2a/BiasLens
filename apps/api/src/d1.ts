@@ -39,6 +39,8 @@ import type {
   MemeJob,
   MemeOutcome,
   ClaimReviewRecord,
+  ClusterVersionSnapshot,
+  UpdateEvent,
 } from "@biaslens/shared";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
@@ -1628,6 +1630,53 @@ export class D1Store implements Store {
     const limit = Math.max(1, Math.min(5000, opts.limit ?? 500));
     const { results } = await this.db.prepare(`SELECT * FROM claim_reviews ${where} ORDER BY logical_version DESC, review_date DESC, record_id ASC LIMIT ?`).bind(...binds, limit).all<any>();
     return results.map((r: any) => this.rowToClaimReview(r));
+  }
+
+  // ---- Story timeline snapshots + updates feed (PRJ-5700..5705) ----
+  private rowToClusterVersion(r: any): ClusterVersionSnapshot {
+    return JSON.parse(r.snapshot_json) as ClusterVersionSnapshot;
+  }
+
+  private rowToUpdateEvent(r: any): UpdateEvent {
+    return JSON.parse(r.payload_json) as UpdateEvent;
+  }
+
+  async saveClusterVersion(snapshot: ClusterVersionSnapshot): Promise<void> {
+    await this.db
+      .prepare(`INSERT INTO cluster_versions (cluster_id, version, captured_at, snapshot_json, created_at) VALUES (?,?,?,?,?) ON CONFLICT(cluster_id, version) DO NOTHING`)
+      .bind(snapshot.clusterId, snapshot.snapshotVersion, snapshot.capturedAt, JSON.stringify(snapshot), snapshot.capturedAt)
+      .run();
+  }
+
+  async getClusterVersion(clusterId: string, version: number): Promise<ClusterVersionSnapshot | undefined> {
+    const r: any = await this.db.prepare(`SELECT * FROM cluster_versions WHERE cluster_id = ? AND version = ?`).bind(clusterId, version).first();
+    return r ? this.rowToClusterVersion(r) : undefined;
+  }
+
+  async listClusterVersions(clusterId: string, opts: { limit?: number } = {}): Promise<ClusterVersionSnapshot[]> {
+    const limit = Math.max(1, Math.min(1000, opts.limit ?? 200));
+    const { results } = await this.db.prepare(`SELECT * FROM cluster_versions WHERE cluster_id = ? ORDER BY version DESC LIMIT ?`).bind(clusterId, limit).all<any>();
+    return (results ?? []).map((r: any) => this.rowToClusterVersion(r)).sort((a, b) => a.snapshotVersion - b.snapshotVersion);
+  }
+
+  async saveUpdateEvent(event: UpdateEvent): Promise<void> {
+    await this.db
+      .prepare(`INSERT INTO update_events (event_id, cluster_id, event_at, kind, topics_json, entities_json, payload_json, created_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(event_id) DO NOTHING`)
+      .bind(event.eventId, event.clusterId, event.eventAt, event.kind, JSON.stringify(event.topics ?? []), JSON.stringify(event.entities ?? []), JSON.stringify(event), event.eventAt)
+      .run();
+  }
+
+  async getUpdateEvent(eventId: string): Promise<UpdateEvent | undefined> {
+    const r: any = await this.db.prepare(`SELECT * FROM update_events WHERE event_id = ?`).bind(eventId).first();
+    return r ? this.rowToUpdateEvent(r) : undefined;
+  }
+
+  async listUpdateEvents(opts: { clusterId?: string; limit?: number } = {}): Promise<UpdateEvent[]> {
+    const limit = Math.max(1, Math.min(5000, opts.limit ?? 1000));
+    const where = opts.clusterId ? "WHERE cluster_id = ?" : "";
+    const stmt = this.db.prepare(`SELECT * FROM update_events ${where} ORDER BY event_at DESC, event_id DESC LIMIT ?`);
+    const { results } = opts.clusterId ? await stmt.bind(opts.clusterId, limit).all<any>() : await stmt.bind(limit).all<any>();
+    return (results ?? []).map((r: any) => this.rowToUpdateEvent(r));
   }
 
   // ---- Raw payload archive metadata (PRJ-6089) ----
