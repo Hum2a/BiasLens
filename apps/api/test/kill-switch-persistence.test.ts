@@ -50,10 +50,10 @@ describe("kill switches on the deployed Worker", () => {
     expect((await call("POST", "/api/v1/stories/st_x/claim", AGENT_KEY, {})).json.code).toBe("NOT_FOUND");
     expect((await call("POST", "/api/v1/admin/kill", AGENT_KEY, { mcpWrites: false })).status).toBe(403);
 
-    expect((await call("POST", "/api/v1/admin/kill", ADMIN_KEY, { mcpWrites: false, blockedPresets: ["shitpost"] })).status).toBe(200);
+    expect((await call("POST", "/api/v1/admin/kill", ADMIN_KEY, { mcpWrites: false, blockedPresets: ["shitpost"], disabledEffects: ["shimmer"] })).status).toBe(200);
     expect((await call("POST", "/api/v1/stories/st_x/claim", AGENT_KEY, {})).json.code).toBe("KILL_SWITCH");
     expect((await call("GET", "/api/v1/feed?preset=shitpost")).json.code).toBe("KILL_SWITCH");
-    expect((await call("GET", "/api/v1/health")).json.killSwitches).toEqual({ ingestionEnabled: true, mcpWritesEnabled: false, blockedPresets: ["shitpost"] });
+    expect((await call("GET", "/api/v1/health")).json.killSwitches).toEqual({ ingestionEnabled: true, mcpWritesEnabled: false, blockedPresets: ["shitpost"], disabledEffects: ["shimmer"] });
 
     // Changing one switch leaves the others alone.
     await call("POST", "/api/v1/admin/kill", ADMIN_KEY, { blockedPresets: [] });

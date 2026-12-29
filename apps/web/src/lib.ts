@@ -874,7 +874,7 @@ export interface HealthResponse {
   status: string;
   freshness: { latestFetchedAt: string | null; lagMinutes: number | null; stale: boolean; targetMinutes: number };
   counts: { stories: number; clusters: number; activeClaims: number };
-  killSwitches: { ingestionEnabled: boolean; mcpWritesEnabled: boolean; blockedPresets: string[] };
+  killSwitches: { ingestionEnabled: boolean; mcpWritesEnabled: boolean; blockedPresets: string[]; disabledEffects?: string[] };
 }
 
 export const PRESETS: { id: string; label: string; description: string }[] = [
