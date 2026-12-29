@@ -106,16 +106,30 @@ export function parseNewsSitemap(xml: string, baseUrl?: string, opts: { maxItems
   return items;
 }
 
-/** Parse a sitemap index into child sitemap URLs (PRJ-5501 helper). */
-export function parseSitemapIndex(xml: string, baseUrl?: string): string[] {
+export interface SitemapIndexEntry {
+  loc: string;
+  lastmod: string | null;
+}
+
+/** Parse a sitemap index into child entries with optional lastmod (PRJ-5501/PRJ-6071 helper). */
+export function parseSitemapIndexEntries(xml: string, baseUrl?: string): SitemapIndexEntry[] {
   if (typeof xml !== "string" || !xml.trim()) throw new FeedParseError("Empty sitemap index");
   rejectDtd(xml);
   const cleaned = xml.replace(/<!--[\s\S]*?-->/g, "").replace(/<\?[\s\S]*?\?>/g, "");
   if (!/<(?:[a-z0-9_-]+:)?sitemapindex[\s>]/i.test(cleaned)) throw new FeedParseError("Not a sitemap index");
-  const out: string[] = [];
+  const out: SitemapIndexEntry[] = [];
+  const seen = new Set<string>();
   for (const m of cleaned.matchAll(/<sitemap(?:\s[^>]*)?>([\s\S]*?)<\/sitemap>/gi)) {
     const loc = resolveLoc(getTag(m[1], ["loc"]), baseUrl);
-    if (loc && !out.includes(loc) && out.length < 500) out.push(loc);
+    if (loc && !seen.has(loc) && out.length < 500) {
+      seen.add(loc);
+      out.push({ loc, lastmod: toIsoDate(getTag(m[1], ["lastmod"])) });
+    }
   }
   return out;
+}
+
+/** Parse a sitemap index into child sitemap URLs (PRJ-5501 helper). */
+export function parseSitemapIndex(xml: string, baseUrl?: string): string[] {
+  return parseSitemapIndexEntries(xml, baseUrl).map((e) => e.loc);
 }
