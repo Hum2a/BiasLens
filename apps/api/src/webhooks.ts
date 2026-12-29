@@ -114,6 +114,12 @@ export class WebhookService {
     this.sourceNames = buildSourceMaps(deps.registry).sourceNameBySource;
   }
 
+  /** Refresh registry-derived display names after an admin registry CRUD change (PRJ-5487). */
+  updateRegistry(registry: SourceRegistry) {
+    this.registry = registry;
+    this.sourceNames = buildSourceMaps(registry).sourceNameBySource;
+  }
+
   private now(): Date {
     return this.nowFn();
   }

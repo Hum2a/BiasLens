@@ -1,5 +1,6 @@
 import {
   inferOwnershipGroup,
+  isUsableImageRights,
   sanitizeText,
   sanitizeUrl,
   type Feed,
@@ -200,6 +201,10 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
       imageRights: feed.imageRights,
       attributionText: feed.attributionText ?? publisher?.attributionText,
       paywall: feed.paywall,
+      // Kept only when the registry records cleared rights; publisher image URLs are dropped here.
+      ...(item.image?.usableInMemes && isUsableImageRights(feed.imageRights)
+        ? { image: { url: item.image.url, rights: feed.imageRights, altText: item.image.altText ?? null } }
+        : {}),
     },
     contentHash,
     simhash,

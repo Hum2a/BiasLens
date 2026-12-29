@@ -28,3 +28,7 @@ Only absolute http(s) URLs with no credentials are kept (`resolveUrl`/`sanitizeU
 Default enabled feeds are `imageRights: "none"`, so extracted image metadata is **not** usable and is not persisted on the normalised `Story` (normalizeArticle keeps only the feed rights flag `story.rights.imageRights`). The policy remains: no publisher images/logos or ripped assets in memes; only original layouts, CC0, licensed or owned assets from the template register. See `docs/legal/COPYRIGHT_POLICY.md` and `docs/legal/MEME_TEMPLATE_LICENSING.md`.
 
 **Tests:** `apps/api/test/category-mapping-image-rights.test.ts` verifies extraction from RSS media:content/media:thumbnail/enclosure/image tag, Atom enclosure, JSON Feed image, Guardian thumbnail, rights/usable flags for `none` vs `licensed`, and that image URLs are not copied onto normalised stories.
+
+## Images in meme briefs (`brief-images-v1`)
+
+When a feed is recorded as `licensed`, `owned` or `cc0`, its image URL is kept in `story.rights.image` and offered in `MemeBrief.images.usable`. The feed's rights are checked again when the brief is built, so a story whose recorded rights are withdrawn stops offering its image. For every other feed the image URL is discarded at normalisation. All briefs also carry `images.searches`: Openverse and Wikimedia Commons links limited to CC0 or public-domain results. Search terms never include people's names. BiasLens does not fetch or store the results.

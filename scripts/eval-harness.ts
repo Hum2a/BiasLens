@@ -180,7 +180,7 @@ const tasks: EvalTaskResult[] = [evalClustering(), evalBias(), evalVerification(
 const productionVersions = {
   evalHarness: EVAL_HARNESS_VERSION,
   rubric: "scores-v1",
-  presets: "presets-v1",
+  presets: "presets-v2",
   verdictTaxonomy: VERDICT_TAXONOMY_VERSION,
   clustering: "evals-v1",
   goldDataset: GOLD_DATASET_VERSION,

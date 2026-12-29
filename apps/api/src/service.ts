@@ -39,6 +39,25 @@ import {
   type Story,
   type StoryCluster,
   type SourceRegistry,
+  type Feed,
+  type Publisher,
+  SourceRegistrySchema,
+  type SourceRegistryRevisionRecord,
+  summariseRegistryRevision,
+  feedSafetyErrors,
+  type SourceRegistryRetentionReview,
+  SOURCE_REGISTRY_ADMIN_VERSION,
+  type SourceRegistryAction,
+  diffSourceRegistry,
+  computeSourceRetentionReview,
+  unknownRegistryFields,
+  PUBLISHER_INPUT_FIELDS,
+  FEED_INPUT_FIELDS,
+  IMMUTABLE_PUBLISHER_FIELDS,
+  IMMUTABLE_FEED_FIELDS,
+  prepareNewFeedInput,
+  prepareFeedPatchInput,
+  preparePublisherPatchInput,
   validateCaption,
   checkNeutralVoice,
   ownershipGraphAt,
@@ -330,6 +349,8 @@ import {
 import {
   buildMemeBrief,
   rankClusters,
+  refreshCluster,
+  refreshSnapshot,
   effectiveWeights,
   explainClusterMatch,
   explainStoryLabels,
@@ -372,12 +393,16 @@ import { sha256Hex, idFromHash } from "@biaslens/core";
 import { ApiError, validationError } from "./errors";
 import { ALL_SCOPES, makeApiKeyRecord, requireAuth, requireScope, type AuthContext } from "./auth";
 import type { HandoffRecord, Store } from "./store";
+import { SOURCE_REGISTRY_SEED } from "@biaslens/shared";
+import { resolveActiveSourceRegistry } from "./source-registry";
 import { WebhookService, type FetchLike, type HostResolver } from "./webhooks";
 import { purgeExpiredRawArchive, restoreRawArchive, type RawArchiveBucket } from "./archive";
 
 export interface ServiceDeps {
   store: Store;
   registry: SourceRegistry;
+  registryResolved?: boolean;
+  onRegistryChange?: (registry: SourceRegistry) => void;
   env?: Record<string, string | undefined>;
   now?: () => Date;
   deepLinkBase?: string;
@@ -403,11 +428,14 @@ const IDEMPOTENCY_TTL_HOURS = 24;
 
 export class BiasLensService {
   readonly store: Store;
-  readonly registry: SourceRegistry;
+  /** Base registry from construction; replaced by the latest persisted admin revision after hydration (PRJ-5487). */
+  registry: SourceRegistry;
   readonly env: Record<string, string | undefined>;
   private nowFn: () => Date;
   private deepLinkBase: string;
   private maps: ReturnType<typeof buildSourceMaps>;
+  private registryHydrated: boolean;
+  private onRegistryChange?: (registry: SourceRegistry) => void;
   readonly kill: KillSwitches;
   readonly webhooks: WebhookService;
   readonly archiveBucket?: RawArchiveBucket;
@@ -424,6 +452,8 @@ export class BiasLensService {
     this.archiveBucket = deps.archiveBucket ?? ((this.env.RAW as unknown as RawArchiveBucket | undefined) || undefined);
     this.deepLinkBase = deps.deepLinkBase ?? this.env.MEME_EDITOR_URL ?? "https://meme.humza.website/editor";
     this.maps = buildSourceMaps(this.registry);
+    this.registryHydrated = deps.registryResolved ?? false;
+    this.onRegistryChange = deps.onRegistryChange;
     this.webhooks = new WebhookService({
       store: this.store,
       registry: this.registry,
@@ -441,6 +471,37 @@ export class BiasLensService {
 
   now(): Date {
     return this.nowFn();
+  }
+
+  /** Load the active registry once per service instance; a failed lookup is retried on the next request (PRJ-5487). */
+  async ensureRegistryLoaded(): Promise<void> {
+    if (this.registryHydrated) return;
+    try {
+      const resolved = await resolveActiveSourceRegistry(this.store, this.registry);
+      if (resolved !== this.registry) this.setActiveRegistry(resolved);
+      this.registryHydrated = true;
+    } catch (err) {
+      console.error(JSON.stringify({ event: "source_registry_read_error", errorMessage: String((err as Error)?.message ?? err).slice(0, 300) }));
+    }
+  }
+
+  /** Registry for a manual ingestion run: always current, and refuses rather than polling from an outdated list. */
+  async registryForIngestion(): Promise<SourceRegistry> {
+    try {
+      const latest = await this.store.getLatestSourceRegistryRevision();
+      if (latest) this.setActiveRegistry(SourceRegistrySchema.parse(latest.registry));
+    } catch (err) {
+      if (!/no such table/i.test(String((err as Error)?.message ?? err))) {
+        throw new ApiError(503, "REGISTRY_UNAVAILABLE", "The source registry could not be read, so ingestion was not started", { retryable: true });
+      }
+    }
+    return this.registry;
+  }
+
+  private setActiveRegistry(registry: SourceRegistry): void {
+    this.registry = registry;
+    this.maps = buildSourceMaps(registry);
+    this.webhooks.updateRegistry(registry);
   }
 
   private assertWritesEnabled() {
@@ -698,6 +759,21 @@ export class BiasLensService {
     return out;
   }
 
+  /**
+   * Members that still belong to this cluster. A story that moved can linger in its old cluster's list; it only counts
+   * here if the cluster it names does not exist.
+   */
+  private async currentMembersOf(cluster: StoryCluster): Promise<Story[]> {
+    const members = await this.membersOf(cluster);
+    const homeExists = new Map<string, boolean>();
+    for (const m of members) {
+      if (!m.clusterId || m.clusterId === cluster.id || homeExists.has(m.clusterId)) continue;
+      homeExists.set(m.clusterId, Boolean(await this.store.getCluster(m.clusterId)));
+    }
+    const current = members.filter((m) => !m.clusterId || m.clusterId === cluster.id || !homeExists.get(m.clusterId));
+    return current.length ? current : members;
+  }
+
   private async resolve(id: string): Promise<{ story: Story; cluster: StoryCluster; members: Story[] }> {
     let story: Story | undefined;
     let cluster: StoryCluster | undefined;
@@ -712,13 +788,17 @@ export class BiasLensService {
         if (canonical) story = canonical;
       }
       if (story?.clusterId) cluster = await this.store.getCluster(story.clusterId);
+      if (story && !cluster) cluster = await this.store.findClusterForStory(story.id);
     }
     if (!story) throw new ApiError(404, "NOT_FOUND", `Story ${id} not found`);
     if (!cluster) throw new ApiError(404, "NOT_FOUND", `Cluster for story ${id} not found`);
     if (story.lifecycle === "takedown" || cluster.lifecycle === "takedown") throw new ApiError(410, "GONE", "Story has been removed (takedown)", { retryable: false });
     if (story.lifecycle === "quarantined" || cluster.lifecycle === "quarantined") throw new ApiError(404, "NOT_FOUND", "Story is unavailable");
-    const members = await this.membersOf(cluster);
-    return { story, cluster, members };
+    const members = await this.currentMembersOf(cluster);
+    const live = refreshCluster(cluster, members, { now: this.now(), trustTierBySource: this.maps.trustTierBySource });
+    if (!live) return { story, cluster, members };
+    const storyId = story.id;
+    return { story: live.members.find((m) => m.id === storyId) ?? story, cluster: live.cluster, members: live.members };
   }
 
   storyView(story: Story, mode: Mode = "compact") {
@@ -803,6 +883,16 @@ export class BiasLensService {
   }
 
   /** Compact-mode brief trims bulky evidence arrays while keeping labels/keyphrases/translation provenance. */
+  /** Compact pick also drops blocks with nothing to act on; meme_brief and full mode still return them. */
+  private trimBriefForPick(brief: MemeBrief): MemeBrief {
+    const compact = this.trimBriefForCompact(brief);
+    return {
+      ...compact,
+      translation: compact.translation?.translated ? compact.translation : undefined,
+      sentiment: compact.sentiment?.flagged ? compact.sentiment : undefined,
+    };
+  }
+
   private trimBriefForCompact(brief: MemeBrief): MemeBrief {
     return {
       ...brief,
@@ -817,6 +907,7 @@ export class BiasLensService {
         // Compact mode keeps label id/explanation/signal but drops bulky documentation links (full mode retains them).
         links: [],
       })),
+      images: brief.images ? { ...brief.images, usable: brief.images.usable.slice(0, 1), searches: brief.images.searches.slice(0, 1), note: "Cleared images only" } : undefined,
       keyphrases: brief.keyphrases?.slice(0, 2),
       ukRelevance: brief.ukRelevance
         ? { ...brief.ukRelevance, evidence: brief.ukRelevance.evidence.slice(0, 1), coverage: brief.ukRelevance.coverage.slice(0, 2) }
@@ -1087,8 +1178,11 @@ export class BiasLensService {
     const allStoriesRaw = await this.store.listStories();
     // Quarantined sources are hidden from search too; clusters with no remaining source are dropped (PRJ-6213).
     const allStories = quarantinedSourceIds.size ? allStoriesRaw.filter((s) => !quarantinedSourceIds.has(s.sourceId)) : allStoriesRaw;
-    const storyById = new Map(allStories.map((s) => [s.id, s]));
-    if (quarantinedSourceIds.size) clusters = clusters.filter((c) => c.articleIds.some((id) => storyById.has(id)));
+    const searchable = new Map(allStories.map((s) => [s.id, s]));
+    if (quarantinedSourceIds.size) clusters = clusters.filter((c) => c.articleIds.some((id) => searchable.has(id)));
+    const live = refreshSnapshot(clusters, searchable, { now: this.now(), trustTierBySource: this.maps.trustTierBySource });
+    clusters = live.clusters;
+    const storyById = live.storiesById;
     const { filters, parsed: parsedQuery } = this.applySearchSyntax({ ...q } as Record<string, unknown>);
     const f = filters as any;
     const text = parsedQuery.text;
@@ -1284,9 +1378,11 @@ export class BiasLensService {
       const visibleStoryIds = new Set(stories.map((s) => s.id));
       clusters = clusters.filter((c) => c.articleIds.some((id) => visibleStoryIds.has(id)));
     }
+    const live = refreshSnapshot(clusters, new Map(stories.map((s) => [s.id, s])), { now: this.now(), trustTierBySource: this.maps.trustTierBySource });
+    clusters = live.clusters;
     const ranked = rankClusters({
       clusters,
-      storiesById: new Map(stories.map((s) => [s.id, s])),
+      storiesById: live.storiesById,
       preset,
       weights: req.weights,
       filters: req.filters,
@@ -1373,7 +1469,14 @@ export class BiasLensService {
         }
           const active = await this.store.getActiveClaimForStory(item.storyId);
           if (active && active.agent !== auth?.agent) continue;
-          const resolved = await this.resolve(item.storyId);
+          let resolved: Awaited<ReturnType<typeof this.resolve>>;
+          try {
+            resolved = await this.resolve(item.storyId);
+          } catch (err) {
+            // One unresolvable story must not fail the whole pick; move on to the next candidate.
+            if (err instanceof ApiError && (err.status === 404 || err.status === 410)) continue;
+            throw err;
+          }
           if (auth && cooldownPolicy.enabled && !cooldownOv.override) {
             const cd = assessCooldowns(
               cooldownHistory,
@@ -1412,7 +1515,7 @@ export class BiasLensService {
           const response = {
             story: this.storyView(story, mode === "full" ? "full" : "compact"),
             cluster: this.clusterView(cluster, mode),
-            brief: mode === "full" ? brief : this.trimBriefForCompact(brief),
+            brief: mode === "full" ? brief : this.trimBriefForPick(brief),
             ranking: {
               rank: item.rank,
               preset: item.preset,
@@ -1420,13 +1523,13 @@ export class BiasLensService {
               explanation: item.explanation,
               contributions: item.contributions,
               riskAdjustment: item.riskAdjustment,
-              weights: item.weights,
+              weights: mode === "full" ? item.weights : Object.fromEntries(Object.entries(item.weights).filter(([, w]) => w > 0)),
             },
             ...(mode === "full" ? { members: members.map((m) => this.storyView(m, "compact")) } : {}),
             claimHint: {
               tool: "claim_story",
               args: { id: story.id, intent: "meme" },
-              note: "Call claim_story (or reserve_story) before drafting; claim expires after 30 minutes by default.",
+              note: "Claim before drafting; claims expire after 30 minutes by default.",
               activeClaim: active && active.agent === auth?.agent ? { claimId: active.claimId, expiresAt: active.expiresAt } : null,
             },
             ...(cooldownSkipped > 0 || cooldownOv.override
@@ -4639,6 +4742,469 @@ export class BiasLensService {
     };
   }
 
+  // ---------- Source registry admin CRUD + audit history (PRJ-5487) ----------
+  private registryAdminBody(raw: unknown): Record<string, unknown> {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      throw new ApiError(400, "VALIDATION_ERROR", "Request body must be a JSON object");
+    }
+    return raw as Record<string, unknown>;
+  }
+
+  private assertRegistryFields(body: Record<string, unknown>, allowed: readonly string[]): void {
+    const unknown = unknownRegistryFields(body, [...allowed, "expectedRevision", "changeNote"]);
+    if (unknown.length) {
+      throw new ApiError(400, "VALIDATION_ERROR", `Unknown field(s): ${unknown.join(", ")}`, {
+        hint: "Only documented source registry fields are accepted; credentials or secrets are never stored in the registry.",
+      });
+    }
+  }
+
+  private registryFields(body: Record<string, unknown>): Record<string, unknown> {
+    const fields: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(body)) {
+      if (k !== "expectedRevision" && k !== "changeNote") fields[k] = v;
+    }
+    return fields;
+  }
+
+  private registryExpectedRevision(body: Record<string, unknown>, currentRevision: number): void {
+    if (body.expectedRevision === undefined || body.expectedRevision === null) return;
+    const expected = typeof body.expectedRevision === "number" ? body.expectedRevision : Number(body.expectedRevision);
+    if (!Number.isInteger(expected) || expected < 0) {
+      throw new ApiError(400, "VALIDATION_ERROR", "expectedRevision must be a non-negative integer");
+    }
+    if (expected !== currentRevision) {
+      throw new ApiError(409, "REGISTRY_VERSION_CONFLICT", `Source registry revision mismatch: expected ${expected}, current is ${currentRevision}`, {
+        hint: "Reload GET /api/v1/admin/source-registry and retry with the latest revision.",
+        extra: { currentRevision, expectedRevision: expected },
+      });
+    }
+  }
+
+  private registryChangeNote(body: Record<string, unknown>): string | null {
+    if (body.changeNote === undefined || body.changeNote === null) return null;
+    if (typeof body.changeNote !== "string") throw new ApiError(400, "VALIDATION_ERROR", "changeNote must be a string");
+    const note = body.changeNote.trim();
+    if (note.length > 1000) throw new ApiError(400, "VALIDATION_ERROR", "changeNote is too long (max 1000 chars)");
+    return note || null;
+  }
+
+  /** Reads the stored revision directly: edits must never build on a cached registry. */
+  private async registryAdminState(auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    const latest = await this.store.getLatestSourceRegistryRevision();
+    if (latest) this.setActiveRegistry(SourceRegistrySchema.parse(latest.registry));
+    return { admin, latest, current: this.registry, revision: latest?.revision ?? 0 };
+  }
+
+  private validateAdminRegistry(candidate: SourceRegistry, now: Date): { registry: SourceRegistry; validation: { ok: boolean; errors: string[]; warnings: string[] } } {
+    const parsed = SourceRegistrySchema.safeParse(candidate);
+    if (!parsed.success) throw validationError(parsed.error.issues);
+    const base = validateRegistry(parsed.data, now);
+    const errors = [...base.errors];
+    for (const f of parsed.data.feeds) {
+      if (f.enabled && f.licenceStatus === "licensed" && !f.licenceCheckedAt) {
+        errors.push(`enabled feed ${f.id} has licenceStatus licensed without licenceCheckedAt`);
+      }
+    }
+    if (errors.length) {
+      throw new ApiError(400, "REGISTRY_VALIDATION_FAILED", `Source registry validation failed: ${errors.join("; ")}`, {
+        hint: "Record publisher legal/rights fields and feed licence, ToS, robots and attribution before enabling; paywalled and metadata-only feeds must stay disabled.",
+        extra: { errors, warnings: base.warnings },
+      });
+    }
+    return { registry: parsed.data, validation: { ok: true, errors: [], warnings: base.warnings } };
+  }
+
+  private emptyRetentionReview() {
+    return computeSourceRetentionReview({ before: undefined, after: undefined, stories: [], now: this.now() });
+  }
+
+  private async commitRegistryChange(input: {
+    before: SourceRegistry;
+    next: SourceRegistry;
+    revision: number;
+    admin: AuthContext;
+    action: SourceRegistryAction;
+    targetType: "publisher" | "feed";
+    targetId: string;
+    summary: string;
+    notes: string | null;
+    requestId?: string | null;
+    retentionReview: SourceRegistryRetentionReview;
+    endpoint: string;
+  }) {
+    const now = this.now();
+    const candidate: SourceRegistry = { ...input.next, updatedAt: now.toISOString() };
+    const { registry, validation } = this.validateAdminRegistry(candidate, now);
+    const diff = diffSourceRegistry(input.before, registry);
+    const touched = new Set([...diff.feeds.added, ...diff.feeds.updated.map((u) => u.id)]);
+    const unsafe = registry.feeds.filter((f) => touched.has(f.id)).flatMap((f) => feedSafetyErrors(f));
+    if (unsafe.length) throw new ApiError(400, "REGISTRY_VALIDATION_FAILED", `Source registry validation failed: ${unsafe.join("; ")}`, { extra: { errors: unsafe } });
+    if (!diff.publishers.added.length && !diff.publishers.removed.length && !diff.publishers.updated.length && !diff.feeds.added.length && !diff.feeds.removed.length && !diff.feeds.updated.length) {
+      const target = input.targetType === "publisher" ? registry.publishers.find((p) => p.id === input.targetId) : registry.feeds.find((f) => f.id === input.targetId);
+      return {
+        changed: false,
+        version: SOURCE_REGISTRY_ADMIN_VERSION,
+        endpoint: input.endpoint,
+        revision: input.revision,
+        action: input.action,
+        targetType: input.targetType,
+        targetId: input.targetId,
+        diff,
+        retentionReview: input.retentionReview,
+        validation,
+        registry: input.before,
+        ...(input.targetType === "publisher" ? { publisher: target ?? null } : { feed: target ?? null }),
+      };
+    }
+    const revision = input.revision + 1;
+    const record: SourceRegistryRevisionRecord = {
+      revision,
+      savedAt: now.toISOString(),
+      savedBy: input.admin.agent,
+      action: input.action,
+      targetType: input.targetType,
+      targetId: input.targetId,
+      summary: input.summary,
+      notes: input.notes,
+      registry,
+      requestId: input.requestId ?? null,
+    };
+    try {
+      await this.store.saveSourceRegistryRevision(record);
+    } catch (err) {
+      if (/unique constraint failed: source_registry_revisions/i.test(String((err as Error)?.message ?? ""))) {
+        throw new ApiError(409, "REGISTRY_VERSION_CONFLICT", "Source registry was modified concurrently; reload and retry.", {
+          hint: "Reload GET /api/v1/admin/source-registry and retry with the latest revision.",
+        });
+      }
+      throw err;
+    }
+    this.setActiveRegistry(registry);
+    this.onRegistryChange?.(registry);
+    const { affectedStoryIds, ...reviewMeta } = input.retentionReview;
+    await this.store.addAuditEvent({
+      ts: record.savedAt,
+      actor: input.admin.agent,
+      actorProfile: input.admin.profile ?? null,
+      action: input.action,
+      targetType: input.targetType,
+      targetId: input.targetId,
+      requestId: input.requestId ?? null,
+      meta: {
+        registryRevision: revision,
+        summary: input.summary,
+        notes: input.notes,
+        diff,
+        // The retention plan lists every affected story; the audit row only needs the size.
+        retentionReview: { ...reviewMeta, affectedStories: affectedStoryIds.length },
+        requestId: input.requestId ?? null,
+      },
+    });
+    const target = input.targetType === "publisher" ? registry.publishers.find((p) => p.id === input.targetId) : registry.feeds.find((f) => f.id === input.targetId);
+    return {
+      changed: true,
+      version: SOURCE_REGISTRY_ADMIN_VERSION,
+      endpoint: input.endpoint,
+      revision,
+      savedAt: record.savedAt,
+      savedBy: record.savedBy,
+      action: input.action,
+      targetType: input.targetType,
+      targetId: input.targetId,
+      summary: input.summary,
+      notes: input.notes,
+      diff,
+      retentionReview: input.retentionReview,
+      validation,
+      registry,
+      ...(input.targetType === "publisher" ? { publisher: target ?? null } : { feed: target ?? null }),
+    };
+  }
+
+  /** Admin: current source registry with revision, validation and counts (PRJ-5487). */
+  async adminSourceRegistry(auth: AuthContext | null) {
+    const { latest, current: registry } = await this.registryAdminState(auth);
+    const now = this.now();
+    const recent = await this.store.listSourceRegistryRevisions({ limit: 10 });
+    return {
+      version: SOURCE_REGISTRY_ADMIN_VERSION,
+      endpoint: "GET /api/v1/admin/source-registry",
+      revision: latest?.revision ?? 0,
+      updatedAt: registry.updatedAt,
+      latestRevision: latest ? summariseRegistryRevision(latest) : null,
+      // Once a revision exists it replaces the seed file, so later seed edits need applying here too.
+      seedDrift: latest ? diffSourceRegistry(registry, SOURCE_REGISTRY_SEED) : null,
+      counts: { publishers: registry.publishers.length, feeds: registry.feeds.length, enabledFeeds: registry.feeds.filter((f) => f.enabled).length, disabledFeeds: registry.feeds.filter((f) => !f.enabled).length },
+      validation: validateRegistry(registry, now),
+      registry,
+      recentRevisions: recent,
+    };
+  }
+
+  /** Admin: revision + audit history for the source registry with optional target filters (PRJ-5487). */
+  async adminSourceRegistryHistory(raw: Record<string, unknown> = {}, auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    const limitRaw = Number(raw.limit ?? 50);
+    const limit = Number.isFinite(limitRaw) ? Math.min(200, Math.max(1, Math.floor(limitRaw))) : 50;
+    const targetTypeRaw = raw.targetType;
+    if (targetTypeRaw !== undefined && targetTypeRaw !== "publisher" && targetTypeRaw !== "feed") {
+      throw new ApiError(400, "VALIDATION_ERROR", "targetType must be publisher or feed");
+    }
+    const targetType = targetTypeRaw as "publisher" | "feed" | undefined;
+    const targetId = typeof raw.targetId === "string" && raw.targetId ? raw.targetId : undefined;
+    const [revisions, newest] = await Promise.all([
+      this.store.listSourceRegistryRevisions({ targetType, targetId, limit }),
+      this.store.listSourceRegistryRevisions({ limit: 1 }),
+    ]);
+    const auditAll = await this.store.listAuditEvents(500, targetId ? { targetId } : undefined);
+    const auditEvents = auditAll
+      .filter((e) => e.action.startsWith("source.registry.") && (!targetType || e.targetType === targetType) && (!targetId || e.targetId === targetId))
+      .slice(0, limit);
+    return {
+      version: SOURCE_REGISTRY_ADMIN_VERSION,
+      endpoint: "GET /api/v1/admin/source-registry/history",
+      filters: { targetType: targetType ?? null, targetId: targetId ?? null, limit },
+      totalRevisions: newest[0]?.revision ?? 0,
+      count: revisions.length,
+      revisions,
+      auditEvents,
+    };
+  }
+
+  /** Admin: full stored revision snapshot with diff against the previous revision and matching audit rows (PRJ-5487). */
+  async adminSourceRegistryRevision(revisionRaw: string | number, auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    const revision = Number(revisionRaw);
+    if (!Number.isInteger(revision) || revision < 1) throw new ApiError(400, "VALIDATION_ERROR", "revision must be a positive integer");
+    const rec = await this.store.getSourceRegistryRevision(revision);
+    if (!rec) throw new ApiError(404, "NOT_FOUND", `Source registry revision ${revision} not found`);
+    const previous = revision > 1 ? await this.store.getSourceRegistryRevision(revision - 1) : undefined;
+    const auditAll = await this.store.listAuditEvents(500, { targetId: rec.targetId });
+    const auditEvents = auditAll.filter((e) => e.action.startsWith("source.registry.") && Number(e.meta?.registryRevision) === revision);
+    return {
+      version: SOURCE_REGISTRY_ADMIN_VERSION,
+      endpoint: `GET /api/v1/admin/source-registry/history/${revision}`,
+      revision: rec,
+      previousRevision: previous?.revision ?? null,
+      diff: previous ? diffSourceRegistry(previous.registry, rec.registry) : null,
+      validation: validateRegistry(rec.registry, this.now()),
+      auditEvents,
+    };
+  }
+
+  /** Admin: create a publisher in the source registry (disabled-by-default feeds; full legal fields required) (PRJ-5487). */
+  async createRegistryPublisher(raw: unknown, auth: AuthContext | null = null, requestId?: string | null) {
+    this.requireAdmin(auth);
+    const body = this.registryAdminBody(raw);
+    this.assertRegistryFields(body, PUBLISHER_INPUT_FIELDS);
+    const { admin, current, revision } = await this.registryAdminState(auth);
+    this.registryExpectedRevision(body, revision);
+    const notes = this.registryChangeNote(body);
+    const fields = this.registryFields(body);
+    const id = typeof fields.id === "string" ? fields.id.trim() : fields.id;
+    if (typeof id !== "string" || !id) throw new ApiError(400, "VALIDATION_ERROR", "id is required", { hint: "Provide a stable lowercase publisher slug." });
+    fields.id = id;
+    if (current.publishers.some((p) => p.id === id)) throw new ApiError(409, "REGISTRY_DUPLICATE", `Publisher ${id} already exists`);
+    const candidate = { ...fields } as Publisher;
+    const next: SourceRegistry = { ...current, publishers: [...current.publishers, candidate] };
+    const name = typeof fields.name === "string" ? fields.name : id;
+    const summary = `Created publisher ${id} (${name})`;
+    return this.commitRegistryChange({
+      before: current,
+      next,
+      revision,
+      admin,
+      action: "source.registry.publisher_created",
+      targetType: "publisher",
+      targetId: id,
+      summary,
+      notes,
+      requestId,
+      retentionReview: this.emptyRetentionReview(),
+      endpoint: "POST /api/v1/admin/source-registry/publishers",
+    });
+  }
+
+  /** Admin: update publisher legal/ownership/attribution fields (PRJ-5487). */
+  async updateRegistryPublisher(id: string, raw: unknown, auth: AuthContext | null = null, requestId?: string | null) {
+    this.requireAdmin(auth);
+    const body = this.registryAdminBody(raw);
+    this.assertRegistryFields(body, PUBLISHER_INPUT_FIELDS);
+    const { admin, current, revision } = await this.registryAdminState(auth);
+    this.registryExpectedRevision(body, revision);
+    const notes = this.registryChangeNote(body);
+    const existing = current.publishers.find((p) => p.id === id);
+    if (!existing) throw new ApiError(404, "NOT_FOUND", `Publisher ${id} not found`);
+    const fields = this.registryFields(body);
+    for (const field of IMMUTABLE_PUBLISHER_FIELDS) {
+      if (field in fields && fields[field] !== existing[field]) {
+        throw new ApiError(400, "IMMUTABLE_FIELD", `Publisher field ${field} cannot be changed; create a new publisher instead`);
+      }
+    }
+    const candidate = preparePublisherPatchInput(existing, fields) as Publisher;
+    const next: SourceRegistry = { ...current, publishers: current.publishers.map((p) => (p.id === id ? candidate : p)) };
+    const summary = `Updated publisher ${id}${Object.keys(fields).length ? ` (${Object.keys(fields).sort().join(", ")})` : ""}`;
+    return this.commitRegistryChange({
+      before: current,
+      next,
+      revision,
+      admin,
+      action: "source.registry.publisher_updated",
+      targetType: "publisher",
+      targetId: id,
+      summary,
+      notes,
+      requestId,
+      retentionReview: this.emptyRetentionReview(),
+      endpoint: `PATCH /api/v1/admin/source-registry/publishers/${id}`,
+    });
+  }
+
+  /** Admin: delete a publisher only when no feeds still reference it (PRJ-5487). */
+  async deleteRegistryPublisher(id: string, raw: unknown = {}, auth: AuthContext | null = null, requestId?: string | null) {
+    this.requireAdmin(auth);
+    const body = raw === undefined || raw === null ? {} : this.registryAdminBody(raw);
+    this.assertRegistryFields(body, []);
+    const { admin, current, revision } = await this.registryAdminState(auth);
+    this.registryExpectedRevision(body, revision);
+    const notes = this.registryChangeNote(body);
+    const existing = current.publishers.find((p) => p.id === id);
+    if (!existing) throw new ApiError(404, "NOT_FOUND", `Publisher ${id} not found`);
+    const referencing = current.feeds.filter((f) => f.sourceId === id).map((f) => f.id);
+    if (referencing.length) {
+      throw new ApiError(409, "PUBLISHER_IN_USE", `Publisher ${id} is still referenced by feeds: ${referencing.join(", ")}`, {
+        hint: "Delete or disable its feeds (with retention review) before deleting the publisher.",
+      });
+    }
+    const next: SourceRegistry = { ...current, publishers: current.publishers.filter((p) => p.id !== id) };
+    return this.commitRegistryChange({
+      before: current,
+      next,
+      revision,
+      admin,
+      action: "source.registry.publisher_deleted",
+      targetType: "publisher",
+      targetId: id,
+      summary: `Deleted publisher ${id}`,
+      notes,
+      requestId,
+      retentionReview: this.emptyRetentionReview(),
+      endpoint: `DELETE /api/v1/admin/source-registry/publishers/${id}`,
+    });
+  }
+
+  /** Admin: create a feed under an existing publisher; paywalled/metadata feeds default disabled + metadata-only (PRJ-5487). */
+  async createRegistryFeed(raw: unknown, auth: AuthContext | null = null, requestId?: string | null) {
+    this.requireAdmin(auth);
+    const body = this.registryAdminBody(raw);
+    this.assertRegistryFields(body, FEED_INPUT_FIELDS);
+    const { admin, current, revision } = await this.registryAdminState(auth);
+    this.registryExpectedRevision(body, revision);
+    const notes = this.registryChangeNote(body);
+    const fields = this.registryFields(body);
+    const sourceId = typeof fields.sourceId === "string" ? fields.sourceId.trim() : "";
+    if (!sourceId) throw new ApiError(400, "VALIDATION_ERROR", "sourceId is required", { hint: "Reference an existing publisher id from the source registry." });
+    fields.sourceId = sourceId;
+    const publisher = current.publishers.find((p) => p.id === sourceId);
+    if (!publisher) throw new ApiError(400, "UNKNOWN_PUBLISHER", `Publisher ${sourceId} is not in the source registry`, { hint: "Create the publisher first." });
+    const id = typeof fields.id === "string" ? fields.id.trim() : fields.id;
+    if (typeof id !== "string" || !id) throw new ApiError(400, "VALIDATION_ERROR", "id is required", { hint: "Provide a stable lowercase feed slug." });
+    fields.id = id;
+    if (current.feeds.some((f) => f.id === id)) throw new ApiError(409, "REGISTRY_DUPLICATE", `Feed ${id} already exists`);
+    const candidate = prepareNewFeedInput(fields, publisher) as Feed;
+    const next: SourceRegistry = { ...current, feeds: [...current.feeds, candidate] };
+    return this.commitRegistryChange({
+      before: current,
+      next,
+      revision,
+      admin,
+      action: "source.registry.feed_created",
+      targetType: "feed",
+      targetId: id,
+      summary: `Created feed ${id} for ${sourceId}`,
+      notes,
+      requestId,
+      retentionReview: this.emptyRetentionReview(),
+      endpoint: "POST /api/v1/admin/source-registry/feeds",
+    });
+  }
+
+  /** Admin: update a feed; disabling or expired licences flag stored items for retention review (PRJ-5487). */
+  async updateRegistryFeed(id: string, raw: unknown, auth: AuthContext | null = null, requestId?: string | null) {
+    this.requireAdmin(auth);
+    const body = this.registryAdminBody(raw);
+    this.assertRegistryFields(body, FEED_INPUT_FIELDS);
+    const { admin, current, revision } = await this.registryAdminState(auth);
+    this.registryExpectedRevision(body, revision);
+    const notes = this.registryChangeNote(body);
+    const existing = current.feeds.find((f) => f.id === id);
+    if (!existing) throw new ApiError(404, "NOT_FOUND", `Feed ${id} not found`);
+    const fields = this.registryFields(body);
+    for (const field of IMMUTABLE_FEED_FIELDS) {
+      if (field in fields && fields[field] !== existing[field]) {
+        throw new ApiError(400, "IMMUTABLE_FIELD", `Feed field ${field} cannot be changed; create a new feed instead`);
+      }
+    }
+    const now = this.now();
+    let candidate = prepareFeedPatchInput(existing, fields) as Feed;
+    const expiryMs = candidate.licenceExpiresAt ? Date.parse(candidate.licenceExpiresAt) : NaN;
+    // Expired licence automatically drops polling unless the admin is explicitly attempting to enable it (which validation rejects).
+    if (Number.isFinite(expiryMs) && expiryMs <= now.getTime() && existing.enabled && fields.enabled !== true) {
+      candidate = { ...candidate, enabled: false };
+    }
+    const stories = await this.store.listStories();
+    const retentionReview = computeSourceRetentionReview({ before: existing, after: candidate, stories, now });
+    const next: SourceRegistry = { ...current, feeds: current.feeds.map((f) => (f.id === id ? candidate : f)) };
+    const changedFields = Object.keys(fields).sort();
+    const summary = `Updated feed ${id}${changedFields.length ? ` (${changedFields.join(", ")})` : ""}`;
+    return this.commitRegistryChange({
+      before: current,
+      next,
+      revision,
+      admin,
+      action: "source.registry.feed_updated",
+      targetType: "feed",
+      targetId: id,
+      summary,
+      notes,
+      requestId,
+      retentionReview,
+      endpoint: `PATCH /api/v1/admin/source-registry/feeds/${id}`,
+    });
+  }
+
+  /** Admin: delete a feed and flag its stored items for retention review when it had been enabled (PRJ-5487). */
+  async deleteRegistryFeed(id: string, raw: unknown = {}, auth: AuthContext | null = null, requestId?: string | null) {
+    this.requireAdmin(auth);
+    const body = raw === undefined || raw === null ? {} : this.registryAdminBody(raw);
+    this.assertRegistryFields(body, []);
+    const { admin, current, revision } = await this.registryAdminState(auth);
+    this.registryExpectedRevision(body, revision);
+    const notes = this.registryChangeNote(body);
+    const existing = current.feeds.find((f) => f.id === id);
+    if (!existing) throw new ApiError(404, "NOT_FOUND", `Feed ${id} not found`);
+    const now = this.now();
+    const stories = await this.store.listStories();
+    const retentionReview = computeSourceRetentionReview({ before: existing, after: undefined, stories, now });
+    const next: SourceRegistry = { ...current, feeds: current.feeds.filter((f) => f.id !== id) };
+    return this.commitRegistryChange({
+      before: current,
+      next,
+      revision,
+      admin,
+      action: "source.registry.feed_deleted",
+      targetType: "feed",
+      targetId: id,
+      summary: `Deleted feed ${id}`,
+      notes,
+      requestId,
+      retentionReview,
+      endpoint: `DELETE /api/v1/admin/source-registry/feeds/${id}`,
+    });
+  }
+
   // ---------- Raw payload archive admin (PRJ-6089) ----------
   private requireArchiveBucket(): RawArchiveBucket {
     if (!this.archiveBucket) {
@@ -6568,7 +7134,17 @@ export class BiasLensService {
         rawArchiveRetentionDays: Number.isFinite(Number(this.env.ARCHIVE_RETENTION_DAYS)) && Number(this.env.ARCHIVE_RETENTION_DAYS) >= 1 ? Number(this.env.ARCHIVE_RETENTION_DAYS) : undefined,
       },
     });
-    return { ...plan, lifecycleVersion: SOURCE_LIFECYCLE_VERSION };
+    // Feeds deleted by an admin are no longer in the registry, but their stored stories still need review (PRJ-5487).
+    const feedIds = new Set(this.registry.feeds.map((f) => f.id));
+    const purge = new Set(plan.purgeStoryIds);
+    const flagged = new Set(plan.flaggedForReviewStoryIds);
+    for (const s of stories) if (!feedIds.has(s.feedId) && !purge.has(s.id)) flagged.add(s.id);
+    return {
+      ...plan,
+      flaggedForReviewStoryIds: [...flagged].sort(),
+      summary: { ...plan.summary, flaggedForReview: flagged.size },
+      lifecycleVersion: SOURCE_LIFECYCLE_VERSION,
+    };
   }
 
   /** Admin: execute retention sweep: delete expired raw archive metadata/objects and purge takedown/expired/licence-flagged stories (PRJ-5606). */

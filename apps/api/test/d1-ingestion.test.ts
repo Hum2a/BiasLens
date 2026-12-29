@@ -97,6 +97,19 @@ function makeCluster(overrides: Partial<StoryCluster> & { id: string; representa
 }
 
 describe("D1Store ingestion persistence (real SQLite + all migrations)", () => {
+  it("drops the old cluster link when a story moves, and finds a cluster for stories whose own cluster is missing", async () => {
+    const { db, d1 } = createSqliteD1();
+    const store = new D1Store(d1, SOURCE_REGISTRY_SEED);
+    const a = makeStory({ id: "st_a", canonicalUrl: "https://bbc.co.uk/news/a", clusterId: "cl_old" });
+    const b = makeStory({ id: "st_b", canonicalUrl: "https://bbc.co.uk/news/b", clusterId: "cl_old" });
+    await store.upsertStoriesAndClusters([a, b], [makeCluster({ id: "cl_old", representativeArticleId: "st_a", articleIds: ["st_a", "st_b"] })]);
+    await store.upsertStoriesAndClusters([{ ...b, clusterId: "cl_new" }], [makeCluster({ id: "cl_new", representativeArticleId: "st_b", articleIds: ["st_b"] })]);
+    const links = db.prepare("SELECT cluster_id, article_id FROM cluster_articles ORDER BY article_id").all();
+    expect(links.map((l: any) => [l.cluster_id, l.article_id])).toEqual([["cl_old", "st_a"], ["cl_new", "st_b"]]);
+    expect((await store.findClusterForStory("st_b"))?.id).toBe("cl_new");
+    expect(await store.findClusterForStory("st_none")).toBeUndefined();
+  });
+
   it("upserts duplicate stories whose canonical target appears later in the batch without FK errors", async () => {
     const { db, d1 } = createSqliteD1();
     const store = new D1Store(d1, SOURCE_REGISTRY_SEED);
