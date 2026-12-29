@@ -8,6 +8,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 - `pick_for_meme` no longer returns 404 when a ranked story's own cluster is missing. It resolves the story through a cluster that lists it, or moves on to the next candidate.
 - A story that moved between clusters is no longer ranked several times; ingestion removes the link it left behind.
 - Freshness now decays between ingestion runs.
+- The admin kill switch (`POST /api/v1/admin/kill`) now takes effect on the live site. Before, it reported success but was forgotten after that one request. It also stops scheduled ingestion and still works when the free-tier budget is used up.
 
 ### Changed
 - Summaries are checked against their stories before they are shown. Unsupported sentences are withheld, and a summary quoting an outdated headline is replaced with the current one.
@@ -20,6 +21,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 - Misinformation risk (`misinfo-risk-v1`) and fact-check matching (`fact-check-match-v1`): `GET /api/v1/stories/:id/misinformation-risk`, MCP `misinformation_risk` and admin `GET /api/v1/admin/fact-check-matches`.
 - Atomic claim extraction (`claims-v1`): `GET /api/v1/stories/:id/claims` and MCP `story_claims` show what a story claims and who is claiming it.
 - MemeBrief `images`: cleared image URLs (licensed, owned or CC0 feeds only) and CC0/public-domain search links. Publisher images are still never included.
+- Register of visual effects. CI rejects any that are unlisted, too big or ignore reduced motion, and each can be switched off on the live site.
 
 ## [1.0.0] — 2026-12-28
 
