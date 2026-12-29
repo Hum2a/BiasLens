@@ -15,6 +15,7 @@ BiasLens is a news-metadata reader and API/MCP service. **We do not create human
 | Authenticate agents | API key hash + prefix, agent alias, scopes, expiry | Prevent abuse, enforce permissions | Life of key + 90 days |
 | Claims/feedback | Agent alias, story id, timestamps, optional posted URL/note | Prevent duplicate picks, quality metrics | Claims 180 days, feedback 365 days |
 | News metadata | Headlines, URLs, excerpts ≤280 chars, public bylines, timestamps | Provide reader/API | Articles 180 days; raw archive 30 days; clusters/scores 365 days |
+| Reader reports | Story, reason, optional note and appeal text. No name, email or IP address | Check and fix problems | 365 days |
 | Legal/takedown | Notice details | Legal compliance | 2 years |
 
 Full detail: [PRIVACY_DATA_MAP.md](PRIVACY_DATA_MAP.md), [RETENTION_POLICY.md](RETENTION_POLICY.md).
@@ -23,6 +24,7 @@ Full detail: [PRIVACY_DATA_MAP.md](PRIVACY_DATA_MAP.md), [RETENTION_POLICY.md](R
 
 - No advertising or analytics cookies. No third-party trackers.
 - Necessary local storage in the reader UI only stores preferences on your device: colour theme (`biaslens_theme`) and onboarding-dismissed flag (`biaslens_onboarding_seen`). These are strictly necessary for requested UI preferences, not shared with anyone, and can be cleared in browser settings. No consent banner required for these under PECR; if non-essential analytics is added later, we will add prior consent.
+- If you report a problem, your browser stores the tracking code and the headline (`biaslens_reports`) so you can see the outcome. You can remove them on the Saved page.
 - Server/API uses no cookies; authentication uses explicit `Authorization: Bearer` headers, not cookies.
 
 ## Your rights

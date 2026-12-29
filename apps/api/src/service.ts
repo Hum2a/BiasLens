@@ -130,6 +130,20 @@ import {
   MODERATION_REPORT_VERSION,
   MODERATION_POLICY_VERSION,
   buildModerationTransparencyReport,
+  CONTENT_REPORT_VERSION,
+  REPORT_REASONS,
+  REPORT_DECISION_REASONS,
+  REPORT_TARGET_HOURS,
+  REPORT_APPEAL_TARGET_HOURS,
+  REPORT_APPEAL_WINDOW_DAYS,
+  REPORT_RETENTION_DAYS,
+  REPORT_DAILY_LIMIT,
+  addHours,
+  contentReportStats,
+  type ContentReportRecord,
+  type ReportDecision,
+  type ReportDecisionReason,
+  type ReportReason,
   leanBandForBias,
   OUTLET_APPEAL_VERSION,
   OUTLET_APPEAL_SLA_SUMMARY,
@@ -6949,7 +6963,8 @@ export class BiasLensService {
   /** Public periodic moderation transparency report: volumes, overturns, slice breakdowns (actor names redacted). */
   async publicModerationReport(raw: Record<string, unknown> = {}) {
     const report = await this.buildModerationReport(Number(raw.days ?? 90));
-    return { ...report, version: MODERATION_REPORT_VERSION, entries: report.entries.map(({ actor: _actor, ...rest }) => rest), entriesPublished: report.entries.length };
+    const readerReports = contentReportStats(await this.store.listContentReports(this.daysAgo(90)), this.now());
+    return { ...report, version: MODERATION_REPORT_VERSION, readerReports, entries: report.entries.map(({ actor: _actor, ...rest }) => rest), entriesPublished: report.entries.length };
   }
 
   /** Admin: full moderation transparency report including reviewer actor names. */
@@ -6957,6 +6972,126 @@ export class BiasLensService {
     this.requireAdmin(auth);
     const report = await this.buildModerationReport(Number(raw.days ?? 90));
     return { ...report, version: MODERATION_REPORT_VERSION };
+  }
+
+  // ---------- Reader reports, decisions and appeals (PRJ-6183) ----------
+  private daysAgo(days: number): string {
+    return new Date(this.now().getTime() - days * 86_400_000).toISOString();
+  }
+
+  /** What the reporter sees. Reviewer names stay private. */
+  private reportPublicView(r: ContentReportRecord) {
+    const outcome = (d: ReportDecision | null) => (d ? { outcome: d.outcome, reasonCode: d.reasonCode, reason: REPORT_DECISION_REASONS[d.reasonCode], note: d.note, at: d.at } : null);
+    const canAppeal = r.status === "decided" && r.decision!.at >= this.daysAgo(REPORT_APPEAL_WINDOW_DAYS);
+    return {
+      reportId: r.reportId,
+      clusterId: r.clusterId,
+      storyId: r.storyId,
+      reason: r.reason,
+      status: r.status,
+      createdAt: r.createdAt,
+      dueAt: r.dueAt,
+      decision: outcome(r.decision),
+      appeal: r.appeal ? { at: r.appeal.at, dueAt: r.appeal.dueAt, decision: outcome(r.appeal.decision) } : null,
+      canAppeal,
+    };
+  }
+
+  async submitContentReport(raw: unknown) {
+    this.assertWritesEnabled();
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const reason = typeof body.reason === "string" && Object.hasOwn(REPORT_REASONS, body.reason) ? (body.reason as ReportReason) : null;
+    if (!reason) throw new ApiError(400, "VALIDATION_ERROR", `reason must be one of ${Object.keys(REPORT_REASONS).join(", ")}`);
+    const note = typeof body.note === "string" ? body.note.trim() : "";
+    if (note.length > 500) throw new ApiError(400, "VALIDATION_ERROR", "note must be 500 characters or fewer");
+    if (typeof body.storyId !== "string" || !body.storyId) throw new ApiError(400, "VALIDATION_ERROR", "storyId is required");
+    const { story, cluster } = await this.resolve(body.storyId);
+    if ((await this.store.countContentReports(this.daysAgo(1))) >= REPORT_DAILY_LIMIT) {
+      throw new ApiError(429, "REPORT_LIMIT", "We have received too many reports today", { hint: "Please try again tomorrow." });
+    }
+    const createdAt = this.now().toISOString();
+    const rec: ContentReportRecord = {
+      // The id is the reporter's only key to the outcome, so it has to be unguessable.
+      reportId: `rpt_${crypto.randomUUID().replace(/-/g, "")}`,
+      clusterId: cluster.id,
+      storyId: story.id,
+      reason,
+      note: note || null,
+      status: "open",
+      createdAt,
+      dueAt: addHours(createdAt, REPORT_TARGET_HOURS),
+      decision: null,
+      appeal: null,
+    };
+    await this.store.saveContentReport(rec);
+    return { ok: true, version: CONTENT_REPORT_VERSION, report: this.reportPublicView(rec) };
+  }
+
+  private async contentReport(reportId: string): Promise<ContentReportRecord> {
+    const rec = await this.store.getContentReport(reportId);
+    if (!rec) throw new ApiError(404, "NOT_FOUND", "Report not found");
+    return rec;
+  }
+
+  async getContentReport(reportId: string) {
+    return { version: CONTENT_REPORT_VERSION, report: this.reportPublicView(await this.contentReport(reportId)) };
+  }
+
+  async appealContentReport(reportId: string, raw: unknown) {
+    this.assertWritesEnabled();
+    const rec = await this.contentReport(reportId);
+    if (!this.reportPublicView(rec).canAppeal) throw new ApiError(409, "APPEAL_NOT_AVAILABLE", `A report can be appealed once, within ${REPORT_APPEAL_WINDOW_DAYS} days of the decision`);
+    const statement = String((raw as { statement?: unknown } | null)?.statement ?? "").trim();
+    if (statement.length < 10 || statement.length > 1000) throw new ApiError(400, "VALIDATION_ERROR", "statement must be 10 to 1000 characters");
+    const at = this.now().toISOString();
+    const updated: ContentReportRecord = { ...rec, status: "appealed", appeal: { statement, at, dueAt: addHours(at, REPORT_APPEAL_TARGET_HOURS), decision: null } };
+    await this.store.saveContentReport(updated);
+    return { ok: true, version: CONTENT_REPORT_VERSION, report: this.reportPublicView(updated) };
+  }
+
+  /** Admin queue: reports and appeals waiting for a decision, most urgent first, with figures for the last 90 days. */
+  async listContentReports(auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    await this.store.pruneContentReports(this.daysAgo(REPORT_RETENTION_DAYS));
+    const all = await this.store.listContentReports(this.daysAgo(90));
+    const due = (r: ContentReportRecord) => r.appeal?.dueAt ?? r.dueAt;
+    const nowIso = this.now().toISOString();
+    const waiting = all
+      .filter((r) => r.status === "open" || r.status === "appealed")
+      .sort((a, b) => due(a).localeCompare(due(b)))
+      .map((r) => ({ ...r, overdue: due(r) < nowIso, needsOtherReviewer: r.status === "appealed" && r.decision!.reviewer === admin.agent }));
+    return { version: CONTENT_REPORT_VERSION, stats: contentReportStats(all, this.now()), items: waiting, decisionReasons: REPORT_DECISION_REASONS };
+  }
+
+  async decideContentReport(reportId: string, raw: unknown, auth: AuthContext | null, requestId?: string | null) {
+    const admin = this.requireAdmin(auth);
+    const rec = await this.contentReport(reportId);
+    if (rec.status !== "open" && rec.status !== "appealed") throw new ApiError(409, "ALREADY_DECIDED", "This report has already been decided");
+    const isAppeal = rec.status === "appealed";
+    if (isAppeal && rec.decision!.reviewer === admin.agent) {
+      throw new ApiError(409, "SAME_REVIEWER", "An appeal must be decided by someone other than the first reviewer", { hint: "Use an admin key that belongs to a different reviewer." });
+    }
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    if (body.outcome !== "upheld" && body.outcome !== "rejected") throw new ApiError(400, "VALIDATION_ERROR", "outcome must be upheld or rejected");
+    if (typeof body.reasonCode !== "string" || !Object.hasOwn(REPORT_DECISION_REASONS, body.reasonCode)) {
+      throw new ApiError(400, "VALIDATION_ERROR", `reasonCode must be one of ${Object.keys(REPORT_DECISION_REASONS).join(", ")}`);
+    }
+    const note = typeof body.note === "string" ? body.note.trim().slice(0, 1000) : "";
+    const at = this.now().toISOString();
+    const decision: ReportDecision = { outcome: body.outcome, reasonCode: body.reasonCode as ReportDecisionReason, note: note || null, reviewer: admin.agent, at };
+    const updated: ContentReportRecord = isAppeal ? { ...rec, status: "closed", appeal: { ...rec.appeal!, decision } } : { ...rec, status: "decided", decision };
+    await this.store.saveContentReport(updated);
+    await this.store.addAuditEvent({
+      ts: at,
+      actor: admin.agent,
+      actorProfile: admin.profile ?? null,
+      action: isAppeal ? "report.appeal_decided" : "report.decided",
+      targetType: "cluster",
+      targetId: rec.clusterId,
+      requestId: requestId ?? null,
+      meta: { reason: rec.reason, outcome: decision.outcome, reasonCode: decision.reasonCode, overturned: isAppeal && decision.outcome !== rec.decision!.outcome, requestId: requestId ?? null },
+    });
+    return { ok: true, version: CONTENT_REPORT_VERSION, report: updated };
   }
 
   // ---------- Outlet correction & bias-label appeal process (PRJ-6192) ----------

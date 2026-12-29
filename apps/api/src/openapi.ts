@@ -191,6 +191,21 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
       "/api/v1/claims/batch": {
         post: { tags: ["Claims"], summary: "Bulk claim_batch (up to 20 story ids, per-story results, Idempotency-Key supported)", security: [{ bearerAuth: [] }], parameters: [{ name: "Idempotency-Key", in: "header", schema: { type: "string" } }], requestBody: { required: true, content: json({ type: "object", required: ["storyIds"], properties: { storyIds: { type: "array", items: { type: "string" }, maxItems: 20 }, intent: { type: "string", enum: ["meme", "research", "other"] }, ttlSeconds: { type: "integer", minimum: 60, maximum: 14400 } } }) }, responses: { "200": { description: "Per-story results", content: json({ type: "object" }) }, "401": errResp, "403": errResp } },
       },
+      "/api/v1/reports": {
+        post: { tags: ["Reader"], summary: "Report a problem with a story (anonymous). Keep the returned reportId: it is the only way to see the outcome", requestBody: { required: true, content: json({ type: "object", required: ["storyId", "reason"], properties: { storyId: { type: "string" }, reason: { type: "string", enum: ["wrong_lean", "wrong_facts", "bad_summary", "wrong_group", "harmful", "other"] }, note: { type: "string", maxLength: 500 } } }) }, responses: { "201": { description: "Report received", content: json({ type: "object" }) }, "400": errResp, "404": errResp, "429": errResp } },
+      },
+      "/api/v1/reports/{id}": {
+        get: { tags: ["Reader"], summary: "Status and outcome of a report", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Report", content: json({ type: "object" }) }, "404": errResp } },
+      },
+      "/api/v1/reports/{id}/appeal": {
+        post: { tags: ["Reader"], summary: "Appeal a decision once, within 30 days. A different reviewer decides", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: json({ type: "object", required: ["statement"], properties: { statement: { type: "string", minLength: 10, maxLength: 1000 } } }) }, responses: { "200": { description: "Appeal received", content: json({ type: "object" }) }, "400": errResp, "404": errResp, "409": errResp } },
+      },
+      "/api/v1/admin/reports": {
+        get: { tags: ["Admin"], summary: "Reports and appeals waiting for a decision, most urgent first", security: [{ bearerAuth: [] }], responses: { "200": { description: "Queue and figures", content: json({ type: "object" }) }, "401": errResp, "403": errResp } },
+      },
+      "/api/v1/admin/reports/{id}/decide": {
+        post: { tags: ["Admin"], summary: "Decide a report or its appeal", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: json({ type: "object", required: ["outcome", "reasonCode"], properties: { outcome: { type: "string", enum: ["upheld", "rejected"] }, reasonCode: { type: "string" }, note: { type: "string", maxLength: 1000 } } }) }, responses: { "200": { description: "Decided", content: json({ type: "object" }) }, "400": errResp, "401": errResp, "403": errResp, "404": errResp, "409": errResp } },
+      },
       "/api/v1/admin/keys": {
         get: { tags: ["System"], summary: "List API key metadata (admin scope; never hashes/plaintext)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Keys", content: json({ type: "object" }) }, "403": errResp } },
         post: { tags: ["System"], summary: "Issue scoped API key (admin scope; plaintext returned once)", security: [{ bearerAuth: [] }], requestBody: { required: true, content: json({ type: "object", required: ["agent", "scopes"], properties: { agent: { type: "string" }, scopes: { type: "array", items: { type: "string" } }, expiresInDays: { type: "integer", minimum: 1, maximum: 3650 }, label: { type: "string" } } }) }, responses: { "201": { description: "Created key (plaintext once)", content: json({ type: "object" }) }, "403": errResp } },

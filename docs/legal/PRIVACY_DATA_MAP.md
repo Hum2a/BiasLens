@@ -17,6 +17,7 @@
 | API keys / agent identities | Key hash + prefix, agent alias, scopes, timestamps | Authentication, authorisation, audit | Contract / legitimate interests | Life of key + 90 days audit | Cloudflare D1 |
 | Claims & feedback | Agent alias, story ID, intent, timestamps, optional posted URL | Prevent duplicate/conflicting picks, quality metrics | Legitimate interests / contract | 180 days claims; 365 days feedback | Cloudflare D1 |
 | Source content metadata | Publisher/author bylines (public professional data), headline, URL, timestamps | News discovery & attribution | Legitimate interests / public task (journalism/reader context); source terms | Articles 180 days; raw archive 30 days; clusters/scores 365 days | Cloudflare D1/R2 |
+| Reader reports | Optional free text, which could include personal information the reader typed | Check and fix problems, appeals | Legitimate interests | 365 days | Cloudflare D1 |
 | Moderation/takedown records | Claimant contact details (if provided), URLs, decision | Legal compliance, appeals | Legal obligation / legitimate interests | 2 years | Cloudflare D1 / legal mailbox |
 | Aggregate metrics | Counts (no identifiers) | Product improvement | Legitimate interests | 365 days | Cloudflare analytics/D1 |
 

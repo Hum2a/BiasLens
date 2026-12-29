@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { MEMEABILITY_RISK_BLOCK_SCORE, MEMEABILITY_RISK_DEMOTE_SCORE, MEMEABILITY_RISK_DEMOTION, MEMEABILITY_WEIGHTS, PRESET_VERSION } from "@biaslens/shared";
 import { Icon, IconGallery, type IconName } from "./icons";
+import { MyReports, ReportStory } from "./reports";
 import { SourceControls } from "./sourcePrefs";
 import { AttributionBadge, AttributionLegend } from "./badges";
 import { CollectionsPanel, MemeQueueBoard } from "./queue";
@@ -305,6 +306,7 @@ export function RiverCard({
       </div>
       <SourceControls name={item.sourceName} />
       <WhyOrder item={item} />
+      <ReportStory storyId={item.storyId} headline={item.headline} />
     </article>
   );
 }
@@ -898,6 +900,8 @@ export function SavedLibrary({
   const resumeUrl = resumeIt?.ok && resumeIt.story ? resumeIt.story.url : null;
 
   return (
+    <>
+    <MyReports />
     <section className="panel" aria-labelledby="saved-library-title">
       <div className="panel__head">
         <div>
@@ -1127,6 +1131,7 @@ export function SavedLibrary({
         </>
       )}
     </section>
+    </>
   );
 }
 
