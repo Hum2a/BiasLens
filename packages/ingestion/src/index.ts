@@ -12,3 +12,5 @@ export * from "./guardian";
 export * from "./registry";
 export * from "./adapters";
 export * from "./scheduler";
+export * from "./adaptiveCadence";
+export * from "./fetchQueue";

@@ -203,7 +203,7 @@ import {
   computeReliabilityReport,
   RELIABILITY_SAMPLE_DATASET,
 } from "@biaslens/core";
-import { SafeFetcher, buildSourceMaps, checkSafeUrl, discoverFeedsFromHomepage, redactUrlSecrets, validateRegistry } from "@biaslens/ingestion";
+import { SafeFetcher, buildSourceMaps, checkSafeUrl, discoverFeedsFromHomepage, redactUrlSecrets, resolveAdaptiveCadence, resolveAdaptiveCadencePolicy, validateRegistry } from "@biaslens/ingestion";
 import { sha256Hex, idFromHash } from "@biaslens/core";
 import { ApiError, validationError } from "./errors";
 import { ALL_SCOPES, makeApiKeyRecord, requireAuth, requireScope, type AuthContext } from "./auth";
@@ -4942,15 +4942,17 @@ export class BiasLensService {
     const now = this.now();
     const nowMs = now.getTime();
     const states = this.store.getFeedStates ? await this.store.getFeedStates() : {};
+    const adaptivePolicy = resolveAdaptiveCadencePolicy(this.env);
     const feeds = this.registry.feeds.map((feed) => {
       const st = states[feed.id];
+      const cadence = resolveAdaptiveCadence(feed, st ?? { feedId: feed.id }, adaptivePolicy);
       const lastSuccessMs = st?.lastSuccessAt ? Date.parse(st.lastSuccessAt) : NaN;
       const lastErrorMs = st?.lastErrorAt ? Date.parse(st.lastErrorAt) : NaN;
       const lastAttemptMs = Math.max(Number.isFinite(lastSuccessMs) ? lastSuccessMs : -Infinity, Number.isFinite(lastErrorMs) ? lastErrorMs : -Infinity);
       const hasAttempt = Number.isFinite(lastAttemptMs);
       const failures = st?.consecutiveFailures ?? 0;
-      const backoffMin = failures > 0 ? Math.min(60, feed.cadenceMinutes * Math.pow(2, Math.min(failures, 5))) : 0;
-      const nextDueAtMs = hasAttempt ? lastAttemptMs + (feed.cadenceMinutes + backoffMin) * 60_000 : nowMs;
+      const backoffMin = failures > 0 ? Math.min(60, cadence.effectiveCadenceMinutes * Math.pow(2, Math.min(failures, 5))) : 0;
+      const nextDueAtMs = hasAttempt ? lastAttemptMs + (cadence.effectiveCadenceMinutes + backoffMin) * 60_000 : nowMs;
       const errorNewer = Number.isFinite(lastErrorMs) && (!Number.isFinite(lastSuccessMs) || lastErrorMs > lastSuccessMs);
       const lifecycle = assessFeedLifecycle(feed, st, now);
       let status: "disabled" | "pending" | "ok" | "degraded" | "down" | "stale" | "auto_disabled" | "licence_expired";
@@ -4970,6 +4972,10 @@ export class BiasLensService {
         enabled: feed.enabled,
         status,
         cadenceMinutes: feed.cadenceMinutes,
+        effectiveCadenceMinutes: cadence.effectiveCadenceMinutes,
+        cadenceBand: cadence.band,
+        cadenceReason: cadence.reason,
+        itemsPerHour: cadence.itemsPerHour,
         priority: feed.priority,
         licenceStatus: feed.licenceStatus,
         paywall: feed.paywall,

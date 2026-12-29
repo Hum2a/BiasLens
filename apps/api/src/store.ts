@@ -839,6 +839,7 @@ export class MemoryStore implements Store {
       autoDisabledReason: prev?.autoDisabledReason ?? null,
       finalUrl: ok ? result.finalUrl ?? prev?.finalUrl ?? null : prev?.finalUrl ?? null,
       redirectCount: ok ? result.redirectCount ?? prev?.redirectCount ?? 0 : prev?.redirectCount ?? null,
+      itemsPerHour: ok ? result.itemsPerHour ?? prev?.itemsPerHour ?? null : prev?.itemsPerHour ?? null,
     });
   }
 
