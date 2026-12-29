@@ -395,6 +395,36 @@ export interface KillSwitches {
   blockedPresets: string[];
 }
 
+const KILL_SWITCH_KEY = "kill_switches";
+
+/** Switches from the deployed settings. */
+function envKillSwitches(env: Record<string, unknown>): KillSwitches {
+  return {
+    ingestionEnabled: env.INGESTION_ENABLED !== "false",
+    mcpWritesEnabled: env.MCP_WRITES_ENABLED !== "false",
+    blockedPresets: String(env.PRESET_BLOCKLIST ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+  };
+}
+
+/**
+ * Deployed settings plus any change saved through the admin API. Something is off if either turns it off.
+ * If the saved value cannot be read, the deployed settings apply.
+ */
+export async function loadKillSwitches(store: Pick<Store, "getRuntimeSetting">, env: Record<string, unknown>): Promise<KillSwitches> {
+  const base = envKillSwitches(env);
+  let saved: Partial<KillSwitches> = {};
+  try {
+    saved = ((await store.getRuntimeSetting(KILL_SWITCH_KEY)) ?? {}) as Partial<KillSwitches>;
+  } catch (err) {
+    console.error(JSON.stringify({ event: "kill_switch_read_failed", errorName: (err as Error)?.name ?? "Error" }));
+  }
+  return {
+    ingestionEnabled: base.ingestionEnabled && saved.ingestionEnabled !== false,
+    mcpWritesEnabled: base.mcpWritesEnabled && saved.mcpWritesEnabled !== false,
+    blockedPresets: [...new Set([...base.blockedPresets, ...(saved.blockedPresets ?? [])])],
+  };
+}
+
 export type Mode = "compact" | "full";
 
 const DEFAULT_TTL_SECONDS = 1800;
@@ -408,7 +438,7 @@ export class BiasLensService {
   private nowFn: () => Date;
   private deepLinkBase: string;
   private maps: ReturnType<typeof buildSourceMaps>;
-  readonly kill: KillSwitches;
+  kill: KillSwitches;
   readonly webhooks: WebhookService;
   readonly archiveBucket?: RawArchiveBucket;
   private readonly ingestionFetcher?: SafeFetcher;
@@ -432,11 +462,34 @@ export class BiasLensService {
       fetchImpl: deps.fetchImpl,
       resolveHost: deps.resolveHost,
     });
-    this.kill = {
-      ingestionEnabled: this.env.INGESTION_ENABLED !== "false",
-      mcpWritesEnabled: this.env.MCP_WRITES_ENABLED !== "false",
-      blockedPresets: (this.env.PRESET_BLOCKLIST ?? "").split(",").map((s) => s.trim()).filter(Boolean),
-    };
+    this.kill = envKillSwitches(this.env);
+  }
+
+  /** Must run before each request: the Worker builds a new service every time. */
+  async refreshKillSwitches(): Promise<void> {
+    this.kill = await loadKillSwitches(this.store, this.env);
+  }
+
+  /** Save the switches named in the request and leave the others as they were. */
+  async updateKillSwitches(raw: unknown, auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const change: Partial<KillSwitches> = {};
+    if (typeof body.ingestion === "boolean") change.ingestionEnabled = body.ingestion;
+    if (typeof body.mcpWrites === "boolean") change.mcpWritesEnabled = body.mcpWrites;
+    if (Array.isArray(body.blockedPresets)) change.blockedPresets = body.blockedPresets.filter((x): x is string => typeof x === "string");
+    if (Object.keys(change).length > 0) {
+      const saved = ((await this.store.getRuntimeSetting(KILL_SWITCH_KEY)) ?? {}) as Partial<KillSwitches>;
+      const at = this.now().toISOString();
+      await this.store.saveRuntimeSetting(KILL_SWITCH_KEY, { ...saved, ...change }, admin.agent, at);
+      await this.refreshKillSwitches();
+      try {
+        await this.store.addAuditEvent({ ts: at, actor: admin.agent, actorProfile: admin.profile ?? null, action: "kill_switch.changed", targetType: "runtime_setting", targetId: KILL_SWITCH_KEY, meta: { change } });
+      } catch {
+        // The switch is already saved. A failed log entry must not make it look as if it was not.
+      }
+    }
+    return { ok: true, killSwitches: this.kill };
   }
 
   now(): Date {

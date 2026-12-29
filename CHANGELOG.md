@@ -2,6 +2,11 @@
 
 All notable changes to BiasLens (new build) are documented here. Format loosely follows Keep a Changelog; versions follow API path `/v1` and contract versions (`MemeBrief 1.0`, `scores-v1`, `presets-v1`, `lean-v1`).
 
+## [Unreleased]
+
+### Fixed
+- The admin kill switch (`POST /api/v1/admin/kill`) now takes effect on the live site. Before, it reported success but was forgotten after that one request. It also stops scheduled ingestion and still works when the free-tier budget is used up.
+
 ## [1.0.0] — 2026-12-28
 
 ### Added

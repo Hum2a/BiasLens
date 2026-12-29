@@ -133,6 +133,10 @@ export interface Store {
   addSharedQueueEvent(ev: SharedQueueEvent): Promise<void>;
   listSharedQueueEvents(shareId: string, limit?: number): Promise<SharedQueueEvent[]>;
 
+  /** Settings changed at runtime, such as kill switches. They must outlive the request that set them. */
+  getRuntimeSetting(key: string): Promise<unknown>;
+  saveRuntimeSetting(key: string, value: unknown, updatedBy: string, atIso: string): Promise<void>;
+
   // Internal audit trail (PRJ-5867)
   addAuditEvent(ev: AuditEventRecord): Promise<void>;
   listAuditEvents(limit?: number, filter?: { requestId?: string; action?: string; targetId?: string }): Promise<AuditEventRecord[]>;
@@ -596,6 +600,16 @@ export class MemoryStore implements Store {
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt)) // stable: preserves insertion order for same-millisecond events
       .slice(-Math.min(Math.max(limit, 1), 500))
       .map((e) => JSON.parse(JSON.stringify(e)));
+  }
+
+  private runtimeSettings = new Map<string, unknown>();
+
+  async getRuntimeSetting(key: string): Promise<unknown> {
+    return this.runtimeSettings.get(key);
+  }
+
+  async saveRuntimeSetting(key: string, value: unknown): Promise<void> {
+    this.runtimeSettings.set(key, JSON.parse(JSON.stringify(value)));
   }
 
   async addAuditEvent(ev: AuditEventRecord) {
