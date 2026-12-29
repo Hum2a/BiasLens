@@ -8,6 +8,7 @@ export interface IngestionStoreExtensions {
   getFeedStates?(): Promise<Record<string, FeedSyncState>>;
   saveFeedResult?(feedId: string, result: FeedFetchResult): Promise<void>;
   saveIngestionRun?(run: IngestionRunSummary): Promise<void>;
+  linkRawArchives?(links: { contentHash: string; articleId: string }[]): Promise<void>;
 }
 
 export interface IngestionRunSummary {
@@ -182,8 +183,10 @@ export async function runIngestion(opts: RunIngestionOptions): Promise<Ingestion
     }
     await opts.store.upsertStoriesAndClusters(pipeline.stories, pipeline.clusters);
     // Link each parsed article to the raw payload hash it was derived from (traceability for audit/replay).
-    for (const s of pipeline.stories) {
-      if (s.rawHash) await opts.store.linkRawArchive(s.rawHash, s.id);
+    const rawLinks = pipeline.stories.filter((s) => Boolean(s.rawHash)).map((s) => ({ contentHash: s.rawHash!, articleId: s.id }));
+    if (rawLinks.length) {
+      if (ext.linkRawArchives) await ext.linkRawArchives(rawLinks);
+      else for (const l of rawLinks) await opts.store.linkRawArchive(l.contentHash, l.articleId);
     }
     if (opts.onNewClusters && newClusters.length > 0) {
       try {

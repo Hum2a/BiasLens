@@ -39,6 +39,11 @@ function createSqliteD1(): { db: DatabaseSyncType; d1: D1Like } {
       };
       return stmt;
     },
+    async batch(statements) {
+      const out: unknown[] = [];
+      for (const s of statements) out.push(await s.run());
+      return out;
+    },
   };
   return { db, d1 };
 }
