@@ -15,6 +15,7 @@
 | Feedback / meme outcomes | D1 `feedback` | 365 days | No personal names in captions; posted URLs public |
 | API keys | D1 `api_keys` | Until revoked + 90 days audit | Only SHA-256 hash + prefix + metadata; never plaintext |
 | Request/error logs | Cloudflare logs / D1 `audit_events` | **30 days** (PII-scrubbed) | No keys, no IP in app logs; request ID only |
+| Reader reports | D1 `content_reports` | 365 days, deleted when an admin opens the report queue | Story, reason, optional note and appeal text. No name, email or IP address |
 | Moderation/takedown records | D1 `moderation_events` | 2 years | Minimal legal record |
 
 ## Rules

@@ -2415,4 +2415,35 @@ code {
   border-left: 3px solid currentColor;
   padding-left: 0.6rem;
   font-weight: 600;
+/* Reader reports (PRJ-6183) */
+.report {
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+}
+.report summary {
+  padding: 0.75rem 0;
+  cursor: pointer;
+}
+.report form {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 32rem;
+}
+.report textarea {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 0.5rem;
+}
+.my-reports ul {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+}
+.my-reports li {
+  overflow-wrap: break-word;
 }

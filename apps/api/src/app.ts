@@ -311,6 +311,21 @@ export function createApp(opts: CreateAppOptions) {
   /** Public periodic moderation transparency report (volumes, overturns, slices) (PRJ-6187). */
   app.get("/api/v1/moderation/report", async (c) => sendCached(c, await service.publicModerationReport(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
   /** Outlet correction & bias-label appeal process (PRJ-6192). */
+  // Reader reports (PRJ-6183). Never cached: the id is private to the person who reported.
+  app.post("/api/v1/reports", async (c) => {
+    rateLimit(c, null, "reports", 10);
+    c.header("Cache-Control", "no-store");
+    return c.json(await service.submitContentReport(await readJson(c)), 201);
+  });
+  app.get("/api/v1/reports/:id", async (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json(await service.getContentReport(c.req.param("id")));
+  });
+  app.post("/api/v1/reports/:id/appeal", async (c) => {
+    rateLimit(c, null, "reports", 10);
+    c.header("Cache-Control", "no-store");
+    return c.json(await service.appealContentReport(c.req.param("id"), await readJson(c)));
+  });
   app.get("/api/v1/outlet-appeals/sla", async (c) => sendCached(c, service.outletAppealSla(), { maxAge: 300, swr: 600 }));
   app.post("/api/v1/outlet-appeals", async (c) => {
     rateLimit(c, null, "appeals", 30);
@@ -1022,6 +1037,11 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/admin/moderation/report", async (c) => {
     const auth = await authOf(c);
     return c.json(await service.moderationReportAdmin(c.req.query() as Record<string, unknown>, auth));
+  });
+  app.get("/api/v1/admin/reports", async (c) => c.json(await service.listContentReports(await authOf(c))));
+  app.post("/api/v1/admin/reports/:id/decide", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.decideContentReport(c.req.param("id"), await readJson(c), auth, rid(c)));
   });
   app.get("/api/v1/admin/outlet-appeals", async (c) => {
     const auth = await authOf(c);

@@ -17,6 +17,19 @@
 - **clear** → lifecycle `developing`: story visible again. Note: if risk >= 85, pick/brief still exclude it until risk signals change (safety floor is independent of lifecycle).
 - **Feedback items** are read-only evidence; resolve by acting on the linked cluster/story. Agent submission: `report_story_issue` / `POST /api/v1/stories/:id/report` with `issue: unsafe|wrong_facts|stale|duplicate|other`.
 
+## Reader reports and appeals (PRJ-6183)
+
+Readers report a problem from a story card. Reports are anonymous. The reader's browser keeps a private code that shows them the outcome.
+
+1. `GET /api/v1/admin/reports` lists what is waiting, most urgent first, and marks late items.
+2. Fix the content first if the report is right: quarantine the story above, correct a label with `POST /api/v1/admin/overrides`, or unmerge the group. Deciding a report changes nothing by itself.
+3. `POST /api/v1/admin/reports/:id/decide` with `{ "outcome": "upheld" | "rejected", "reasonCode": "...", "note": "..." }`. The reason code is required. The reader sees the reason and the note, but not who decided.
+4. An appeal comes back to the same queue. It must be decided with an admin key that belongs to a different reviewer. The first reviewer gets `409 SAME_REVIEWER`.
+
+**Targets:** 24 hours for a report, 72 hours for an appeal. Figures for the last 90 days are in the queue, and without any report text in `GET /api/v1/moderation/report`.
+
+**Limits:** 10 reports a minute per address and 200 a day in total. Nobody is alerted automatically. With only one admin reviewer, appeals cannot be decided.
+
 ## Review guidance
 
 1. Triage `blocked` (risk >= 85): graphic violence, self-harm, hate targeting, child sexual content, terrorism → keep hidden unless clearly a false positive; document reason.

@@ -24,6 +24,7 @@ import type {
   IncidentApproval,
   ReputationReset,
   SourceQuarantineRecord,
+  ContentReportRecord,
   OutletAppealRecord,
   OutletAppealAction,
   OutletAppealType,
@@ -1569,6 +1570,32 @@ export class D1Store implements Store {
       ? await this.db.prepare(`SELECT * FROM source_quarantines WHERE released_at IS NULL ORDER BY quarantined_at DESC, source_id ASC`).all<any>()
       : await this.db.prepare(`SELECT * FROM source_quarantines ORDER BY quarantined_at DESC, source_id ASC`).all<any>();
     return results.map(rowToSourceQuarantine);
+  }
+
+  async saveContentReport(rec: ContentReportRecord) {
+    await this.db
+      .prepare(`INSERT INTO content_reports (report_id, status, created_at, data_json) VALUES (?,?,?,?) ON CONFLICT(report_id) DO UPDATE SET status=excluded.status, data_json=excluded.data_json`)
+      .bind(rec.reportId, rec.status, rec.createdAt, JSON.stringify(rec))
+      .run();
+  }
+
+  async getContentReport(reportId: string) {
+    const r = await this.db.prepare(`SELECT data_json FROM content_reports WHERE report_id = ?`).bind(reportId).first<any>();
+    return r ? (JSON.parse(r.data_json) as ContentReportRecord) : undefined;
+  }
+
+  async listContentReports(since: string) {
+    const { results } = await this.db.prepare(`SELECT data_json FROM content_reports WHERE created_at >= ? ORDER BY created_at DESC LIMIT 2000`).bind(since).all<any>();
+    return results.map((r: any) => JSON.parse(r.data_json) as ContentReportRecord);
+  }
+
+  async countContentReports(since: string) {
+    const r = await this.db.prepare(`SELECT COUNT(*) AS n FROM content_reports WHERE created_at >= ?`).bind(since).first<any>();
+    return Number(r?.n ?? 0);
+  }
+
+  async pruneContentReports(before: string) {
+    await this.db.prepare(`DELETE FROM content_reports WHERE created_at < ?`).bind(before).run();
   }
 
   async saveOutletAppeal(rec: OutletAppealRecord) {
