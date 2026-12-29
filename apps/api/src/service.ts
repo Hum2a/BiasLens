@@ -210,6 +210,11 @@ import {
   publicMemeArtifactView,
   type MemeArtifact,
   type MemeArtifactStatus,
+  DIVERSITY_GUARDRAIL_VERSION,
+  resolveDiversityGuardrailPolicy,
+  assessRankedListDiversity,
+  VIEWPOINT_DIVERSITY_VERSION,
+  assessClusterViewpointDiversity,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -1171,11 +1176,19 @@ export class BiasLensService {
   }
 
   async rankStories(raw: unknown) {
-    const { req, preset, ranked } = await this.rankInternal(raw, {});
+    const { req, preset, ranked, clusters } = await this.rankInternal(raw, {});
     const mode: Mode = req.mode ?? "compact";
     const explain = req.explain !== false;
     const limit = req.limit ?? 20;
     const items = ranked.items.slice(0, limit).map((i) => this.rankedView(i, mode, explain));
+    const clusterById = new Map(clusters.map((c) => [c.id, c]));
+    const diversityEntries = ranked.items.map((item) => {
+      const cluster = clusterById.get(item.clusterId);
+      const sourceIds = cluster?.sourceIds ?? [];
+      return { clusterId: item.clusterId, sourceIds, sourceNames: sourceIds.map((sid) => this.maps.sourceNameBySource[sid]) };
+    });
+    const diversityPolicy = resolveDiversityGuardrailPolicy(this.env);
+    const diversityGuardrail = assessRankedListDiversity({ entries: diversityEntries, weights: ranked.weights as Record<string, number>, policy: diversityPolicy });
     return {
       preset,
       presetVersion: ranked.presetVersion,
@@ -1184,6 +1197,7 @@ export class BiasLensService {
       excludedCount: ranked.excludedCount,
       total: ranked.items.length,
       items,
+      diversityGuardrail: { ...diversityGuardrail, version: DIVERSITY_GUARDRAIL_VERSION, endpoint: "POST /api/v1/rank", mcpTool: "rank_stories" },
     };
   }
 
@@ -4806,6 +4820,7 @@ export class BiasLensService {
       summaryAsOf: cluster.summaryAsOf ?? null,
       summaryVersion: cluster.summaryVersion ?? SUMMARY_VERSION,
       labels,
+      viewpointDiversity: assessClusterViewpointDiversity({ cluster, members: allMembers }),
       rankingFeatures: {
         scores: cluster.scores ?? null,
         bias: { median: cluster.bias.median, min: cluster.bias.min, max: cluster.bias.max, spread: cluster.bias.spread, bySource: cluster.bias.bySource },
@@ -4837,7 +4852,7 @@ export class BiasLensService {
         contractVersion: STORY_BUNDLE_CONTRACT_VERSION,
         bundleId,
         generatedAt: nowIso,
-        rules: ["representative headline + cluster scores from cluster record", "members sorted sourceId/publishedAt desc/id; pagination offset cursor", "labels via explainStoryLabels; claims current store snapshot", "reliability via source-reliability-v1"],
+        rules: ["representative headline + cluster scores from cluster record", "members sorted sourceId/publishedAt desc/id; pagination offset cursor", "labels via explainStoryLabels; claims current store snapshot", "reliability via source-reliability-v1", `viewpoint diversity via ${VIEWPOINT_DIVERSITY_VERSION}`],
         inputs: { clusterId: cluster.id, representativeArticleId: cluster.representativeArticleId, memberIds: allMembers.map((m) => m.id), claimCount: clusterClaims.length, sourceIds: cluster.sourceIds },
       },
       filters: { sourceId: sourceFilter },
