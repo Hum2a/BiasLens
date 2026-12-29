@@ -436,6 +436,29 @@ export function createApp(opts: CreateAppOptions) {
   });
 
   // ---------- Admin / kill switches ----------
+  /** Privacy DSAR export/erasure workflow (admin scope; PRJ-6173). */
+  app.post("/api/v1/admin/dsar", async (c) => {
+    const auth = await authOf(c);
+    const body = (await readJson(c)) as Record<string, unknown>;
+    return c.json(await service.createDsarRequest(body, auth, rid(c)), 201);
+  });
+  app.get("/api/v1/admin/dsar", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.listDsarRequests(c.req.query() as Record<string, unknown>, auth));
+  });
+  app.get("/api/v1/admin/dsar/:dsarId", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.getDsarRequest(c.req.param("dsarId"), auth));
+  });
+  app.get("/api/v1/admin/dsar/:dsarId/export", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.dsarExport(c.req.param("dsarId"), auth, rid(c)));
+  });
+  app.post("/api/v1/admin/dsar/:dsarId/complete", async (c) => {
+    const auth = await authOf(c);
+    const body = (await readJson(c)) as Record<string, unknown>;
+    return c.json(await service.completeDsar(c.req.param("dsarId"), body, auth, rid(c)));
+  });
   /** Operational alerts and free-tier fraud controls (PRJ-6212, PRJ-6223). */
   app.get("/api/v1/admin/alerts", async (c) => {
     const auth = await authOf(c);

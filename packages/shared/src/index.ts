@@ -53,3 +53,4 @@ export * from "./deadLetter";
 export * from "./sourceLifecycle";
 export * from "./observabilityAlerts";
 export * from "./fraudControls";
+export * from "./privacy";

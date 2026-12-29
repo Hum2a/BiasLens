@@ -32,6 +32,8 @@ import type {
   CaptionVersion,
   MemeBrief,
   DeadLetterRecord,
+  DsarRequest,
+  BackupsTimetable,
 } from "@biaslens/shared";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
@@ -1311,6 +1313,79 @@ export class D1Store implements Store {
     const limit = Math.max(1, Math.min(1000, opts.limit ?? 200));
     const { results } = await this.db.prepare(`SELECT * FROM ingest_dlq ${where} ORDER BY last_failed_at DESC, dlq_id ASC LIMIT ?`).bind(...binds, limit).all<any>();
     return results.map((r: any) => this.rowToDeadLetter(r));
+  }
+
+  private rowToDsar(r: any): DsarRequest {
+    return {
+      dsarId: r.dsar_id,
+      subjectId: r.subject_id,
+      requestType: r.request_type,
+      contact: r.contact ?? null,
+      status: r.status,
+      receivedAt: r.received_at,
+      targetDueAt: r.target_due_at,
+      statutoryDueAt: r.statutory_due_at,
+      completedAt: r.completed_at ?? null,
+      handlingDays: r.handling_days ?? null,
+      exportHash: r.export_hash ?? null,
+      deletionSummary: r.deletion_summary_json ? JSON.parse(r.deletion_summary_json) : null,
+      backupsTimetable: r.backups_timetable_json ? (JSON.parse(r.backups_timetable_json) as BackupsTimetable) : null,
+      note: r.note ?? null,
+    };
+  }
+
+  async saveDsarRequest(rec: DsarRequest): Promise<void> {
+    await this.db
+      .prepare(`INSERT INTO dsar_requests (dsar_id,subject_id,request_type,contact,status,received_at,target_due_at,statutory_due_at,completed_at,handling_days,export_hash,deletion_summary_json,backups_timetable_json,note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(dsar_id) DO UPDATE SET status=excluded.status, completed_at=excluded.completed_at, handling_days=excluded.handling_days, export_hash=excluded.export_hash, deletion_summary_json=excluded.deletion_summary_json, backups_timetable_json=excluded.backups_timetable_json, note=excluded.note`)
+      .bind(rec.dsarId, rec.subjectId, rec.requestType, rec.contact ?? null, rec.status, rec.receivedAt, rec.targetDueAt, rec.statutoryDueAt, rec.completedAt ?? null, rec.handlingDays ?? null, rec.exportHash ?? null, rec.deletionSummary ? JSON.stringify(rec.deletionSummary) : null, rec.backupsTimetable ? JSON.stringify(rec.backupsTimetable) : null, rec.note ?? null)
+      .run();
+  }
+
+  async getDsarRequest(dsarId: string): Promise<DsarRequest | undefined> {
+    const r = await this.db.prepare(`SELECT * FROM dsar_requests WHERE dsar_id = ?`).bind(dsarId).first<any>();
+    return r ? this.rowToDsar(r) : undefined;
+  }
+
+  async updateDsarRequest(rec: DsarRequest): Promise<void> {
+    await this.saveDsarRequest(rec);
+  }
+
+  async listDsarRequests(opts: { subjectId?: string; status?: string; limit?: number } = {}): Promise<DsarRequest[]> {
+    const clauses: string[] = [];
+    const binds: unknown[] = [];
+    if (opts.subjectId) { clauses.push("subject_id = ?"); binds.push(opts.subjectId); }
+    if (opts.status) { clauses.push("status = ?"); binds.push(opts.status); }
+    const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+    const limit = Math.max(1, Math.min(500, opts.limit ?? 100));
+    const { results } = await this.db.prepare(`SELECT * FROM dsar_requests ${where} ORDER BY received_at DESC, dsar_id ASC LIMIT ?`).bind(...binds, limit).all<any>();
+    return results.map((r: any) => this.rowToDsar(r));
+  }
+
+  async eraseAgentData(agent: string, nowIso: string): Promise<Record<string, number>> {
+    void nowIso;
+    const countOf = async (table: string) => {
+      const r = await this.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE agent = ?`).bind(agent).first<{ n: number }>();
+      return Number(r?.n ?? 0);
+    };
+    const counts: Record<string, number> = {};
+    counts.claims = await countOf("claims");
+    counts.feedback = await countOf("feedback");
+    counts.handoffs = await countOf("handoffs");
+    counts.apiKeys = await countOf("api_keys");
+    counts.costEvents = await countOf("agent_cost_events");
+    counts.reputationResets = await countOf("reputation_resets");
+    await this.db.prepare(`DELETE FROM claims WHERE agent = ?`).bind(agent).run();
+    await this.db.prepare(`DELETE FROM feedback WHERE agent = ?`).bind(agent).run();
+    await this.db.prepare(`DELETE FROM handoffs WHERE agent = ?`).bind(agent).run();
+    await this.db.prepare(`DELETE FROM api_keys WHERE agent = ?`).bind(agent).run();
+    await this.db.prepare(`DELETE FROM agent_cost_events WHERE agent = ?`).bind(agent).run();
+    await this.db.prepare(`DELETE FROM reputation_resets WHERE agent = ?`).bind(agent).run();
+    await this.db.prepare(`UPDATE audit_events SET actor = 'erased_subject', actor_profile_json = NULL WHERE actor = ?`).bind(agent).run();
+    await this.db.prepare(`UPDATE audit_events SET target_id = 'erased_subject' WHERE target_id = ?`).bind(agent).run();
+    const aud = await this.db.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE actor = 'erased_subject'`).first<{ n: number }>();
+    counts.auditPseudonymised = Number(aud?.n ?? 0);
+    return counts;
   }
 
   // ---- Raw payload archive metadata (PRJ-6089) ----

@@ -162,6 +162,14 @@ import {
   evaluateFraudAlerts,
   buildChargebackEvidence,
   FRAUD_CONTROLS_VERSION,
+  PRIVACY_DSAR_VERSION,
+  DSAR_REQUEST_TYPES,
+  computeDsarDates,
+  buildBackupsTimetable,
+  computeHandlingDays,
+  hashExportBundle,
+  type DsarRequest,
+  type DsarRequestType,
   type CaptionVersion,
 } from "@biaslens/shared";
 import {
@@ -4854,6 +4862,142 @@ export class BiasLensService {
       meta: { rawArchiveDeleted, storiesDeleted, flaggedForReview: plan.flaggedForReviewStoryIds.length, requestId: requestId ?? null },
     });
     return { version: SOURCE_LIFECYCLE_VERSION, sweptAt: this.now().toISOString(), plan, swept: { rawArchiveDeleted, storiesDeleted, flaggedForReviewStoryIds: plan.flaggedForReviewStoryIds } };
+  }
+
+  /** Admin: create privacy DSAR request (export/erasure/export_and_erasure) with 7-day target/30-day statutory clocks (PRJ-6173). */
+  async createDsarRequest(raw: Record<string, unknown>, auth: AuthContext | null, requestId?: string | null) {
+    this.requireAdmin(auth);
+    const subjectId = typeof raw.subjectId === "string" ? raw.subjectId.trim() : "";
+    const requestType = typeof raw.requestType === "string" && (DSAR_REQUEST_TYPES as readonly string[]).includes(raw.requestType) ? (raw.requestType as DsarRequestType) : null;
+    const contact = typeof raw.contact === "string" && raw.contact.trim() ? raw.contact.trim().slice(0, 200) : null;
+    if (!subjectId) throw new ApiError(400, "VALIDATION_ERROR", "subjectId is required", { hint: "Use the agent/account identifier holding the data." });
+    if (!requestType) throw new ApiError(400, "VALIDATION_ERROR", `requestType must be one of ${DSAR_REQUEST_TYPES.join(", ")}`);
+    const now = this.now();
+    const nowIso = now.toISOString();
+    const dates = computeDsarDates(nowIso, now);
+    const rec: DsarRequest = {
+      dsarId: `dsar_${hashExportBundle({ subjectId, requestType, nowIso }).slice(0, 12)}`,
+      subjectId,
+      requestType,
+      contact,
+      status: "received",
+      receivedAt: dates.receivedAt,
+      targetDueAt: dates.targetDueAt,
+      statutoryDueAt: dates.statutoryDueAt,
+      completedAt: null,
+      handlingDays: null,
+      exportHash: null,
+      deletionSummary: null,
+      backupsTimetable: buildBackupsTimetable(now),
+      note: typeof raw.note === "string" ? raw.note.slice(0, 500) : null,
+    };
+    if (await this.store.getDsarRequest(rec.dsarId)) throw new ApiError(409, "DSAR_EXISTS", "A DSAR with these details already exists");
+    await this.store.saveDsarRequest(rec);
+    await this.store.addAuditEvent({ ts: nowIso, actor: auth!.agent, actorProfile: auth!.profile ?? null, action: "dsar.created", targetType: "dsar", targetId: rec.dsarId, requestId: requestId ?? null, meta: { subjectId, requestType, targetDueAt: rec.targetDueAt, statutoryDueAt: rec.statutoryDueAt, requestId: requestId ?? null } });
+    return { version: PRIVACY_DSAR_VERSION, request: rec, deadlines: { targetDays: 7, statutoryDays: 30, targetDueAt: rec.targetDueAt, statutoryDueAt: rec.statutoryDueAt, overdueTarget: dates.overdueTarget, overdueStatutory: dates.overdueStatutory }, backupsTimetable: rec.backupsTimetable };
+  }
+
+  async listDsarRequests(raw: Record<string, unknown>, auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const subjectId = typeof raw.subjectId === "string" && raw.subjectId ? raw.subjectId : undefined;
+    const status = typeof raw.status === "string" && raw.status ? raw.status : undefined;
+    const limit = Math.min(500, Math.max(1, Number(raw.limit ?? 100) || 100));
+    const items = await this.store.listDsarRequests({ ...(subjectId ? { subjectId } : {}), ...(status ? { status } : {}), limit });
+    return { version: PRIVACY_DSAR_VERSION, generatedAt: this.now().toISOString(), count: items.length, items, deadlines: { targetDays: 7, statutoryDays: 30, backupResidualDays: 30 } };
+  }
+
+  async getDsarRequest(dsarId: string, auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const rec = await this.store.getDsarRequest(dsarId);
+    if (!rec) throw new ApiError(404, "NOT_FOUND", `DSAR ${dsarId} not found`);
+    return { version: PRIVACY_DSAR_VERSION, request: rec, backupsTimetable: rec.backupsTimetable ?? buildBackupsTimetable(this.now()) };
+  }
+
+  /** Admin: build DSAR export bundle for the subject (keys metadata without hashes, claims, feedback, handoffs, audit/cost events; PRJ-6173). */
+  async dsarExport(dsarId: string, auth: AuthContext | null, requestId?: string | null) {
+    this.requireAdmin(auth);
+    const rec = await this.store.getDsarRequest(dsarId);
+    if (!rec) throw new ApiError(404, "NOT_FOUND", `DSAR ${dsarId} not found`);
+    if (rec.status === "rejected") throw new ApiError(409, "DSAR_REJECTED", "Cannot export a rejected DSAR");
+    const subjectId = rec.subjectId;
+    const now = this.now();
+    const nowIso = now.toISOString();
+    const [keys, claims, feedback, handoffs, auditEvents, costEvents] = await Promise.all([
+      this.store.listApiKeys(),
+      this.store.listAllClaims(),
+      this.store.listFeedback(),
+      // Store has no listHandoffs; gather handoffs referenced by subject's claim IDs isn't available, so use audit/handoff events + base handoff lookup not feasible; export handoff metadata from audit events.
+      Promise.resolve([] as string[]),
+      this.store.listAuditEvents(500),
+      this.store.listCostEvents ? this.store.listCostEvents({ agent: subjectId }) : Promise.resolve([]),
+    ]);
+    void handoffs;
+    const subjectKeys = keys.filter((k) => k.agent === subjectId).map((k) => ({ id: k.id, prefix: k.prefix, scopes: k.scopes, createdAt: k.createdAt ?? null, expiresAt: k.expiresAt ?? null, revokedAt: k.revokedAt ?? null, hasProfile: Boolean(k.profile), profile: k.profile ?? null }));
+    const subjectClaims = claims.filter((c) => c.agent === subjectId);
+    const subjectFeedback = feedback.filter((f) => f.agent === subjectId);
+    const subjectAudit = auditEvents.filter((e) => e.actor === subjectId).map((e) => ({ ts: e.ts, action: e.action, targetType: e.targetType, targetId: e.targetId, requestId: e.requestId ?? null, profile: e.actorProfile ?? null, meta: e.meta }));
+    const subjectHandoffs = auditEvents.filter((e) => e.action === "handoff.create" && e.actor === subjectId).map((e) => ({ handoffId: e.targetId, ts: e.ts, requestId: e.requestId ?? null, meta: e.meta }));
+    const bundle = {
+      version: "dsar-export-v1",
+      dsarVersion: PRIVACY_DSAR_VERSION,
+      dsarId,
+      subjectId,
+      generatedAt: nowIso,
+      dataCategories: ["api_keys_metadata", "claims", "feedback", "handoffs", "audit_events", "cost_events", "dsar_requests"],
+      data: {
+        apiKeys: subjectKeys,
+        claims: subjectClaims,
+        feedback: subjectFeedback,
+        handoffs: subjectHandoffs,
+        auditEvents: subjectAudit,
+        costEvents: costEvents.filter((e) => e.agent === subjectId),
+        dsarRequests: (await this.store.listDsarRequests({ subjectId })).map((r) => ({ dsarId: r.dsarId, requestType: r.requestType, status: r.status, receivedAt: r.receivedAt, completedAt: r.completedAt ?? null })),
+      },
+      counts: { apiKeys: subjectKeys.length, claims: subjectClaims.length, feedback: subjectFeedback.length, handoffs: subjectHandoffs.length, auditEvents: subjectAudit.length, costEvents: costEvents.filter((e) => e.agent === subjectId).length },
+      backupsTimetable: rec.backupsTimetable ?? buildBackupsTimetable(now),
+      note: "API key hashes and plaintext are never exported; only metadata/prefixes/scopes are included.",
+    };
+    const exportHash = hashExportBundle(bundle);
+    const updated: DsarRequest = { ...rec, status: rec.status === "completed" ? "completed" : "exported", exportHash };
+    await this.store.updateDsarRequest(updated);
+    await this.store.addAuditEvent({ ts: nowIso, actor: auth!.agent, actorProfile: auth!.profile ?? null, action: "dsar.export", targetType: "dsar", targetId: dsarId, requestId: requestId ?? null, meta: { subjectId, exportHash, counts: bundle.counts, requestId: requestId ?? null } });
+    return { version: PRIVACY_DSAR_VERSION, request: updated, export: bundle, exportHash, backupsTimetable: bundle.backupsTimetable };
+  }
+
+  /** Admin: complete DSAR (export-only or erase subject data + backups timetable acknowledgement; PRJ-6173). */
+  async completeDsar(dsarId: string, raw: Record<string, unknown>, auth: AuthContext | null, requestId?: string | null) {
+    this.requireAdmin(auth);
+    const rec = await this.store.getDsarRequest(dsarId);
+    if (!rec) throw new ApiError(404, "NOT_FOUND", `DSAR ${dsarId} not found`);
+    if (rec.status === "completed") throw new ApiError(409, "DSAR_ALREADY_COMPLETED", "DSAR is already completed");
+    if (rec.status === "rejected") throw new ApiError(409, "DSAR_REJECTED", "Cannot complete a rejected DSAR");
+    const now = this.now();
+    const nowIso = now.toISOString();
+    const erasure = rec.requestType === "erasure" || rec.requestType === "export_and_erasure";
+    if (erasure && raw.acknowledgeBackups !== true) {
+      throw new ApiError(400, "BACKUP_ACK_REQUIRED", "acknowledgeBackups: true is required before erasure to confirm the backups timetable", {
+        hint: "Review backupsTimetable (primary immediate, backups residual <= 30 days, restore replay rule) and retry.",
+        extra: { backupsTimetable: rec.backupsTimetable ?? buildBackupsTimetable(now) },
+      });
+    }
+    let deletionSummary: Record<string, number> | null = null;
+    if (erasure) {
+      deletionSummary = await this.store.eraseAgentData(rec.subjectId, nowIso);
+    }
+    const completedAt = nowIso;
+    const handlingDays = computeHandlingDays(rec.receivedAt, completedAt);
+    const updated: DsarRequest = {
+      ...rec,
+      status: "completed",
+      completedAt,
+      handlingDays,
+      deletionSummary,
+      backupsTimetable: rec.backupsTimetable ?? buildBackupsTimetable(now),
+      note: typeof raw.note === "string" && raw.note.trim() ? raw.note.trim().slice(0, 500) : rec.note ?? null,
+    };
+    await this.store.updateDsarRequest(updated);
+    await this.store.addAuditEvent({ ts: nowIso, actor: auth!.agent, actorProfile: auth!.profile ?? null, action: "dsar.completed", targetType: "dsar", targetId: dsarId, requestId: requestId ?? null, meta: { subjectId: rec.subjectId, requestType: rec.requestType, handlingDays, erasure, deletionSummary, exportHash: rec.exportHash ?? null, requestId: requestId ?? null } });
+    return { version: PRIVACY_DSAR_VERSION, request: updated, handlingDays, withinTarget: handlingDays < 7, withinStatutory: handlingDays < 30, deletionSummary, backupsTimetable: updated.backupsTimetable, processDoc: "docs/legal/DSAR_FLOW.md" };
   }
 
   /** Admin: live operational alerts for freshness/feed outage, ranking latency and moderation SLA (PRJ-6212). */
