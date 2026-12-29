@@ -230,6 +230,14 @@ import {
   CLAIM_REVIEW_VERSION,
   planClaimReviewIngest,
   latestClaimReviews,
+  MODEL_REGISTRY_VERSION,
+  FALLBACK_LADDER_VERSION,
+  REPRODUCIBILITY_CACHE_VERSION,
+  BACKFILL_QUEUE_VERSION,
+  DEFAULT_CIRCUIT_BREAKER_POLICY,
+  DEFAULT_TASK_ROUTES,
+  buildModelRegistry,
+  validateRoutingTable,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -3776,6 +3784,29 @@ export class BiasLensService {
       reviewedAt: nowIso,
       previousLifecycle: cluster.lifecycle,
       overturned,
+    };
+  }
+
+  /** Public model registry, task routing table and fallback ladder metadata (PRJ-5711, PRJ-5716, PRJ-5717). */
+  modelRegistry() {
+    const registry = buildModelRegistry();
+    return {
+      ...registry,
+      version: MODEL_REGISTRY_VERSION,
+      routes: DEFAULT_TASK_ROUTES,
+      routingValidation: validateRoutingTable(DEFAULT_TASK_ROUTES, registry),
+      fallback: {
+        version: FALLBACK_LADDER_VERSION,
+        cacheVersion: REPRODUCIBILITY_CACHE_VERSION,
+        queueVersion: BACKFILL_QUEUE_VERSION,
+        circuitBreaker: { ...DEFAULT_CIRCUIT_BREAKER_POLICY },
+        ladders: DEFAULT_TASK_ROUTES.map((r) => ({
+          task: r.task,
+          ladder: [r.primaryEntryId, ...r.fallbackEntryIds],
+          queueForReplayOnFallback: r.queueForReplayOnFallback,
+        })),
+        degradedModeNote: "Provider outage falls back through the registered ladder and queues deduplicated backfill; ingestion never blocks on intelligence.",
+      },
     };
   }
 

@@ -190,6 +190,8 @@ export function createApp(opts: CreateAppOptions) {
   });
   app.get("/llms.txt", (c) => c.text(quickstartText(new URL(c.req.url).origin), 200, { "Content-Type": "text/markdown; charset=utf-8" }));
   app.get("/api/v1/quickstart", (c) => c.text(quickstartText(new URL(c.req.url).origin), 200, { "Content-Type": "text/markdown; charset=utf-8" }));
+  /** Model registry, task routing, prompt/model provenance and fallback ladders (PRJ-5711, PRJ-5716, PRJ-5717). */
+  app.get("/api/v1/model-registry", (c) => sendCached(c, service.modelRegistry(), { maxAge: 300, swr: 600 }));
   app.get("/api/v1/sources", async (c) => sendCached(c, await service.listSources(), { maxAge: 300, swr: 600 }));
   /** Meme template & image licensing provenance register with publishability audit (PRJ-6163). */
   app.get("/api/v1/meme-templates", async (c) => sendCached(c, service.memeTemplates(), { maxAge: 300, swr: 600 }));

@@ -71,3 +71,4 @@ export * from "./headlineVariants";
 export * from "./factCheck";
 export * from "./evalHarness";
 export * from "./pipelineQueue";
+export * from "./modelRegistry";

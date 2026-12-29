@@ -169,6 +169,11 @@ export const MCP_TOOLS: McpToolDef[] = [
     },
   },
   {
+    name: "get_model_registry",
+    description: "Public model registry, task routing table, prompt/model provenance stamps, deterministic cache policy and provider fallback ladders (PRJ-5711, PRJ-5716, PRJ-5717).",
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+  },
+  {
     name: "health_check",
     description: "Service health: freshness lag, source registry status, counts and kill switches.",
     inputSchema: { type: "object", additionalProperties: false, properties: {} },
@@ -240,6 +245,9 @@ export async function handleMcpRequest(body: unknown, service: BiasLensService, 
         break;
       case "get_story_bundle":
         result = await service.clusterBundle(asString(args.id), args);
+        break;
+      case "get_model_registry":
+        result = service.modelRegistry();
         break;
       case "rank_stories":
         result = await service.rankStories(args);
