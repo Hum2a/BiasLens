@@ -385,7 +385,7 @@ describe("UK relevance vs global virality for target-audience presets (PRJ-5795)
     }
     const ukPreset = PRESETS["uk-audience"];
     expect(ukPreset).toBeTruthy();
-    expect(ukPreset.weights.ukRelevance).toBe(0.3);
+    expect(ukPreset.weights.ukRelevance).toBe(0.4);
     const weightSum = Object.values(ukPreset.weights).reduce((a, b) => a + (b ?? 0), 0);
     expect(weightSum).toBeCloseTo(1, 6);
 
@@ -438,7 +438,7 @@ describe("UK relevance vs global virality for target-audience presets (PRJ-5795)
     const ukRanked = rankClusters({ ...common, preset: "uk-audience" });
     expect(ukRanked.items[0].clusterId).toBe("cl_uk");
     expect(ukRanked.items[0].contributions.some((c) => c.factor === "ukRelevance" && c.contribution > 0)).toBe(true);
-    expect(ukRanked.weights.ukRelevance).toBeCloseTo(0.3, 2);
+    expect(ukRanked.weights.ukRelevance).toBeCloseTo(0.4, 2);
     const memeRanked = rankClusters({ ...common, preset: "meme-hunt" });
     expect(memeRanked.items[0].clusterId).toBe("cl_global"); // global virality wins without UK weighting
 

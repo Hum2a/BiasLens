@@ -124,6 +124,46 @@
         "allowedAssetSources": { "type": "array", "items": { "type": "string", "enum": ["original", "cc0", "licensed", "owned", "generated"] } }
       }
     },
+    "images": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "usable", "searches", "note"],
+      "properties": {
+        "version": { "type": "string" },
+        "usable": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["url", "rights", "sourceName", "credit"],
+            "properties": {
+              "url": { "type": "string", "format": "uri", "pattern": "^https?://" },
+              "rights": { "type": "string", "enum": ["licensed", "owned", "cc0"] },
+              "altText": { "type": ["string", "null"], "maxLength": 300 },
+              "sourceName": { "type": "string" },
+              "credit": { "type": "string" }
+            }
+          }
+        },
+        "searches": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["provider", "query", "url", "licences"],
+            "properties": {
+              "provider": { "type": "string", "enum": ["openverse", "wikimedia_commons"] },
+              "query": { "type": "string" },
+              "url": { "type": "string", "format": "uri", "pattern": "^https://" },
+              "licences": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "note": { "type": "string" }
+      }
+    },
     "attributionLine": { "type": "string", "minLength": 1 },
     "sourceCredit": { "type": "string", "minLength": 1 },
     "altText": { "type": "string", "minLength": 1 },

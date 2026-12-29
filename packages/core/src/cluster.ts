@@ -94,7 +94,7 @@ export function similarityBetweenArticles(a: Story, b: Story): number {
   return clamp(0.6 * tok + 0.25 * ent + 0.15 * timeProx, 0, 1);
 }
 
-function electRepresentative(members: Story[], trustTierBySource?: Record<string, number>): Story {
+export function electRepresentative(members: Story[], trustTierBySource?: Record<string, number>): Story {
   const completeness = (s: Story) => (s.excerpt ? 1 : 0) + (s.author ? 1 : 0) + (s.publishedAt ? 1 : 0) + (s.guid ? 1 : 0);
   return [...members].sort((a, b) => {
     const ta = trustTierBySource?.[a.sourceId] ?? 3;
@@ -119,7 +119,7 @@ function percentile(sorted: number[], p: number): number {
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
 }
 
-function computeBiasDistribution(members: Story[]): StoryCluster["bias"] {
+export function computeBiasDistribution(members: Story[]): StoryCluster["bias"] {
   const scores = members.map((m) => m.scores?.bias.score ?? 0);
   const sorted = [...scores].sort((a, b) => a - b);
   const median = percentile(sorted, 0.5);
@@ -305,7 +305,7 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
     const biasFinal = computeBiasDistribution(c.members);
     const scores = c.members.map((m) => m.scores!) as ScoreObject[];
     const maxOf = (fn: (s: ScoreObject) => number) => Math.max(...scores.map(fn));
-    const virality = clamp(Math.round(maxOf((s) => s.virality.score) + 6 * (distinctSourceIds.length - 1)), 0, 100);
+    const virality = clamp(Math.round(maxOf((s) => s.virality.score)), 0, 100);
     const memeability = clamp(Math.round(maxOf((s) => s.memeability.score)), 0, 100);
     const freshness = clamp(Math.round(maxOf((s) => s.freshness.score)), 0, 100);
     const risk = clamp(Math.round(maxOf((s) => s.risk.score)), 0, 100);

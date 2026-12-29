@@ -90,6 +90,8 @@ export interface Store {
   deleteStory(id: string): Promise<void>;
   getCluster(id: string): Promise<StoryCluster | undefined>;
   listClusters(): Promise<StoryCluster[]>;
+  /** Most recent cluster still listing a story; used when the story's own clusterId has no cluster row. */
+  findClusterForStory(storyId: string): Promise<StoryCluster | undefined>;
   replaceDataset(stories: Story[], clusters: StoryCluster[]): Promise<void>;
   upsertStoriesAndClusters(stories: Story[], clusters: StoryCluster[]): Promise<void>;
 
@@ -417,6 +419,13 @@ export class MemoryStore implements Store {
 
   async listClusters() {
     return [...this.clusters.values()].map((c) => ({ ...c }));
+  }
+
+  async findClusterForStory(storyId: string) {
+    const [c] = [...this.clusters.values()]
+      .filter((x) => x.articleIds.includes(storyId))
+      .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt) || a.id.localeCompare(b.id));
+    return c ? { ...c } : undefined;
   }
 
   async getClaim(claimId: string) {

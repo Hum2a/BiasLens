@@ -4,7 +4,7 @@
   "productionVersions": {
     "evalHarness": "eval-harness-v1",
     "rubric": "scores-v1",
-    "presets": "presets-v1",
+    "presets": "presets-v2",
     "verdictTaxonomy": "verdict-taxonomy-v1",
     "clustering": "evals-v1",
     "goldDataset": "gold-dataset-v1"

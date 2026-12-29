@@ -180,15 +180,17 @@ describe("reader UI helpers", () => {
 
   it("keeps ranking changelog consistent with current and previous profiles (PRJ-5966)", () => {
     const entry = RANKING_CHANGELOG[0];
-    expect(entry.version).toBe("presets-v1");
+    expect(entry.version).toBe("presets-v2");
     expect(entry.changes.length).toBeGreaterThan(0);
     for (const ch of entry.changes) {
       expect(previousProfileWeights(ch.preset)![ch.field]).toBe(ch.before);
       expect((PRESETS[ch.preset].weights as Record<string, number>)[ch.field]).toBe(ch.after);
     }
-    expect(PREVIOUS_RANKING_PROFILE.weightsByPreset.balanced!.freshness).toBe(0.35);
-    expect(previousProfileWeights("balanced")!.memeability).toBe(0.15);
-    expect(previousProfileWeights("breaking")).toBeNull();
+    expect(PREVIOUS_RANKING_PROFILE.version).toBe("presets-v1");
+    expect(PREVIOUS_RANKING_PROFILE.weightsByPreset["meme-hunt"]!.memeability).toBe(0.45);
+    expect(previousProfileWeights("safe-viral")!.virality).toBe(0.25);
+    // Balanced did not change in presets-v2, so it has no previous profile to restore.
+    expect(previousProfileWeights("balanced")).toBeNull();
     expect(previousProfileWeights("does-not-exist")).toBeNull();
   });
 

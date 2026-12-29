@@ -2,6 +2,19 @@
 
 All notable changes to BiasLens (new build) are documented here. Format loosely follows Keep a Changelog; versions follow API path `/v1` and contract versions (`MemeBrief 1.0`, `scores-v1`, `presets-v1`, `lean-v1`).
 
+## [Unreleased]
+
+### Fixed
+- `pick_for_meme` no longer returns 404 when a ranked story's own cluster is missing. It resolves the story through a cluster that lists it, or moves on to the next candidate.
+- A story that moved between clusters is no longer ranked several times; ingestion removes the link it left behind.
+- Freshness now decays between ingestion runs.
+
+### Changed
+- Presets (`presets-v2`), violence risk (`risk-v2`) and memeability (`memeability-v2`) recalibrated. See `docs/legal/RANKING_CHANGELOG.md`.
+
+### Added
+- MemeBrief `images`: cleared image URLs (licensed, owned or CC0 feeds only) and CC0/public-domain search links. Publisher images are still never included.
+
 ## [1.0.0] — 2026-12-28
 
 ### Added

@@ -66,6 +66,7 @@
 | Story expired/stale before pick | `pick_for_meme` filters freshness; brief `expiresAt` = min(now+6h, story expiry); handoff returns 410 if expired |
 | Claim conflict | `claim_story` 409 with holder + expiry; agent picks another |
 | Risk block | 422 `UNSAFE_STORY`; brief hidden unless `allowRisky` and even then risk ≥85 never handed off |
+| Images | `images.usable[]` lists cleared images only (feed recorded as licensed, owned or CC0). `images.searches[]` links to CC0/public-domain results for the subject. Publisher image URLs are never included. |
 | Image rights unknown | `imageRights: "none"`, formats limited to text-only; caption/alt-text included |
 | Meme site down | Brief/deepLink payload self-contained; agent can render/queue locally or retry; no data loss |
 | Duplicate meme | Agent checks `excludeStoryIds`/recent feedback; angle/format fingerprint registry fast-follow |

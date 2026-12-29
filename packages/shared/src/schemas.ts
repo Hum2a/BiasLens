@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BriefImagesSchema, StoryImageSchema } from "./briefImages";
 
 export const CONTRACT_VERSION = "1.0" as const;
 export const RUBRIC_VERSION = "scores-v1" as const;
@@ -53,6 +54,8 @@ export const RightsSchema = z.object({
   imageRights: z.enum(IMAGE_RIGHTS),
   attributionText: z.string().max(200).optional(),
   paywall: z.boolean(),
+  /** Feed image, present only when the registry records licensed/owned/CC0 rights. Publisher images are never stored. */
+  image: StoryImageSchema.optional(),
 });
 export type Rights = z.infer<typeof RightsSchema>;
 
@@ -1244,6 +1247,8 @@ export const MemeBriefSchema = z.object({
     imageRights: z.enum(IMAGE_RIGHTS),
     allowedAssetSources: z.array(z.enum(["original", "cc0", "licensed", "owned", "generated"])),
   }),
+  /** Cleared images plus CC0/public-domain search links; optional so older briefs stay valid. */
+  images: BriefImagesSchema.optional(),
   attributionLine: z.string().min(1),
   sourceCredit: z.string().min(1),
   altText: z.string().min(1),

@@ -5,12 +5,49 @@
   "snapshots": [
     {
       "rank": 1,
+      "clusterId": "cl_eazfs7rfm5l0",
+      "storyId": "st_ab17moetqq1cr4ur",
+      "headline": "Anime studio confirms sequel season after record finale",
+      "sourceName": "BBC News",
+      "composite": 86.8,
+      "explanation": "Under the meme-hunt preset, the main factors are meme potential (90/100, weight 60%) and freshness (97/100). Risk is low (0/100).",
+      "summary": "BBC News and The Guardian report: Anime studio confirms sequel season after record finale",
+      "memberCount": 2,
+      "briefId": "br_ivblpiny9a3h",
+      "angles": [
+        "contrast",
+        "lore"
+      ],
+      "captionDrafts": [
+        {
+          "style": "deadpan",
+          "text": "No notes. Just the headline."
+        },
+        {
+          "style": "contrast",
+          "text": "Same story, different headlines. The framing is the meme. #news"
+        },
+        {
+          "style": "plain",
+          "text": "Reported plainly: Anime studio confirms sequel season after record finale"
+        }
+      ],
+      "suggestedFormats": [
+        "headline-remix",
+        "two-panel-pov",
+        "lore-card",
+        "tier-list"
+      ],
+      "attributionLine": "Source: BBC News — https://bbc.co.uk/news/anime-sequel-season"
+    },
+    {
+      "rank": 2,
       "clusterId": "cl_3esmjhffzkdo",
       "storyId": "st_fybxiooapjlwgvqt",
       "headline": "Village elects cat as honorary mayor",
       "sourceName": "BBC News",
-      "composite": 62,
-      "explanation": "Under the meme-hunt preset, the main factors are meme potential (47/100, weight 45%) and freshness (92/100). Risk is low (0/100).",
+      "composite": 84.75,
+      "explanation": "Under the meme-hunt preset, the main factors are meme potential (89/100, weight 60%) and freshness (92/100). Risk is low (0/100).",
       "summary": "BBC News and The Guardian report: Village elects cat as honorary mayor",
       "memberCount": 2,
       "briefId": "br_1omutaltckxd",
@@ -40,86 +77,13 @@
       "attributionLine": "Source: BBC News — https://bbc.co.uk/news/world-cat-mayor"
     },
     {
-      "rank": 2,
-      "clusterId": "cl_eazfs7rfm5l0",
-      "storyId": "st_ab17moetqq1cr4ur",
-      "headline": "Anime studio confirms sequel season after record finale",
-      "sourceName": "BBC News",
-      "composite": 59.65,
-      "explanation": "Under the meme-hunt preset, the main factors are freshness (97/100, weight 20%) and meme potential (39/100). Risk is low (0/100).",
-      "summary": "BBC News and The Guardian report: Anime studio confirms sequel season after record finale",
-      "memberCount": 2,
-      "briefId": "br_ivblpiny9a3h",
-      "angles": [
-        "contrast",
-        "deadpan",
-        "lore"
-      ],
-      "captionDrafts": [
-        {
-          "style": "deadpan",
-          "text": "No notes. Just the headline."
-        },
-        {
-          "style": "contrast",
-          "text": "Same story, different headlines. The framing is the meme. #news"
-        },
-        {
-          "style": "plain",
-          "text": "Reported plainly: Anime studio confirms sequel season after record finale"
-        }
-      ],
-      "suggestedFormats": [
-        "headline-remix",
-        "two-panel-pov",
-        "reaction-caption",
-        "lore-card",
-        "tier-list"
-      ],
-      "attributionLine": "Source: BBC News — https://bbc.co.uk/news/anime-sequel-season"
-    },
-    {
       "rank": 3,
-      "clusterId": "cl_ds4lpd8fexe7",
-      "storyId": "st_0gp2tf9s8sx16xgf",
-      "headline": "Chancellor unveils budget with tax changes for working families",
-      "sourceName": "BBC News",
-      "composite": 59.4,
-      "explanation": "Under the meme-hunt preset, the main factors are meme potential (39/100, weight 45%) and freshness (83/100). Risk is low (0/100).",
-      "summary": "BBC News and The Guardian report: Chancellor unveils budget with tax changes for working families",
-      "memberCount": 2,
-      "briefId": "br_ri4i6opa0hrs",
-      "angles": [
-        "contrast"
-      ],
-      "captionDrafts": [
-        {
-          "style": "deadpan",
-          "text": "No notes. Just the headline."
-        },
-        {
-          "style": "contrast",
-          "text": "Same story, different headlines. The framing is the meme. #news"
-        },
-        {
-          "style": "plain",
-          "text": "Reported plainly: Chancellor unveils budget with tax changes for working families"
-        }
-      ],
-      "suggestedFormats": [
-        "headline-remix",
-        "two-panel-pov"
-      ],
-      "attributionLine": "Source: BBC News — https://bbc.co.uk/news/uk-politics-budget-2026"
-    },
-    {
-      "rank": 4,
       "clusterId": "cl_w3uosjh9bgwc",
       "storyId": "st_dmowkr8wea2vokk7",
       "headline": "Scientists discover giant penguin fossil on remote island",
       "sourceName": "BBC News",
-      "composite": 57.65,
-      "explanation": "Under the meme-hunt preset, the main factors are freshness (95/100, weight 20%) and meme potential (36/100). Risk is low (0/100).",
+      "composite": 78.15,
+      "explanation": "Under the meme-hunt preset, the main factors are meme potential (77/100, weight 60%) and freshness (95/100). Risk is low (0/100).",
       "summary": "BBC News and The Guardian report: Scientists discover giant penguin fossil on remote island",
       "memberCount": 2,
       "briefId": "br_qwtgiuvnpemw",
@@ -149,16 +113,16 @@
       "attributionLine": "Source: BBC News — https://bbc.co.uk/news/science-giant-penguin-fossil"
     },
     {
-      "rank": 5,
-      "clusterId": "cl_9chmbvsmvtkf",
-      "storyId": "st_eamtydynwabzowmk",
-      "headline": "England win dramatic last-ball cricket final",
+      "rank": 4,
+      "clusterId": "cl_ds4lpd8fexe7",
+      "storyId": "st_0gp2tf9s8sx16xgf",
+      "headline": "Chancellor unveils budget with tax changes for working families",
       "sourceName": "BBC News",
-      "composite": 49.6,
-      "explanation": "Under the meme-hunt preset, the main factors are freshness (81/100, weight 20%) and buzz (60/100). Risk is low (0/100).",
-      "summary": "BBC News and The Guardian report: England win dramatic last-ball cricket final",
+      "composite": 74.55,
+      "explanation": "Under the meme-hunt preset, the main factors are meme potential (73/100, weight 60%) and freshness (83/100). Risk is low (0/100).",
+      "summary": "BBC News and The Guardian report: Chancellor unveils budget with tax changes for working families",
       "memberCount": 2,
-      "briefId": "br_65omn1pclmit",
+      "briefId": "br_ri4i6opa0hrs",
       "angles": [
         "contrast"
       ],
@@ -173,57 +137,58 @@
         },
         {
           "style": "plain",
-          "text": "Reported plainly: England win dramatic last-ball cricket final"
+          "text": "Reported plainly: Chancellor unveils budget with tax changes for working families"
         }
       ],
       "suggestedFormats": [
         "headline-remix",
         "two-panel-pov"
       ],
-      "attributionLine": "Source: BBC News — https://bbc.co.uk/sport/cricket/england-final-2026"
+      "attributionLine": "Source: BBC News — https://bbc.co.uk/news/uk-politics-budget-2026"
+    },
+    {
+      "rank": 5,
+      "clusterId": "cl_czcs8mxx14sz",
+      "storyId": "st_vgtlnixqzbdhy6gp",
+      "headline": "Dog rescued after swimming two miles to deliver cheese to owner",
+      "sourceName": "BBC News",
+      "composite": 61.6,
+      "explanation": "Under the meme-hunt preset, the main factors are meme potential (64/100, weight 60%) and freshness (89/100). Risk is low (0/100).",
+      "summary": "BBC News report: Dog rescued after swimming two miles to deliver cheese to owner",
+      "memberCount": 1,
+      "briefId": "br_qpp2fv31ht0b",
+      "angles": [
+        "deadpan",
+        "wholesome"
+      ],
+      "captionDrafts": [
+        {
+          "style": "deadpan",
+          "text": "No notes. Just the headline."
+        },
+        {
+          "style": "contrast",
+          "text": "Same story, different headlines. The framing is the meme. #news"
+        },
+        {
+          "style": "plain",
+          "text": "Reported plainly: Dog rescued after swimming two miles to deliver cheese to owner"
+        }
+      ],
+      "suggestedFormats": [
+        "reaction-caption",
+        "headline-remix"
+      ],
+      "attributionLine": "Source: BBC News — https://bbc.co.uk/news/dog-cheese-swim"
     },
     {
       "rank": 6,
-      "clusterId": "cl_urwm9gmewnta",
-      "storyId": "st_mmuvjvgitd7ccyyd",
-      "headline": "Rail fares to rise again as commuters face another year of disruption",
-      "sourceName": "BBC News",
-      "composite": 48.2,
-      "explanation": "Under the meme-hunt preset, the main factors are freshness (82/100, weight 20%) and buzz (59/100). Risk is low (0/100).",
-      "summary": "BBC News and The Guardian report: Rail fares to rise again as commuters face another year of disruption",
-      "memberCount": 2,
-      "briefId": "br_r24sdi3fibqq",
-      "angles": [
-        "contrast"
-      ],
-      "captionDrafts": [
-        {
-          "style": "deadpan",
-          "text": "No notes. Just the headline."
-        },
-        {
-          "style": "contrast",
-          "text": "Same story, different headlines. The framing is the meme. #news"
-        },
-        {
-          "style": "plain",
-          "text": "Reported plainly: Rail fares to rise again as commuters face another year of disruption"
-        }
-      ],
-      "suggestedFormats": [
-        "headline-remix",
-        "two-panel-pov"
-      ],
-      "attributionLine": "Source: BBC News — https://bbc.co.uk/news/rail-fares-rise-2026"
-    },
-    {
-      "rank": 7,
       "clusterId": "cl_ic9ad9ivk68o",
       "storyId": "st_jjwsx2g0rivvcimo",
       "headline": "Local council cancels bin collection after seagull takeover",
       "sourceName": "GDELT Project",
-      "composite": 40.3,
-      "explanation": "Under the meme-hunt preset, the main factors are freshness (97/100, weight 20%) and meme potential (27/100). Risk is low (0/100).",
+      "composite": 59.15,
+      "explanation": "Under the meme-hunt preset, the main factors are meme potential (57/100, weight 60%) and freshness (97/100). Risk is low (0/100).",
       "summary": "GDELT Project report: Local council cancels bin collection after seagull takeover",
       "memberCount": 1,
       "briefId": "br_vwpkxwcj4kzf",
@@ -251,18 +216,18 @@
       "attributionLine": "Source: GDELT Project — https://regional-daily.test/news/council-bin-collection-seagull-takeover"
     },
     {
-      "rank": 8,
-      "clusterId": "cl_czcs8mxx14sz",
-      "storyId": "st_vgtlnixqzbdhy6gp",
-      "headline": "Dog rescued after swimming two miles to deliver cheese to owner",
+      "rank": 7,
+      "clusterId": "cl_urwm9gmewnta",
+      "storyId": "st_mmuvjvgitd7ccyyd",
+      "headline": "Rail fares to rise again as commuters face another year of disruption",
       "sourceName": "BBC News",
-      "composite": 37.3,
-      "explanation": "Under the meme-hunt preset, the main factors are freshness (89/100, weight 20%) and meme potential (25/100). Risk is low (0/100).",
-      "summary": "BBC News report: Dog rescued after swimming two miles to deliver cheese to owner",
-      "memberCount": 1,
-      "briefId": "br_qpp2fv31ht0b",
+      "composite": 48.85,
+      "explanation": "Under the meme-hunt preset, the main factors are meme potential (34/100, weight 60%) and freshness (82/100). Risk is low (0/100).",
+      "summary": "BBC News and The Guardian report: Rail fares to rise again as commuters face another year of disruption",
+      "memberCount": 2,
+      "briefId": "br_r24sdi3fibqq",
       "angles": [
-        "deadpan"
+        "contrast"
       ],
       "captionDrafts": [
         {
@@ -275,14 +240,48 @@
         },
         {
           "style": "plain",
-          "text": "Reported plainly: Dog rescued after swimming two miles to deliver cheese to owner"
+          "text": "Reported plainly: Rail fares to rise again as commuters face another year of disruption"
         }
       ],
       "suggestedFormats": [
-        "reaction-caption",
-        "headline-remix"
+        "headline-remix",
+        "two-panel-pov"
       ],
-      "attributionLine": "Source: BBC News — https://bbc.co.uk/news/dog-cheese-swim"
+      "attributionLine": "Source: BBC News — https://bbc.co.uk/news/rail-fares-rise-2026"
+    },
+    {
+      "rank": 8,
+      "clusterId": "cl_9chmbvsmvtkf",
+      "storyId": "st_eamtydynwabzowmk",
+      "headline": "England win dramatic last-ball cricket final",
+      "sourceName": "BBC News",
+      "composite": 42.05,
+      "explanation": "Under the meme-hunt preset, the main factors are freshness (81/100, weight 20%) and meme potential (23/100). Risk is low (0/100).",
+      "summary": "BBC News and The Guardian report: England win dramatic last-ball cricket final",
+      "memberCount": 2,
+      "briefId": "br_65omn1pclmit",
+      "angles": [
+        "contrast"
+      ],
+      "captionDrafts": [
+        {
+          "style": "deadpan",
+          "text": "No notes. Just the headline."
+        },
+        {
+          "style": "contrast",
+          "text": "Same story, different headlines. The framing is the meme. #news"
+        },
+        {
+          "style": "plain",
+          "text": "Reported plainly: England win dramatic last-ball cricket final"
+        }
+      ],
+      "suggestedFormats": [
+        "headline-remix",
+        "two-panel-pov"
+      ],
+      "attributionLine": "Source: BBC News — https://bbc.co.uk/sport/cricket/england-final-2026"
     }
   ]
 }
