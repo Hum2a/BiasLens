@@ -46,6 +46,7 @@ import type {
   SourceRegistryRevisionSummary,
   SourceRegistryRevisionFilter,
 } from "@biaslens/shared";
+import type { ReadCache } from "./read-cache";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
 import type { ActivityStoryRow, AuditEventRecord, HandoffRecord, IdempotencyRecord, Store } from "./store";
@@ -258,11 +259,15 @@ function rowToAuditEvent(r: any): AuditEventRecord {
   };
 }
 
+const READ_VERSION_KEY = "read_version";
+
 export class D1Store implements Store {
   private db: D1Like;
   private registry?: SourceRegistry;
   /** Unmetered binding used for the free-tier ledger/gate reads. */
   rawDb?: D1Like;
+  /** Story and cluster rows kept between requests; unset means always read D1 (PRJ-6142). */
+  readCache?: ReadCache;
   /** Cluster/article links already stored, so re-ingestion does not re-issue INSERT OR IGNORE writes (free-tier write budget). */
   private skipExistingLinks?: Set<string>;
   /** Per-run counters for the ingestion report (stories/clusters sent to D1 vs skipped as unchanged). */
@@ -271,6 +276,26 @@ export class D1Store implements Store {
   constructor(db: D1Like, registry?: SourceRegistry) {
     this.db = db;
     this.registry = registry;
+  }
+
+  private async cachedRows<T>(key: string, load: () => Promise<T[]>): Promise<readonly T[]> {
+    if (!this.readCache) return load();
+    let version: string;
+    try {
+      version = String((await this.getRuntimeSetting(READ_VERSION_KEY)) ?? "0");
+    } catch {
+      return load();
+    }
+    return this.readCache.rows(key, version, load);
+  }
+
+  /** Runs a write to articles, story_clusters or cluster_articles, then makes every Worker reload them, even if it failed part-way. */
+  private async writeReadModel<T>(write: () => Promise<T>): Promise<T> {
+    try {
+      return await write();
+    } finally {
+      await this.saveRuntimeSetting(READ_VERSION_KEY, crypto.randomUUID(), "system", new Date().toISOString());
+    }
   }
 
   private async execBatch(stmts: D1Stmt[], chunkSize = 50) {
@@ -535,15 +560,19 @@ export class D1Store implements Store {
   async replaceDataset(stories: Story[], clusters: StoryCluster[]) {
     await this.ensureRegistryRows();
     const resolved = await this.resolveStoryIds(stories, clusters);
-    await this.upsertStoriesInFkOrder(resolved.stories, resolved.existingArticleIds);
-    await this.upsertClustersBatch(resolved.clusters, resolved.stories);
+    await this.writeReadModel(async () => {
+      await this.upsertStoriesInFkOrder(resolved.stories, resolved.existingArticleIds);
+      await this.upsertClustersBatch(resolved.clusters, resolved.stories);
+    });
   }
 
   async upsertStoriesAndClusters(stories: Story[], clusters: StoryCluster[]) {
     await this.ensureRegistryRows();
     const resolved = await this.resolveStoryIds(stories, clusters);
-    await this.upsertStoriesInFkOrder(resolved.stories, resolved.existingArticleIds);
-    await this.upsertClustersBatch(resolved.clusters, resolved.stories);
+    await this.writeReadModel(async () => {
+      await this.upsertStoriesInFkOrder(resolved.stories, resolved.existingArticleIds);
+      await this.upsertClustersBatch(resolved.clusters, resolved.stories);
+    });
   }
 
   async getStory(id: string) {
@@ -552,13 +581,15 @@ export class D1Store implements Store {
   }
 
   async listStories() {
-    const { results } = await this.db.prepare(`SELECT * FROM articles WHERE lifecycle IN ('active','ingested')`).all<any>();
-    return results.map(rowToStory);
+    const rows = await this.cachedRows("stories", async () => (await this.db.prepare(`SELECT * FROM articles WHERE lifecycle IN ('active','ingested')`).all<any>()).results);
+    return rows.map(rowToStory);
   }
 
   async deleteStory(id: string): Promise<void> {
-    await this.db.prepare(`DELETE FROM cluster_articles WHERE article_id = ?`).bind(id).run();
-    await this.db.prepare(`DELETE FROM articles WHERE id = ?`).bind(id).run();
+    await this.writeReadModel(async () => {
+      await this.db.prepare(`DELETE FROM cluster_articles WHERE article_id = ?`).bind(id).run();
+      await this.db.prepare(`DELETE FROM articles WHERE id = ?`).bind(id).run();
+    });
   }
 
   private clusterFromRow(r: any, articleIds: string[]): StoryCluster {
@@ -618,8 +649,8 @@ export class D1Store implements Store {
 
   async listClusters() {
     // Bulk-load cluster members in 2 queries total (avoids N+1 reads on the hot feed path, PRJ-6102).
-    const { results } = await this.db.prepare(`SELECT * FROM story_clusters`).all<any>();
-    const { results: links } = await this.db.prepare(`SELECT cluster_id, article_id FROM cluster_articles ORDER BY added_at`).all<{ cluster_id: string; article_id: string }>();
+    const results = await this.cachedRows("clusters", async () => (await this.db.prepare(`SELECT * FROM story_clusters`).all<any>()).results);
+    const links = await this.cachedRows("links", async () => (await this.db.prepare(`SELECT cluster_id, article_id FROM cluster_articles ORDER BY added_at`).all<{ cluster_id: string; article_id: string }>()).results);
     const byCluster = new Map<string, string[]>();
     for (const l of links) {
       const arr = byCluster.get(l.cluster_id) ?? [];
@@ -636,7 +667,7 @@ export class D1Store implements Store {
 
   async setClusterLifecycle(clusterId: string, lifecycle: StoryCluster["lifecycle"]) {
     const now = new Date().toISOString();
-    await this.db.prepare(`UPDATE story_clusters SET lifecycle = ?, status_since = ?, updated_at = ? WHERE id = ?`).bind(lifecycle, now, now, clusterId).run();
+    await this.writeReadModel(() => this.db.prepare(`UPDATE story_clusters SET lifecycle = ?, status_since = ?, updated_at = ? WHERE id = ?`).bind(lifecycle, now, now, clusterId).run());
   }
 
   async setClusterSummary(
@@ -651,12 +682,12 @@ export class D1Store implements Store {
     },
   ) {
     const now = new Date().toISOString();
-    await this.db
+    await this.writeReadModel(() => this.db
       .prepare(
         `UPDATE story_clusters SET summary = ?, summary_as_of = ?, summary_version = ?, summary_material_hash = ?, summary_stale = 0, summary_stale_since = NULL, updated_at = ? WHERE id = ?`,
       )
       .bind(patch.summary, patch.summaryAsOf, patch.summaryVersion, patch.summaryMaterialHash, now, clusterId)
-      .run();
+      .run());
   }
 
   async setClusterBullets(
@@ -671,12 +702,12 @@ export class D1Store implements Store {
     },
   ) {
     const now = new Date().toISOString();
-    await this.db
+    await this.writeReadModel(() => this.db
       .prepare(
         `UPDATE story_clusters SET bullets_json = ?, bullets_as_of = ?, bullets_version = ?, bullets_material_hash = ?, bullets_stale = 0, bullets_stale_since = NULL, updated_at = ? WHERE id = ?`,
       )
       .bind(JSON.stringify(patch.bullets), patch.bulletsAsOf, patch.bulletsVersion, patch.bulletsMaterialHash, now, clusterId)
-      .run();
+      .run());
   }
 
   async saveClusterMerge(record: ClusterMergeRecord) {
@@ -1031,6 +1062,10 @@ export class D1Store implements Store {
 
   /** Retention sweep for the D1 read model: old logs, old raw-archive links and stories past retention. */
   async pruneForRetention(opts: { logCut: string; storyCut: string; nowIso: string }): Promise<Record<string, number>> {
+    return this.writeReadModel(() => this.pruneTables(opts));
+  }
+
+  private async pruneTables(opts: { logCut: string; storyCut: string; nowIso: string }): Promise<Record<string, number>> {
     const out: Record<string, number> = {};
     const run = async (name: string, sql: string, ...vals: unknown[]) => {
       const res = (await this.db.prepare(sql).bind(...vals).run()) as { meta?: { changes?: number } } | undefined;
@@ -1052,8 +1087,8 @@ export class D1Store implements Store {
       .prepare(
         `SELECT f.id, f.etag, f.last_modified, f.last_success_at, f.last_error_at, f.last_error_class, f.consecutive_failures, f.auto_disabled_at, f.auto_disabled_reason,
                 f.final_url, f.redirect_count, f.items_per_hour,
-                (SELECT fa.status FROM fetch_attempts fa WHERE fa.feed_id = f.id ORDER BY fa.id DESC LIMIT 1) AS last_status,
-                (SELECT fa.items FROM fetch_attempts fa WHERE fa.feed_id = f.id ORDER BY fa.id DESC LIMIT 1) AS last_items
+                (SELECT fa.status FROM fetch_attempts fa WHERE fa.feed_id = f.id ORDER BY fa.ts DESC LIMIT 1) AS last_status,
+                (SELECT fa.items FROM fetch_attempts fa WHERE fa.feed_id = f.id ORDER BY fa.ts DESC LIMIT 1) AS last_items
          FROM feeds f`,
       )
       .all<any>();

@@ -41,6 +41,7 @@ import {
   type DeletedSearchRecord,
   type SavedSearch,
   type TextSize,
+  pollWhileVisible
 } from "./lib";
 import { BriefDrawer, ClusterCompare, Methodology, Onboarding, RiverCard, SavedLibrary, SourceHealth } from "./components";
 import { ActivityFeed } from "./activity";
@@ -372,8 +373,7 @@ export default function App() {
         /* ignore transient poll errors; manual refresh still available */
       }
     };
-    const timer = setInterval(poll, 45_000);
-    return () => clearInterval(timer);
+    return pollWhileVisible(() => void poll(), 45_000);
   }, [query, livePaused]);
 
   useEffect(() => {
@@ -397,10 +397,10 @@ export default function App() {
         if (!cancelled && j?.publishers) setSources(j.publishers.map((p: { id: string; name: string }) => ({ id: p.id, name: p.name })));
       })
       .catch(() => {});
-    const timer = setInterval(loadHealth, 60_000);
+    const stop = pollWhileVisible(() => void loadHealth(), 60_000);
     return () => {
       cancelled = true;
-      clearInterval(timer);
+      stop();
     };
   }, []);
 
