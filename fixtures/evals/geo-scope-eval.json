@@ -1,0 +1,11 @@
+{
+  "version": "geo-scope-eval-v1",
+  "cases": [
+    { "id": "geo1", "title": "Leeds council approves local road plan", "excerpt": "The Leeds plan covers city streets.", "expectedScope": "local", "expectedPrimary": "Leeds" },
+    { "id": "geo2", "title": "Springfield city council approves budget", "excerpt": "The Springfield plan was agreed in Illinois after a vote.", "expectedScope": "regional", "expectedPrimary": "Springfield", "expectedRegion": "Illinois" },
+    { "id": "geo3", "title": "Springfield city council approves budget", "excerpt": "The Springfield plan was agreed in Massachusetts after a vote.", "expectedScope": "regional", "expectedPrimary": "Springfield", "expectedRegion": "Massachusetts" },
+    { "id": "geo4", "title": "Scotland ministers set out funding for Edinburgh", "excerpt": "The Scottish Government announced the plan.", "expectedScope": "regional", "expectedPrimary": "Edinburgh" },
+    { "id": "geo5", "title": "United Kingdom government publishes budget", "excerpt": "The UK plan covers England, Scotland, Wales and Northern Ireland.", "expectedScope": "national" },
+    { "id": "geo6", "title": "France and Germany agree European Union trade plan", "excerpt": "Paris and Berlin welcomed the EU deal.", "expectedScope": "global" }
+  ]
+}

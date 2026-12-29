@@ -1,0 +1,15 @@
+{
+  "version": "sentiment-calibration-v1",
+  "cases": [
+    { "id": "sc1", "title": "Team wins historic victory as fans celebrate", "excerpt": "Supporters cheered the success and welcomed the record result.", "expected": "positive", "sourceId": "bbc-news", "topic": "sport", "language": "en" },
+    { "id": "sc2", "title": "Housing plan wins praise and boosts recovery", "excerpt": "Officials welcomed the improved plan.", "expected": "positive", "sourceId": "guardian", "topic": "politics", "language": "en" },
+    { "id": "sc3", "title": "Council publishes annual road maintenance budget", "excerpt": "The council set out road spending plans for the next year.", "expected": "neutral", "sourceId": "bbc-news", "topic": "politics", "language": "en" },
+    { "id": "sc4", "title": "Committee schedules meeting for next Tuesday morning", "excerpt": "Members will review the agenda.", "expected": "neutral", "sourceId": "guardian", "topic": "politics", "language": "en" },
+    { "id": "sc5", "title": "Fury as hospital crisis deepens", "excerpt": "Patients face dangerous delays and staff warn of a collapse in services.", "expected": "negative", "sourceId": "bbc-news", "topic": "health", "language": "en" },
+    { "id": "sc6", "title": "Furious MPs blast disastrous budget shambles", "excerpt": "Critics warn of chaos and a dangerous shortage.", "expected": "negative", "sourceId": "guardian", "topic": "politics", "language": "en" },
+    { "id": "sc7", "title": "Le village célèbre une victoire heureuse", "excerpt": "Les habitants sont heureux et célèbrent le succès.", "expected": "positive", "sourceId": "euronews", "topic": "culture", "language": "fr" },
+    { "id": "sc8", "title": "El consejo publica el presupuesto anual", "excerpt": "El consejo presenta los planes de gasto.", "expected": "neutral", "sourceId": "euronews", "topic": "politics", "language": "es" },
+    { "id": "sc9", "title": "Wins victory and celebrates success amid crisis collapse", "excerpt": "Cheered progress but warning of dangerous failure.", "expected": "positive", "sourceId": "skew-wire", "topic": "world", "language": "en" },
+    { "id": "sc10", "title": "Annual maintenance budget published", "excerpt": "Spending plans set out for next year.", "expected": "negative", "sourceId": "skew-wire", "topic": "world", "language": "en" }
+  ]
+}

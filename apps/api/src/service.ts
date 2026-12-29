@@ -286,6 +286,16 @@ import {
   verdictOverrideFor,
   computeReliabilityReport,
   RELIABILITY_SAMPLE_DATASET,
+  computeEmotionRankingFeatures,
+  computeValenceArousal,
+  computeEntitySalience,
+  extractStoryGeoScope,
+  mineDriftDiscovery,
+  EMOTION_FEATURES_VERSION,
+  VALENCE_AROUSAL_VERSION,
+  ENTITY_SALIENCE_VERSION,
+  GEO_SCOPE_VERSION,
+  DRIFT_DISCOVERY_VERSION,
 } from "@biaslens/core";
 import { SafeFetcher, buildSourceMaps, checkSafeUrl, discoverFeedsFromHomepage, redactUrlSecrets, resolveAdaptiveCadence, resolveAdaptiveCadencePolicy, validateRegistry } from "@biaslens/ingestion";
 import { sha256Hex, idFromHash } from "@biaslens/core";
@@ -4115,6 +4125,59 @@ export class BiasLensService {
     };
   }
 
+  // ---------- Emotion/valence, entity salience, geo scope and drift (PRJ-5681..5693) ----------
+  /** Public: transparent emotion/valence-arousal, entity-salience and geographic-scope features for a story. */
+  async storyIntelligenceFeatures(id: string) {
+    const { story, cluster, members } = await this.resolve(id);
+    const publisher = this.registry.publishers.find((p) => p.id === story.sourceId) ?? null;
+    const feed = this.registry.feeds.find((f) => f.id === story.feedId) ?? null;
+    const claims = (await this.store.listAllClaims()).filter((c) => c.clusterId === cluster.id).map((c) => c.caption ?? c.clusterId).filter((x): x is string => Boolean(x));
+    const emotionRanking = computeEmotionRankingFeatures(story.title, story.excerpt ?? null, { now: this.now() });
+    const valenceArousal = computeValenceArousal(story.title, story.excerpt ?? null, { now: this.now(), env: this.env });
+    const entitySalience = computeEntitySalience({ title: story.title, excerpt: story.excerpt ?? null, claims });
+    const geoScope = extractStoryGeoScope({ title: story.title, excerpt: story.excerpt ?? null, publisher, feed });
+    return {
+      version: "story-intelligence-v1",
+      generatedAt: this.now().toISOString(),
+      storyId: story.id,
+      clusterId: cluster.id,
+      memberCount: members.length,
+      emotionRanking,
+      valenceArousal,
+      entitySalience,
+      geoScope,
+      details: {
+        emotionFeaturesVersion: EMOTION_FEATURES_VERSION,
+        valenceArousalVersion: VALENCE_AROUSAL_VERSION,
+        entitySalienceVersion: ENTITY_SALIENCE_VERSION,
+        geoScopeVersion: GEO_SCOPE_VERSION,
+      },
+      endpoint: "GET /api/v1/stories/:id/intelligence-features",
+    };
+  }
+
+  /** Admin: mine emerging unlinked entities and low-confidence topics; proposals require human approval. */
+  async driftDiscovery(raw: Record<string, unknown> = {}, auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    const [stories, clusters] = await Promise.all([this.store.listStories(), this.store.listClusters()]);
+    const minFrequency = Math.max(2, Math.floor(Number(raw.minFrequency ?? 2) || 2));
+    const minTopicConfidence = Number.isFinite(Number(raw.minTopicConfidence)) ? Math.max(0, Math.min(1, Number(raw.minTopicConfidence))) : 0.6;
+    const clusterInputs = clusters.map((c) => {
+      const members = stories.filter((s) => c.articleIds?.includes(s.id) || c.representativeArticleId === s.id);
+      const rep = stories.find((s) => s.id === c.representativeArticleId);
+      return {
+        clusterId: c.id,
+        title: c.representativeHeadline,
+        excerpt: rep?.excerpt ?? null,
+        entities: members.flatMap((m) => ((m as any).entities ?? []) as unknown[]).filter((x): x is string => typeof x === "string"),
+        topics: c.topics ?? [],
+        topicConfidences: Object.fromEntries((c.topics ?? []).map((t) => [t, 0.9])),
+      };
+    });
+    const report = mineDriftDiscovery({ clusters: clusterInputs, taxonomyEntities: [], taxonomyTopics: ["politics", "world", "business", "tech", "science", "sport", "culture", "health", "general"], minFrequency, minTopicConfidence, now: this.now() });
+    return { ...report, version: DRIFT_DISCOVERY_VERSION, endpoint: "GET /api/v1/admin/drift" };
+  }
+
   async health() {
     await this.expire(this.now().toISOString());
     const [stories, clusters] = await Promise.all([this.store.listStories(), this.store.listClusters()]);
@@ -5330,6 +5393,12 @@ export class BiasLensService {
     const nextOffset = offset + page.length;
     const timelineEvents = extractTimelineEvents({ clusterId: cluster.id, members: this.timelineMembers(allMembers) });
     const related = await this.linkRelated(cluster, story);
+    const publisher = this.registry.publishers.find((p) => p.id === story.sourceId) ?? null;
+    const feed = this.registry.feeds.find((f) => f.id === story.feedId) ?? null;
+    const emotionRanking = computeEmotionRankingFeatures(story.title, story.excerpt ?? null, { now: this.now() });
+    const valenceArousal = computeValenceArousal(story.title, story.excerpt ?? null, { now: this.now(), env: this.env });
+    const entitySalience = computeEntitySalience({ title: story.title, excerpt: story.excerpt ?? null });
+    const geoScope = extractStoryGeoScope({ title: story.title, excerpt: story.excerpt ?? null, publisher, feed });
     const costEvents = await this.store.listAiCostEvents({ clusterId: cluster.id, limit: 1000 });
     const aiCost = {
       version: AI_COST_ACCOUNTING_VERSION,
@@ -5341,6 +5410,10 @@ export class BiasLensService {
     };
     return {
       aiCost,
+      emotionRanking,
+      valenceArousal,
+      entitySalience,
+      geoScope,
       contractVersion: STORY_BUNDLE_CONTRACT_VERSION,
       bundleVersion: STORY_BUNDLE_VERSION,
       bundleId,
@@ -5413,7 +5486,7 @@ export class BiasLensService {
         contractVersion: STORY_BUNDLE_CONTRACT_VERSION,
         bundleId,
         generatedAt: nowIso,
-        rules: ["representative headline + cluster scores from cluster record", "members sorted sourceId/publishedAt desc/id; pagination offset cursor", "labels via explainStoryLabels; claims current store snapshot", "reliability via source-reliability-v1", `viewpoint diversity via ${VIEWPOINT_DIVERSITY_VERSION}`, `headline variants via ${HEADLINE_VARIANT_VERSION}`, `timeline via ${TIMELINE_EVENTS_VERSION}`, `historical context via ${HISTORICAL_LINKS_VERSION}`],
+        rules: ["representative headline + cluster scores from cluster record", "members sorted sourceId/publishedAt desc/id; pagination offset cursor", "labels via explainStoryLabels; claims current store snapshot", "reliability via source-reliability-v1", `viewpoint diversity via ${VIEWPOINT_DIVERSITY_VERSION}`, `headline variants via ${HEADLINE_VARIANT_VERSION}`, `timeline via ${TIMELINE_EVENTS_VERSION}`, `historical context via ${HISTORICAL_LINKS_VERSION}`, `emotion/valence via ${EMOTION_FEATURES_VERSION}/${VALENCE_AROUSAL_VERSION}`, `entity-salience via ${ENTITY_SALIENCE_VERSION}`, `geo-scope via ${GEO_SCOPE_VERSION}`],
         inputs: { clusterId: cluster.id, representativeArticleId: cluster.representativeArticleId, memberIds: allMembers.map((m) => m.id), claimCount: clusterClaims.length, sourceIds: cluster.sourceIds },
       },
       filters: { sourceId: sourceFilter },
