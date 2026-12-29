@@ -33,6 +33,7 @@
     "eval:harness": "tsx scripts/eval-harness.ts --write docs/ops/OFFLINE_EVAL_REPORT.md",
     "queue:drill": "tsx scripts/queue-drill.ts --write docs/ops/PIPELINE_QUEUE_DRILL_REPORT.md",
     "eval:summaries": "tsx scripts/summary-eval.ts --write docs/ops/SUMMARY_EVAL_REPORT.md",
+    "cnt:backfill": "tsx scripts/projects-cnt-backfill.ts --write docs/ops/PROJECTS_CNT_BACKFILL_REPORT.md",
     "build": "npm run build --workspaces --if-present",
     "demo:pipeline": "tsx scripts/demo-pipeline.ts",
     "smoke:live": "tsx scripts/live-smoke.ts",

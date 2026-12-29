@@ -534,6 +534,16 @@ export function createApp(opts: CreateAppOptions) {
     const body = await readJson(c);
     return c.json(await service.reconcileAiCosts(body, auth));
   });
+  /** Admin: Projects CNT integration policy, least-privilege auth scopes/rotation and contracts (PRJ-5922..5928). */
+  app.get("/api/v1/admin/projects/cnt/policy", async (c) => {
+    const auth = await authOf(c);
+    return c.json(service.projectsCntPolicy(auth));
+  });
+  /** Admin: Projects content-calendar queue/slot/cooldown read model (PRJ-5926). */
+  app.get("/api/v1/admin/projects/queue-view", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.projectsQueueView(auth));
+  });
   /** Admin: mine emerging entities/low-confidence topics; approval-gated proposals (PRJ-5693). */
   app.get("/api/v1/admin/drift", async (c) => {
     const auth = await authOf(c);
