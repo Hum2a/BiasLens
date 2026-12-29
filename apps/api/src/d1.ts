@@ -307,7 +307,7 @@ export class D1Store implements Store {
     const rep = await this.getStory(c.representativeArticleId);
     const repFetched = rep?.fetchedAt ?? now;
     const existing = await this.db
-      .prepare(`SELECT summary, summary_as_of, summary_version, summary_material_hash, summary_stale, summary_stale_since, bullets, bullets_as_of, bullets_version, bullets_material_hash, bullets_stale, bullets_stale_since FROM story_clusters WHERE id = ?`)
+      .prepare(`SELECT summary, summary_as_of, summary_version, summary_material_hash, summary_stale, summary_stale_since, bullets_json, bullets_as_of, bullets_version, bullets_material_hash, bullets_stale, bullets_stale_since FROM story_clusters WHERE id = ?`)
       .bind(c.id)
       .first<any>();
     let summary = c.summary;
@@ -332,7 +332,7 @@ export class D1Store implements Store {
     let bulletsStale = c.bulletsStale ? 1 : 0;
     let bulletsStaleSince = c.bulletsStaleSince ?? null;
     if (existing?.bullets_material_hash && c.bulletsMaterialHash && existing.bullets_material_hash !== c.bulletsMaterialHash) {
-      bullets = existing.bullets;
+      bullets = existing.bullets_json;
       bulletsAsOf = existing.bullets_as_of ?? null;
       bulletsVersion = existing.bullets_version ?? null;
       bulletsMaterialHash = existing.bullets_material_hash;
@@ -367,17 +367,103 @@ export class D1Store implements Store {
     }
   }
 
+  private async resolveStoryIds(stories: Story[], clusters: StoryCluster[]): Promise<{ stories: Story[]; clusters: StoryCluster[] }> {
+    const idRemap = new Map<string, string>();
+    const bySourceUrl = new Map<string, string>();
+    for (const s of stories) {
+      const key = `${s.sourceId}\0${s.canonicalUrl}`;
+      const inBatch = bySourceUrl.get(key);
+      if (inBatch) {
+        if (inBatch !== s.id) idRemap.set(s.id, inBatch);
+        continue;
+      }
+      const existing = await this.db
+        .prepare(`SELECT id FROM articles WHERE source_id = ? AND canonical_url = ?`)
+        .bind(s.sourceId, s.canonicalUrl)
+        .first<{ id: string }>();
+      if (existing && existing.id !== s.id) {
+        idRemap.set(s.id, existing.id);
+        bySourceUrl.set(key, existing.id);
+      } else {
+        bySourceUrl.set(key, s.id);
+      }
+    }
+    const resolveId = (id: string): string => {
+      let cur = id;
+      const seen = new Set<string>();
+      while (idRemap.has(cur) && !seen.has(cur)) {
+        seen.add(cur);
+        cur = idRemap.get(cur)!;
+      }
+      return cur;
+    };
+    const dedupedStories = new Map<string, Story>();
+    for (const s of stories) {
+      const id = resolveId(s.id);
+      if (dedupedStories.has(id)) continue;
+      const rawDup = s.duplicateOf ? resolveId(s.duplicateOf) : null;
+      const duplicateOf = rawDup && rawDup !== id ? rawDup : null;
+      dedupedStories.set(id, id === s.id && duplicateOf === (s.duplicateOf ?? null) ? s : { ...s, id, duplicateOf });
+    }
+    const remappedClusters = clusters.map((c) => {
+      const representativeArticleId = resolveId(c.representativeArticleId);
+      const articleIds = Array.from(new Set(c.articleIds.map(resolveId)));
+      return representativeArticleId === c.representativeArticleId && articleIds.length === c.articleIds.length && articleIds.every((id, i) => id === c.articleIds[i])
+        ? c
+        : { ...c, representativeArticleId, articleIds };
+    });
+    return { stories: Array.from(dedupedStories.values()), clusters: remappedClusters };
+  }
+
+  private async upsertStoriesInFkOrder(stories: Story[]) {
+    const batchIds = new Set(stories.map((s) => s.id));
+    const insertedIds = new Set<string>();
+    const deferredDupUpdates: { id: string; duplicateOf: string }[] = [];
+
+    // Pass 1: upsert canonical stories (no duplicate_of FK) first.
+    for (const s of stories) {
+      if (!s.duplicateOf) {
+        await this.upsertStory(s);
+        insertedIds.add(s.id);
+      }
+    }
+
+    // Pass 2: upsert duplicate stories now that canonical targets exist.
+    for (const s of stories) {
+      if (!s.duplicateOf) continue;
+      const target = s.duplicateOf;
+      if (insertedIds.has(target)) {
+        await this.upsertStory(s);
+        insertedIds.add(s.id);
+      } else if (batchIds.has(target)) {
+        // Multi-hop duplicate chain within the same batch: insert with null first, then link.
+        await this.upsertStory({ ...s, duplicateOf: null });
+        insertedIds.add(s.id);
+        deferredDupUpdates.push({ id: s.id, duplicateOf: target });
+      } else {
+        const exists = await this.db.prepare(`SELECT id FROM articles WHERE id = ?`).bind(target).first<{ id: string }>();
+        await this.upsertStory(exists ? s : { ...s, duplicateOf: null });
+        insertedIds.add(s.id);
+      }
+    }
+
+    for (const { id, duplicateOf } of deferredDupUpdates) {
+      await this.db.prepare(`UPDATE articles SET duplicate_of = ? WHERE id = ?`).bind(duplicateOf, id).run();
+    }
+  }
+
   async replaceDataset(stories: Story[], clusters: StoryCluster[]) {
     await this.ensureRegistryRows();
-    for (const c of clusters) await this.upsertCluster({ ...c, articleIds: [] });
-    for (const s of stories) await this.upsertStory(s);
-    for (const c of clusters) await this.upsertCluster(c);
+    const resolved = await this.resolveStoryIds(stories, clusters);
+    await this.upsertStoriesInFkOrder(resolved.stories);
+    for (const c of resolved.clusters) await this.upsertCluster(c);
   }
 
   async upsertStoriesAndClusters(stories: Story[], clusters: StoryCluster[]) {
     await this.ensureRegistryRows();
-    for (const s of stories) await this.upsertStory(s);
-    for (const c of clusters) await this.upsertCluster(c);
+    const resolved = await this.resolveStoryIds(stories, clusters);
+    await this.upsertStoriesInFkOrder(resolved.stories);
+    for (const c of resolved.clusters) await this.upsertCluster(c);
   }
 
   async getStory(id: string) {
