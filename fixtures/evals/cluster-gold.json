@@ -1,0 +1,13 @@
+{
+  "version": "cluster-gold-v1",
+  "items": [
+    { "id": "cg1", "goldCluster": "cat_mayor", "predictedCluster": "cat_mayor", "topic": "weird", "language": "en" },
+    { "id": "cg2", "goldCluster": "cat_mayor", "predictedCluster": "cat_mayor", "topic": "weird", "language": "en" },
+    { "id": "cg3", "goldCluster": "river_plan", "predictedCluster": "river_plan", "topic": "politics", "language": "en" },
+    { "id": "cg4", "goldCluster": "river_plan", "predictedCluster": "river_plan", "topic": "politics", "language": "en" },
+    { "id": "cg5", "goldCluster": "team_final", "predictedCluster": "team_final", "topic": "sport", "language": "en" },
+    { "id": "cg6", "goldCluster": "team_final", "predictedCluster": "team_final", "topic": "sport", "language": "en" },
+    { "id": "cg7", "goldCluster": "budget", "predictedCluster": "budget", "topic": "business", "language": "fr" },
+    { "id": "cg8", "goldCluster": "budget", "predictedCluster": "budget", "topic": "business", "language": "fr" }
+  ]
+}

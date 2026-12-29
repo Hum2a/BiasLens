@@ -281,6 +281,8 @@ import {
   validateProjectsCredentialScopes,
   canProjectsCredentialPerform,
   buildProjectsQueueView,
+  CLAIM_FAIRNESS_VERSION,
+  resolveClaimFairnessPolicy,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -318,6 +320,9 @@ import {
   CALIBRATION_THRESHOLDS,
   CALIBRATION_DATASET_CARD,
   LEAN_AUDIT_VERSION,
+  evaluateBreakingBursts,
+  resolveBurstPolicy,
+  BURST_DETECTION_VERSION,
 } from "@biaslens/core";
 import { SafeFetcher, buildSourceMaps, checkSafeUrl, discoverFeedsFromHomepage, redactUrlSecrets, resolveAdaptiveCadence, resolveAdaptiveCadencePolicy, validateRegistry } from "@biaslens/ingestion";
 import { sha256Hex, idFromHash } from "@biaslens/core";
@@ -4312,6 +4317,44 @@ export class BiasLensService {
       }),
       endpoint: "GET /api/v1/admin/projects/queue-view",
     };
+  }
+
+  // ---------- Claim fairness + breaking bursts (PRJ-5877, PRJ-5637) ----------
+  claimFairnessPolicy() {
+    const policy = resolveClaimFairnessPolicy(this.env);
+    return {
+      ...policy,
+      version: CLAIM_FAIRNESS_VERSION,
+      notes: [
+        "Optional fairness weighting is disabled unless CLAIM_FAIRNESS_ENABLED=true; can be toggled off at any time.",
+        "When enabled, recent picks per agent (windowHours) reduce over-represented agents' selection score and prefer round-robin among under-represented agents within tolerance.",
+      ],
+      endpoint: "GET /api/v1/claims/fairness",
+    };
+  }
+
+  async burstReport(raw: Record<string, unknown> = {}) {
+    const stories = await this.store.listStories();
+    const clusters = await this.store.listClusters();
+    const storyById = new Map(stories.map((s) => [s.id, s]));
+    const excluded = typeof raw.excludeArticleIds === "string" && raw.excludeArticleIds.trim() ? raw.excludeArticleIds.split(",").map((s) => s.trim()).filter(Boolean) : [];
+    const now = this.now();
+    const result = evaluateBreakingBursts({
+      clusters: clusters.map((c) => ({
+        clusterId: c.id,
+        topic: c.topics?.[0] ?? "general",
+        firstSeenAt: c.firstSeenAt ?? null,
+        articles: (c.articleIds ?? [])
+          .map((id) => storyById.get(id))
+          .filter((s): s is NonNullable<typeof s> => Boolean(s))
+          .map((s) => ({ id: s.id, sourceId: s.sourceId, publishedAt: s.publishedAt ?? s.fetchedAt ?? c.firstSeenAt })),
+      })),
+      now,
+      env: this.env,
+      policy: resolveBurstPolicy(this.env),
+      excludeArticleIds: excluded,
+    });
+    return { ...result, version: BURST_DETECTION_VERSION, generatedAt: now.toISOString(), endpoint: "GET /api/v1/bursts" };
   }
 
   async health() {
