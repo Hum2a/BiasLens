@@ -93,7 +93,7 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
     clockSkewSuspected,
   };
   // Multi-label topics with confidence/evidence (PRJ-5687); legacy topics = top 2 labels.
-  const topicClass = classifyTopicsDetailed(`${title} ${excerpt ?? ""}`, { max: 3 });
+  const topicClass = classifyTopicsDetailed(`${title} ${excerpt ?? ""}`, { max: 3, categories: item.categories ?? [] });
   const topics = topicClass.labels.slice(0, 2).map((l) => l.topic);
   // Named entities with spans/types/confidence (PRJ-5688) and headline/body sentiment divergence (PRJ-5680).
   const ner = extractNamedEntities(title, excerpt);

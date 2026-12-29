@@ -41,6 +41,12 @@ export interface FetchFeedOptions {
 const XML_TYPES = ["application/rss+xml", "application/atom+xml", "application/xml", "text/xml", "application/rdf+xml", "text/plain"];
 const JSON_TYPES = ["application/json", "application/feed+json", "text/json", "text/plain"];
 
+/** Attach feed-level image rights to extracted image metadata; publisher images default unusable (PRJ-5597). */
+export function applyImageRights(items: FeedItem[], feed: Feed): FeedItem[] {
+  const usable = feed.imageRights === "licensed" || feed.imageRights === "owned" || feed.imageRights === "cc0";
+  return items.map((it) => (it.image ? { ...it, image: { ...it.image, rights: feed.imageRights, usableInMemes: usable } } : it));
+}
+
 /** Fetch and parse one feed via its registered kind (PRJ-6070, 5516, 5519). */
 export async function fetchFeed(
   feed: Feed,
@@ -151,7 +157,7 @@ export async function fetchFeed(
     return {
       ...base,
       status: "ok",
-      items: itemsCapped,
+      items: applyImageRights(itemsCapped, feed),
       etag: res.etag ?? null,
       lastModified: res.lastModified ?? null,
       httpStatus: res.status,

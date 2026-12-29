@@ -67,6 +67,11 @@ export function parseJsonFeed(input: string, baseUrl?: string): FeedItem[] {
       : [];
     const langRaw = typeof it.language === "string" ? it.language.toLowerCase() : docLang;
     const language = langRaw && /^[a-z]{2}(-[a-z0-9]+)?$/.test(langRaw) ? langRaw : undefined;
+    const imageUrl = resolveItemUrl(it.image ?? it.banner_image, baseUrl);
+    const imageAlt = typeof it.image_alt === "string" ? sanitizeText(it.image_alt, 300) || null : null;
+    const image = imageUrl && typeof (it.image ?? it.banner_image) === "string"
+      ? { url: imageUrl, source: "json_feed_image" as const, altText: imageAlt }
+      : undefined;
     items.push({
       title,
       url,
@@ -77,6 +82,7 @@ export function parseJsonFeed(input: string, baseUrl?: string): FeedItem[] {
       author,
       categories,
       language,
+      ...(image ? { image } : {}),
     });
   }
   return items;

@@ -15,7 +15,7 @@ export function buildGuardianUrl(baseUrl: string, opts: GuardianOptions = {}): s
   if (opts.section) u.searchParams.set("section", opts.section);
   u.searchParams.set("page-size", String(Math.min(Math.max(opts.pageSize ?? 30, 1), 50)));
   u.searchParams.set("order-by", opts.orderBy ?? "newest");
-  u.searchParams.set("show-fields", "trailText,byline,headline");
+  u.searchParams.set("show-fields", "trailText,byline,headline,thumbnail");
   u.searchParams.set("show-tags", "contributor");
   if (opts.apiKey) u.searchParams.set("api-key", opts.apiKey);
   return u.toString();
@@ -63,6 +63,7 @@ export function parseGuardianResponse(input: unknown): { items: FeedItem[]; tota
         }
       }
     }
+    const thumb = typeof fields.thumbnail === "string" ? sanitizeUrl(fields.thumbnail) : null;
     items.push({
       title,
       url,
@@ -73,6 +74,7 @@ export function parseGuardianResponse(input: unknown): { items: FeedItem[]; tota
       author: byline || null,
       categories: [...new Set(categories.filter(Boolean))].slice(0, 8),
       language: "en",
+      ...(thumb ? { image: { url: thumb, source: "guardian_thumbnail" as const, altText: null } } : {}),
     });
   }
   return { items, total: r.total };
