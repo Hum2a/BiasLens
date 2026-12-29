@@ -210,6 +210,10 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/lean/rubric", (c) => sendCached(c, service.leanRubric(), { maxAge: 300, swr: 600 }));
   /** Optional claim fairness policy (round-robin/anti-starvation) (PRJ-5877). */
   app.get("/api/v1/claims/fairness", (c) => sendCached(c, service.claimFairnessPolicy(), { maxAge: 300, swr: 600 }));
+  /** Predictive/future claims due feed (PRJ-5658). */
+  app.get("/api/v1/predictions", async (c) => sendCached(c, await service.predictionFeed(c.req.query() as Record<string, unknown>), { maxAge: 30, swr: 60 }));
+  /** Claims/misinformation governance policy: quote verification, rumour lifecycle, correction propagation, fringe policy (PRJ-5657..5677). */
+  app.get("/api/v1/claims/misinformation-policy", (c) => sendCached(c, service.claimsMisinformationPolicy(), { maxAge: 300, swr: 600 }));
   /** Multilingual model routing policy + per-language capability matrix (PRJ-5699). */
   app.get("/api/v1/multilingual/routing", (c) => sendCached(c, service.multilingualRouting(), { maxAge: 300, swr: 600 }));
   /** Admin: normalise/join post-performance metrics (rows or CSV) with baseline/age normalisation + stale flags (PRJ-5899). */

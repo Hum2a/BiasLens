@@ -293,6 +293,15 @@ import {
   buildLanguageCapabilityMatrix,
   type PostPerformanceInput,
   type LanguageTaskQualityReport,
+  PREDICTION_TRACKING_VERSION,
+  extractPredictions,
+  buildPredictionFeed,
+  QUOTE_VERIFICATION_VERSION,
+  RUMOUR_LIFECYCLE_VERSION,
+  CORRECTION_PROPAGATION_VERSION,
+  FRINGE_POLICY_VERSION,
+  FRINGE_CLAIM_POLICY,
+  RUMOUR_STATES,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -4411,6 +4420,46 @@ export class BiasLensService {
       },
       notes: ["Route sentiment/emotion/topic inference only to per-language validated models; unsupported/unvalidated languages return unavailable, never fabricated scores."],
       endpoint: "GET /api/v1/multilingual/routing",
+    };
+  }
+
+  // ---------- Predictions feed + claims/misinformation policy (PRJ-5657, PRJ-5658, PRJ-5671, PRJ-5676, PRJ-5677) ----------
+  async predictionFeed(raw: Record<string, unknown> = {}) {
+    const now = this.now();
+    const includeResolved = raw.includeResolved === "true" || raw.includeResolved === "1";
+    const [stories, clusters] = await Promise.all([this.store.listStories(), this.store.listClusters()]);
+    const clusterByStory = new Map<string, string>();
+    for (const c of clusters) for (const id of c.articleIds ?? []) clusterByStory.set(id, c.id);
+    const predictions = stories.flatMap((s) =>
+      extractPredictions({
+        storyId: s.id,
+        clusterId: clusterByStory.get(s.id) ?? "unclustered",
+        headline: s.title,
+        excerpt: s.excerpt ?? null,
+        publishedAt: s.publishedAt ?? s.fetchedAt ?? now.toISOString(),
+      }),
+    );
+    const feed = buildPredictionFeed(predictions, now);
+    return {
+      ...feed,
+      version: PREDICTION_TRACKING_VERSION,
+      generatedAt: now.toISOString(),
+      includeResolved,
+      predictionsConsidered: predictions.length,
+      endpoint: "GET /api/v1/predictions",
+      notes: [...feed.notes, "Feed derived from stored story headline/excerpt metadata; outcome links appear when resolution coverage is processed."],
+    };
+  }
+
+  claimsMisinformationPolicy() {
+    return {
+      version: "claims-misinformation-policy-v1",
+      quoteVerification: { version: QUOTE_VERIFICATION_VERSION, rule: "exact character-for-character body match; headline-only quotes flagged; transient body text never stored" },
+      predictionTracking: { version: PREDICTION_TRACKING_VERSION, overdueGraceDays: 7, rule: "predictive cue + due date + owner; due/overdue resurface in feed; outcomes link on match" },
+      rumourLifecycle: { version: RUMOUR_LIFECYCLE_VERSION, states: RUMOUR_STATES, transitions: { rumour: ["corroborated", "contested", "debunked"], corroborated: ["contested", "debunked"], contested: ["corroborated", "debunked"], debunked: [] }, debunkedRequires: ["fact_check_verdict_false", "primary_source_false_verdict"] },
+      correctionPropagation: { version: CORRECTION_PROPAGATION_VERSION, targets: ["cluster", "stories", "claims", "summaries", "meme_drafts"], retractionBlocksScheduledMeme: true },
+      fringePolicy: FRINGE_CLAIM_POLICY,
+      endpoints: { predictions: "GET /api/v1/predictions", policy: "GET /api/v1/claims/misinformation-policy" },
     };
   }
 

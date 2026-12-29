@@ -1,0 +1,34 @@
+{
+  "version": "quote-verification-eval-v1",
+  "cases": [
+    {
+      "id": "q1",
+      "headline": "Chancellor Rachel Reeves said \"We will protect public services\"",
+      "body": "Rachel Reeves said \"We will protect public services\" during the debate, the Treasury said.",
+      "expectedStatus": "verified",
+      "expectedSpeaker": "Rachel Reeves"
+    },
+    {
+      "id": "q2",
+      "headline": "Minister says \"We will cut taxes now\"",
+      "body": "The minister announced a review of spending plans.",
+      "expectedStatus": "headline_only_unverified",
+      "expectedSpeaker": null
+    },
+    {
+      "id": "q3",
+      "headline": "Mayor Jane Doe said \"The bridge opens in May\"",
+      "body": "Jane Doe said \"The bridge opens in May\" at the opening ceremony.",
+      "expectedStatus": "verified",
+      "expectedSpeaker": "Jane Doe"
+    },
+    {
+      "id": "q4",
+      "headline": "Report: \"Council budget passes\"",
+      "excerpt": "The report quoted \"Council budget passes\".",
+      "body": "No such quoted sentence appears anywhere in this article text.",
+      "expectedStatus": "headline_only_unverified",
+      "expectedSpeaker": null
+    }
+  ]
+}
