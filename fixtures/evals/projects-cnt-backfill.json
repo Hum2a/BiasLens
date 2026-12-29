@@ -1,0 +1,12 @@
+{
+  "version": "projects-cnt-backfill-input-v1",
+  "posts": [
+    { "postId": "post_hint_1", "caption": "Village elects cat as honorary mayor", "postedAt": "2026-11-02T18:00:00.000Z", "storyIdHint": "st_hint_001" },
+    { "postId": "post_match_2", "caption": "Council approves river plan after vote", "postedAt": "2026-11-10T12:00:00.000Z" },
+    { "postId": "post_unmatched_3", "caption": "Completely unrelated meme about weekend weather", "postedAt": "2026-11-15T09:00:00.000Z" }
+  ],
+  "stories": [
+    { "storyId": "st_hint_001", "clusterId": "cl_cat_001", "headline": "Village elects cat as honorary mayor", "excerpt": "Residents chose a cat." },
+    { "storyId": "st_plan_002", "clusterId": "cl_river_002", "headline": "Council approves river plan after vote", "excerpt": "The council approved the river plan." }
+  ]
+}

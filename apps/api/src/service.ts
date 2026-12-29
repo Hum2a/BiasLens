@@ -272,6 +272,15 @@ import {
   validateScoreObservation,
   normaliseScores as runScoreNormalisation,
   type ScoreObservation,
+  PROJECTS_CNT_VERSION,
+  PROJECTS_CNT_AUTH_VERSION,
+  PROJECTS_CNT_BACKFILL_VERSION,
+  PROJECTS_QUEUE_VIEW_VERSION,
+  PROJECTS_CNT_ALLOWED_SCOPES,
+  buildProjectsServiceCredential,
+  validateProjectsCredentialScopes,
+  canProjectsCredentialPerform,
+  buildProjectsQueueView,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -4253,6 +4262,56 @@ export class BiasLensService {
 
   leanRubric() {
     return { ...publishLeanRubric(), endpoint: "GET /api/v1/lean/rubric" };
+  }
+
+  // ---------- Projects CNT integration policy + queue view (PRJ-5922..5928) ----------
+  projectsCntPolicy(auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    const sample = buildProjectsServiceCredential({ agent: "biaslens-projects-sync", scopes: ["cnt:create", "cnt:update", "cnt:read"], now: this.now() });
+    return {
+      version: PROJECTS_CNT_VERSION,
+      auth: {
+        version: PROJECTS_CNT_AUTH_VERSION,
+        allowedScopes: PROJECTS_CNT_ALLOWED_SCOPES,
+        leastPrivilege: true,
+        vaultRef: sample.vaultRef,
+        sampleCredential: sample,
+        validation: validateProjectsCredentialScopes(sample.scopes),
+        canCreate: canProjectsCredentialPerform(sample.scopes, "cnt:create"),
+        cannotDeleteProjects: !canProjectsCredentialPerform(sample.scopes, "projects:delete"),
+        rotationPolicy: { requiresVault: true, vaultRef: sample.vaultRef, rotateOn: ["suspected_compromise", "staff_change", "quarterly"], neverCommitSecrets: true, auditFields: ["at", "previousCredentialId", "nextCredentialId", "reason", "vaultRef"] },
+      },
+      cnt: {
+        version: PROJECTS_CNT_VERSION,
+        idempotency: "cnt:handoff:<handoffId>",
+        statuses: ["draft", "scheduled", "posted", "failed"],
+        transitions: { draft: ["scheduled", "failed"], scheduled: ["posted", "failed"], posted: [], failed: ["draft", "scheduled"] },
+        copyFields: ["caption", "longDescription", "altText", "captionVersion"],
+        linkageFields: ["cntId", "storyId", "clusterId", "briefId", "claimId", "agent", "handoffId"],
+        manualEditPolicy: "manual CNT edits set manualEditedAt; sync refuses to overwrite without explicit force/reconciliation",
+      },
+      queueView: { version: PROJECTS_QUEUE_VIEW_VERSION, endpoint: "GET /api/v1/admin/projects/queue-view", staleTimestamping: true },
+      backfill: { version: PROJECTS_CNT_BACKFILL_VERSION, unmatchedRequiresApproval: true, neverGuess: true, reportPath: "docs/ops/PROJECTS_CNT_BACKFILL_REPORT.md" },
+      docs: "docs/ops/PROJECTS_CNT_INTEGRATION.md",
+    };
+  }
+
+  async projectsQueueView(auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    const now = this.now();
+    const claims = await this.store.listAllClaims();
+    const artifacts = await this.store.listMemeArtifacts({ limit: 1000 });
+    return {
+      ...buildProjectsQueueView({
+        now,
+        claimsAsOf: now.toISOString(),
+        maxStaleMinutes: 15,
+        claims: claims.map((c) => ({ claimId: c.claimId, storyId: c.storyId, clusterId: c.clusterId ?? "", agent: c.agent, status: c.status, targetSlot: c.targetSlot ?? null, expiresAt: c.expiresAt ?? null })),
+        cns: artifacts.map((a) => ({ cntId: a.artifactId, storyId: a.storyId, clusterId: a.clusterId ?? "", status: (a.moderationStatus === "approved" ? "scheduled" : "draft") as "scheduled" | "draft", targetSlot: null })),
+        cooldowns: [],
+      }),
+      endpoint: "GET /api/v1/admin/projects/queue-view",
+    };
   }
 
   async health() {
