@@ -2399,6 +2399,8 @@ code {
 /* Keeps a story opened from a shared link clear of the sticky header (PRJ-5975). */
 .shared-anchor {
   scroll-margin-top: 8.5rem;
+}
+
 /* Election mode (PRJ-6185) */
 .banner--election h2 {
   font-size: 1.05rem;
@@ -2415,6 +2417,8 @@ code {
   border-left: 3px solid currentColor;
   padding-left: 0.6rem;
   font-weight: 600;
+}
+
 /* Reader reports (PRJ-6183) */
 .report {
   margin-top: 0.5rem;

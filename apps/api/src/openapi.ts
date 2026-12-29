@@ -210,6 +210,7 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           requestBody: { required: true, content: json({ type: "object", properties: { enabled: { type: "boolean" }, name: { type: "string" }, startsAt: { type: "string", format: "date-time" }, endsAt: { type: "string", format: "date-time" }, officialLinks: { type: "array", maxItems: 5, items: { type: "object", required: ["label", "url"], properties: { label: { type: "string" }, url: { type: "string", format: "uri" } } } } } }) },
           responses: { "200": { description: "Saved", content: json({ type: "object" }) }, "400": errResp, "401": errResp, "403": errResp },
         },
+      },
       "/api/v1/reports": {
         post: { tags: ["Reader"], summary: "Report a problem with a story (anonymous). Keep the returned reportId: it is the only way to see the outcome", requestBody: { required: true, content: json({ type: "object", required: ["storyId", "reason"], properties: { storyId: { type: "string" }, reason: { type: "string", enum: ["wrong_lean", "wrong_facts", "bad_summary", "wrong_group", "harmful", "other"] }, note: { type: "string", maxLength: 500 } } }) }, responses: { "201": { description: "Report received", content: json({ type: "object" }) }, "400": errResp, "404": errResp, "429": errResp } },
       },
