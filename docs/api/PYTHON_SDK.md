@@ -1,0 +1,9 @@
+# Python SDK (PRJ-5917)
+
+- **Location:** `packages/sdk-python/` (`biaslens` package, single dependency-free module, `pyproject.toml`, `README.md`, `tests/test_client.py`).
+- **Surface:** `BiasLensClient` (sync) and `AsyncBiasLensClient` (async wrapper) mirror the TS SDK / OpenAPI `/api/v1`: `health`, `openapi`, `list_stories`/`search_stories`, `get_story`, `get_stories`, `rank_stories`, `pick_for_meme`, `get_brief`, `validate_caption`, `claim_story`, `claim_stories_batch`, `release_claim`, `heartbeat_claim`, `list_my_claims`, `submit_feedback`, `report_story_issue`, `create_handoff`, `get_handoff`, `pick_claim_and_brief`, plus generic `request(method, path, query, body, idempotency_key)`.
+- **Transport:** standard-library `urllib.request` with bearer auth, JSON encoding, query encoding, retries on 429/5xx with short exponential backoff (`max_retries`), injectable `transport` for tests/custom HTTP.
+- **Typed error taxonomy:** `BiasLensError` base; `BiasLensNetworkError`; `BiasLensAPIError` with `status`, `code`, `title`, `detail`, `request_id`, `problem`, `retryable`; subclasses `ValidationError` (400/422), `AuthenticationError` (401), `ForbiddenError` (403), `NotFoundError` (404), `ConflictError` (409, incl. `DUPLICATE_MEME`/`COOLDOWN_ACTIVE`), `RateLimitError` (429), `ServerError` (5xx).
+- **Helpers:** `pick_claim_and_brief(pick?, claim?)` runs pick → claim → brief and returns `{pick, claim, brief}` (sync + async).
+- **Tests:** `packages/sdk-python/tests/test_client.py` starts an offline local HTTP sandbox server and verifies sync workflow, idempotency headers, retry-on-500, async workflow, and all error status→exception mappings (run with `python -m unittest discover -s tests`).
+- **Known gap:** local invocation requires a working Python interpreter; package itself has no third-party dependencies and CI test probes `python3`/`python`/`py`.

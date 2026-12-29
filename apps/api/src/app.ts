@@ -210,6 +210,14 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/lean/rubric", (c) => sendCached(c, service.leanRubric(), { maxAge: 300, swr: 600 }));
   /** Optional claim fairness policy (round-robin/anti-starvation) (PRJ-5877). */
   app.get("/api/v1/claims/fairness", (c) => sendCached(c, service.claimFairnessPolicy(), { maxAge: 300, swr: 600 }));
+  /** Multilingual model routing policy + per-language capability matrix (PRJ-5699). */
+  app.get("/api/v1/multilingual/routing", (c) => sendCached(c, service.multilingualRouting(), { maxAge: 300, swr: 600 }));
+  /** Admin: normalise/join post-performance metrics (rows or CSV) with baseline/age normalisation + stale flags (PRJ-5899). */
+  app.post("/api/v1/admin/post-performance/import", async (c) => {
+    const auth = await authOf(c);
+    const body = await readJson(c);
+    return c.json(service.postPerformancePreview(body, auth));
+  });
   /** Breaking-news burst detection over current clusters (independent-source velocity + decay) (PRJ-5637). */
   app.get("/api/v1/bursts", async (c) => sendCached(c, await service.burstReport(c.req.query() as Record<string, unknown>), { maxAge: 30, swr: 60 }));
   app.get("/api/v1/sources", async (c) => sendCached(c, await service.listSources(), { maxAge: 300, swr: 600 }));
