@@ -32,6 +32,7 @@
 | `fixtures/evals/angle-novelty-eval.json` | 6 angle cases | Expected new_angle/rehashed/duplicate/insufficient_context against recent coverage | Hand-labelled synthetic coverage pairs; ≥90% exact classification gate (PRJ-5779). |
 | `fixtures/evals/controversy-eval.json` | 8 controversy ladder cases | Expected direction, action, hardBlock, reviewRequired | Hand-labelled cases against target/cue anchors and brand-safety ladder (PRJ-5771). |
 | `fixtures/evals/ownership-eval.json` | 14 dated ownership cases | Expected owner group id/name at a date (incl. 2018-02-26 boundary) | Hand-labelled source→owner cases for the dated ownership graph; exact match gate (PRJ-5707). |
+| `fixtures/evals/uk-relevance-eval.json` | 12 UK relevance cases | Expected coverage axes, slang flag/category | Hand-labelled devolved nations, UK-wide, London/England-only, slang/humour/shared-reference and non-UK examples; coverage + slang detection + London-bias audit gate (PRJ-5793, PRJ-5797). |
 
 ## Labelling and adjudication process
 
