@@ -230,6 +230,10 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/sources/coverage-gaps", async (c) => sendCached(c, await service.coverageGaps(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
   /** Source headline style fingerprint (caps/questions/loaded language/clickbait) (PRJ-5982). */
   app.get("/api/v1/sources/:sourceId/style", async (c) => sendCached(c, await service.sourceStyle(c.req.param("sourceId")), { maxAge: 300, swr: 600 }));
+  /** Transparent versioned source reliability tier with criteria, provenance, review dates and appeal path (PRJ-5709). */
+  app.get("/api/v1/sources/:sourceId/reliability", async (c) => sendCached(c, await service.sourceReliability(c.req.param("sourceId")), { maxAge: 300, swr: 600 }));
+  /** Versioned cluster story bundle: representative headline, paginated members, sources, labels, claims, ranking features (PRJ-5641). */
+  app.get("/api/v1/clusters/:id/bundle", async (c) => sendCached(c, await service.clusterBundle(c.req.param("id"), c.req.query() as Record<string, unknown>), { maxAge: 30, swr: 60 }));
   app.get("/api/v1/corrections", async (c) => sendCached(c, await service.listCorrections(c.req.query()), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/health/pipeline", async (c) => sendCached(c, await service.pipelineHealth(), { maxAge: 30, swr: 60 }));
 
