@@ -1,6 +1,7 @@
 import { SOURCE_REGISTRY_SEED } from "@biaslens/shared";
 import { createApp } from "./app";
 import { D1Store, type D1Like } from "./d1";
+import { loadKillSwitches } from "./service";
 import { MemoryStore } from "./store";
 import type { RawArchiveBucket } from "./archive";
 import { runWeeklyDigest } from "./digest";
@@ -40,6 +41,11 @@ export default {
     if (env.INGESTION_ENABLED === "false") return;
     if (!env.DB) return;
     const m = meterEnv(env);
+    const kill = await loadKillSwitches(new D1Store(m.env.DB!, SOURCE_REGISTRY_SEED), env);
+    if (!kill.ingestionEnabled) {
+      console.log(JSON.stringify({ event: "scheduled_ingestion", status: "kill_switch" }));
+      return;
+    }
     const result = await runBudgetedIngestion({ env: m.env, trigger: "cron", resolveHost: defaultResolveHost });
     console.log(JSON.stringify({ event: "scheduled_ingestion", status: result.status, d1RowsWritten: result.d1RowsWritten, d1RowsRead: result.d1RowsRead, neonActiveMs: result.neonActiveMs }));
     if (result.status !== "ok") return;
