@@ -995,7 +995,7 @@ export class D1Store implements Store {
     await run("usageRuns", `DELETE FROM usage_runs WHERE started_at < ?`, opts.logCut);
     await run("usageAlerts", `DELETE FROM usage_alerts WHERE ts < ?`, new Date(Date.parse(opts.nowIso) - 30 * 86_400_000).toISOString());
     await run("clusterLinksOld", `DELETE FROM cluster_articles WHERE article_id IN (SELECT id FROM articles WHERE COALESCE(published_at, fetched_at) < ? AND id NOT IN (SELECT story_id FROM claims WHERE status = 'active'))`, opts.storyCut);
-    await run("storiesOld", `DELETE FROM articles WHERE COALESCE(published_at, fetched_at) < ? AND id NOT IN (SELECT story_id FROM claims WHERE status = 'active') AND id NOT IN (SELECT article_id FROM cluster_articles)`, opts.storyCut);
+    await run("storiesOld", `DELETE FROM articles WHERE COALESCE(published_at, fetched_at) < ? AND id NOT IN (SELECT story_id FROM claims WHERE status = 'active') AND id NOT IN (SELECT article_id FROM cluster_articles) AND id NOT IN (SELECT duplicate_of FROM articles WHERE duplicate_of IS NOT NULL) AND id NOT IN (SELECT representative_article_id FROM story_clusters)`, opts.storyCut);
     await run("clustersOrphan", `DELETE FROM story_clusters WHERE id NOT IN (SELECT cluster_id FROM cluster_articles) AND last_seen_at < ?`, opts.storyCut);
     return out;
   }
