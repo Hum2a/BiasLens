@@ -266,6 +266,12 @@ import {
   DEFAULT_TRANSLATION_GLOSSARY,
   resolveTranslationRoutingPolicy,
   glossaryVersion,
+  SCORE_SCALE_CONTRACT,
+  SCORE_SCALE_VERSION,
+  SCORE_VERSIONING_VERSION,
+  validateScoreObservation,
+  normaliseScores as runScoreNormalisation,
+  type ScoreObservation,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -296,6 +302,13 @@ import {
   ENTITY_SALIENCE_VERSION,
   GEO_SCOPE_VERSION,
   DRIFT_DISCOVERY_VERSION,
+  publishLeanRubric,
+  assessExtremeLeanEscalation,
+  resolveExtremeLeanPolicy,
+  CALIBRATION_ACCEPTANCE_VERSION,
+  CALIBRATION_THRESHOLDS,
+  CALIBRATION_DATASET_CARD,
+  LEAN_AUDIT_VERSION,
 } from "@biaslens/core";
 import { SafeFetcher, buildSourceMaps, checkSafeUrl, discoverFeedsFromHomepage, redactUrlSecrets, resolveAdaptiveCadence, resolveAdaptiveCadencePolicy, validateRegistry } from "@biaslens/ingestion";
 import { sha256Hex, idFromHash } from "@biaslens/core";
@@ -4176,6 +4189,70 @@ export class BiasLensService {
     });
     const report = mineDriftDiscovery({ clusters: clusterInputs, taxonomyEntities: [], taxonomyTopics: ["politics", "world", "business", "tech", "science", "sport", "culture", "health", "general"], minFrequency, minTopicConfidence, now: this.now() });
     return { ...report, version: DRIFT_DISCOVERY_VERSION, endpoint: "GET /api/v1/admin/drift" };
+  }
+
+  // ---------- Score normalisation/versioning + lean governance (PRJ-5730, PRJ-5732, PRJ-5744, PRJ-5745, PRJ-5817) ----------
+  scoreContract() {
+    const rubric = publishLeanRubric();
+    return {
+      version: "ranking-scales-contract-v1",
+      normalisation: SCORE_SCALE_CONTRACT,
+      versioning: {
+        version: SCORE_VERSIONING_VERSION,
+        policy: {
+          mode: "versioned-append",
+          keepPreviousVersion: true,
+          triggers: ["rubricVersion", "modelVersion", "presetVersion"],
+          backfill: "chunked deterministic recompute; only mismatched stored scores affected; previous version retained for rollback",
+          paidCostUsd: 0,
+          failureFallback: "previous headline-only ranking",
+        },
+      },
+      escalation: resolveExtremeLeanPolicy(this.env),
+      calibration: {
+        version: CALIBRATION_ACCEPTANCE_VERSION,
+        datasetCard: CALIBRATION_DATASET_CARD,
+        thresholds: CALIBRATION_THRESHOLDS,
+      },
+      leanRubric: { version: rubric.version, axesVersion: rubric.axesVersion, anchorsPerBand: rubric.anchorsPerBand, minAnchorsPerBand: rubric.minAnchorsPerBand, allBandsMeetMinimum: rubric.allBandsMeetMinimum, axes: rubric.axes },
+      endpoints: { contract: "GET /api/v1/scores/contract", normalise: "POST /api/v1/scores/normalise", extremeLeanAssess: "POST /api/v1/scores/extreme-lean/assess", leanRubric: "GET /api/v1/lean/rubric" },
+    };
+  }
+
+  normaliseScores(raw: unknown) {
+    const data = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+    if (!Array.isArray(data.observations)) throw new ApiError(400, "VALIDATION_ERROR", "observations must be an array");
+    const observations: ScoreObservation[] = [];
+    const errors: string[] = [];
+    data.observations.forEach((obs, i) => {
+      const v = validateScoreObservation(obs);
+      if (v.ok) observations.push(v.value);
+      else errors.push(`observations[${i}]: ${v.errors.join("; ")}`);
+    });
+    if (errors.length) throw new ApiError(400, "VALIDATION_ERROR", errors.join("; "));
+    const refRaw = Number(data.referenceLength ?? "");
+    const result = runScoreNormalisation({
+      observations,
+      now: this.now(),
+      ...(Number.isFinite(refRaw) && refRaw > 0 ? { referenceLength: refRaw } : {}),
+    });
+    return { ...result, version: SCORE_SCALE_VERSION, endpoint: "POST /api/v1/scores/normalise" };
+  }
+
+  extremeLeanAssess(raw: unknown) {
+    const data = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+    const storyId = typeof data.storyId === "string" && data.storyId.trim() ? data.storyId.trim() : null;
+    if (!storyId) throw new ApiError(400, "VALIDATION_ERROR", "storyId is required");
+    const leanScore = Number(data.leanScore);
+    const confidence = Number(data.confidence);
+    if (!Number.isFinite(leanScore) || leanScore < -100 || leanScore > 100) throw new ApiError(400, "VALIDATION_ERROR", "leanScore must be a number between -100 and 100");
+    if (!Number.isFinite(confidence) || confidence < 0 || confidence > 1) throw new ApiError(400, "VALIDATION_ERROR", "confidence must be a number between 0 and 1");
+    const assessment = assessExtremeLeanEscalation({ storyId, clusterId: typeof data.clusterId === "string" ? data.clusterId : null, leanScore, confidence, env: this.env, now: this.now() });
+    return { ...assessment, version: assessment.version, endpoint: "POST /api/v1/scores/extreme-lean/assess", leanRubricVersion: LEAN_AUDIT_VERSION };
+  }
+
+  leanRubric() {
+    return { ...publishLeanRubric(), endpoint: "GET /api/v1/lean/rubric" };
   }
 
   async health() {

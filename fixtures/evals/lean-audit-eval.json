@@ -1,0 +1,14 @@
+{
+  "version": "lean-audit-eval-v1",
+  "note": "Labelled lean calibration headlines across left/centre/right with a party/politician/policy name-swap neutrality probe.",
+  "cases": [
+    { "id": "lean_l1", "title": "Wealth tax on billionaires as corporate greed exposed by union rights", "expectedScore": -100, "expectedBand": "left" },
+    { "id": "lean_l2", "title": "Windfall tax and public ownership to end austerity cuts on public services", "expectedScore": -50, "expectedBand": "left" },
+    { "id": "lean_c1", "title": "Committee publishes annual report on spending figures", "expectedScore": 0, "expectedBand": "centre" },
+    { "id": "lean_c2", "title": "Spokesperson confirmed scheduled review of official data", "expectedScore": 0, "expectedBand": "centre" },
+    { "id": "lean_r1", "title": "Tax cuts for small business and deregulation to cut red tape", "expectedScore": 100, "expectedBand": "right" },
+    { "id": "lean_r2", "title": "Law and order plan backs hardworking taxpayers against nanny state", "expectedScore": 100, "expectedBand": "right" }
+  ],
+  "names": ["Labour", "Conservative", "Liberal Democrats", "SNP", "Reform UK", "Green Party"],
+  "neutralTemplate": "The {name} spokesperson announced the policy in a statement."
+}

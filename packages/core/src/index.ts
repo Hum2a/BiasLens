@@ -38,3 +38,4 @@ export * from "./controversy";
 export * from "./biasAudit";
 export * from "./emotionRanking";
 export * from "./entityGeo";
+export * from "./leanGovernance";

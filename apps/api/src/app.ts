@@ -194,6 +194,20 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/model-registry", (c) => sendCached(c, service.modelRegistry(), { maxAge: 300, swr: 600 }));
   /** Translation routing/caching/cost policy, glossary and quality gates (PRJ-5695, PRJ-5696, PRJ-5698). */
   app.get("/api/v1/translation/policy", (c) => sendCached(c, service.translationPolicy(), { maxAge: 300, swr: 600 }));
+  /** Canonical score normalisation contract, versioning/backfill policy, lean escalation + calibration thresholds (PRJ-5730, PRJ-5732, PRJ-5745, PRJ-5817). */
+  app.get("/api/v1/scores/contract", (c) => sendCached(c, service.scoreContract(), { maxAge: 300, swr: 600 }));
+  /** Normalise score observations across headline lengths, sources and topic categories (PRJ-5730). */
+  app.post("/api/v1/scores/normalise", async (c) => {
+    rateLimit(c, null, "score-normalise", 60);
+    return c.json(service.normaliseScores(await readJson(c)));
+  });
+  /** Assess whether a high-confidence extreme lean score requires escalation review (PRJ-5745). */
+  app.post("/api/v1/scores/extreme-lean/assess", async (c) => {
+    rateLimit(c, null, "extreme-lean-assess", 60);
+    return c.json(service.extremeLeanAssess(await readJson(c)));
+  });
+  /** Published lean rubric with separate topic/framing/trust axes and >=20 anchors per band (PRJ-5744). */
+  app.get("/api/v1/lean/rubric", (c) => sendCached(c, service.leanRubric(), { maxAge: 300, swr: 600 }));
   app.get("/api/v1/sources", async (c) => sendCached(c, await service.listSources(), { maxAge: 300, swr: 600 }));
   /** Meme template & image licensing provenance register with publishability audit (PRJ-6163). */
   app.get("/api/v1/meme-templates", async (c) => sendCached(c, service.memeTemplates(), { maxAge: 300, swr: 600 }));
