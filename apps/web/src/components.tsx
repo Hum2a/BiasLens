@@ -224,6 +224,11 @@ export function RiverCard({
         <span aria-hidden="true"> · </span>
         <span title="When BiasLens fetched the feed item">Fetched {formatClock(item.computedAt)}</span>
       </p>
+      {item.electionNotice && (
+        <p className="card__election" role="note">
+          {item.electionNotice.label}
+        </p>
+      )}
       <p className="card__summary">
         {item.summary ? (
           <HighlightedText text={item.summary} terms={item.match?.terms} />

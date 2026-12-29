@@ -48,3 +48,4 @@ export * from "./claims";
 export * from "./factCheckMatch";
 export * from "./misinformationRisk";
 export * from "./groundedSummary";
+export * from "./electionWatch";
