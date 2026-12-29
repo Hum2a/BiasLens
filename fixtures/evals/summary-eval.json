@@ -1,0 +1,47 @@
+{
+  "version": "summary-eval-dataset-v1",
+  "cases": [
+    {
+      "id": "sum_1",
+      "clusterId": "cl_river_001",
+      "sourceHeadline": "Council approves river plan for 2026",
+      "sourceExcerpt": "The council approved the river plan for 2026 after a vote on 12 March 2026.",
+      "summary": "The council approved the river plan for 2026 after a vote.",
+      "promptVersion": "summary-template-v1",
+      "modelVersion": "extractive-summary-v1",
+      "humanScores": { "faithfulness": 0.98, "neutrality": 0.97, "coverage": 0.86, "readability": 0.94 },
+      "costUsd": 0,
+      "latencyMs": 12,
+      "inputTokens": 120,
+      "outputTokens": 30
+    },
+    {
+      "id": "sum_2",
+      "clusterId": "cl_health_002",
+      "sourceHeadline": "NHS opens new clinic in Leeds",
+      "sourceExcerpt": "The NHS said the new clinic in Leeds will open on 4 April 2026.",
+      "summary": "The NHS said the new clinic in Leeds will open on 4 April 2026.",
+      "promptVersion": "summary-template-v1",
+      "modelVersion": "extractive-summary-v1",
+      "humanScores": { "faithfulness": 1, "neutrality": 0.99, "coverage": 0.95, "readability": 0.9 },
+      "costUsd": 0,
+      "latencyMs": 10,
+      "inputTokens": 100,
+      "outputTokens": 28
+    },
+    {
+      "id": "sum_3",
+      "clusterId": "cl_match_003",
+      "sourceHeadline": "City team wins 2-1 in final",
+      "sourceExcerpt": "The city team won 2-1 in the final on 20 May 2026.",
+      "summary": "The city team won 2-1 in the final on 20 May 2026.",
+      "promptVersion": "summary-template-v1",
+      "modelVersion": "extractive-summary-v1",
+      "humanScores": { "faithfulness": 0.99, "neutrality": 0.98, "coverage": 0.92, "readability": 0.91 },
+      "costUsd": 0,
+      "latencyMs": 9,
+      "inputTokens": 90,
+      "outputTokens": 24
+    }
+  ]
+}

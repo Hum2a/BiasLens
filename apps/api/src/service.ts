@@ -261,6 +261,11 @@ import {
   createAiCostEvent,
   buildAiCostDashboard,
   reconcileProviderUsage,
+  TRANSLATION_ROUTING_VERSION,
+  DEFAULT_TRANSLATION_PROVIDERS,
+  DEFAULT_TRANSLATION_GLOSSARY,
+  resolveTranslationRoutingPolicy,
+  glossaryVersion,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -4092,6 +4097,22 @@ export class BiasLensService {
     const providerUsage = data.providerUsageUsd && typeof data.providerUsageUsd === "object" && !Array.isArray(data.providerUsageUsd) ? (data.providerUsageUsd as Record<string, number>) : {};
     const events = await this.store.listAiCostEvents({ day, limit: 5000 });
     return { ...reconcileProviderUsage(events, providerUsage), day, endpoint: "POST /api/v1/admin/ai-costs/reconcile" };
+  }
+
+  /** Public translation routing/caching/cost policy + glossary metadata (PRJ-5695/5696/5698). */
+  translationPolicy() {
+    const policy = resolveTranslationRoutingPolicy(this.env, DEFAULT_TRANSLATION_PROVIDERS);
+    return {
+      ...policy,
+      version: TRANSLATION_ROUTING_VERSION,
+      glossary: DEFAULT_TRANSLATION_GLOSSARY,
+      glossaryVersion: glossaryVersion(DEFAULT_TRANSLATION_GLOSSARY),
+      defaultUnits: ["headline", "summary"],
+      bodyPolicy: "body_on_demand",
+      qualityGates: { minPassRate: 0.95, minHumanReviews: 5, enableRankingOnlyAfterQualityReport: true },
+      checks: ["numbers", "named_entities_glossary", "quotes", "negation"],
+      endpoint: "GET /api/v1/translation/policy",
+    };
   }
 
   async health() {
