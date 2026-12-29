@@ -5,6 +5,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 ## [Unreleased]
 
 ### Fixed
+- `GET /api/v1/stories` loads reservations in one query instead of one per story. A page of 100 was taking about 14 seconds.
 - `pick_for_meme` no longer returns 404 when a ranked story's own cluster is missing. It resolves the story through a cluster that lists it, or moves on to the next candidate.
 - A story that moved between clusters is no longer ranked several times; ingestion removes the link it left behind.
 - Freshness now decays between ingestion runs.
