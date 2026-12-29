@@ -177,6 +177,11 @@ import {
   type DsarRequest,
   type DsarRequestType,
   type CaptionVersion,
+  API_KEY_USAGE_VERSION,
+  API_KEY_USAGE_DEFAULT_WINDOW_DAYS,
+  API_KEY_USAGE_MAX_WINDOW_DAYS,
+  summariseApiKeyUsage,
+  filterApiKeyUsage,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -2648,6 +2653,7 @@ export class BiasLensService {
     const expiresAt = req.expiresInDays ? new Date(this.now().getTime() + req.expiresInDays * 86400_000).toISOString() : null;
     const { record, plaintext } = await makeApiKeyRecord({ agent: req.agent, scopes: req.scopes, expiresAt, profile: req.profile ?? null });
     record.createdAt = this.now().toISOString();
+    record.label = req.label?.trim() ? req.label.trim().slice(0, 80) : null;
     await this.store.saveApiKey(record);
     await this.store.addAuditEvent({
       ts: record.createdAt,
@@ -2656,23 +2662,87 @@ export class BiasLensService {
       action: "key.issue",
       targetType: "api_key",
       targetId: record.id,
-      meta: { agent: record.agent, scopes: record.scopes, profile: record.profile ?? null },
+      meta: { agent: record.agent, scopes: record.scopes, profile: record.profile ?? null, label: record.label ?? null },
     });
     return {
-      key: { id: record.id, agent: record.agent, prefix: record.prefix, scopes: record.scopes, expiresAt: record.expiresAt, createdAt: record.createdAt, label: req.label ?? null, profile: record.profile ?? null },
+      key: { id: record.id, agent: record.agent, prefix: record.prefix, scopes: record.scopes, expiresAt: record.expiresAt, createdAt: record.createdAt, label: record.label ?? null, profile: record.profile ?? null },
       plaintextKey: plaintext,
       issuedBy: admin.agent,
       warning: "Plaintext key is returned once; store it in a secret vault, never commit or log it.",
     };
   }
 
+  /** Record one authenticated API/MCP request in the per-key daily usage ledger (PRJ-6058). */
+  async recordKeyUsage(keyId: string, agent: string, isWrite: boolean): Promise<void> {
+    if (!this.store.recordKeyUsage) return;
+    await this.store.recordKeyUsage(keyId, agent, this.now().toISOString(), isWrite);
+  }
+
+  /** Admin: per-key request usage ledger (daily requests/writes, totals, active window) (PRJ-5864, PRJ-6058). */
+  async getApiKeyUsage(id: string, raw: Record<string, unknown> = {}, auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    const keys = await this.store.listApiKeys();
+    const key = keys.find((k) => k.id === id || k.prefix === id);
+    if (!key) throw new ApiError(404, "NOT_FOUND", `API key ${id} not found`);
+    const daysRaw = Number(raw.days ?? API_KEY_USAGE_DEFAULT_WINDOW_DAYS);
+    const windowDays = Number.isFinite(daysRaw) ? Math.max(1, Math.min(API_KEY_USAGE_MAX_WINDOW_DAYS, Math.floor(daysRaw))) : API_KEY_USAGE_DEFAULT_WINDOW_DAYS;
+    const now = this.now();
+    const nowIso = now.toISOString();
+    const fromDay = new Date(now.getTime() - (windowDays - 1) * 86_400_000).toISOString().slice(0, 10);
+    const all = this.store.listKeyUsage ? await this.store.listKeyUsage({ keyId: key.id, fromDay, limit: 5000 }) : [];
+    const filtered = filterApiKeyUsage(all, { keyId: key.id, fromDay });
+    const summary = summariseApiKeyUsage(filtered, { now, windowDays });
+    return {
+      version: API_KEY_USAGE_VERSION,
+      generatedAt: nowIso,
+      key: {
+        id: key.id,
+        agent: key.agent,
+        prefix: key.prefix,
+        label: key.label ?? null,
+        scopes: key.scopes,
+        profile: key.profile ?? null,
+        createdAt: key.createdAt ?? null,
+        expiresAt: key.expiresAt ?? null,
+        revokedAt: key.revokedAt ?? null,
+        active: !key.revokedAt && (!key.expiresAt || Date.parse(key.expiresAt) > now.getTime()),
+      },
+      window: { days: windowDays, fromDay, toDay: nowIso.slice(0, 10) },
+      summary,
+      daily: summary.byDay,
+      source: "api_key_usage ledger (one row per key per UTC day; increments on every authenticated /api/v1 request)",
+    };
+  }
+
   async listApiKeys(auth: AuthContext | null) {
     const admin = this.requireAdmin(auth);
     void admin;
-    const keys = await this.store.listApiKeys();
+    const [keys, usage] = await Promise.all([this.store.listApiKeys(), this.store.listKeyUsage ? this.store.listKeyUsage({ limit: 5000 }) : Promise.resolve([])]);
+    const usageByKey = new Map<string, typeof usage>();
+    for (const row of usage) {
+      const list = usageByKey.get(row.keyId) ?? [];
+      list.push(row);
+      usageByKey.set(row.keyId, list);
+    }
     return {
-      items: keys.map((k) => ({ id: k.id, agent: k.agent, prefix: k.prefix, scopes: k.scopes, profile: k.profile ?? null, createdAt: k.createdAt ?? null, expiresAt: k.expiresAt ?? null, revokedAt: k.revokedAt ?? null, active: !k.revokedAt && (!k.expiresAt || Date.parse(k.expiresAt) > this.now().getTime()) })),
+      items: keys.map((k) => {
+        const summary = summariseApiKeyUsage(usageByKey.get(k.id) ?? []);
+        return {
+          id: k.id,
+          agent: k.agent,
+          prefix: k.prefix,
+          label: k.label ?? null,
+          scopes: k.scopes,
+          profile: k.profile ?? null,
+          createdAt: k.createdAt ?? null,
+          expiresAt: k.expiresAt ?? null,
+          revokedAt: k.revokedAt ?? null,
+          active: !k.revokedAt && (!k.expiresAt || Date.parse(k.expiresAt) > this.now().getTime()),
+          usage: { totalRequests: summary.totalRequests, writeRequests: summary.writeRequests, daysActive: summary.daysActive, lastUsedAt: summary.lastUsedAt, last7DaysRequests: summary.last7DaysRequests },
+        };
+      }),
       count: keys.length,
+      usageVersion: API_KEY_USAGE_VERSION,
     };
   }
 
@@ -3388,11 +3458,21 @@ export class BiasLensService {
     const expiresAt = new Date(nowMs + expiresInDays * 86400_000).toISOString();
     const { record, plaintext } = await makeApiKeyRecord({ agent: old.agent, scopes: old.scopes, expiresAt, profile: old.profile ?? null });
     record.createdAt = nowIso;
+    record.label = old.label ?? null;
     await this.store.saveApiKey(record);
+    await this.store.addAuditEvent({
+      ts: nowIso,
+      actor: admin.agent,
+      actorProfile: admin.profile ?? null,
+      action: "key.rotate",
+      targetType: "api_key",
+      targetId: old.id,
+      meta: { agent: old.agent, oldPrefix: old.prefix, newId: record.id, newPrefix: record.prefix, graceSeconds, oldValidUntil: oldValidUntilIso, oldRevokedAt, label: old.label ?? null },
+    });
     return {
       rotated: true,
       old: { id: old.id, prefix: old.prefix, agent: old.agent, validUntil: oldValidUntilIso, revokedAt: oldRevokedAt },
-      new: { id: record.id, prefix: record.prefix, agent: record.agent, scopes: record.scopes, profile: record.profile ?? null, createdAt: record.createdAt, expiresAt: record.expiresAt },
+      new: { id: record.id, prefix: record.prefix, agent: record.agent, scopes: record.scopes, label: record.label ?? null, profile: record.profile ?? null, createdAt: record.createdAt, expiresAt: record.expiresAt },
       plaintextKey: plaintext,
       rotatedBy: admin.agent,
       warning: "New plaintext key is returned once; store in a secret vault. Old key remains valid only until validUntil.",
@@ -3439,6 +3519,15 @@ export class BiasLensService {
     if (key.revokedAt) return { id: key.id, agent: key.agent, prefix: key.prefix, revokedAt: key.revokedAt, alreadyRevoked: true };
     const revokedAt = this.now().toISOString();
     await this.store.saveApiKey({ ...key, revokedAt });
+    await this.store.addAuditEvent({
+      ts: revokedAt,
+      actor: admin.agent,
+      actorProfile: admin.profile ?? null,
+      action: "key.revoke",
+      targetType: "api_key",
+      targetId: key.id,
+      meta: { agent: key.agent, prefix: key.prefix, label: key.label ?? null, revokedAt },
+    });
     return { id: key.id, agent: key.agent, prefix: key.prefix, revokedAt, alreadyRevoked: false, revokedBy: admin.agent };
   }
 

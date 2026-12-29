@@ -26,6 +26,7 @@ import type {
   CaptionVersion,
   DeadLetterRecord,
   DsarRequest,
+  ApiKeyUsageRecord,
 } from "@biaslens/shared";
 
 export interface AuditEventRecord {
@@ -188,6 +189,9 @@ export interface Store {
   findApiKeyByPrefix(prefix: string): Promise<ApiKeyRecord | undefined>;
   saveApiKey(rec: ApiKeyRecord): Promise<void>;
   listApiKeys(): Promise<ApiKeyRecord[]>;
+  /** Per-key daily usage ledger (PRJ-6058). */
+  recordKeyUsage?(keyId: string, agent: string, atIso: string, isWrite: boolean): Promise<void>;
+  listKeyUsage?(opts?: { keyId?: string; agent?: string; fromDay?: string; toDay?: string; limit?: number }): Promise<ApiKeyUsageRecord[]>;
 
   // Optional ingestion persistence hooks (D1Store + MemoryStore implement these)
   getFeedStates?(): Promise<Record<string, FeedSyncState>>;
@@ -265,6 +269,7 @@ export class MemoryStore implements Store {
   private handoffs = new Map<string, HandoffRecord>();
   private idempotency = new Map<string, IdempotencyRecord>();
   private apiKeys = new Map<string, ApiKeyRecord>();
+  private keyUsage = new Map<string, ApiKeyUsageRecord>();
   private feedStates = new Map<string, FeedSyncState>();
   private ingestionRuns: IngestionRunSummary[] = [];
   private dailyUsage = new Map<string, number>();
@@ -786,6 +791,31 @@ export class MemoryStore implements Store {
 
   async listApiKeys() {
     return [...this.apiKeys.values()].map((k) => ({ ...k }));
+  }
+
+  async recordKeyUsage(keyId: string, agent: string, atIso: string, isWrite: boolean): Promise<void> {
+    const day = atIso.slice(0, 10);
+    const key = `${keyId}|${day}`;
+    const prev = this.keyUsage.get(key);
+    this.keyUsage.set(key, {
+      keyId,
+      agent,
+      day,
+      requests: (prev?.requests ?? 0) + 1,
+      writeRequests: (prev?.writeRequests ?? 0) + (isWrite ? 1 : 0),
+      lastUsedAt: !prev || atIso > prev.lastUsedAt ? atIso : prev.lastUsedAt,
+    });
+  }
+
+  async listKeyUsage(opts: { keyId?: string; agent?: string; fromDay?: string; toDay?: string; limit?: number } = {}): Promise<ApiKeyUsageRecord[]> {
+    return [...this.keyUsage.values()]
+      .filter((r) => !opts.keyId || r.keyId === opts.keyId)
+      .filter((r) => !opts.agent || r.agent === opts.agent)
+      .filter((r) => !opts.fromDay || r.day >= opts.fromDay)
+      .filter((r) => !opts.toDay || r.day <= opts.toDay)
+      .sort((a, b) => b.day.localeCompare(a.day) || a.keyId.localeCompare(b.keyId))
+      .slice(0, Math.max(1, Math.min(5000, opts.limit ?? 1000)))
+      .map((r) => ({ ...r }));
   }
 
   async getFeedStates(): Promise<Record<string, FeedSyncState>> {
