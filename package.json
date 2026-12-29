@@ -26,6 +26,7 @@
     "llm:drill": "tsx scripts/llm-outage-drill.ts --write docs/ops/LLM_OUTAGE_DRILL_REPORT.md",
     "alerts:drill": "tsx scripts/alert-drill.ts --write docs/ops/ALERT_DRILL_REPORT.md",
     "dsar:drill": "tsx scripts/dsar-drill.ts --write docs/ops/DSAR_DRILL_REPORT.md",
+    "sources:report": "tsx scripts/source-report.ts --write",
     "build": "npm run build --workspaces --if-present",
     "demo:pipeline": "tsx scripts/demo-pipeline.ts",
     "smoke:live": "tsx scripts/live-smoke.ts",

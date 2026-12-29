@@ -94,6 +94,12 @@ import {
   COVERAGE_DIVERSITY_VERSION,
   computeCoverageDiversity,
   resolveDiversityPolicy,
+  COVERAGE_GAP_VERSION,
+  DEFAULT_MIN_STORY_SHARE,
+  evaluateCoverageGaps,
+  SOURCE_COST_VERSION,
+  evaluateSourceApiCosts,
+  type SourceApiCostReport,
   OUTLET_RATINGS_VERSION,
   aggregateOutletRatings,
   outletRatingRecordFor,
@@ -4347,6 +4353,52 @@ export class BiasLensService {
       rejected: rejected.slice(0, 20),
       retentionCutoff: new Date(this.now().getTime() - agg.retentionDays * 86_400_000).toISOString(),
     };
+  }
+
+  // ---------- Source coverage gap report (PRJ-5615) ----------
+  /** Public source coverage gap report by region, language, vertical and bias spectrum. */
+  async coverageGaps(raw: Record<string, unknown> = {}) {
+    const stories = await this.store.listStories();
+    const active = stories.filter((s) => s.lifecycle !== "quarantined" && s.lifecycle !== "takedown");
+    const requested = typeof raw.minStoryShare === "string" && raw.minStoryShare.trim() !== "" ? Number(raw.minStoryShare) : typeof raw.minStoryShare === "number" ? raw.minStoryShare : DEFAULT_MIN_STORY_SHARE;
+    const minStoryShare = Number.isFinite(requested) && requested >= 0 && requested <= 1 ? requested : DEFAULT_MIN_STORY_SHARE;
+    const report = evaluateCoverageGaps({ registry: this.registry, stories: active, now: this.now(), minStoryShare });
+    return {
+      ...report,
+      version: COVERAGE_GAP_VERSION,
+      registry: { schemaVersion: this.registry.schemaVersion, updatedAt: this.registry.updatedAt, publishers: this.registry.publishers.length, feeds: this.registry.feeds.length },
+      endpoint: "GET /api/v1/sources/coverage-gaps",
+    };
+  }
+
+  // ---------- Per-source/API cost tracking & budget alerts (PRJ-5610) ----------
+  /** Admin: per-source/API monthly call budget, $0 cost guardrails and 80/95% free-tier alerts. */
+  async sourceApiCosts(raw: Record<string, unknown> = {}, auth: AuthContext | null = null): Promise<SourceApiCostReport & { version: string; endpoint: string; policyDoc: string }> {
+    this.requireAdmin(auth);
+    let callsBySource: Record<string, number> | undefined;
+    const rawCalls = raw.callsBySource ?? raw.calls;
+    if (rawCalls && typeof rawCalls === "object" && !Array.isArray(rawCalls)) {
+      callsBySource = {};
+      for (const [k, v] of Object.entries(rawCalls as Record<string, unknown>)) {
+        const n = Number(v);
+        if (Number.isFinite(n) && n >= 0) callsBySource[k] = Math.floor(n);
+      }
+    } else if (typeof rawCalls === "string" && rawCalls.trim()) {
+      try {
+        const parsed = JSON.parse(rawCalls);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          callsBySource = {};
+          for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+            const n = Number(v);
+            if (Number.isFinite(n) && n >= 0) callsBySource[k] = Math.floor(n);
+          }
+        }
+      } catch {
+        throw new ApiError(400, "VALIDATION_ERROR", "calls must be a JSON object of sourceId -> monthly calls");
+      }
+    }
+    const report = evaluateSourceApiCosts({ registry: this.registry, now: this.now(), env: this.env, ...(callsBySource ? { callsBySource } : {}) });
+    return { ...report, version: SOURCE_COST_VERSION, endpoint: "GET /api/v1/admin/cost/sources", policyDoc: "docs/ops/SOURCE_API_COST_TRACKING.md" };
   }
 
   // ---------- Coverage diversity dashboard & weekly review (PRJ-6193) ----------

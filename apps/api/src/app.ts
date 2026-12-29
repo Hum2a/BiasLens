@@ -214,6 +214,8 @@ export function createApp(opts: CreateAppOptions) {
     return c.text(xml, 200, { "Content-Type": "application/xml; charset=utf-8", "Content-Disposition": 'inline; filename="biaslens-sources.opml"' });
   });
   app.get("/api/v1/sources/health", async (c) => sendCached(c, await service.sourceHealth(), { maxAge: 30, swr: 60 }));
+  /** Source coverage gap report by region, language, vertical and bias spectrum (PRJ-5615). */
+  app.get("/api/v1/sources/coverage-gaps", async (c) => sendCached(c, await service.coverageGaps(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/corrections", async (c) => sendCached(c, await service.listCorrections(c.req.query()), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/health/pipeline", async (c) => sendCached(c, await service.pipelineHealth(), { maxAge: 30, swr: 60 }));
 
@@ -763,6 +765,11 @@ export function createApp(opts: CreateAppOptions) {
     rateLimit(c, auth, "cost", 240);
     const body = await readJson(c);
     return c.json(await service.recordCostEvent(body, auth, c.req.header("idempotency-key") ?? null), 201);
+  });
+  /** Per-source/API cost tracking and free-tier budget alerts (PRJ-5610). */
+  app.get("/api/v1/admin/cost/sources", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.sourceApiCosts(c.req.query() as Record<string, unknown>, auth));
   });
   app.get("/api/v1/admin/cost/dashboard", async (c) => {
     const auth = await authOf(c);
