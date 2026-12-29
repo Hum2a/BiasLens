@@ -90,6 +90,32 @@ import {
   validateAnalyticsEvent,
   aggregateAnalyticsEvents,
   type AnalyticsEvent,
+  COVERAGE_DIVERSITY_VERSION,
+  computeCoverageDiversity,
+  resolveDiversityPolicy,
+  OUTLET_RATINGS_VERSION,
+  aggregateOutletRatings,
+  outletRatingRecordFor,
+  listOutletRatings,
+  MODERATION_REPORT_VERSION,
+  MODERATION_POLICY_VERSION,
+  buildModerationTransparencyReport,
+  leanBandForBias,
+  OUTLET_APPEAL_VERSION,
+  OUTLET_APPEAL_SLA_SUMMARY,
+  OUTLET_APPEAL_TYPES,
+  OUTLET_APPEAL_ACTIONS,
+  appealSlaHours,
+  appealSlaDue,
+  appealSlaState,
+  verifyOutletContact,
+  type OutletAppealAction,
+  type OutletAppealType,
+  type OutletAppealRecord,
+  RANKING_QUALITY_VERSION,
+  RANKING_QUALITY_SPEC,
+  defaultExperimentTemplate,
+  validateExperimentTemplate,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -3037,7 +3063,7 @@ export class BiasLensService {
   }
 
   /** Apply a human moderation decision to a cluster (admin scope): clear | quarantine | takedown. */
-  async reviewCluster(clusterId: string, raw: unknown, auth: AuthContext | null) {
+  async reviewCluster(clusterId: string, raw: unknown, auth: AuthContext | null, requestId?: string | null) {
     const admin = this.requireAdmin(auth);
     const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
     const action = body.action;
@@ -3051,7 +3077,31 @@ export class BiasLensService {
     const lifecycle = action === "clear" ? "developing" : action === "quarantine" ? "quarantined" : "takedown";
     if (this.store.setClusterLifecycle) await this.store.setClusterLifecycle(clusterId, lifecycle);
     else throw new ApiError(500, "INTERNAL_ERROR", "Store does not support moderation updates");
-    // Invalidate cached feed/story responses indirectly by changing lifecycle; audit via feedback is not needed for v1 queue.
+    const nowIso = this.now().toISOString();
+    const rep = await this.store.getStory(cluster.representativeArticleId);
+    const leanBand = leanBandForBias(rep?.scores?.bias.score ?? cluster.bias.median);
+    const overturned = action === "clear" && (cluster.lifecycle === "quarantined" || cluster.lifecycle === "takedown");
+    // Append-only moderation decision audit with reason, policy version, request id and slices (PRJ-6192, PRJ-6187).
+    await this.store.addAuditEvent({
+      ts: nowIso,
+      actor: admin.agent,
+      actorProfile: admin.profile ?? null,
+      action: "moderation.decision",
+      targetType: "cluster",
+      targetId: clusterId,
+      requestId: requestId ?? null,
+      meta: {
+        decision: action,
+        action,
+        reason,
+        policyVersion: MODERATION_POLICY_VERSION,
+        previousLifecycle: cluster.lifecycle,
+        lifecycle,
+        overturned,
+        slices: { topics: rep?.topics ?? cluster.topics ?? [], leanBand, sourceIds: cluster.sourceIds },
+        requestId: requestId ?? null,
+      },
+    });
     return {
       ok: true,
       clusterId,
@@ -3059,9 +3109,11 @@ export class BiasLensService {
       action,
       lifecycle,
       reason,
+      policyVersion: MODERATION_POLICY_VERSION,
       reviewedBy: admin.agent,
-      reviewedAt: this.now().toISOString(),
+      reviewedAt: nowIso,
       previousLifecycle: cluster.lifecycle,
+      overturned,
     };
   }
 
@@ -3792,6 +3844,293 @@ export class BiasLensService {
       rejected: rejected.slice(0, 20),
       retentionCutoff: new Date(this.now().getTime() - agg.retentionDays * 86_400_000).toISOString(),
     };
+  }
+
+  // ---------- Coverage diversity dashboard & weekly review (PRJ-6193) ----------
+  /** Public coverage diversity dashboard: exposure by outlet/topic/geography/viewpoint + drift/feed-loss alerts. */
+  async coverageDiversity(raw: Record<string, unknown> = {}) {
+    const now = this.now();
+    const [stories, states] = await Promise.all([this.store.listStories(), this.store.getFeedStates ? this.store.getFeedStates() : Promise.resolve({})]);
+    const simulate = typeof raw.simulateFeedLoss === "string" && raw.simulateFeedLoss.trim() ? raw.simulateFeedLoss.trim() : null;
+    const report = computeCoverageDiversity({
+      stories: stories.map((s) => ({ id: s.id, sourceId: s.sourceId, topics: s.topics, lifecycle: s.lifecycle, publishedAt: s.publishedAt, fetchedAt: s.fetchedAt, firstSeenAt: s.firstSeenAt, geo: s.geo ?? null, scores: s.scores ? { bias: { score: s.scores.bias.score, label: s.scores.bias.label } } : null })),
+      feeds: this.registry.feeds.map((f) => ({ id: f.id, sourceId: f.sourceId, enabled: f.enabled })),
+      feedStates: states,
+      now,
+      policy: resolveDiversityPolicy(this.env),
+      simulateFeedLoss: simulate,
+    });
+    const reviews = await this.store.listAuditEvents(100, { action: "diversity.review_logged" });
+    const last = reviews[reviews.length - 1] ?? null;
+    const lastReviewedAt = last?.ts ?? null;
+    const nextDueAt = lastReviewedAt ? new Date(Date.parse(lastReviewedAt) + 7 * 86_400_000).toISOString() : now.toISOString();
+    return {
+      ...report,
+      weeklyReview: {
+        cadence: "weekly" as const,
+        lastReviewedAt,
+        nextDueAt,
+        overdue: !lastReviewedAt || now.getTime() > Date.parse(nextDueAt),
+        lastReview: last ? { ts: last.ts, actor: last.actor, notes: (last.meta?.notes as string | null) ?? null, alerts: (last.meta?.alerts as string[] | undefined) ?? [] } : null,
+        logEndpoint: "POST /api/v1/admin/diversity/review",
+      },
+    };
+  }
+
+  /** Admin: log the weekly diversity review (notes + snapshot of exposure/alerts) in the audit trail. */
+  async logDiversityReview(raw: Record<string, unknown> = {}, auth: AuthContext | null = null, requestId?: string | null) {
+    const admin = this.requireAdmin(auth);
+    const report = await this.coverageDiversity({});
+    const notes = typeof raw.notes === "string" ? raw.notes.trim().slice(0, 2000) : "";
+    const nowIso = this.now().toISOString();
+    const nextDueAt = new Date(this.now().getTime() + 7 * 86_400_000).toISOString();
+    await this.store.addAuditEvent({
+      ts: nowIso,
+      actor: admin.agent,
+      actorProfile: admin.profile ?? null,
+      action: "diversity.review_logged",
+      targetType: "diversity",
+      targetId: nowIso.slice(0, 10),
+      requestId: requestId ?? null,
+      meta: {
+        notes,
+        alerts: report.alerts.map((a) => a.code),
+        windowStories: report.health.windowStories,
+        topOutlet: report.summary.topOutlet,
+        topViewpoint: report.summary.topViewpoint,
+        nextReviewDueAt: nextDueAt,
+        requestId: requestId ?? null,
+      },
+    });
+    return { ok: true, review: { loggedAt: nowIso, loggedBy: admin.agent, notes, nextReviewDueAt: nextDueAt, alerts: report.alerts.map((a) => a.code) }, report: await this.coverageDiversity({}) };
+  }
+
+  // ---------- Multi-source outlet ratings with disagreement display (PRJ-6189) ----------
+  outletRatings() {
+    const now = this.now();
+    const data = listOutletRatings({ now });
+    return {
+      ...data,
+      version: OUTLET_RATINGS_VERSION,
+      caveat: "Ratings are multi-source estimates with visible range/disagreement; no single rater is presented as fact and ratings are not verdicts.",
+    };
+  }
+
+  outletRating(sourceId: string) {
+    const known = this.registry.publishers.some((p) => p.id === sourceId) || Boolean(outletRatingRecordFor(sourceId));
+    if (!known) throw new ApiError(404, "NOT_FOUND", `Unknown outlet ${sourceId}`);
+    const rec = outletRatingRecordFor(sourceId);
+    const agg = aggregateOutletRatings(sourceId, rec ?? null, { now: this.now() });
+    return { ...agg, version: OUTLET_RATINGS_VERSION };
+  }
+
+  // ---------- Moderation transparency report (PRJ-6187) ----------
+  private async buildModerationReport(days: number) {
+    const now = this.now();
+    const safeDays = Number.isFinite(days) && days >= 1 && days <= 730 ? Math.floor(days) : 90;
+    const events = await this.store.listAuditEvents(500, { action: "moderation.decision" });
+    return buildModerationTransparencyReport({ auditEvents: events, now, from: new Date(now.getTime() - safeDays * 86_400_000), to: now });
+  }
+
+  /** Public periodic moderation transparency report: volumes, overturns, slice breakdowns (actor names redacted). */
+  async publicModerationReport(raw: Record<string, unknown> = {}) {
+    const report = await this.buildModerationReport(Number(raw.days ?? 90));
+    return { ...report, version: MODERATION_REPORT_VERSION, entries: report.entries.map(({ actor: _actor, ...rest }) => rest), entriesPublished: report.entries.length };
+  }
+
+  /** Admin: full moderation transparency report including reviewer actor names. */
+  async moderationReportAdmin(raw: Record<string, unknown> = {}, auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    const report = await this.buildModerationReport(Number(raw.days ?? 90));
+    return { ...report, version: MODERATION_REPORT_VERSION };
+  }
+
+  // ---------- Outlet correction & bias-label appeal process (PRJ-6192) ----------
+  private appealPublicView(rec: OutletAppealRecord) {
+    const domain = rec.contactEmail.includes("@") ? rec.contactEmail.split("@")[1] : null;
+    return {
+      appealId: rec.appealId,
+      sourceId: rec.sourceId,
+      type: rec.type,
+      clusterId: rec.clusterId,
+      storyId: rec.storyId,
+      statement: rec.statement,
+      evidenceUrls: rec.evidenceUrls,
+      status: rec.status,
+      action: rec.action,
+      resolution: rec.resolution,
+      createdAt: rec.createdAt,
+      updatedAt: rec.updatedAt,
+      resolvedAt: rec.resolvedAt,
+      slaDueAt: rec.slaDueAt,
+      slaHours: rec.slaHours,
+      contactVerified: true,
+      contactDomain: domain,
+      sla: appealSlaState(rec, this.now()),
+    };
+  }
+
+  outletAppealSla() {
+    const hours = appealSlaHours(this.env);
+    return { ...OUTLET_APPEAL_SLA_SUMMARY, version: OUTLET_APPEAL_VERSION, slaHours: hours, slaDueFromNow: appealSlaDue(this.now().toISOString(), hours) };
+  }
+
+  async submitOutletAppeal(raw: unknown, requestId?: string | null) {
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const sourceId = typeof body.sourceId === "string" ? body.sourceId.trim() : "";
+    const contactEmail = typeof body.contactEmail === "string" ? body.contactEmail.trim() : "";
+    const type = typeof body.type === "string" && (OUTLET_APPEAL_TYPES as readonly string[]).includes(body.type) ? (body.type as OutletAppealType) : null;
+    const statement = typeof body.statement === "string" ? body.statement.trim() : "";
+    if (!sourceId) throw new ApiError(400, "VALIDATION_ERROR", "sourceId is required");
+    if (!type) throw new ApiError(400, "VALIDATION_ERROR", `type must be one of ${OUTLET_APPEAL_TYPES.join(", ")}`);
+    if (!contactEmail) throw new ApiError(400, "VALIDATION_ERROR", "contactEmail is required");
+    if (statement.length < 10) throw new ApiError(400, "VALIDATION_ERROR", "statement is required (min 10 chars)");
+    if (statement.length > 4000) throw new ApiError(400, "VALIDATION_ERROR", "statement must be <= 4000 chars");
+    let evidenceUrls: string[] = [];
+    if (body.evidenceUrls !== undefined) {
+      if (!Array.isArray(body.evidenceUrls) || body.evidenceUrls.length > 10) throw new ApiError(400, "VALIDATION_ERROR", "evidenceUrls must be an array of up to 10 URLs");
+      for (const u of body.evidenceUrls) {
+        if (typeof u !== "string" || !/^https:\/\//i.test(u) || !Number.isFinite(Date.parse("1970-01-01")) || (() => { try { new URL(u); return false; } catch { return true; } })()) throw new ApiError(400, "VALIDATION_ERROR", "evidenceUrls must be valid https:// URLs");
+        evidenceUrls.push(u);
+      }
+    }
+    const contact = verifyOutletContact(sourceId, contactEmail, this.registry.publishers, this.env);
+    if (!contact.verified) throw new ApiError(400, "CONTACT_NOT_VERIFIED", contact.reason, { hint: "Submit from an address on the outlet's registered publisher domain; free-mail addresses are not accepted." });
+    const clusterId = typeof body.clusterId === "string" && body.clusterId.trim() ? body.clusterId.trim() : null;
+    const storyId = typeof body.storyId === "string" && body.storyId.trim() ? body.storyId.trim() : null;
+    if (clusterId && !(await this.store.getCluster(clusterId))) throw new ApiError(404, "NOT_FOUND", `Cluster ${clusterId} not found`);
+    if (storyId && !(await this.store.getStory(storyId))) throw new ApiError(404, "NOT_FOUND", `Story ${storyId} not found`);
+    const now = this.now();
+    const nowIso = now.toISOString();
+    const slaHours = appealSlaHours(this.env);
+    const rec: OutletAppealRecord = {
+      appealId: `apl_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`,
+      sourceId,
+      contactEmail,
+      type,
+      clusterId,
+      storyId,
+      statement,
+      evidenceUrls,
+      status: "submitted",
+      action: null,
+      resolution: null,
+      reviewer: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      resolvedAt: null,
+      slaDueAt: appealSlaDue(nowIso, slaHours),
+      slaHours,
+    };
+    await this.store.saveOutletAppeal(rec);
+    await this.store.addAuditEvent({
+      ts: nowIso,
+      actor: `outlet:${sourceId}`,
+      actorProfile: null,
+      action: "outlet.appeal_submitted",
+      targetType: "outlet_appeal",
+      targetId: rec.appealId,
+      requestId: requestId ?? null,
+      meta: { appealId: rec.appealId, sourceId, type, clusterId, storyId, slaDueAt: rec.slaDueAt, requestId: requestId ?? null },
+    });
+    return { ok: true, appeal: this.appealPublicView(rec), sla: appealSlaState(rec, now), slaPolicy: this.outletAppealSla() };
+  }
+
+  async getOutletAppeal(appealId: string) {
+    const rec = await this.store.getOutletAppeal(appealId);
+    if (!rec) throw new ApiError(404, "NOT_FOUND", `Appeal ${appealId} not found`);
+    return { ...this.appealPublicView(rec), sla: appealSlaState(rec, this.now()) };
+  }
+
+  async listOutletAppeals(raw: Record<string, unknown> = {}, auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    let items = await this.store.listOutletAppeals();
+    if (typeof raw.status === "string" && raw.status) items = items.filter((a) => a.status === raw.status);
+    if (typeof raw.sourceId === "string" && raw.sourceId) items = items.filter((a) => a.sourceId === raw.sourceId);
+    return {
+      version: OUTLET_APPEAL_VERSION,
+      generatedAt: this.now().toISOString(),
+      counts: { total: items.length, submitted: items.filter((a) => a.status === "submitted").length, resolved: items.filter((a) => a.status === "resolved").length, rejected: items.filter((a) => a.status === "rejected").length },
+      appeals: items.map((a) => ({ ...a, sla: appealSlaState(a, this.now()) })),
+    };
+  }
+
+  async decideOutletAppeal(appealId: string, raw: unknown, auth: AuthContext | null, requestId?: string | null) {
+    const admin = this.requireAdmin(auth);
+    const rec = await this.store.getOutletAppeal(appealId);
+    if (!rec) throw new ApiError(404, "NOT_FOUND", `Appeal ${appealId} not found`);
+    if (rec.status !== "submitted") throw new ApiError(409, "ALREADY_DECIDED", `Appeal ${appealId} is already ${rec.status}`);
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const action = typeof body.action === "string" && (OUTLET_APPEAL_ACTIONS as readonly string[]).includes(body.action) ? (body.action as OutletAppealAction) : null;
+    if (!action) throw new ApiError(400, "VALIDATION_ERROR", `action must be one of ${OUTLET_APPEAL_ACTIONS.join(", ")}`);
+    const resolution = typeof body.resolution === "string" ? body.resolution.trim() : "";
+    if (resolution.length < 10) throw new ApiError(400, "VALIDATION_ERROR", "resolution is required (min 10 chars)");
+    const now = this.now();
+    const nowIso = now.toISOString();
+    const decided: OutletAppealRecord = {
+      ...rec,
+      status: action === "reject" ? "rejected" : "resolved",
+      action,
+      resolution: resolution.slice(0, 4000),
+      reviewer: admin.agent,
+      updatedAt: nowIso,
+      resolvedAt: nowIso,
+    };
+    await this.store.saveOutletAppeal(decided);
+    const sla = appealSlaState(decided, now);
+    const labelChanged = action === "correct" || action === "partially_correct";
+    await this.store.addAuditEvent({
+      ts: nowIso,
+      actor: admin.agent,
+      actorProfile: admin.profile ?? null,
+      action: "outlet.appeal_decided",
+      targetType: "outlet_appeal",
+      targetId: appealId,
+      requestId: requestId ?? null,
+      meta: { appealId, sourceId: rec.sourceId, type: rec.type, action, status: decided.status, resolution: decided.resolution, labelChanged, slaMet: sla.met, requestId: requestId ?? null },
+    });
+    return { ok: true, appeal: { ...decided, sla }, sla, labelChanged };
+  }
+
+  async outletHistory(sourceId: string) {
+    const pub = this.registry.publishers.find((p) => p.id === sourceId) ?? this.registry.publishers.find((p) => p.id === this.registry.feeds.find((f) => f.id === sourceId)?.sourceId);
+    const sid = pub?.id ?? sourceId;
+    const [appealsAll, corrections, clusters, events] = await Promise.all([
+      this.store.listOutletAppeals(),
+      this.store.listCorrections({ sourceId: sid, limit: 100 }),
+      this.store.listClusters(),
+      this.store.listAuditEvents(500),
+    ]);
+    const appeals = appealsAll.filter((a) => a.sourceId === sid).map((a) => ({ ...this.appealPublicView(a), sla: appealSlaState(a, this.now()) }));
+    const clusterSourceIds = new Map(clusters.map((c) => [c.id, c.sourceIds]));
+    const labelHistory = events
+      .filter((e) => ["moderation.decision", "label.override_created", "label.override_revoked", "outlet.appeal_decided"].includes(e.action))
+      .filter((e) => {
+        if (e.action === "outlet.appeal_decided") return e.meta?.sourceId === sid;
+        if (e.action === "moderation.decision") return Array.isArray((e.meta?.slices as { sourceIds?: unknown })?.sourceIds) && ((e.meta!.slices as { sourceIds: string[] }).sourceIds ?? []).includes(sid);
+        return (clusterSourceIds.get(e.targetId) ?? []).includes(sid);
+      })
+      .map((e) => ({ ts: e.ts, action: e.action, targetId: e.targetId, actor: e.actor, meta: e.meta, requestId: e.requestId ?? null }))
+      .sort((a, b) => b.ts.localeCompare(a.ts));
+    return {
+      version: OUTLET_APPEAL_VERSION,
+      generatedAt: this.now().toISOString(),
+      sourceId: sid,
+      sourceName: pub?.name ?? sid,
+      appeals,
+      corrections,
+      labelHistory,
+      counts: { appeals: appeals.length, corrections: corrections.length, labelChanges: labelHistory.length },
+    };
+  }
+
+  // ---------- Ranking quality metrics & experiment template guardrails (PRJ-6207) ----------
+  rankingQualitySpec() {
+    return { ...RANKING_QUALITY_SPEC, version: RANKING_QUALITY_VERSION, generatedAt: this.now().toISOString(), defaultTemplate: defaultExperimentTemplate() };
+  }
+
+  validateExperimentTemplate(raw: unknown) {
+    return { version: RANKING_QUALITY_VERSION, ...validateExperimentTemplate(raw) };
   }
 
   /** Source health dashboard data (PRJ-6118): per-feed status, last success/error, lag, yield, parse/error quality. */
