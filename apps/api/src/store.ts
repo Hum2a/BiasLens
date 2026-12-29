@@ -30,6 +30,7 @@ import type {
   MemeArtifact,
   MemeJob,
   MemeOutcome,
+  ClaimReviewRecord,
 } from "@biaslens/shared";
 
 export interface AuditEventRecord {
@@ -181,6 +182,11 @@ export interface Store {
   getMemeOutcome(outcomeId: string): Promise<MemeOutcome | undefined>;
   listMemeOutcomes(opts?: { storyId?: string; clusterId?: string; agent?: string; state?: string; limit?: number }): Promise<MemeOutcome[]>;
 
+  // Fact-check ClaimReview storage (PRJ-5661)
+  saveClaimReview(rec: ClaimReviewRecord): Promise<void>;
+  getClaimReview(recordId: string): Promise<ClaimReviewRecord | undefined>;
+  listClaimReviews(opts?: { reviewId?: string; sourceId?: string; limit?: number }): Promise<ClaimReviewRecord[]>;
+
   // Publisher corrections / retractions (PRJ-5980)
   saveCorrection(rec: CorrectionRecord): Promise<void>;
   listCorrections(filter?: { sourceId?: string; clusterId?: string; storyId?: string; type?: string; severity?: string; since?: string; limit?: number }): Promise<CorrectionRecord[]>;
@@ -315,6 +321,7 @@ export class MemoryStore implements Store {
   private memeJobs = new Map<string, MemeJob>();
   private memeArtifacts = new Map<string, MemeArtifact>();
   private memeOutcomes = new Map<string, MemeOutcome>();
+  private claimReviews = new Map<string, ClaimReviewRecord>();
 
   constructor(init?: { stories?: Story[]; clusters?: StoryCluster[]; apiKeys?: ApiKeyRecord[] }) {
     if (init?.stories) for (const s of init.stories) this.stories.set(s.id, { ...s });
@@ -786,6 +793,24 @@ export class MemoryStore implements Store {
       .filter((r) => !opts.state || r.state === opts.state)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.outcomeId.localeCompare(b.outcomeId))
       .slice(0, Math.max(1, Math.min(1000, opts.limit ?? 200)))
+      .map((r) => JSON.parse(JSON.stringify(r)));
+  }
+
+  async saveClaimReview(rec: ClaimReviewRecord): Promise<void> {
+    this.claimReviews.set(rec.recordId, JSON.parse(JSON.stringify(rec)));
+  }
+
+  async getClaimReview(recordId: string): Promise<ClaimReviewRecord | undefined> {
+    const r = this.claimReviews.get(recordId);
+    return r ? JSON.parse(JSON.stringify(r)) : undefined;
+  }
+
+  async listClaimReviews(opts: { reviewId?: string; sourceId?: string; limit?: number } = {}): Promise<ClaimReviewRecord[]> {
+    return [...this.claimReviews.values()]
+      .filter((r) => !opts.reviewId || r.reviewId === opts.reviewId)
+      .filter((r) => !opts.sourceId || r.sourceId === opts.sourceId)
+      .sort((a, b) => b.logicalVersion - a.logicalVersion || (b.reviewDate ?? "").localeCompare(a.reviewDate ?? "") || a.recordId.localeCompare(b.recordId))
+      .slice(0, Math.max(1, Math.min(5000, opts.limit ?? 500)))
       .map((r) => JSON.parse(JSON.stringify(r)));
   }
 

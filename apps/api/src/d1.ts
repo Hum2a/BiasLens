@@ -38,6 +38,7 @@ import type {
   MemeArtifact,
   MemeJob,
   MemeOutcome,
+  ClaimReviewRecord,
 } from "@biaslens/shared";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
@@ -1578,6 +1579,55 @@ export class D1Store implements Store {
     const limit = Math.max(1, Math.min(1000, opts.limit ?? 200));
     const { results } = await this.db.prepare(`SELECT * FROM meme_outcomes ${where} ORDER BY created_at DESC, outcome_id ASC LIMIT ?`).bind(...binds, limit).all<any>();
     return results.map((r: any) => this.rowToMemeOutcome(r));
+  }
+
+  // ---- ClaimReview structured data (PRJ-5661) ----
+  private rowToClaimReview(r: any): ClaimReviewRecord {
+    return {
+      version: "claim-review-v1",
+      reviewId: r.review_id,
+      recordId: r.record_id,
+      logicalVersion: Number(r.logical_version),
+      sourceId: r.source_id,
+      sourceName: r.source_name,
+      url: r.url,
+      claimReviewed: r.claim_reviewed,
+      originalRating: r.original_rating,
+      normalizedVerdict: r.normalized_verdict,
+      ratingRule: r.rating_rule,
+      ratingConfidence: Number(r.rating_confidence),
+      reviewDate: r.review_date ?? null,
+      publisherName: r.publisher_name ?? null,
+      itemReviewedName: r.item_reviewed_name ?? null,
+      claimUrl: r.claim_url ?? null,
+      provenance: JSON.parse(r.provenance_json ?? "{}"),
+      supersedes: r.supersedes ?? null,
+      fetchedAt: r.fetched_at,
+    };
+  }
+
+  async saveClaimReview(rec: ClaimReviewRecord): Promise<void> {
+    await this.db
+      .prepare(`INSERT INTO claim_reviews (record_id,review_id,logical_version,source_id,source_name,url,claim_reviewed,original_rating,normalized_verdict,rating_rule,rating_confidence,review_date,publisher_name,item_reviewed_name,claim_url,provenance_json,supersedes,fetched_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(record_id) DO UPDATE SET normalized_verdict=excluded.normalized_verdict, original_rating=excluded.original_rating, provenance_json=excluded.provenance_json`)
+      .bind(rec.recordId, rec.reviewId, rec.logicalVersion, rec.sourceId, rec.sourceName, rec.url, rec.claimReviewed, rec.originalRating, rec.normalizedVerdict, rec.ratingRule, rec.ratingConfidence, rec.reviewDate, rec.publisherName, rec.itemReviewedName, rec.claimUrl, JSON.stringify(rec.provenance), rec.supersedes, rec.fetchedAt)
+      .run();
+  }
+
+  async getClaimReview(recordId: string): Promise<ClaimReviewRecord | undefined> {
+    const r = await this.db.prepare(`SELECT * FROM claim_reviews WHERE record_id = ?`).bind(recordId).first<any>();
+    return r ? this.rowToClaimReview(r) : undefined;
+  }
+
+  async listClaimReviews(opts: { reviewId?: string; sourceId?: string; limit?: number } = {}): Promise<ClaimReviewRecord[]> {
+    const clauses: string[] = [];
+    const binds: unknown[] = [];
+    if (opts.reviewId) { clauses.push("review_id = ?"); binds.push(opts.reviewId); }
+    if (opts.sourceId) { clauses.push("source_id = ?"); binds.push(opts.sourceId); }
+    const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+    const limit = Math.max(1, Math.min(5000, opts.limit ?? 500));
+    const { results } = await this.db.prepare(`SELECT * FROM claim_reviews ${where} ORDER BY logical_version DESC, review_date DESC, record_id ASC LIMIT ?`).bind(...binds, limit).all<any>();
+    return results.map((r: any) => this.rowToClaimReview(r));
   }
 
   // ---- Raw payload archive metadata (PRJ-6089) ----
