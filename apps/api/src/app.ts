@@ -436,6 +436,19 @@ export function createApp(opts: CreateAppOptions) {
   });
 
   // ---------- Admin / kill switches ----------
+  /** Source retention plan/sweep and auto-disable re-enable (PRJ-5601, PRJ-5606). */
+  app.get("/api/v1/admin/retention/plan", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.retentionPlan(c.req.query() as Record<string, unknown>, auth));
+  });
+  app.post("/api/v1/admin/retention/sweep", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.retentionSweep({}, auth, rid(c)));
+  });
+  app.post("/api/v1/admin/sources/:feedId/reenable", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.clearFeedAutoDisable(c.req.param("feedId"), auth, rid(c)));
+  });
   /** Ingestion dead-letter queue: list, replay single feed, discard (PRJ-5604). */
   app.get("/api/v1/admin/dlq", async (c) => {
     const auth = await authOf(c);

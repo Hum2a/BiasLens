@@ -78,6 +78,7 @@ export interface IdempotencyRecord {
 export interface Store {
   getStory(id: string): Promise<Story | undefined>;
   listStories(): Promise<Story[]>;
+  deleteStory(id: string): Promise<void>;
   getCluster(id: string): Promise<StoryCluster | undefined>;
   listClusters(): Promise<StoryCluster[]>;
   replaceDataset(stories: Story[], clusters: StoryCluster[]): Promise<void>;
@@ -183,6 +184,8 @@ export interface Store {
   // Optional ingestion persistence hooks (D1Store + MemoryStore implement these)
   getFeedStates?(): Promise<Record<string, FeedSyncState>>;
   saveFeedResult?(feedId: string, result: FeedFetchResult): Promise<void>;
+  markFeedAutoDisabled?(feedId: string, at: string, reason: string): Promise<void>;
+  clearFeedAutoDisabled?(feedId: string): Promise<void>;
   saveIngestionRun?(run: IngestionRunSummary): Promise<void>;
   listIngestionRuns?(): Promise<IngestionRunSummary[]>;
   countActiveClaims?(): Promise<number>;
@@ -339,6 +342,10 @@ export class MemoryStore implements Store {
   async getStory(id: string) {
     const s = this.stories.get(id);
     return s ? { ...s } : undefined;
+  }
+
+  async deleteStory(id: string): Promise<void> {
+    this.stories.delete(id);
   }
 
   async listStories() {
@@ -732,7 +739,19 @@ export class MemoryStore implements Store {
       lastStatus: result.status,
       lastItems: result.items?.length ?? 0,
       consecutiveFailures: ok ? 0 : result.status === "error" ? (prev?.consecutiveFailures ?? 0) + 1 : prev?.consecutiveFailures ?? 0,
+      autoDisabledAt: prev?.autoDisabledAt ?? null,
+      autoDisabledReason: prev?.autoDisabledReason ?? null,
     });
+  }
+
+  async markFeedAutoDisabled(feedId: string, at: string, reason: string): Promise<void> {
+    const prev = this.feedStates.get(feedId);
+    if (prev) this.feedStates.set(feedId, { ...prev, autoDisabledAt: at, autoDisabledReason: reason });
+  }
+
+  async clearFeedAutoDisabled(feedId: string): Promise<void> {
+    const prev = this.feedStates.get(feedId);
+    if (prev) this.feedStates.set(feedId, { ...prev, autoDisabledAt: null, autoDisabledReason: null, consecutiveFailures: 0 });
   }
 
   async saveIngestionRun(run: IngestionRunSummary): Promise<void> {

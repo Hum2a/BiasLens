@@ -380,6 +380,11 @@ export class D1Store implements Store {
     return results.map(rowToStory);
   }
 
+  async deleteStory(id: string): Promise<void> {
+    await this.db.prepare(`DELETE FROM cluster_articles WHERE article_id = ?`).bind(id).run();
+    await this.db.prepare(`DELETE FROM articles WHERE id = ?`).bind(id).run();
+  }
+
   private clusterFromRow(r: any, articleIds: string[]): StoryCluster {
     return {
       id: r.id,
@@ -765,7 +770,7 @@ export class D1Store implements Store {
   async getFeedStates() {
     const { results } = await this.db
       .prepare(
-        `SELECT f.id, f.etag, f.last_modified, f.last_success_at, f.last_error_at, f.last_error_class, f.consecutive_failures,
+        `SELECT f.id, f.etag, f.last_modified, f.last_success_at, f.last_error_at, f.last_error_class, f.consecutive_failures, f.auto_disabled_at, f.auto_disabled_reason,
                 (SELECT fa.status FROM fetch_attempts fa WHERE fa.feed_id = f.id ORDER BY fa.id DESC LIMIT 1) AS last_status,
                 (SELECT fa.items FROM fetch_attempts fa WHERE fa.feed_id = f.id ORDER BY fa.id DESC LIMIT 1) AS last_items
          FROM feeds f`,
@@ -783,6 +788,8 @@ export class D1Store implements Store {
         lastStatus: r.last_status ?? null,
         lastItems: r.last_items === null || r.last_items === undefined ? null : Number(r.last_items),
         consecutiveFailures: Number(r.consecutive_failures ?? 0),
+        autoDisabledAt: r.auto_disabled_at ?? null,
+        autoDisabledReason: r.auto_disabled_reason ?? null,
       };
     }
     return out;
@@ -827,6 +834,14 @@ export class D1Store implements Store {
       .prepare(`INSERT INTO fetch_attempts (feed_id, ts, status, http_status, latency_ms, items, error_class, error_message) VALUES (?,?,?,?,?,?,?,?)`)
       .bind(feedId, nowIso, result.status, result.httpStatus ?? null, result.latencyMs ?? null, result.items?.length ?? 0, result.errorClass ?? null, result.errorMessage ?? null)
       .run();
+  }
+
+  async markFeedAutoDisabled(feedId: string, at: string, reason: string): Promise<void> {
+    await this.db.prepare(`UPDATE feeds SET auto_disabled_at = ?, auto_disabled_reason = ?, updated_at = ? WHERE id = ?`).bind(at, reason, at, feedId).run();
+  }
+
+  async clearFeedAutoDisabled(feedId: string): Promise<void> {
+    await this.db.prepare(`UPDATE feeds SET auto_disabled_at = NULL, auto_disabled_reason = NULL, consecutive_failures = 0, updated_at = ? WHERE id = ?`).bind(new Date().toISOString(), feedId).run();
   }
 
   async saveIngestionRun(run: import("./ingest").IngestionRunSummary) {

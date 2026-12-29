@@ -10,6 +10,9 @@ export interface FeedSyncState {
   lastStatus?: string | null;
   lastItems?: number | null;
   consecutiveFailures?: number;
+  /** Auto-disabled by failure threshold/stale policy until admin re-enables (PRJ-5601). */
+  autoDisabledAt?: string | null;
+  autoDisabledReason?: string | null;
 }
 
 export interface SchedulerOptions {
@@ -17,6 +20,8 @@ export interface SchedulerOptions {
   forceAll?: boolean;
   /** Cap failure backoff at this many minutes (default 60). */
   maxBackoffMinutes?: number;
+  /** Include feeds auto-disabled by failure threshold (admin replay/force paths only). */
+  includeAutoDisabled?: boolean;
 }
 
 export interface DueFeed {
@@ -44,6 +49,8 @@ export function selectDueFeeds(
   for (const feed of registry.feeds) {
     if (!feed.enabled) continue;
     const st = states[feed.id];
+    if (st?.autoDisabledAt && !opts.includeAutoDisabled) continue;
+    if (feed.licenceExpiresAt && Number.isFinite(Date.parse(feed.licenceExpiresAt)) && Date.parse(feed.licenceExpiresAt) <= nowMs) continue;
     const lastAttempts = [st?.lastSuccessAt, st?.lastErrorAt].filter((x): x is string => Boolean(x)).map((x) => Date.parse(x)).filter(Number.isFinite);
     const lastAttemptMs = lastAttempts.length ? Math.max(...lastAttempts) : null;
     const failures = st?.consecutiveFailures ?? 0;
