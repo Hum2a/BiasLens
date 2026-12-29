@@ -309,6 +309,13 @@ import {
   LEGAL_RELEASE_CRITERIA,
   METHODOLOGY_VERSION,
   buildMethodologyTransparency,
+  CACHE_STRATEGY_VERSION,
+  CACHE_MATRIX,
+  KV_CONFIG_VERSION,
+  SEMANTIC_CACHE_VERSION,
+  SEMANTIC_NEAR_DUPLICATE_THRESHOLD,
+  IMAGE_POLICY_VERSION,
+  IMAGE_HANDLING_POLICY,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -4490,6 +4497,19 @@ export class BiasLensService {
 
   methodology() {
     return { ...buildMethodologyTransparency(this.now()), version: METHODOLOGY_VERSION, endpoint: "GET /api/v1/methodology" };
+  }
+
+  cacheStrategy() {
+    return {
+      version: CACHE_STRATEGY_VERSION,
+      matrix: CACHE_MATRIX,
+      http: { etagStrategy: "strong snapshot/resource ETag; If-None-Match -> 304; authorised responses private, no-store", editionKeyedSurfaces: ["ranking_snapshot", "feed_api"], staleBoundsEnforced: true },
+      kv: { version: KV_CONFIG_VERSION, maxWritesPerMinute: 60, staleToleranceSeconds: 3600, keysUsedFor: ["flags", "kill_switches", "edition_pointer", "source_health_summaries"], neverContentCache: true },
+      semanticCache: { version: SEMANTIC_CACHE_VERSION, exactKeyFields: ["normalized_input", "task", "rubricVersion", "modelVersion", "promptVersion", "provider"], nearDuplicateThreshold: SEMANTIC_NEAR_DUPLICATE_THRESHOLD, nearDuplicateConfidencePenalty: 0.15, labelledReuse: true, invalidatesOnVersionChange: true },
+      imagePolicy: IMAGE_HANDLING_POLICY,
+      docs: ["docs/ops/CACHING_KV_SEMANTIC_IMAGE_POLICY.md", "docs/architecture/IMAGE_HANDLING_POLICY.md"],
+      endpoint: "GET /api/v1/cache/strategy",
+    };
   }
 
   async health() {

@@ -210,6 +210,8 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/lean/rubric", (c) => sendCached(c, service.leanRubric(), { maxAge: 300, swr: 600 }));
   /** Optional claim fairness policy (round-robin/anti-starvation) (PRJ-5877). */
   app.get("/api/v1/claims/fairness", (c) => sendCached(c, service.claimFairnessPolicy(), { maxAge: 300, swr: 600 }));
+  /** Cache strategy matrix, KV/flag policy, semantic AI cache rules and image handling policy (PRJ-6086, PRJ-6088, PRJ-6090, PRJ-6097). */
+  app.get("/api/v1/cache/strategy", (c) => sendCached(c, service.cacheStrategy(), { maxAge: 300, swr: 600 }));
   /** Public methodology & transparency page data: signals, every label type, versions, limitations, appeals, accuracy stats (PRJ-5725). */
   app.get("/api/v1/methodology", (c) => sendCached(c, service.methodology(), { maxAge: 300, swr: 600 }));
   /** Human review policy: dual review/adjudication rules + legal-risk escalation/hold criteria (PRJ-5721, PRJ-5724). */
