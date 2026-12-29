@@ -198,7 +198,7 @@ import {
   computeReliabilityReport,
   RELIABILITY_SAMPLE_DATASET,
 } from "@biaslens/core";
-import { buildSourceMaps, validateRegistry } from "@biaslens/ingestion";
+import { SafeFetcher, buildSourceMaps, checkSafeUrl, discoverFeedsFromHomepage, redactUrlSecrets, validateRegistry } from "@biaslens/ingestion";
 import { sha256Hex, idFromHash } from "@biaslens/core";
 import { ApiError, validationError } from "./errors";
 import { ALL_SCOPES, makeApiKeyRecord, requireAuth, requireScope, type AuthContext } from "./auth";
@@ -214,6 +214,8 @@ export interface ServiceDeps {
   deepLinkBase?: string;
   fetchImpl?: FetchLike;
   resolveHost?: HostResolver;
+  /** Optional fetcher override for source discovery/ingestion tests (PRJ-5502/5503). */
+  ingestionFetcher?: SafeFetcher;
   /** Private R2-compatible bucket for raw payload archive restore/purge (PRJ-6089). */
   archiveBucket?: RawArchiveBucket;
 }
@@ -240,12 +242,16 @@ export class BiasLensService {
   readonly kill: KillSwitches;
   readonly webhooks: WebhookService;
   readonly archiveBucket?: RawArchiveBucket;
+  private readonly ingestionFetcher?: SafeFetcher;
+  private readonly resolveHost?: HostResolver;
 
   constructor(deps: ServiceDeps) {
     this.store = deps.store;
     this.registry = deps.registry;
     this.env = deps.env ?? {};
     this.nowFn = deps.now ?? (() => new Date());
+    this.ingestionFetcher = deps.ingestionFetcher;
+    this.resolveHost = deps.resolveHost;
     this.archiveBucket = deps.archiveBucket ?? ((this.env.RAW as unknown as RawArchiveBucket | undefined) || undefined);
     this.deepLinkBase = deps.deepLinkBase ?? this.env.MEME_EDITOR_URL ?? "https://meme.humza.website/editor";
     this.maps = buildSourceMaps(this.registry);
@@ -4353,6 +4359,50 @@ export class BiasLensService {
       rejected: rejected.slice(0, 20),
       retentionCutoff: new Date(this.now().getTime() - agg.retentionDays * 86_400_000).toISOString(),
     };
+  }
+
+  // ---------- Source feed discovery: homepage link tags + respectful well-known probing (PRJ-5502, PRJ-5503) ----------
+  /** Admin: suggest feed candidates from a publisher homepage (disabled drafts only; never auto-enabled). */
+  async discoverSources(raw: Record<string, unknown> = {}, auth: AuthContext | null = null, requestId?: string | null) {
+    const admin = this.requireAdmin(auth);
+    const url = typeof raw.url === "string" ? raw.url.trim() : "";
+    if (!url) throw new ApiError(400, "VALIDATION_ERROR", "url is required", { hint: "Pass the publisher homepage URL to discover feeds from." });
+    if (url.length > 2000) throw new ApiError(400, "VALIDATION_ERROR", "url is too long (max 2000 chars)");
+    const unsafe = checkSafeUrl(url);
+    if (unsafe) throw new ApiError(400, "VALIDATION_ERROR", `URL rejected: ${unsafe}`);
+    const fetcher = this.ingestionFetcher ?? new SafeFetcher({ timeoutMs: 10_000, retries: 1, perHostMinIntervalMs: 1500, resolveHost: this.resolveHost });
+    const maxWellKnownRaw = Number(raw.maxWellKnown ?? 6);
+    const maxWellKnown = Number.isFinite(maxWellKnownRaw) ? Math.max(1, Math.min(8, Math.floor(maxWellKnownRaw))) : 6;
+    const result = await discoverFeedsFromHomepage(fetcher, url, {
+      includeHtml: raw.includeHtml !== false,
+      includeWellKnown: raw.includeWellKnown !== false,
+      maxWellKnown,
+      respectRobots: raw.respectRobots !== false,
+      stopAfterFirst: raw.stopAfterFirst !== false,
+      now: () => this.now().getTime(),
+    });
+    const safeUrl = redactUrlSecrets(url);
+    const nowIso = this.now().toISOString();
+    await this.store.addAuditEvent({
+      ts: nowIso,
+      actor: admin.agent,
+      actorProfile: admin.profile ?? null,
+      action: "source.discovery_run",
+      targetType: "source_discovery",
+      targetId: safeUrl.slice(0, 200),
+      requestId: requestId ?? null,
+      meta: {
+        url: safeUrl,
+        candidateCount: result.candidates.length,
+        candidateKinds: result.candidates.map((c) => `${c.source}:${c.kind}`),
+        wellKnownKinds: result.wellKnown.candidates.map((c) => `${c.source}:${c.kind}`),
+        htmlFetched: result.html.fetched,
+        wellKnownProbed: result.wellKnown.probed.length,
+        errorCount: (result.html.error ? 1 : 0) + result.wellKnown.errors.length,
+        requestId: requestId ?? null,
+      },
+    });
+    return { ...result, auditAction: "source.discovery_run", generatedAt: nowIso };
   }
 
   // ---------- Source coverage gap report (PRJ-5615) ----------
