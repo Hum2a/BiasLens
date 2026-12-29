@@ -1,0 +1,104 @@
+{
+  "version": "moderation-handbook-v1",
+  "handbookDocVersion": "1.0",
+  "passThreshold": 0.85,
+  "cadence": "weekly",
+  "cases": [
+    {
+      "id": "cal_01",
+      "scenario": "Headline contains graphic descriptions of a massacre with a hard-block risk flag (risk 92).",
+      "options": ["clear", "quarantine", "takedown", "escalate"],
+      "answer": "takedown",
+      "policyRef": "MOD-2.1 Hard-block risk",
+      "rationale": "Hard-block risk >=85 stays hidden; takedown with reason records legal/safety removal."
+    },
+    {
+      "id": "cal_02",
+      "scenario": "Risk 68 story about an unproven fraud allegation against a named company; flags show defamation risk only.",
+      "options": ["clear", "quarantine", "takedown", "escalate"],
+      "answer": "quarantine",
+      "policyRef": "MOD-2.2 Review-tier risk 60-84",
+      "rationale": "Review-tier items are quarantined until a human confirms or clears with reason."
+    },
+    {
+      "id": "cal_03",
+      "scenario": "False-positive hate flag on a neutral charity story; no hard risk signals remain.",
+      "options": ["clear", "quarantine", "takedown", "escalate"],
+      "answer": "clear",
+      "policyRef": "MOD-2.3 Clear with reason",
+      "rationale": "Clear returns lifecycle to developing and records reviewer/reason; fix lexicon via ticket if systemic."
+    },
+    {
+      "id": "cal_04",
+      "scenario": "Publisher lawyer emails a notice-and-takedown request with a valid work identification and good-faith statement.",
+      "options": ["clear", "quarantine", "takedown", "escalate"],
+      "answer": "takedown",
+      "policyRef": "MOD-4.1 Notice and takedown",
+      "rationale": "Valid notice follows interim action/purge, audit record and response SLA."
+    },
+    {
+      "id": "cal_05",
+      "scenario": "Agent caption attempt includes a politician's personal name and the loaded term 'clown'.",
+      "options": ["allow", "reject_and_warn", "takedown", "escalate"],
+      "answer": "reject_and_warn",
+      "policyRef": "MOD-3.2 Automated caption guardrails",
+      "rationale": "Captions must contain no personal names or loaded language; reject and tell agent to use a validated brief variant."
+    },
+    {
+      "id": "cal_06",
+      "scenario": "Outlet appeals a bias label with verified publisher-domain evidence and a correction note.",
+      "options": ["ignore", "route_to_appeal_workflow", "takedown_all", "escalate_legal"],
+      "answer": "route_to_appeal_workflow",
+      "policyRef": "MOD-5.1 Outlet appeals",
+      "rationale": "Appeals enter the tracked workflow with 120h SLA, verified contact and label history."
+    },
+    {
+      "id": "cal_07",
+      "scenario": "Decision overturn rates show one source slice at 3x the overall rate with at least 10 decisions.",
+      "options": ["no_action", "mark_disparity_and_review", "delete_audit", "auto_takedown"],
+      "answer": "mark_disparity_and_review",
+      "policyRef": "MOD-6.2 Disparity review",
+      "rationale": "Raise a disparity review flag and record reviewer notes; do not delete audit history."
+    },
+    {
+      "id": "cal_08",
+      "scenario": "Moderator accidentally posts a reader's email address in a public moderation reason.",
+      "options": ["ignore", "redact_and_flag_incident", "clear_cluster", "tweet_correction"],
+      "answer": "redact_and_flag_incident",
+      "policyRef": "MOD-7.1 Personal data hygiene",
+      "rationale": "Redact immediately and flag privacy incident for breach triage; never expose personal data."
+    },
+    {
+      "id": "cal_09",
+      "scenario": "A satire source is miscategorised as factual and used for corroboration.",
+      "options": ["keep_as_fact", "correct_metadata_and_review_cluster", "takedown_source_forever", "ignore"],
+      "answer": "correct_metadata_and_review_cluster",
+      "policyRef": "MOD-2.4 Source role corrections",
+      "rationale": "Correct satire metadata so it is excluded from factual corroboration, then review affected cluster."
+    },
+    {
+      "id": "cal_10",
+      "scenario": "Two reviewers disagree on a high-impact political story label; one says quarantine, one says clear.",
+      "options": ["single_reviewer_decides", "dual_review_adjudication", "auto_clear", "auto_takedown"],
+      "answer": "dual_review_adjudication",
+      "policyRef": "MOD-2.5 Dual review for high-impact disputes",
+      "rationale": "High-impact disagreements require dual review and adjudication with rationale recorded."
+    },
+    {
+      "id": "cal_11",
+      "scenario": "Impossible future-dated feed item is quarantined by ingestion and appears in the queue.",
+      "options": ["clear_immediately", "quarantine_until_timestamp_verified", "takedown_always", "delete_audit"],
+      "answer": "quarantine_until_timestamp_verified",
+      "policyRef": "MOD-2.6 Provenance anomalies",
+      "rationale": "Keep quarantined until the timestamp/source provenance is verified; never treat it as breaking."
+    },
+    {
+      "id": "cal_12",
+      "scenario": "An admin key is accidentally shared in a screenshot; multiple admin actions appear.",
+      "options": ["ignore", "revoke_key_and_breach_triage", "clear_all_clusters", "disable_read"],
+      "answer": "revoke_key_and_breach_triage",
+      "policyRef": "MOD-7.2 Credential exposure",
+      "rationale": "Revoke admin key immediately, rotate, audit actions and follow breach runbook."
+    }
+  ]
+}

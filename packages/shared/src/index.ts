@@ -46,3 +46,4 @@ export * from "./captionVariants";
 export * from "./longDescription";
 export * from "./handoffLink";
 export * from "./verdictTaxonomy";
+export * from "./moderationHandbook";

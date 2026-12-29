@@ -38,6 +38,8 @@
     "sbom:write": "node scripts/generate-sbom.mjs --out sbom.cdx.json",
     "dev:web": "npm --workspace @biaslens/web run dev",
     "dev:api": "npm --workspace @biaslens/api run dev",
+    "mock:server": "tsx scripts/mock-server.ts",
+    "examples:agents": "tsx scripts/agent-examples.ts",
     "rotate:api-keys": "tsx scripts/rotate-api-keys.ts",
     "rotate:cloudflare-deploy-token": "node scripts/rotate-cloudflare-deploy-token.mjs"
   },
