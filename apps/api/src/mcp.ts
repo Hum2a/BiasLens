@@ -63,6 +63,21 @@ export const MCP_TOOLS: McpToolDef[] = [
     inputSchema: { type: "object", additionalProperties: false, required: ["ids"], properties: { ids: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 50 }, mode: { type: "string", enum: ["compact", "full"], default: "compact" } } },
   },
   {
+    name: "get_story_bundle",
+    description: "Paginated cluster story bundle for agents: representative headline, members by source/perspective, first/last seen, source count, confidence, summary, claims, labels, ranking features and source reliability tiers (PRJ-5641, PRJ-5709).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: {
+        id: { type: "string", description: "Cluster or story id (cl_... / st_...)" },
+        limit: { type: "integer", minimum: 1, maximum: 100, default: 20 },
+        cursor: { type: "string" },
+        sourceId: { type: "string", description: "Optional member-source filter" },
+      },
+    },
+  },
+  {
     name: "rank_stories",
     description: "Rank story clusters under a preset/weights and return explanations/contributions. Use for custom presets or when you need the ranked list rather than one pick.",
     inputSchema: { type: "object", additionalProperties: false, properties: { preset: { type: "string" }, weights: { type: "object", additionalProperties: { type: "number", minimum: 0, maximum: 1 } }, filters: filterSchema, limit: { type: "integer", minimum: 1, maximum: 100, default: 20 }, mode: { type: "string", enum: ["compact", "full"], default: "compact" }, explain: { type: "boolean", default: true } } },
@@ -222,6 +237,9 @@ export async function handleMcpRequest(body: unknown, service: BiasLensService, 
         break;
       case "get_stories":
         result = await service.getStoriesBatch(args);
+        break;
+      case "get_story_bundle":
+        result = await service.clusterBundle(asString(args.id), args);
         break;
       case "rank_stories":
         result = await service.rankStories(args);

@@ -191,6 +191,13 @@ import {
   GAMING_HIGH_THRESHOLD,
   assessHeadlineGaming,
   detectSyntheticFlooding,
+  SOURCE_RELIABILITY_VERSION,
+  computeSourceReliability,
+  STORY_BUNDLE_VERSION,
+  STORY_BUNDLE_CONTRACT_VERSION,
+  STORY_BUNDLE_DEFAULT_LIMIT,
+  STORY_BUNDLE_MAX_LIMIT,
+  stableBundleId,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -4475,6 +4482,158 @@ export class BiasLensService {
         ? { id: pub.id, name: pub.name, ownership: pub.ownership, ownershipType: pub.ownershipType, region: pub.region, language: pub.language, trustTier: pub.trustTier, attributionText: pub.attributionText }
         : { id: sourceId, name: this.sourceName(sourceId) },
       endpoint: "GET /api/v1/sources/:sourceId/style",
+    };
+  }
+
+  // ---------- Transparent source reliability tiering (PRJ-5709) ----------
+  /** Public: explainable, versioned reliability tier for one source with review dates and appeal path. */
+  async sourceReliability(sourceId: string) {
+    const pub = this.registry.publishers.find((p) => p.id === sourceId);
+    if (!pub) throw new ApiError(404, "NOT_FOUND", `Unknown source ${sourceId}`);
+    const reliability = computeSourceReliability(pub, {
+      now: this.now(),
+      reviewedAt: Number.isFinite(Date.parse(this.registry.updatedAt)) ? this.registry.updatedAt : undefined,
+    });
+    return {
+      ...reliability,
+      version: SOURCE_RELIABILITY_VERSION,
+      source: { id: pub.id, name: pub.name, homepage: pub.homepage, ownership: pub.ownership, ownershipType: pub.ownershipType, region: pub.region, language: pub.language, trustTier: pub.trustTier, attributionText: pub.attributionText },
+      endpoint: "GET /api/v1/sources/:sourceId/reliability",
+    };
+  }
+
+  // ---------- Versioned story cluster bundle for agents (PRJ-5641) ----------
+  /** Public: paginated cluster bundle (representative headline, members by source/perspective, claims, labels, ranking features, provenance). */
+  async clusterBundle(id: string, raw: Record<string, unknown> = {}) {
+    const limitRaw = Number(raw.limit ?? STORY_BUNDLE_DEFAULT_LIMIT);
+    const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(STORY_BUNDLE_MAX_LIMIT, Math.floor(limitRaw))) : STORY_BUNDLE_DEFAULT_LIMIT;
+    const offset = this.decodeCursor(typeof raw.cursor === "string" ? raw.cursor : undefined);
+    const sourceFilter = typeof raw.sourceId === "string" && raw.sourceId.trim() ? raw.sourceId.trim() : null;
+    const { story: baseStory, cluster: baseCluster, members } = await this.resolve(id);
+    const records = (await this.store.listLabelOverrides?.()) ?? [];
+    const ov = await this.applyStoryOverrides(baseStory, baseCluster, records);
+    const story = ov.story;
+    const cluster = ov.cluster ?? baseCluster;
+    const nowIso = this.now().toISOString();
+    const reliabilityBySource: Record<string, ReturnType<typeof computeSourceReliability> | null> = {};
+    for (const sid of cluster.sourceIds) {
+      const pub = this.registry.publishers.find((p) => p.id === sid);
+      reliabilityBySource[sid] = pub ? computeSourceReliability(pub, { now: this.now(), reviewedAt: this.registry.updatedAt }) : null;
+    }
+    const allMembers = [...members].sort((a, b) => a.sourceId.localeCompare(b.sourceId) || (b.publishedAt ?? b.fetchedAt).localeCompare(a.publishedAt ?? a.fetchedAt) || a.id.localeCompare(b.id));
+    const filteredMembers = sourceFilter ? allMembers.filter((m) => m.sourceId === sourceFilter) : allMembers;
+    const countBySource = new Map<string, number>();
+    const membersByPerspectiveMap = new Map<string, string[]>();
+    for (const m of filteredMembers) {
+      countBySource.set(m.sourceId, (countBySource.get(m.sourceId) ?? 0) + 1);
+      const band = leanBandForBias(m.scores?.bias.score);
+      const list = membersByPerspectiveMap.get(band) ?? [];
+      list.push(m.id);
+      membersByPerspectiveMap.set(band, list);
+    }
+    const sources = [...countBySource.entries()].map(([sid, count]) => ({
+      sourceId: sid,
+      sourceName: this.sourceName(sid),
+      count,
+      reliability: reliabilityBySource[sid]
+        ? { version: SOURCE_RELIABILITY_VERSION, tier: reliabilityBySource[sid]!.tier, tierLabel: reliabilityBySource[sid]!.tierLabel, score: reliabilityBySource[sid]!.score, provisional: reliabilityBySource[sid]!.provisional }
+        : null,
+    }));
+    const membersBySource = sources.map((s) => ({ ...s, memberIds: filteredMembers.filter((m) => m.sourceId === s.sourceId).map((m) => m.id) }));
+    const membersByPerspective = [...membersByPerspectiveMap.entries()].map(([perspective, ids]) => ({ perspective, count: ids.length, memberIds: ids }));
+    const page = filteredMembers.slice(offset, offset + limit);
+    const memberItems = page.map((m) => {
+      const band = leanBandForBias(m.scores?.bias.score);
+      const rel = reliabilityBySource[m.sourceId];
+      return {
+        id: m.id,
+        stableId: m.id,
+        sourceId: m.sourceId,
+        sourceName: this.sourceName(m.sourceId),
+        title: m.title,
+        excerpt: m.excerpt ? m.excerpt.slice(0, 280) : null,
+        url: m.canonicalUrl || m.url,
+        canonicalUrl: m.canonicalUrl,
+        publishedAt: m.publishedAt ?? null,
+        firstSeenAt: m.firstSeenAt ?? m.fetchedAt ?? null,
+        perspective: band,
+        angle: band,
+        topics: m.topics ?? [],
+        bias: m.scores?.bias ? { score: m.scores.bias.score, label: m.scores.bias.label, confidence: m.scores.bias.confidence ?? null } : null,
+        risk: m.scores?.risk?.score ?? null,
+        memeability: m.scores?.memeability?.score ?? null,
+        reliability: rel ? { tier: rel.tier, score: rel.score, provisional: rel.provisional, version: rel.version } : null,
+      };
+    });
+    const memberIds = new Set(allMembers.map((m) => m.id));
+    const clusterClaims = (await this.store.listAllClaims()).filter((cl) => cl.clusterId === cluster.id || memberIds.has(cl.storyId));
+    const activeClaims = clusterClaims.filter((cl) => cl.status === "active" && Date.parse(cl.expiresAt) > this.now().getTime());
+    const claims = {
+      total: clusterClaims.length,
+      active: activeClaims.length,
+      items: clusterClaims
+        .slice()
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.claimId.localeCompare(b.claimId))
+        .slice(0, 50)
+        .map((cl) => ({ claimId: cl.claimId, storyId: cl.storyId, agent: cl.agent, intent: cl.intent, status: cl.status, createdAt: cl.createdAt, expiresAt: cl.expiresAt, targetSlot: cl.targetSlot ?? null })),
+    };
+    const labels = explainStoryLabels(story, cluster);
+    const bundleId = stableBundleId(cluster.id);
+    const nextOffset = offset + page.length;
+    return {
+      contractVersion: STORY_BUNDLE_CONTRACT_VERSION,
+      bundleVersion: STORY_BUNDLE_VERSION,
+      bundleId,
+      generatedAt: nowIso,
+      clusterId: cluster.id,
+      cluster: this.clusterView(cluster, "full"),
+      representativeHeadline: cluster.representativeHeadline,
+      representativeStoryId: cluster.representativeArticleId,
+      firstSeenAt: cluster.firstSeenAt,
+      lastSeenAt: cluster.lastSeenAt,
+      sourceCount: cluster.sourceIds.length,
+      confidence: cluster.confidence ?? null,
+      summary: cluster.summaryStale ? null : cluster.summary,
+      summaryStale: Boolean(cluster.summaryStale),
+      summaryAsOf: cluster.summaryAsOf ?? null,
+      summaryVersion: cluster.summaryVersion ?? SUMMARY_VERSION,
+      labels,
+      rankingFeatures: {
+        scores: cluster.scores ?? null,
+        bias: { median: cluster.bias.median, min: cluster.bias.min, max: cluster.bias.max, spread: cluster.bias.spread, bySource: cluster.bias.bySource },
+        confidence: cluster.confidence ?? null,
+        sourceCount: cluster.sourceIds.length,
+        memeability: cluster.scores?.memeability ?? null,
+        virality: cluster.scores?.virality ?? null,
+        freshness: cluster.scores?.freshness ?? null,
+        risk: cluster.scores?.risk ?? null,
+        diversity: cluster.scores?.diversity ?? null,
+        authority: cluster.scores?.authority ?? null,
+        sourceRoles: cluster.sourceRoles ?? [],
+      },
+      sources,
+      membersBySource,
+      membersByPerspective,
+      members: {
+        limit,
+        cursor: offset > 0 ? this.encodeCursor(offset) : null,
+        nextCursor: nextOffset < filteredMembers.length ? this.encodeCursor(nextOffset) : null,
+        returned: memberItems.length,
+        total: filteredMembers.length,
+        hasMore: nextOffset < filteredMembers.length,
+        items: memberItems,
+      },
+      claims,
+      provenance: {
+        version: STORY_BUNDLE_VERSION,
+        contractVersion: STORY_BUNDLE_CONTRACT_VERSION,
+        bundleId,
+        generatedAt: nowIso,
+        rules: ["representative headline + cluster scores from cluster record", "members sorted sourceId/publishedAt desc/id; pagination offset cursor", "labels via explainStoryLabels; claims current store snapshot", "reliability via source-reliability-v1"],
+        inputs: { clusterId: cluster.id, representativeArticleId: cluster.representativeArticleId, memberIds: allMembers.map((m) => m.id), claimCount: clusterClaims.length, sourceIds: cluster.sourceIds },
+      },
+      filters: { sourceId: sourceFilter },
+      endpoint: "GET /api/v1/clusters/:id/bundle",
     };
   }
 
