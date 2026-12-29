@@ -1,3 +1,4 @@
+import { evaluateGate } from "./usage-gate";
 import {
   AdminIssueKeySchema,
   CaptionValidateRequestSchema,
@@ -4535,6 +4536,11 @@ export class BiasLensService {
     };
   }
 
+  private freshnessStaleMinutes(): number {
+    const n = Number(this.env.FRESHNESS_STALE_MINUTES ?? "");
+    return Number.isFinite(n) && n >= 30 ? n : 60;
+  }
+
   async health() {
     await this.expire(this.now().toISOString());
     const [stories, clusters] = await Promise.all([this.store.listStories(), this.store.listClusters()]);
@@ -4552,7 +4558,7 @@ export class BiasLensService {
         latestFetchedAt: latestFetched || null,
         latestPublishedAt: latestPublished || null,
         lagMinutes: ageMin === null ? null : Math.round(ageMin * 10) / 10,
-        stale: ageMin === null ? stories.length === 0 : ageMin > 60,
+        stale: ageMin === null ? stories.length === 0 : ageMin > this.freshnessStaleMinutes(),
         targetMinutes: 30,
       },
       sources: {
@@ -4564,7 +4570,26 @@ export class BiasLensService {
       counts: { stories: stories.length, clusters: clusters.length, activeClaims: this.store.countActiveClaims ? await this.store.countActiveClaims() : 0 },
       killSwitches: this.kill,
       mcpWritesEnabled: this.kill.mcpWritesEnabled,
+      freeTierGate: await this.freeTierGateSummary(),
     };
+  }
+
+  /** D1-only free-tier gate summary for health output (never touches Neon). */
+  private async freeTierGateSummary() {
+    const db = (this.store as unknown as { rawDb?: import("./d1").D1Like }).rawDb;
+    if (!db) return { gate: "unknown" };
+    try {
+      const g = await evaluateGate(db, this.env, this.now());
+      return {
+        gate: g.allowed ? "open" : "blocked",
+        reasons: g.reasons,
+        today: { d1RowsWritten: g.day.d1RowsWritten, d1RowsRead: g.day.d1RowsRead },
+        budgets: { d1RowsWrittenPerDay: g.budgets.d1RowsWrittenPerDay, d1RowsReadPerDay: g.budgets.d1RowsReadPerDay, neonCuHoursPerMonth: g.budgets.neonCuHoursPerMonth },
+        month: { neonCuHours: Math.round(g.month.neonCuHours * 1000) / 1000 },
+      };
+    } catch {
+      return { gate: "unknown" };
+    }
   }
 
   /** Public composite preset config + version + changelog + rollback profile (PRJ-5811). */

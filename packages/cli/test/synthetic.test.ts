@@ -9,6 +9,7 @@ function mockAll(overrides: Record<string, { status?: number; body: string }> = 
     const o = Object.entries(overrides).find(([k]) => path.startsWith(k))?.[1];
     if (o) return new Response(o.body, { status: o.status ?? 200, headers: { "Content-Type": "application/json" } });
     if (path === "/") return new Response("<html><title>BiasLens</title></html>", { status: 200 });
+    if (path === "/api/v1/usage/gate") return new Response(JSON.stringify({ gate: "open", today: { d1RowsWritten: 10, d1RowsRead: 100 } }), { status: 200 });
     if (path === "/api/v1/health") return new Response(JSON.stringify({ status: "ok", counts: { stories: 10 }, freshness: { stale: false } }), { status: 200 });
     if (path === "/api/v1/openapi.json") return new Response(JSON.stringify({ openapi: "3.1.0", paths: { "/a": {} } }), { status: 200 });
     if (path.startsWith("/api/v1/feed")) return new Response(JSON.stringify({ items: [{}, {}] }), { status: 200 });
@@ -31,7 +32,7 @@ describe("synthetic checks (PRJ-6121)", () => {
     const { calls, fetchImpl } = mockAll();
     const res = await runSyntheticChecks("https://biaslens.humza.website", { fetchImpl, tlsCheck: tlsOk, now: () => new Date("2026-12-28T12:00:00Z") });
     expect(res.ok).toBe(true);
-    expect(res.checks.map((c) => c.name)).toEqual(["homepage", "api-health", "freshness", "openapi", "feed", "search", "mcp", "security-txt", "domain-tls"]);
+    expect(res.checks.map((c) => c.name)).toEqual(["homepage", "api-health", "freshness", "free-tier-gate", "openapi", "feed", "search", "mcp", "security-txt", "domain-tls"]);
     expect(calls.some((u) => u.includes("/api/v1/mcp"))).toBe(true);
     expect(res.checks.find((c) => c.name === "domain-tls")?.detail).toContain("80 days");
   });

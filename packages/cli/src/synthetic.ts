@@ -111,6 +111,19 @@ export async function runSyntheticChecks(baseUrl: string, deps: SyntheticDeps = 
     return `fresh lag=${lag}m target=${target}m latestFetchedAt=${latest}`;
   });
 
+  await check("free-tier-gate", async () => {
+    const res = await request(`${base}/api/v1/usage/gate`);
+    let j: { gate?: string; reasons?: string[]; today?: { d1RowsWritten?: number; d1RowsRead?: number } } = {};
+    try {
+      j = JSON.parse(res.text);
+    } catch {
+      throw new Error(`gate endpoint returned non-JSON (status ${res.status})`);
+    }
+    if (j.gate === "blocked" || res.status === 503) throw new Error(`free-tier gate is blocked: ${(j.reasons ?? []).join("; ")}`);
+    if (j.gate !== "open") throw new Error(`unexpected gate state ${String(j.gate)} (status ${res.status})`);
+    return `gate=open todayWrites=${j.today?.d1RowsWritten ?? "?"} todayReads=${j.today?.d1RowsRead ?? "?"}`;
+  });
+
   await check("openapi", async () => {
     const r = await request(`${base}/api/v1/openapi.json`);
     expect(r.status === 200, `HTTP ${r.status}`);
