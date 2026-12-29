@@ -210,6 +210,10 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/lean/rubric", (c) => sendCached(c, service.leanRubric(), { maxAge: 300, swr: 600 }));
   /** Optional claim fairness policy (round-robin/anti-starvation) (PRJ-5877). */
   app.get("/api/v1/claims/fairness", (c) => sendCached(c, service.claimFairnessPolicy(), { maxAge: 300, swr: 600 }));
+  /** Public methodology & transparency page data: signals, every label type, versions, limitations, appeals, accuracy stats (PRJ-5725). */
+  app.get("/api/v1/methodology", (c) => sendCached(c, service.methodology(), { maxAge: 300, swr: 600 }));
+  /** Human review policy: dual review/adjudication rules + legal-risk escalation/hold criteria (PRJ-5721, PRJ-5724). */
+  app.get("/api/v1/review/policy", (c) => sendCached(c, service.reviewPolicy(), { maxAge: 300, swr: 600 }));
   /** Predictive/future claims due feed (PRJ-5658). */
   app.get("/api/v1/predictions", async (c) => sendCached(c, await service.predictionFeed(c.req.query() as Record<string, unknown>), { maxAge: 30, swr: 60 }));
   /** Claims/misinformation governance policy: quote verification, rumour lifecycle, correction propagation, fringe policy (PRJ-5657..5677). */

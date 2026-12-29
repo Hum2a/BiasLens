@@ -302,6 +302,13 @@ import {
   FRINGE_POLICY_VERSION,
   FRINGE_CLAIM_POLICY,
   RUMOUR_STATES,
+  DUAL_REVIEW_VERSION,
+  resolveDualReviewPolicy,
+  DUAL_REVIEW_POLICY,
+  LEGAL_ESCALATION_VERSION,
+  LEGAL_RELEASE_CRITERIA,
+  METHODOLOGY_VERSION,
+  buildMethodologyTransparency,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -4461,6 +4468,28 @@ export class BiasLensService {
       fringePolicy: FRINGE_CLAIM_POLICY,
       endpoints: { predictions: "GET /api/v1/predictions", policy: "GET /api/v1/claims/misinformation-policy" },
     };
+  }
+
+  // ---------- Human review policy + public methodology (PRJ-5721, PRJ-5724, PRJ-5725) ----------
+  reviewPolicy() {
+    const dual = resolveDualReviewPolicy(this.env);
+    return {
+      version: "human-review-policy-v1",
+      dualReview: { ...dual, policyNotes: DUAL_REVIEW_POLICY.notes },
+      legalEscalation: {
+        version: LEGAL_ESCALATION_VERSION,
+        riskTypes: ["named_person_allegation", "court_restriction", "minor", "defamation_claim"],
+        temporaryRankingHold: true,
+        seniorReviewRequired: true,
+        releaseCriteria: LEGAL_RELEASE_CRITERIA,
+        auditLoggedReleases: true,
+      },
+      endpoints: { policy: "GET /api/v1/review/policy", methodology: "GET /api/v1/methodology" },
+    };
+  }
+
+  methodology() {
+    return { ...buildMethodologyTransparency(this.now()), version: METHODOLOGY_VERSION, endpoint: "GET /api/v1/methodology" };
   }
 
   async health() {

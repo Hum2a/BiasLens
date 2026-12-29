@@ -1,0 +1,10 @@
+{
+  "version": "legal-risk-eval-v1",
+  "cases": [
+    { "id": "lr1", "headline": "Mayor Jane Doe accused of fraud in council contract", "excerpt": "The mayor was charged with fraud after an investigation.", "expectedRisk": true, "expectedTypes": ["named_person_allegation"], "expectedRiskLevel": "high", "expectedHold": true },
+    { "id": "lr2", "headline": "Judge issues reporting restriction in trial of defendant", "excerpt": "A court order prevents identifying witnesses.", "expectedRisk": true, "expectedTypes": ["court_restriction"], "expectedRiskLevel": "critical", "expectedHold": true },
+    { "id": "lr3", "headline": "Police arrest teenager over school assault", "excerpt": "Officers said the teenager was arrested after the incident.", "expectedRisk": true, "expectedTypes": ["minor"], "expectedRiskLevel": "high", "expectedHold": true },
+    { "id": "lr4", "headline": "Company threatens libel action over article", "excerpt": "Lawyers sent a legal letter alleging defamation.", "expectedRisk": true, "expectedTypes": ["defamation_claim"], "expectedRiskLevel": "medium", "expectedHold": false },
+    { "id": "lr5", "headline": "Council publishes annual road maintenance budget", "excerpt": "Spending plans set out for next year.", "expectedRisk": false, "expectedTypes": [], "expectedRiskLevel": "none", "expectedHold": false }
+  ]
+}
