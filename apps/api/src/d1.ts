@@ -34,6 +34,7 @@ import type {
   DeadLetterRecord,
   DsarRequest,
   BackupsTimetable,
+  ApiKeyUsageRecord,
 } from "@biaslens/shared";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
@@ -754,19 +755,54 @@ export class D1Store implements Store {
   async findApiKeyByPrefix(prefix: string) {
     const r = await this.db.prepare(`SELECT * FROM api_keys WHERE key_prefix = ?`).bind(prefix).first<any>();
     if (!r) return undefined;
-    return { id: r.key_id, agent: r.agent, hash: r.key_hash, prefix: r.key_prefix, scopes: JSON.parse(r.scopes_json ?? "[]"), createdAt: r.created_at, expiresAt: r.expires_at ?? null, revokedAt: r.revoked_at ?? null, profile: r.profile_json ? JSON.parse(r.profile_json) : null } as ApiKeyRecord;
+    return { id: r.key_id, agent: r.agent, hash: r.key_hash, prefix: r.key_prefix, scopes: JSON.parse(r.scopes_json ?? "[]"), createdAt: r.created_at, expiresAt: r.expires_at ?? null, revokedAt: r.revoked_at ?? null, profile: r.profile_json ? JSON.parse(r.profile_json) : null, label: r.label ?? null } as ApiKeyRecord;
   }
 
   async saveApiKey(rec: ApiKeyRecord) {
     await this.db
-      .prepare(`INSERT OR REPLACE INTO api_keys (key_id,key_prefix,key_hash,agent,scopes_json,created_at,expires_at,revoked_at,last_used_at,profile_json) VALUES (?,?,?,?,?,?,?,?,?,?)`)
-      .bind(rec.id, rec.prefix, rec.hash, rec.agent, JSON.stringify(rec.scopes), rec.createdAt ?? new Date().toISOString(), rec.expiresAt ?? null, rec.revokedAt ?? null, null, rec.profile ? JSON.stringify(rec.profile) : null)
+      .prepare(`INSERT OR REPLACE INTO api_keys (key_id,key_prefix,key_hash,agent,scopes_json,created_at,expires_at,revoked_at,last_used_at,profile_json,label) VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(rec.id, rec.prefix, rec.hash, rec.agent, JSON.stringify(rec.scopes), rec.createdAt ?? new Date().toISOString(), rec.expiresAt ?? null, rec.revokedAt ?? null, null, rec.profile ? JSON.stringify(rec.profile) : null, rec.label ?? null)
       .run();
   }
 
   async listApiKeys() {
     const { results } = await this.db.prepare(`SELECT * FROM api_keys`).all<any>();
-    return results.map((r: any) => ({ id: r.key_id, agent: r.agent, hash: r.key_hash, prefix: r.key_prefix, scopes: JSON.parse(r.scopes_json ?? "[]"), createdAt: r.created_at, expiresAt: r.expires_at ?? null, revokedAt: r.revoked_at ?? null, profile: r.profile_json ? JSON.parse(r.profile_json) : null }) as ApiKeyRecord);
+    return results.map((r: any) => ({ id: r.key_id, agent: r.agent, hash: r.key_hash, prefix: r.key_prefix, scopes: JSON.parse(r.scopes_json ?? "[]"), createdAt: r.created_at, expiresAt: r.expires_at ?? null, revokedAt: r.revoked_at ?? null, profile: r.profile_json ? JSON.parse(r.profile_json) : null, label: r.label ?? null }) as ApiKeyRecord);
+  }
+
+  async recordKeyUsage(keyId: string, agent: string, atIso: string, isWrite: boolean): Promise<void> {
+    const day = atIso.slice(0, 10);
+    await this.db
+      .prepare(
+        `INSERT INTO api_key_usage (key_id, agent, day, requests, write_requests, last_used_at)
+         VALUES (?, ?, ?, 1, ?, ?)
+         ON CONFLICT(key_id, day) DO UPDATE SET
+           requests = requests + 1,
+           write_requests = write_requests + excluded.write_requests,
+           last_used_at = CASE WHEN excluded.last_used_at > last_used_at THEN excluded.last_used_at ELSE last_used_at END`,
+      )
+      .bind(keyId, agent, day, isWrite ? 1 : 0, atIso)
+      .run();
+  }
+
+  async listKeyUsage(opts: { keyId?: string; agent?: string; fromDay?: string; toDay?: string; limit?: number } = {}): Promise<ApiKeyUsageRecord[]> {
+    const clauses: string[] = [];
+    const binds: unknown[] = [];
+    if (opts.keyId) { clauses.push("key_id = ?"); binds.push(opts.keyId); }
+    if (opts.agent) { clauses.push("agent = ?"); binds.push(opts.agent); }
+    if (opts.fromDay) { clauses.push("day >= ?"); binds.push(opts.fromDay); }
+    if (opts.toDay) { clauses.push("day <= ?"); binds.push(opts.toDay); }
+    const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+    const limit = Math.max(1, Math.min(5000, opts.limit ?? 1000));
+    const { results } = await this.db.prepare(`SELECT * FROM api_key_usage ${where} ORDER BY day DESC, key_id ASC LIMIT ?`).bind(...binds, limit).all<any>();
+    return results.map((r: any) => ({
+      keyId: r.key_id,
+      agent: r.agent,
+      day: r.day,
+      requests: Number(r.requests ?? 0),
+      writeRequests: Number(r.write_requests ?? 0),
+      lastUsedAt: r.last_used_at,
+    }));
   }
 
   async getFeedStates() {

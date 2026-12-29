@@ -17,6 +17,8 @@ export interface ApiKeyRecord {
   revokedAt?: string | null;
   /** Optional identity profile (name/owner/purpose/contact), PRJ-5867. */
   profile?: AgentProfile | null;
+  /** Admin-assigned human-readable label (never secret), PRJ-5864. */
+  label?: string | null;
 }
 
 export interface AuthContext {

@@ -114,6 +114,16 @@ export function createApp(opts: CreateAppOptions) {
     // Structured API-call audit + log for mutating API/MCP calls: no query strings, bodies or secrets (PRJ-5856).
     const method = c.req.method.toUpperCase();
     const pathname = new URL(c.req.url).pathname;
+    if (pathname.startsWith("/api/v1/") && method !== "OPTIONS") {
+      const keyId = (c.get("authKeyId" as never) as unknown as string | null) ?? null;
+      if (keyId) {
+        try {
+          await service.recordKeyUsage(keyId, (c.get("authAgent" as never) as unknown as string | null) ?? "unknown", !["GET", "HEAD"].includes(method));
+        } catch {
+          // Usage ledger write failure must never break the API response.
+        }
+      }
+    }
     if (pathname.startsWith("/api/v1/") && !["GET", "HEAD", "OPTIONS"].includes(method)) {
       const agent = (c.get("authAgent" as never) as unknown as string | null) ?? null;
       const status = c.res?.status ?? 0;
@@ -147,6 +157,7 @@ export function createApp(opts: CreateAppOptions) {
   async function authOf(c: Context): Promise<AuthContext | null> {
     const auth = await authenticateRequest(c, lookup, service.now());
     c.set("authAgent" as never, (auth?.agent ?? null) as never);
+    c.set("authKeyId" as never, (auth?.keyId ?? null) as never);
     return auth;
   }
 
@@ -566,6 +577,11 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/admin/keys", async (c) => {
     const auth = await authOf(c);
     return c.json(await service.listApiKeys(auth));
+  });
+  /** Admin: per-key usage ledger window (daily requests/writes, totals, last used) (PRJ-5864, PRJ-6058). */
+  app.get("/api/v1/admin/keys/:id/usage", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.getApiKeyUsage(c.req.param("id"), c.req.query() as Record<string, unknown>, auth));
   });
   app.delete("/api/v1/admin/keys/:id", async (c) => {
     const auth = await authOf(c);
