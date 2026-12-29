@@ -117,7 +117,8 @@ export function createApp(opts: CreateAppOptions) {
     {
       const method = c.req.method.toUpperCase();
       const pathname = new URL(c.req.url).pathname;
-      if (opts.rawDb && pathname.startsWith("/api/v1/") && !["GET", "HEAD", "OPTIONS"].includes(method)) {
+      // The kill switch must still work when the budget has run out.
+      if (opts.rawDb && pathname !== "/api/v1/admin/kill" && pathname.startsWith("/api/v1/") && !["GET", "HEAD", "OPTIONS"].includes(method)) {
         let isWrite = true;
         if (pathname === "/api/v1/mcp") {
           isWrite = false;
@@ -142,6 +143,7 @@ export function createApp(opts: CreateAppOptions) {
         }
       }
     }
+    if (new URL(c.req.url).pathname.startsWith("/api/")) await service.refreshKillSwitches();
     await next();
     c.header("X-Request-Id", requestId);
     // Never let shared caches store responses to authenticated requests.
@@ -986,13 +988,7 @@ export function createApp(opts: CreateAppOptions) {
 
   app.post("/api/v1/admin/kill", async (c) => {
     const auth = await authOf(c);
-    if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Admin token required");
-    if (!auth.scopes.includes("admin")) throw new ApiError(403, "FORBIDDEN_SCOPE", "admin scope required");
-    const body = (await readJson(c)) as Record<string, unknown>;
-    if (typeof body.ingestion === "boolean") service.kill.ingestionEnabled = body.ingestion;
-    if (typeof body.mcpWrites === "boolean") service.kill.mcpWritesEnabled = body.mcpWrites;
-    if (Array.isArray(body.blockedPresets)) service.kill.blockedPresets = body.blockedPresets.filter((x): x is string => typeof x === "string");
-    return c.json({ ok: true, killSwitches: service.kill });
+    return c.json(await service.updateKillSwitches(await readJson(c), auth));
   });
 
   // ---------- Raw payload archive admin (PRJ-6089) ----------

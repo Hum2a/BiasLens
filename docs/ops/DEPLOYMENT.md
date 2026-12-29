@@ -52,7 +52,7 @@ curl -sS https://biaslens.humza.website/api/v1/health
 ## Config / feature flags
 
 - Env: `ALLOW_ANON_READ`, `MEME_EDITOR_URL`, `ALLOWED_ORIGINS`, `INGESTION_ENABLED`, `MCP_WRITES_ENABLED`, `PRESET_BLOCKLIST`, `MAX_ACTIVE_CLAIMS`, `RATE_LIMIT_DISABLED` (test only).
-- Runtime kill: `POST /api/v1/admin/kill` (admin scope) toggles ingestion/writes/preset blocklist without deploy.
+- Runtime kill: `POST /api/v1/admin/kill` (admin scope) toggles ingestion/writes/preset blocklist without deploy. The change is saved in D1 (`runtime_settings`), so it applies to every later request and to scheduled ingestion until it is turned back on. It cannot turn on something the deployed settings turn off. Check the result with `GET /api/v1/health`.
 
 ## Cost guardrails
 
