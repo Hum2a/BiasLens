@@ -617,6 +617,10 @@ export function createApp(opts: CreateAppOptions) {
     const body = await readJson(c);
     return c.json(await service.decideOutletAppeal(c.req.param("id"), body, auth, rid(c)));
   });
+  app.get("/api/v1/admin/usage/headroom", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.usageHeadroom(auth));
+  });
   app.get("/api/v1/admin/experiments/template", async (c) => {
     const auth = await authOf(c);
     if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Admin token required");

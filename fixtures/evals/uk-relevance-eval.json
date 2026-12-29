@@ -1,0 +1,18 @@
+{
+  "version": "uk-relevance-eval-v1",
+  "note": "UK relevance, devolved-nations coverage, slang/humour/shared-reference detection and London-bias audit cases (PRJ-5793, PRJ-5797, PRJ-5795).",
+  "cases": [
+    { "id": "uk1", "title": "Holyrood ministers announce Scotland rail plan", "excerpt": "Scottish ministers set out funding for Edinburgh and Glasgow services.", "expectedCoverage": ["scotland"], "expectedSlang": false },
+    { "id": "uk2", "title": "Senedd debates Welsh NHS plan in Cardiff", "excerpt": "Welsh ministers face questions in Cardiff Bay.", "expectedCoverage": ["wales"], "expectedSlang": false },
+    { "id": "uk3", "title": "Stormont talks resume in Belfast", "excerpt": "Northern Ireland parties return to the Assembly.", "expectedCoverage": ["northern_ireland"], "expectedSlang": false },
+    { "id": "uk4", "title": "Westminster MPs debate NHS budget amid cost of living crisis", "excerpt": "The chancellor faces questions in the House of Commons.", "expectedCoverage": ["uk_wide"], "expectedSlang": false },
+    { "id": "uk5", "title": "London mayor announces tube strike transport plan", "excerpt": "TfL warns commuters of disruption.", "expectedCoverage": ["london"], "expectedSlang": false },
+    { "id": "uk6", "title": "Ofsted criticises England school plan", "excerpt": "The education regulator publishes its report.", "expectedCoverage": ["england"], "expectedSlang": false },
+    { "id": "uk7", "title": "Cheeky brolly seller becomes unlikely hit at the car boot", "excerpt": "A bloke who was knackered after a faff with his telly has a cheeky brew and a bacon sarnie.", "expectedCoverage": ["culture"], "expectedSlang": true, "expectedSlangCategory": "slang" },
+    { "id": "uk8", "title": "Partygate review returns to Westminster", "excerpt": "MPs revisit events in Downing Street.", "expectedCoverage": ["culture"], "expectedSlang": true, "expectedSlangCategory": "shared_reference" },
+    { "id": "uk9", "title": "Bake Off final draws record audience", "excerpt": "The Great British Bake Off crowns its winner.", "expectedCoverage": ["culture"], "expectedSlang": true, "expectedSlangCategory": "shared_reference" },
+    { "id": "uk10", "title": "Eurovision voting shake-up announced", "excerpt": "Fans await the contest in May.", "expectedCoverage": ["culture"], "expectedSlang": true, "expectedSlangCategory": "shared_reference" },
+    { "id": "uk11", "title": "New York mayor announces subway plan", "excerpt": "City hall outlines transit funding.", "expectedCoverage": [], "expectedSlang": false },
+    { "id": "uk12", "title": "Eurozone inflation falls as energy prices ease", "excerpt": "Policymakers in Frankfurt weigh rate cuts.", "expectedCoverage": [], "expectedSlang": false }
+  ]
+}

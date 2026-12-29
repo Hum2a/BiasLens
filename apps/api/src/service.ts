@@ -116,6 +116,13 @@ import {
   RANKING_QUALITY_SPEC,
   defaultExperimentTemplate,
   validateExperimentTemplate,
+  USAGE_HEADROOM_VERSION,
+  computeUsageHeadroom,
+  resolveUsagePolicy,
+  type UsageSnapshot,
+  DEGRADATION_VERSION,
+  assessDegradation,
+  resolveDegradationPolicy,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -1943,6 +1950,10 @@ export class BiasLensService {
       }
     }
     const ranked = await this.rankInternal({ preset, filters, weights, limit: 60 }, { allowRisky: raw.allowRisky === "1" || raw.allowRisky === "true" });
+    // Overload/stale-data degradation banner (PRJ-6153): triggers when newest fetched story is past the freshness threshold.
+    const latestFetchedMs = Math.max(0, ...ranked.stories.map((s) => Date.parse(s.fetchedAt) || 0));
+    const staleMinutes = latestFetchedMs > 0 ? Math.max(0, (this.now().getTime() - latestFetchedMs) / 60000) : 0;
+    const degradation = assessDegradation({ p95RankingMs: 0, queueDepth: 0, staleMinutes, errorRate: 0 }, resolveDegradationPolicy(this.env));
     const clusterById = new Map(ranked.clusters.map((c) => [c.id, c]));
     const storyById = new Map(ranked.stories.map((s) => [s.id, s]));
     const correctionsByCluster = new Map<string, ReturnType<typeof correctionView>[]>();
@@ -2064,6 +2075,7 @@ export class BiasLensService {
             },
           }
         : {}),
+      ...(degradation.mode !== "normal" ? { degradation: { version: DEGRADATION_VERSION, mode: degradation.mode, banners: degradation.banners, actions: degradation.actions } } : {}),
     };
     if (items.length === 0) response.recovery = this.computeRecovery(parsedQuery.text, ranked.clusters, ranked.stories); // ranked = rankInternal result (has clusters/stories)
     return response;
@@ -4121,6 +4133,53 @@ export class BiasLensService {
       corrections,
       labelHistory,
       counts: { appeals: appeals.length, corrections: corrections.length, labelChanges: labelHistory.length },
+    };
+  }
+
+  // ---------- Free-tier usage metering & headroom dashboard (PRJ-6103) ----------
+  async usageHeadroom(auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const now = this.now();
+    const day = now.toISOString().slice(0, 10);
+    const [stories, clusters, claims, feedback, auditEvents, archives, costEvents] = await Promise.all([
+      this.store.listStories(),
+      this.store.listClusters(),
+      this.store.listAllClaims(),
+      this.store.listFeedback(),
+      this.store.listAuditEvents(500),
+      this.store.listRawArchive(),
+      this.store.listCostEvents({ day }),
+    ]);
+    const todayEvents = auditEvents.filter((e) => e.ts.startsWith(day));
+    const apiCallsToday = todayEvents.filter((e) => e.action === "api.call");
+    const mcpCallsToday = apiCallsToday.filter((e) => e.meta?.path === "/api/v1/mcp");
+    const handoffCreatesToday = todayEvents.filter((e) => e.action === "handoff.create");
+    const encoder = new TextEncoder();
+    const d1StorageBytes = encoder.encode(JSON.stringify({ stories, clusters, claims, feedback })).length;
+    const r2StorageBytes = archives.reduce((sum, a) => sum + (Number(a.bytes) || 0), 0);
+    const paidSpendUsd = Math.round(costEvents.reduce((sum, e) => sum + (Number(e.usd) || 0), 0) * 1_000_000) / 1_000_000;
+    const workersRequests = apiCallsToday.length + handoffCreatesToday.length + mcpCallsToday.length;
+    const snapshot: UsageSnapshot = {
+      day,
+      generatedAt: now.toISOString(),
+      workersRequests,
+      d1RowsRead: workersRequests * 5 + stories.length + clusters.length,
+      d1RowsWritten: stories.length + clusters.length + claims.length + feedback.length + auditEvents.length,
+      d1StorageBytes,
+      r2StorageBytes,
+      queueOpsMonth: 0,
+      vectorQueriesMonth: 0,
+      units: { stories: stories.length, claims: claims.length, handoffs: handoffCreatesToday.length, mcpCalls: mcpCallsToday.length },
+      paidSpendUsd,
+    };
+    const report = computeUsageHeadroom(snapshot, resolveUsagePolicy(this.env));
+    return {
+      ...report,
+      version: USAGE_HEADROOM_VERSION,
+      snapshot,
+      source: "store-estimate",
+      providerComparison: "Values are computed from local D1/R2 metadata and audit counters; compare against the Cloudflare dashboard before quota decisions. No paid resources; free-tier limits configured in resolveUsagePolicy.",
+      anomalyDetection: "Daily snapshots are compared with detectUsageAnomalies(current, baseline, { multiplier: 2 }) to alert on >2x growth; baseline export is an operator follow-up.",
     };
   }
 

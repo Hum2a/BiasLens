@@ -23,6 +23,78 @@ interface AnchorGroup {
   terms: string[];
 }
 
+/** UK-specific slang, humour and shared reference points (PRJ-5793); detected with spans by detectUkSlang. */
+export const UK_SLANG_LEXICON: { category: "slang" | "humour" | "shared_reference"; terms: string[] }[] = [
+  {
+    category: "slang",
+    terms: ["cheeky", "knackered", "brolly", "telly", "quid", "bloke", "graft", "nicked", "mardy", "scran", "brew", "footy", "fiver", "tenner", "banter", "taking the mick", "mickey taking", "faff", "kerfuffle", "dodgy", "sorted", "sarnie", "brekkie", "on the lash", "having a laugh", "wind-up merchant", "cheeky monkey"],
+  },
+  {
+    category: "humour",
+    terms: ["deadpan british", "carry on", "you what", "oi mate", "having a giraffe", "pulling my leg", "stonking", "brilliant british farce", "british sarcasm", "dry british humour", "dry humour", "nicked my pint"],
+  },
+  {
+    category: "shared_reference",
+    terms: ["partygate", "barnard castle", "eat out to help out", "bake off", "great british bake off", "eurovision", "glastonbury", "coronation street", "doctor who", "mr bean", "blackadder", "fawlty towers", "only fools and horses", "i'm a celebrity"],
+  },
+];
+
+export interface UkSlangMatch {
+  term: string;
+  category: "slang" | "humour" | "shared_reference";
+  field: "headline" | "excerpt";
+  start: number;
+  end: number;
+}
+
+export interface UkSlangDetection {
+  version: string;
+  hasUkSlang: boolean;
+  matches: UkSlangMatch[];
+  categories: string[];
+}
+
+function findTermSpans(text: string, term: string): { start: number; end: number }[] {
+  const out: { start: number; end: number }[] = [];
+  const hay = text.toLowerCase();
+  const needle = term.toLowerCase();
+  let from = 0;
+  while (from <= hay.length - needle.length) {
+    const idx = hay.indexOf(needle, from);
+    if (idx < 0) break;
+    const before = idx === 0 ? "" : hay[idx - 1];
+    const after = idx + needle.length >= hay.length ? "" : hay[idx + needle.length];
+    const boundary = (ch: string) => !/[a-z0-9]/.test(ch);
+    if (boundary(before) && boundary(after)) {
+      out.push({ start: idx, end: idx + needle.length });
+      from = idx + needle.length;
+    } else {
+      from = idx + 1;
+    }
+  }
+  return out;
+}
+
+/** Detect UK-specific slang, humour and shared reference points in headline/excerpt with spans (PRJ-5793). */
+export function detectUkSlang(title: string, excerpt?: string | null): UkSlangDetection {
+  const matches: UkSlangMatch[] = [];
+  for (const group of UK_SLANG_LEXICON) {
+    for (const term of group.terms) {
+      for (const span of findTermSpans(title ?? "", term)) matches.push({ term, category: group.category, field: "headline", ...span });
+      if (excerpt) for (const span of findTermSpans(excerpt, term)) matches.push({ term, category: group.category, field: "excerpt", ...span });
+    }
+  }
+  // Avoid duplicate matches for overlapping phrases (keep longer phrase only).
+  const filtered = matches.filter((m) => !matches.some((o) => o !== m && o.field === m.field && o.start <= m.start && o.end >= m.end && o.end - o.start > m.end - m.start));
+  filtered.sort((a, b) => (a.field === b.field ? a.start - b.start || a.end - b.end : a.field === "headline" ? -1 : 1));
+  return {
+    version: UK_RELEVANCE_VERSION,
+    hasUkSlang: filtered.length > 0,
+    matches: filtered,
+    categories: [...new Set(filtered.map((m) => m.category))].sort(),
+  };
+}
+
 // Weight design: devolved-nation anchors (8) >= UK-wide (8) > London (6) > England-only (5) so an equivalent
 // London/England-only headline cannot outrank a devolved-nation or UK-wide headline (PRJ-5795 skew audit).
 export const UK_RELEVANCE_ANCHORS: AnchorGroup[] = [
@@ -122,6 +194,12 @@ export const UK_RELEVANCE_ANCHORS: AnchorGroup[] = [
       "bants",
       "uni",
     ],
+  },
+  {
+    group: "uk_slang_humour",
+    axis: "culture",
+    weight: 4,
+    terms: [...new Set(UK_SLANG_LEXICON.flatMap((g) => g.terms))],
   },
   {
     group: "calendar_hooks",
@@ -227,6 +305,31 @@ export function auditUkRelevanceSkew(
   const avgLondonOnly = londonOnlyN ? Math.round((londonOnlySum / londonOnlyN) * 100) / 100 : 0;
   const avgDevolvedOnly = devolvedOnlyN ? Math.round((devolvedOnlySum / devolvedOnlyN) * 100) / 100 : 0;
   const symmetryOk = londonWeight <= minDevolvedWeight && englandWeight <= minDevolvedWeight;
+  // Expanded per-nation / slang audit (PRJ-5793, PRJ-5797).
+  const byNation = { scotland: 0, wales: 0, northernIreland: 0, london: 0, englandOnly: 0, ukWide: 0 };
+  let slangItems = 0;
+  let slangMatches = 0;
+  for (const it of items) {
+    const r = computeUkRelevance(it.title, it.excerpt);
+    const cov = new Set(r.coverage);
+    if (cov.has("scotland")) byNation.scotland++;
+    if (cov.has("wales")) byNation.wales++;
+    if (cov.has("northern_ireland")) byNation.northernIreland++;
+    if (cov.has("london")) byNation.london++;
+    if (cov.has("uk_wide")) byNation.ukWide++;
+    if (cov.has("england") && !cov.has("scotland") && !cov.has("wales") && !cov.has("northern_ireland")) byNation.englandOnly++;
+    const slang = detectUkSlang(it.title, it.excerpt);
+    if (slang.hasUkSlang) slangItems++;
+    slangMatches += slang.matches.length;
+  }
+  const londonBias = {
+    tolerance,
+    londonOnlyShare,
+    avgLondonOnly,
+    avgDevolvedOnly,
+    symmetryOk,
+    withinTolerance: londonOnlyShare <= tolerance && symmetryOk && avgLondonOnly <= avgDevolvedOnly + 0.001,
+  };
   return {
     version: UK_RELEVANCE_VERSION,
     evidenced,
@@ -238,6 +341,9 @@ export function auditUkRelevanceSkew(
     avgLondonOnly,
     avgDevolvedOnly,
     symmetryOk,
-    withinTolerance: londonOnlyShare <= tolerance && symmetryOk && avgLondonOnly <= avgDevolvedOnly + 0.001,
+    withinTolerance: londonBias.withinTolerance,
+    londonBias,
+    byNation,
+    slang: { itemsWithSlang: slangItems, matches: slangMatches, share: evidenced ? Math.round((slangItems / evidenced) * 100) / 100 : 0 },
   };
 }

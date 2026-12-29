@@ -33,4 +33,7 @@ export * from "./outletRatings";
 export * from "./moderationReport";
 export * from "./outletAppeals";
 export * from "./rankingQuality";
+export * from "./breach";
+export * from "./degradation";
+export * from "./usageHeadroom";
 export * from "./verdictTaxonomy";
