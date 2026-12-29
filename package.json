@@ -27,6 +27,7 @@
     "alerts:drill": "tsx scripts/alert-drill.ts --write docs/ops/ALERT_DRILL_REPORT.md",
     "dsar:drill": "tsx scripts/dsar-drill.ts --write docs/ops/DSAR_DRILL_REPORT.md",
     "sources:report": "tsx scripts/source-report.ts --write",
+    "feeds:audit": "tsx scripts/feeds-audit.ts --write docs/ops/FEED_URL_AUDIT_REPORT.md",
     "build": "npm run build --workspaces --if-present",
     "demo:pipeline": "tsx scripts/demo-pipeline.ts",
     "smoke:live": "tsx scripts/live-smoke.ts",

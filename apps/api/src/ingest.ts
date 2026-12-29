@@ -1,5 +1,5 @@
 import { SOURCE_REGISTRY_SEED, createDeadLetterRecord, assessFeedLifecycle, DEFAULT_FEED_AUTO_DISABLE_FAILURES, type FeedItem, type Publisher, type SourceRegistry, type Story, type StoryCluster } from "@biaslens/shared";
-import { SafeFetcher, fetchFeed, selectDueFeeds, type FeedFetchResult, type FeedSyncState } from "@biaslens/ingestion";
+import { SafeFetcher, fetchFeed, selectDueFeeds, type FeedFetchResult, type FeedSyncState, type HostResolver } from "@biaslens/ingestion";
 import { runPipeline } from "@biaslens/core";
 import type { Store } from "./store";
 import { archiveRawPayload, archiveRetentionDays, type RawArchiveBucket } from "./archive";
@@ -46,6 +46,8 @@ export interface RunIngestionOptions {
   onNewClusters?: (clusters: StoryCluster[], stories: Story[]) => Promise<unknown>;
   /** Private R2-compatible bucket for the content-addressed raw payload archive (PRJ-6089). */
   archiveBucket?: RawArchiveBucket;
+  /** Optional DNS resolver used by the default SafeFetcher (PRJ-5613). */
+  resolveHost?: HostResolver;
 }
 
 export async function runIngestion(opts: RunIngestionOptions): Promise<IngestionRunSummary> {
@@ -64,7 +66,7 @@ export async function runIngestion(opts: RunIngestionOptions): Promise<Ingestion
   }
   // Quarantined sources are skipped until released by admin (PRJ-6213).
   const due = quarantinedSources.size ? dueAll.filter((d) => !quarantinedSources.has(d.feed.sourceId)) : dueAll;
-  const fetcher = opts.fetcher ?? new SafeFetcher({ timeoutMs: 12_000, retries: 1, perHostMinIntervalMs: 1500 });
+  const fetcher = opts.fetcher ?? new SafeFetcher({ timeoutMs: 12_000, retries: 1, perHostMinIntervalMs: 1500, resolveHost: opts.resolveHost });
   const publisherById = new Map(registry.publishers.map((p) => [p.id, p]));
   const items: { item: FeedItem; feed: (typeof registry.feeds)[number]; publisher?: Publisher }[] = [];
   const results: FeedFetchResult[] = [];

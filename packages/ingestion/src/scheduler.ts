@@ -13,6 +13,9 @@ export interface FeedSyncState {
   /** Auto-disabled by failure threshold/stale policy until admin re-enables (PRJ-5601). */
   autoDisabledAt?: string | null;
   autoDisabledReason?: string | null;
+  /** Final URL after redirects and redirect hop count for feed-URL review (PRJ-5505). */
+  finalUrl?: string | null;
+  redirectCount?: number | null;
 }
 
 export interface SchedulerOptions {

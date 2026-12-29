@@ -1,4 +1,5 @@
 export * from "./http";
+export * from "./feedUrl";
 export * from "./robots";
 export * from "./rss";
 export * from "./jsonfeed";
