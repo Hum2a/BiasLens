@@ -126,6 +126,7 @@ import {
   OUTLET_RATINGS_VERSION,
   aggregateOutletRatings,
   outletRatingRecordFor,
+  OWNERSHIP_HISTORY,
   listOutletRatings,
   MODERATION_REPORT_VERSION,
   MODERATION_POLICY_VERSION,
@@ -6477,6 +6478,58 @@ export class BiasLensService {
       source: { id: pub.id, name: pub.name, homepage: pub.homepage, ownership: pub.ownership, ownershipType: pub.ownershipType, region: pub.region, language: pub.language, trustTier: pub.trustTier, attributionText: pub.attributionText },
       endpoint: "GET /api/v1/sources/:sourceId/reliability",
     };
+  }
+
+  // ---------- Outlet profile (PRJ-5975) ----------
+  /** Public outlet profile. Anything not recorded comes back null and is shown as unknown, never guessed. */
+  async sourceProfile(sourceId: string) {
+    const pub = this.registry.publishers.find((p) => p.id === sourceId);
+    if (!pub) throw new ApiError(404, "NOT_FOUND", `Unknown source ${sourceId}`);
+    const [allStories, corrections, quarantines] = await Promise.all([this.store.listStories(), this.store.listCorrections({ sourceId, limit: 200 }), this.store.listSourceQuarantines(true)]);
+    const underReview = quarantines.some((q) => q.sourceId === sourceId);
+    const stories = underReview
+      ? []
+      : allStories
+          .filter((s) => s.sourceId === sourceId && s.lifecycle !== "takedown" && s.lifecycle !== "quarantined")
+          .sort((a, b) => (b.publishedAt ?? b.fetchedAt).localeCompare(a.publishedAt ?? a.fetchedAt) || a.id.localeCompare(b.id));
+    const topicCounts = new Map<string, number>();
+    for (const s of stories) for (const t of new Set(s.topics ?? [])) topicCounts.set(t, (topicCounts.get(t) ?? 0) + 1);
+    const recorded = (label: string, value: string | null | undefined) => ({ label, value: value?.trim() || null, source: "BiasLens source registry", asOf: this.registry.updatedAt });
+    return {
+      version: "source-profile-v1",
+      id: pub.id,
+      name: pub.name,
+      homepage: pub.homepage,
+      registryUpdatedAt: this.registry.updatedAt,
+      underReview,
+      facts: [
+        recorded("Owner", pub.ownership),
+        recorded("Ownership type", pub.ownershipType),
+        // The registry does not hold these yet.
+        recorded("Funding", null),
+        recorded("Founded", null),
+        recorded("Region", pub.region),
+        recorded("Language", pub.language),
+        recorded("Subjects", pub.verticals.join(", ")),
+      ],
+      // 1970-01-01 is the ownership graph's placeholder for "start not known"; fixture entries have no real source.
+      ownershipHistory: OWNERSHIP_HISTORY.filter((e) => e.sourceIds.includes(sourceId) && !/fixture/i.test(e.source)).map((e) => ({ owner: e.ownerName, from: e.effectiveFrom === "1970-01-01" ? null : e.effectiveFrom, to: e.effectiveTo, source: e.source })),
+      // Illustrative ratings are placeholders, not anyone's rating of this outlet.
+      leanHistory: (outletRatingRecordFor(sourceId)?.ratings ?? [])
+        .filter((r) => !r.illustrative)
+        .map((r) => ({ score: r.score, rater: r.raterName, reviewedAt: r.reviewedAt }))
+        .sort((a, b) => a.reviewedAt.localeCompare(b.reviewedAt)),
+      leanNote: "These are BiasLens's own estimates, not independent ratings and not verdicts.",
+      corrections: corrections.map((c) => ({ type: c.type, severity: c.severity, summary: c.note, publishedAt: c.publishedAt, sourceUrl: c.sourceUrl })),
+      storyCount: stories.length,
+      topics: [...topicCounts].map(([topic, count]) => ({ topic, count })).sort((a, b) => b.count - a.count || a.topic.localeCompare(b.topic)).slice(0, 5),
+      recentHeadlines: stories.slice(0, 10).map((s) => ({ storyId: s.id, title: s.title, url: s.canonicalUrl || s.url, publishedAt: s.publishedAt ?? null })),
+      page: `/sources/${encodeURIComponent(pub.id)}`,
+    };
+  }
+
+  sourceIds(): string[] {
+    return this.registry.publishers.map((p) => p.id);
   }
 
   // ---------- Versioned story cluster bundle for agents (PRJ-5641) ----------
