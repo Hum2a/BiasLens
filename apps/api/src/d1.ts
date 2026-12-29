@@ -289,24 +289,34 @@ export class D1Store implements Store {
     return this.readCache.rows(key, version, load);
   }
 
-  /** Runs a write to articles, story_clusters or cluster_articles, then makes every Worker reload them, even if it failed part-way. */
-  private async writeReadModel<T>(write: () => Promise<T>): Promise<T> {
+  /**
+   * Runs a write to articles, story_clusters or cluster_articles, then makes every Worker reload them, even if it failed
+   * part-way. Batches that changed no rows are skipped, so re-ingesting unchanged stories stays free of writes.
+   */
+  private async writeReadModel<T>(write: () => Promise<T>, changed: () => boolean = () => true): Promise<T> {
+    let failed = true;
     try {
-      return await write();
+      const result = await write();
+      failed = false;
+      return result;
     } finally {
-      await this.saveRuntimeSetting(READ_VERSION_KEY, crypto.randomUUID(), "system", new Date().toISOString());
+      if (failed || changed()) await this.saveRuntimeSetting(READ_VERSION_KEY, crypto.randomUUID(), "system", new Date().toISOString());
     }
   }
 
-  private async execBatch(stmts: D1Stmt[], chunkSize = 50) {
-    if (!stmts.length) return;
+  /** Returns how many rows changed; a result that does not say counts as one. */
+  private async execBatch(stmts: D1Stmt[], chunkSize = 50): Promise<number> {
+    let changed = 0;
+    const count = (res: unknown) => { changed += Number((res as { meta?: { changes?: number } } | undefined)?.meta?.changes ?? 1); };
+    if (!stmts.length) return 0;
     if (this.db.batch) {
       for (let i = 0; i < stmts.length; i += chunkSize) {
-        await this.db.batch(stmts.slice(i, i + chunkSize));
+        for (const res of ((await this.db.batch(stmts.slice(i, i + chunkSize))) as unknown[] | undefined) ?? [undefined]) count(res);
       }
     } else {
-      for (const s of stmts) await s.run();
+      for (const s of stmts) count(await s.run());
     }
+    return changed;
   }
 
   private async ensureRegistryRows() {
@@ -426,8 +436,8 @@ export class D1Store implements Store {
       );
   }
 
-  private async upsertClustersBatch(clusters: StoryCluster[], stories: Story[]) {
-    if (!clusters.length) return;
+  private async upsertClustersBatch(clusters: StoryCluster[], stories: Story[]): Promise<number> {
+    if (!clusters.length) return 0;
     const now = new Date().toISOString();
     const fetchedById = new Map(stories.map((s) => [s.id, s.fetchedAt]));
     const { results: existingRows } = await this.db
@@ -450,8 +460,8 @@ export class D1Store implements Store {
         );
       }
     }
-    await this.execBatch(clusterStmts);
-    await this.execBatch(linkStmts);
+    let changed = await this.execBatch(clusterStmts);
+    changed += await this.execBatch(linkStmts);
     // A story belongs to one cluster. Drop the links it left behind when it moved, or its old cluster keeps ranking it.
     const batchClusterIds = new Set(clusters.map((c) => c.id));
     const homeByStory = new Map(stories.filter((s) => s.clusterId && batchClusterIds.has(s.clusterId)).map((s) => [s.id, s.clusterId as string]));
@@ -468,7 +478,7 @@ export class D1Store implements Store {
         staleStmts.push(this.db.prepare(`DELETE FROM cluster_articles WHERE cluster_id = ? AND article_id = ?`).bind(clusterId, articleId));
       }
     }
-    await this.execBatch(staleStmts);
+    return changed + (await this.execBatch(staleStmts));
   }
 
   private async resolveStoryIds(stories: Story[], clusters: StoryCluster[]): Promise<{ stories: Story[]; clusters: StoryCluster[]; existingArticleIds: Set<string> }> {
@@ -526,7 +536,7 @@ export class D1Store implements Store {
     return { stories: Array.from(dedupedStories.values()), clusters: remappedClusters, existingArticleIds };
   }
 
-  private async upsertStoriesInFkOrder(stories: Story[], existingArticleIds: Set<string>) {
+  private async upsertStoriesInFkOrder(stories: Story[], existingArticleIds: Set<string>): Promise<number> {
     const batchIds = new Set(stories.map((s) => s.id));
     const canonicalIds = new Set<string>();
     const pass1: D1Stmt[] = [];
@@ -552,27 +562,27 @@ export class D1Store implements Store {
       }
     }
 
-    await this.execBatch(pass1);
-    await this.execBatch(pass2);
-    await this.execBatch(deferredDupUpdates);
+    return (await this.execBatch(pass1)) + (await this.execBatch(pass2)) + (await this.execBatch(deferredDupUpdates));
   }
 
   async replaceDataset(stories: Story[], clusters: StoryCluster[]) {
     await this.ensureRegistryRows();
     const resolved = await this.resolveStoryIds(stories, clusters);
+    let changed = 0;
     await this.writeReadModel(async () => {
-      await this.upsertStoriesInFkOrder(resolved.stories, resolved.existingArticleIds);
-      await this.upsertClustersBatch(resolved.clusters, resolved.stories);
-    });
+      changed += await this.upsertStoriesInFkOrder(resolved.stories, resolved.existingArticleIds);
+      changed += await this.upsertClustersBatch(resolved.clusters, resolved.stories);
+    }, () => changed > 0);
   }
 
   async upsertStoriesAndClusters(stories: Story[], clusters: StoryCluster[]) {
     await this.ensureRegistryRows();
     const resolved = await this.resolveStoryIds(stories, clusters);
+    let changed = 0;
     await this.writeReadModel(async () => {
-      await this.upsertStoriesInFkOrder(resolved.stories, resolved.existingArticleIds);
-      await this.upsertClustersBatch(resolved.clusters, resolved.stories);
-    });
+      changed += await this.upsertStoriesInFkOrder(resolved.stories, resolved.existingArticleIds);
+      changed += await this.upsertClustersBatch(resolved.clusters, resolved.stories);
+    }, () => changed > 0);
   }
 
   async getStory(id: string) {

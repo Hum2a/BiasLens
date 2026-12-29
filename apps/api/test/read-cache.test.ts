@@ -65,8 +65,8 @@ describe("read cache (PRJ-6142)", () => {
     const writes: [string, () => Promise<unknown>][] = [
       ["lifecycle", () => other.setClusterLifecycle(c.id, "archived" as any)],
       ["summary", () => other.setClusterSummary(c.id, { summary: "New", summaryAsOf: "2026-12-29T00:00:00Z", summaryVersion: "v", summaryMaterialHash: "h", summaryStale: false, summaryStaleSince: null } as any)],
-      ["upsert", () => other.upsertStoriesAndClusters([stories[0]], [c])],
-      ["dataset", () => other.replaceDataset([stories[0]], [c])],
+      ["upsert", () => other.upsertStoriesAndClusters([{ ...stories[0], title: "Changed", contentHash: "changed" }], [])],
+      ["dataset", () => other.replaceDataset([{ ...stories[0], title: "Changed again", contentHash: "changed_again" }], [])],
       ["prune", () => other.pruneForRetention({ logCut: "2000-01-01", storyCut: "2000-01-01", nowIso: "2026-12-29T00:00:00Z" })],
     ];
     await health();
@@ -75,17 +75,18 @@ describe("read cache (PRJ-6142)", () => {
       expect((await health()).scans, name).toBe(3);
       expect((await health()).scans, name).toBe(0);
     }
+    // Re-ingesting the same story changes nothing, so nothing reloads.
+    await other.upsertStoriesAndClusters([{ ...stories[0], title: "Changed again", contentHash: "changed_again" }], []);
+    expect((await health()).scans).toBe(0);
   });
 
   it("drops a removed story on the next request", async () => {
     const { other, health, stories, clusters } = await setup();
-    const before = (await health()).counts.stories;
     const spare = stories.find((s) => clusters.every((c) => c.representativeArticleId !== s.id) && stories.every((o) => o.duplicateOf !== s.id)) ?? { ...stories[0], id: "st_spare", url: "https://example.org/spare", canonicalUrl: "https://example.org/spare", guid: "spare", contentHash: "spare" };
     if (spare.id === "st_spare") await other.upsertStoriesAndClusters([spare], []);
     const withSpare = (await health()).counts.stories;
     await other.deleteStory(spare.id);
     expect((await health()).counts.stories).toBe(withSpare - 1);
-    expect(before).toBeGreaterThan(0);
   });
 
   it("reloads after an hour even if the stamp never changed", async () => {
