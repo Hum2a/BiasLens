@@ -44,3 +44,4 @@ export * from "./burstDetection";
 export * from "./clusterQuality";
 export * from "./dedupeMaintenance";
 export * from "./languageBoundaries";
+export * from "./claims";

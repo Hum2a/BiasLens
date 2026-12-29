@@ -54,6 +54,14 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           responses: { "200": { description: "Dossier", content: json({ type: "object" }) }, "404": errResp, "410": errResp },
         },
       },
+      "/api/v1/stories/{id}/claims": {
+        get: {
+          tags: ["Agents"],
+          summary: "Atomic claims with attribution (story_claims)",
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          responses: { "200": { description: "Claims, each a verbatim span with modality, speaker and confidence", content: json({ type: "object" }) }, "404": errResp, "410": errResp },
+        },
+      },
       "/api/v1/stories/{id}/brief": {
         get: {
           tags: ["Handoff"],

@@ -128,6 +128,11 @@ export const MCP_TOOLS: McpToolDef[] = [
     inputSchema: { type: "object", additionalProperties: false, required: ["storyId", "issue"], properties: { storyId: { type: "string" }, issue: { type: "string", enum: ["wrong_facts", "stale", "unsafe", "duplicate", "other"] }, note: { type: "string", maxLength: 1000 } } },
   },
   {
+    name: "story_claims",
+    description: "Atomic claims in a story or cluster: subject, predicate, object, modality (asserted/alleged/predicted) and who makes the claim (outlet, quoted speaker, allegation, reported). Check this before stating anything as fact (PRJ-5651, PRJ-5652).",
+    inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string", description: "Story or cluster id (st_... / cl_...)" } } },
+  },
+  {
     name: "evidence_pack",
     description: "Token-bounded evidence pack per claim: verdict + provenance, fact-check/correction links, primary evidence, corroboration origins, stance split and risk notes (PRJ-5668).",
     inputSchema: {
@@ -331,6 +336,9 @@ export async function handleMcpRequest(body: unknown, service: BiasLensService, 
         break;
       case "trending_terms":
         result = await service.trendingTerms(args);
+        break;
+      case "story_claims":
+        result = await service.storyClaims(asString(args.id));
         break;
       case "evidence_pack":
         result = await service.evidencePack(asString(args.id), args);

@@ -10,9 +10,11 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 - Freshness now decays between ingestion runs.
 
 ### Changed
+- Bias scoring ignores framing words inside quotes or attributed to a named speaker.
 - Presets (`presets-v2`), violence risk (`risk-v2`) and memeability (`memeability-v2`) recalibrated. See `docs/legal/RANKING_CHANGELOG.md`.
 
 ### Added
+- Atomic claim extraction (`claims-v1`): `GET /api/v1/stories/:id/claims` and MCP `story_claims` show what a story claims and who is claiming it.
 - MemeBrief `images`: cleared image URLs (licensed, owned or CC0 feeds only) and CC0/public-domain search links. Publisher images are still never included.
 
 ## [1.0.0] — 2026-12-28

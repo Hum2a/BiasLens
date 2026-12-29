@@ -33,6 +33,7 @@ import { buildScoreUncertainty } from "./uncertainty";
 import { computeCheckWorthiness } from "./checkWorthiness";
 import { extractNumericClaims } from "./numericClaims";
 import { computeControversy } from "./controversy";
+import { maskAttributed } from "./claims";
 
 export interface ScoreInput {
   title: string;
@@ -300,19 +301,24 @@ export function computeBias(
   if (input.languageLowConfidence) {
     signals.push({ type: "language_low_confidence", direction: 0, weight: 0, evidence: "low-confidence language detection; score is flagged" });
   }
+  // Quoted or attributed words are the speaker's framing, not the outlet's (PRJ-5652). They are listed with no weight.
+  const own = { title: maskAttributed(input.title), excerpt: input.excerpt ? maskAttributed(input.excerpt) : input.excerpt };
+  for (const c of matchCues(input, [...LEFT_CUES, ...RIGHT_CUES, ...ESTABLISHMENT_CUES])) {
+    if (!matchCues(own, [c.cue]).length) signals.push({ type: "attributed_cue", term: c.cue.term, direction: 0, weight: 0, evidence: `${c.where}: quoted or attributed, not counted` });
+  }
   const matched: MatchedCue[] = [];
   for (const cue of LEFT_CUES) {
-    for (const c of matchCues(input, [cue])) {
+    for (const c of matchCues(own, [cue])) {
       matched.push({ cue: { ...c.cue, direction: -1 }, where: c.where });
     }
   }
   for (const cue of RIGHT_CUES) {
-    for (const c of matchCues(input, [cue])) {
+    for (const c of matchCues(own, [cue])) {
       matched.push({ cue: { ...c.cue, direction: 1 }, where: c.where });
     }
   }
   for (const cue of ESTABLISHMENT_CUES) {
-    for (const c of matchCues(input, [cue])) {
+    for (const c of matchCues(own, [cue])) {
       const dir = cue.direction ?? 0;
       if (dir !== 0) matched.push({ cue: { ...c.cue, direction: dir }, where: c.where });
     }
