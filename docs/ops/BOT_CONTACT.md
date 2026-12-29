@@ -13,7 +13,7 @@
 ## Behaviour
 
 - Per-host minimum interval 2 s, concurrency ≤ 2 in v1; conditional GET (ETag/Last-Modified); timeout 10 s; max response 2 MB; max 3 redirects with SSRF re-validation; retries with exponential backoff and jitter; circuit breaker after 5 consecutive failures (15 min open).
-- Only `http`/`https`; private/link-local IPs and metadata hosts blocked before and after redirects.
+- Only `http`/`https`; private/link-local IPs and metadata hosts blocked before and after redirects. Hostnames are also DNS-validated via DNS-over-HTTPS (`A`/`AAAA`, fail-closed, per attempt and redirect hop) to block hosts resolving to private ranges and DNS rebinding; redirect chains are tracked and secret query values redacted (PRJ-5613, PRJ-5505; `docs/ops/FETCHER_SECURITY_REVIEW.md`, `docs/ops/FEED_URL_CANONICALISATION.md`).
 - Contact: `biaslens@humza.website` (Humza decision 2026-12-28; mailbox setup is an operator step).
 
 ## Operator controls

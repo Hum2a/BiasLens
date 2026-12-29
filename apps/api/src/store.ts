@@ -807,6 +807,8 @@ export class MemoryStore implements Store {
       consecutiveFailures: ok ? 0 : result.status === "error" ? (prev?.consecutiveFailures ?? 0) + 1 : prev?.consecutiveFailures ?? 0,
       autoDisabledAt: prev?.autoDisabledAt ?? null,
       autoDisabledReason: prev?.autoDisabledReason ?? null,
+      finalUrl: ok ? result.finalUrl ?? prev?.finalUrl ?? null : prev?.finalUrl ?? null,
+      redirectCount: ok ? result.redirectCount ?? prev?.redirectCount ?? 0 : prev?.redirectCount ?? null,
     });
   }
 

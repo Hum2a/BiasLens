@@ -1,5 +1,6 @@
 import type { Feed, FeedItem, Publisher, SourceRegistry } from "@biaslens/shared";
-import { FetchError, SafeFetcher, type FetchedText } from "./http";
+import { FetchError, SafeFetcher, type FetchedText, type RedirectHop } from "./http";
+import { canonicaliseFeedUrl, redactUrlSecrets, summariseFeedUrlRedirect } from "./feedUrl";
 import { RobotsManager } from "./robots";
 import { parseFeedXml } from "./rss";
 import { parseJsonFeed } from "./jsonfeed";
@@ -28,6 +29,15 @@ export interface FeedFetchResult {
   /** Raw response body captured for the content-addressed R2 archive (PRJ-6089); never persisted in feed state. */
   rawBody?: string;
   rawContentType?: string | null;
+  /** Feed URL canonicalisation + redirect tracking (PRJ-5505); secrets redacted. */
+  requestedUrl?: string;
+  finalUrl?: string;
+  canonicalFinalUrl?: string;
+  redirectChain?: RedirectHop[];
+  redirectCount?: number;
+  urlChanged?: boolean;
+  urlUpdateRecommended?: boolean;
+  urlCanonicalChanged?: boolean;
 }
 
 export interface FetchFeedOptions {
@@ -67,6 +77,38 @@ export async function fetchFeed(
   const robots = opts.robots ?? new RobotsManager(fetcher, { now });
   const respectRobots = opts.respectRobots ?? (feed.kind === "rss" || feed.kind === "atom" || feed.kind === "json" || feed.kind === "sitemap");
 
+  const urlMetaFor = (res: FetchedText, direct: boolean) => {
+    const requestedUrl = redactUrlSecrets(direct ? feed.url : res.requestedUrl);
+    const finalUrl = redactUrlSecrets(res.finalUrl);
+    const redirectChain: RedirectHop[] = (res.redirectChain ?? []).map((h) => ({ from: redactUrlSecrets(h.from), to: redactUrlSecrets(h.to), status: h.status }));
+    const canonicalFinalUrl = canonicaliseFeedUrl(finalUrl).canonicalUrl;
+    if (direct) {
+      const summary = summariseFeedUrlRedirect({ requestedUrl, finalUrl, redirectChain });
+      return {
+        requestedUrl,
+        finalUrl,
+        canonicalFinalUrl,
+        redirectChain,
+        redirectCount: summary.redirectCount,
+        urlChanged: summary.redirected,
+        urlUpdateRecommended: summary.updateRecommended,
+        urlCanonicalChanged: summary.requestCanonicalChanged,
+      };
+    }
+    // Derived API URLs (Guardian/GDELT) add query params/keys not present in the registry URL:
+    // track only real redirect hops and never recommend replacing the registry URL with an API URL.
+    return {
+      requestedUrl: redactUrlSecrets(feed.url),
+      finalUrl,
+      canonicalFinalUrl: canonicaliseFeedUrl(redactUrlSecrets(feed.url)).canonicalUrl,
+      redirectChain,
+      redirectCount: redirectChain.length,
+      urlChanged: redirectChain.length > 0,
+      urlUpdateRecommended: false,
+      urlCanonicalChanged: canonicaliseFeedUrl(feed.url).changed,
+    };
+  };
+
   try {
     if (respectRobots) {
       const check = await robots.check(feed.url);
@@ -87,7 +129,7 @@ export async function fetchFeed(
         allowedContentTypes: XML_TYPES,
       });
       if (res.notModified) {
-        return { ...base, status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
+        return { ...base, ...urlMetaFor(res, true), status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
       }
       lastResponse = res;
       items = parseFeedXml(res.body, res.url || feed.url);
@@ -99,7 +141,7 @@ export async function fetchFeed(
         allowedContentTypes: JSON_TYPES,
       });
       if (res.notModified) {
-        return { ...base, status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
+        return { ...base, ...urlMetaFor(res, true), status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
       }
       lastResponse = res;
       items = parseJsonFeed(res.body, res.url || feed.url);
@@ -111,7 +153,7 @@ export async function fetchFeed(
         allowedContentTypes: XML_TYPES,
       });
       if (res.notModified) {
-        return { ...base, status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
+        return { ...base, ...urlMetaFor(res, true), status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
       }
       lastResponse = res;
       items = parseNewsSitemap(res.body, res.url || feed.url);
@@ -124,7 +166,7 @@ export async function fetchFeed(
         allowedContentTypes: JSON_TYPES,
       });
       if (res.notModified) {
-        return { ...base, status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
+        return { ...base, ...urlMetaFor(res, false), status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
       }
       lastResponse = res;
       items = parseGdeltResponse(res.body);
@@ -139,7 +181,7 @@ export async function fetchFeed(
         allowedContentTypes: JSON_TYPES,
       });
       if (res.notModified) {
-        return { ...base, status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
+        return { ...base, ...urlMetaFor(res, false), status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
       }
       lastResponse = res;
       items = parseGuardianResponse(res.body).items;
@@ -154,8 +196,10 @@ export async function fetchFeed(
       ...it,
       excerpt: noExcerpt || !it.excerpt ? null : it.excerpt.slice(0, feed.paywall ? Math.min(cap, 160) : cap),
     }));
+    const directUrlKind = feed.kind === "rss" || feed.kind === "atom" || feed.kind === "json" || feed.kind === "sitemap";
     return {
       ...base,
+      ...urlMetaFor(res, directUrlKind),
       status: "ok",
       items: applyImageRights(itemsCapped, feed),
       etag: res.etag ?? null,

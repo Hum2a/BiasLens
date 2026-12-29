@@ -2,6 +2,8 @@ import { USER_AGENT } from "@biaslens/shared";
 import { sha256Hex } from "@biaslens/core";
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+/** Resolve a hostname to all A/AAAA addresses before fetching (SSRF/DNS-rebinding guard, PRJ-5613). */
+export type HostResolver = (hostname: string) => Promise<string[]>;
 
 export type FetchErrorCode =
   | "INVALID_URL"
@@ -47,6 +49,79 @@ export function checkSafeUrl(raw: string): string | null {
   // Host must be a dotted domain or a public IP
   if (!host.includes(".") && !host.includes(":")) return "BLOCKED_URL:host";
   return null;
+}
+
+/** True when a string is a syntactically valid IPv4 or IPv6 literal (no DNS names). */
+export function isIpLiteral(value: string): boolean {
+  const h = value.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!h || h.includes("%")) return false;
+  if (h.includes(":")) return /^[0-9a-f:.]+$/.test(h);
+  const m = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  return Boolean(m && m.slice(1).every((p) => Number(p) >= 0 && Number(p) <= 255));
+}
+
+/**
+ * Validate every address returned for a hostname. Returns a reason string when unusable,
+ * otherwise null. Any private/reserved address in the answer set fails closed.
+ */
+export function checkResolvedHostIps(hostname: string, ips: string[]): string | null {
+  if (!ips || ips.length === 0) return "dns_no_answer";
+  for (const raw of ips) {
+    const ip = String(raw ?? "").trim().replace(/^\[|\]$/g, "");
+    if (!isIpLiteral(ip)) return `dns_invalid_ip:${hostname}`;
+    if (isPrivateIp(ip)) return `dns_private_ip:${ip}`;
+  }
+  return null;
+}
+
+export interface DohResolverOptions {
+  fetchImpl?: FetchLike;
+  endpoint?: string;
+  timeoutMs?: number;
+  cacheTtlMs?: number;
+  now?: () => number;
+}
+
+/**
+ * DNS-over-HTTPS resolver using the free Cloudflare JSON API (PRJ-5613).
+ * Works in Workers and Node without node:dns. Caches answers for a short TTL to limit
+ * subrequests; SafeFetcher re-validates on every request/redirect so rebinding is caught.
+ */
+export function createDohHostResolver(opts: DohResolverOptions = {}): HostResolver {
+  const fetchImpl: FetchLike = opts.fetchImpl ?? ((input, init) => fetch(input, init));
+  const endpoint = opts.endpoint ?? "https://cloudflare-dns.com/dns-query";
+  const timeoutMs = opts.timeoutMs ?? 4000;
+  const cacheTtlMs = opts.cacheTtlMs ?? 30_000;
+  const now = opts.now ?? (() => Date.now());
+  const cache = new Map<string, { ips: string[]; expiresAt: number }>();
+  return async (hostname: string): Promise<string[]> => {
+    const key = hostname.toLowerCase().replace(/\.$/, "");
+    const hit = cache.get(key);
+    if (hit && hit.expiresAt > now()) return [...hit.ips];
+    const lookup = async (type: "A" | "AAAA"): Promise<string[]> => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetchImpl(`${endpoint}?name=${encodeURIComponent(key)}&type=${type}`, {
+          method: "GET",
+          headers: { Accept: "application/dns-json" },
+          signal: controller.signal,
+        });
+        if (!res.ok) throw new Error(`DoH HTTP ${res.status}`);
+        const body = (await res.json()) as { Answer?: { type?: number; data?: string }[] };
+        return (body.Answer ?? [])
+          .filter((a) => (type === "A" ? a.type === 1 : a.type === 28) && typeof a.data === "string")
+          .map((a) => a.data as string);
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    const [v4, v6] = await Promise.all([lookup("A"), lookup("AAAA")]);
+    const ips = [...new Set([...v4, ...v6].map((ip) => ip.trim()).filter(Boolean))];
+    if (ips.length === 0) throw new Error(`No DNS answers for ${key}`);
+    cache.set(key, { ips, expiresAt: now() + cacheTtlMs });
+    return [...ips];
+  };
 }
 
 export function isPrivateIp(host: string): boolean {
@@ -99,6 +174,10 @@ export interface SafeFetcherOptions {
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   useTimeout?: boolean;
+  /** Optional DNS resolver: when provided, every hostname is resolved and checked against private ranges before fetch and on each redirect. */
+  resolveHost?: HostResolver;
+  /** Resolver lookup timeout in ms (default 4000); applies around resolver calls. */
+  resolveTimeoutMs?: number;
 }
 
 export interface FetchTextOptions {
@@ -111,11 +190,21 @@ export interface FetchTextOptions {
   /** Skip rate limiting/retry for robots.txt? Keep false. */
 }
 
+export interface RedirectHop {
+  from: string;
+  to: string;
+  status: number;
+}
+
 export interface FetchedText {
   status: number;
   notModified: boolean;
   body: string;
+  /** Final URL after followed redirects (same as url; kept for explicit canonical/redirect tracking, PRJ-5505). */
   url: string;
+  requestedUrl: string;
+  finalUrl: string;
+  redirectChain: RedirectHop[];
   etag?: string | null;
   lastModified?: string | null;
   contentType?: string;
@@ -146,6 +235,8 @@ export class SafeFetcher {
   private now: () => number;
   private sleep: (ms: number) => Promise<void>;
   private useTimeout: boolean;
+  private resolveHost?: HostResolver;
+  private resolveTimeoutMs: number;
   private lastHostRequest = new Map<string, number>();
   private hostFailures = new Map<string, { failures: number; openUntil: number }>();
 
@@ -162,6 +253,34 @@ export class SafeFetcher {
     this.now = opts.now ?? (() => Date.now());
     this.sleep = opts.sleep ?? defaultSleep;
     this.useTimeout = opts.useTimeout ?? true;
+    this.resolveHost = opts.resolveHost;
+    this.resolveTimeoutMs = Math.max(100, opts.resolveTimeoutMs ?? 4000);
+  }
+
+  /** Resolve and validate a hostname against private/reserved ranges; fail closed when a resolver is configured. */
+  private async assertHostAllowed(hostname: string): Promise<void> {
+    if (!this.resolveHost) return;
+    const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    if (isIpLiteral(host)) {
+      if (isPrivateIp(host)) throw new FetchError("BLOCKED_URL", `Unsafe URL rejected: BLOCKED_URL:private_ip`);
+      return;
+    }
+    let ips: string[];
+    try {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("DNS resolution timed out")), this.resolveTimeoutMs);
+      });
+      try {
+        ips = await Promise.race([this.resolveHost(host), timeout]);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    } catch (err) {
+      throw new FetchError("BLOCKED_URL", `DNS resolution failed for ${host}: ${(err as Error)?.message ?? "unknown"}`);
+    }
+    const bad = checkResolvedHostIps(host, ips);
+    if (bad) throw new FetchError("BLOCKED_URL", `Unsafe URL rejected: BLOCKED_URL:${bad} (${host})`);
   }
 
   private async rateLimit(host: string): Promise<void> {
@@ -199,6 +318,8 @@ export class SafeFetcher {
 
   async fetchText(rawUrl: string, opts: FetchTextOptions = {}): Promise<FetchedText> {
     const allowed = (opts.allowedContentTypes ?? DEFAULT_ALLOWED_TYPES).map((t) => t.toLowerCase());
+    const requestedUrl = rawUrl;
+    const redirectChain: RedirectHop[] = [];
     let current = rawUrl;
     let redirects = 0;
 
@@ -206,6 +327,8 @@ export class SafeFetcher {
       const unsafe = checkSafeUrl(current);
       if (unsafe) throw new FetchError(unsafe.startsWith("INVALID") ? "INVALID_URL" : "BLOCKED_URL", `Unsafe URL rejected: ${unsafe}`);
       const u = new URL(current);
+      // DNS check before every attempt/redirect hop (catches hostnames resolving to private IPs and DNS rebinding).
+      await this.assertHostAllowed(u.hostname);
       if (this.isCircuitOpen(u.hostname)) {
         throw new FetchError("CIRCUIT_OPEN", `Circuit open for ${u.hostname}`);
       }
@@ -254,6 +377,8 @@ export class SafeFetcher {
         }
         const bad = checkSafeUrl(next);
         if (bad) throw new FetchError("BLOCKED_URL", `Redirect blocked: ${bad}`);
+        // Next loop iteration re-validates the redirect target URL and its DNS answers before fetching.
+        redirectChain.push({ from: current, to: next, status: res.status });
         current = next;
         redirects++;
         attempt--; // redirects don't consume retry budget
@@ -267,6 +392,9 @@ export class SafeFetcher {
           notModified: true,
           body: "",
           url: current,
+          requestedUrl,
+          finalUrl: current,
+          redirectChain: [...redirectChain],
           etag: res.headers.get("etag") ?? opts.etag ?? null,
           lastModified: res.headers.get("last-modified") ?? opts.lastModified ?? null,
           contentType: res.headers.get("content-type") ?? undefined,
@@ -326,6 +454,9 @@ export class SafeFetcher {
         notModified: false,
         body,
         url: current,
+        requestedUrl,
+        finalUrl: current,
+        redirectChain: [...redirectChain],
         etag: res.headers.get("etag") ?? null,
         lastModified: res.headers.get("last-modified") ?? null,
         contentType: ctBase || undefined,
