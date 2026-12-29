@@ -366,6 +366,7 @@ export function buildMemeBrief(opts: BriefOptions): BuiltBrief {
     novelty: story.novelty,
     angleNovelty: cluster.angleNovelty,
     controversy: story.scores?.controversy,
+    visual: story.visual,
     suggestedFormats,
     formatFit,
     discoverability,

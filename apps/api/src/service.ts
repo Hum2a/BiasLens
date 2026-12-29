@@ -576,6 +576,16 @@ export class BiasLensService {
       topics: story.topics,
       lifecycle: story.lifecycle,
       appliedOverrides: story.appliedOverrides ?? [],
+      // Compact views carry a small visual/format-fit summary; full mode spreads the complete story.visual object.
+      visual: story.visual
+        ? {
+            version: story.visual.version,
+            score: story.visual.score,
+            band: story.visual.band,
+            topFormat: story.visual.topFormat,
+            topFormatScore: story.visual.topFormatScore,
+          }
+        : null,
     };
     if (mode === "full") return { ...base, ...story, sourceName: this.sourceName(story.sourceId), scores: story.scores };
     return {
@@ -644,6 +654,7 @@ export class BiasLensService {
       discoverability: undefined,
       headlineRemix: undefined,
       longDescription: undefined,
+      visual: undefined,
     };
   }
 
@@ -957,6 +968,7 @@ export class BiasLensService {
             lifecycle: story.lifecycle,
             attribution: story.rights?.attributionText ?? this.sourceName(story.sourceId),
             dominantEmotion: story.scores?.emotions?.dominant ?? null,
+            // Lean 10-story search list stays under 2k tokens; use mode=full or a story/feed endpoint for visual/format-fit fields.
             scores: story.scores
               ? {
                   bias: story.scores.bias.score,
@@ -2454,6 +2466,9 @@ export class BiasLensService {
         geo: story?.geo ?? null,
         translation: story?.translation ?? null,
         ukRelevance: story?.ukRelevance ?? null,
+        visual: story?.visual
+          ? { version: story.visual.version, score: story.visual.score, band: story.visual.band, topFormat: story.visual.topFormat, topFormatScore: story.visual.topFormatScore }
+          : null,
         freshnessBreakdown: story?.scores?.freshnessBreakdown ?? null,
         entities: story?.entities ?? [],
         topicLabels: story?.topicLabels ?? null,
