@@ -13,3 +13,6 @@ Thumbs.db
 *.db
 .vite/
 .turbo/
+
+# Local-only wrangler config for remote dev; never commit.
+apps/api/wrangler.local.toml
