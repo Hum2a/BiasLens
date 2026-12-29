@@ -1,0 +1,37 @@
+{
+  "datasetVersion": "gold-dataset-v1",
+  "items": [
+    { "itemId": "g_cluster_1", "task": "clustering", "topic": "politics", "sourceId": "bbc-news", "language": "en", "difficulty": "easy", "label": "same_event" },
+    { "itemId": "g_cluster_2", "task": "clustering", "topic": "world", "sourceId": "guardian", "language": "en", "difficulty": "hard", "label": "different_event" },
+    { "itemId": "g_claim_1", "task": "claims", "topic": "health", "sourceId": "bbc-news", "language": "en", "difficulty": "medium", "label": "verifiable" },
+    { "itemId": "g_claim_2", "task": "claims", "topic": "politics", "sourceId": "guardian", "language": "en", "difficulty": "hard", "label": "opinion" },
+    { "itemId": "g_sentiment_1", "task": "sentiment", "topic": "world", "sourceId": "bbc-news", "language": "en", "difficulty": "easy", "label": "neutral" },
+    { "itemId": "g_sentiment_2", "task": "sentiment", "topic": "politics", "sourceId": "guardian", "language": "en", "difficulty": "medium", "label": "critical" },
+    { "itemId": "g_topics_1", "task": "topics", "topic": "business", "sourceId": "bbc-news", "language": "en", "difficulty": "easy", "label": "economy" },
+    { "itemId": "g_topics_2", "task": "topics", "topic": "culture", "sourceId": "guardian", "language": "en", "difficulty": "medium", "label": "arts" },
+    { "itemId": "g_verdict_1", "task": "verdicts", "topic": "health", "sourceId": "bbc-news", "language": "en", "difficulty": "medium", "label": "supported" },
+    { "itemId": "g_verdict_2", "task": "verdicts", "topic": "world", "sourceId": "guardian", "language": "en", "difficulty": "hard", "label": "unverified" }
+  ],
+  "ratings": [
+    { "itemId": "g_cluster_1", "rater": "r_anna", "task": "clustering", "label": "same_event" },
+    { "itemId": "g_cluster_1", "rater": "r_ben", "task": "clustering", "label": "same_event" },
+    { "itemId": "g_cluster_2", "rater": "r_anna", "task": "clustering", "label": "different_event" },
+    { "itemId": "g_cluster_2", "rater": "r_ben", "task": "clustering", "label": "different_event" },
+    { "itemId": "g_claim_1", "rater": "r_anna", "task": "claims", "label": "verifiable" },
+    { "itemId": "g_claim_1", "rater": "r_ben", "task": "claims", "label": "verifiable" },
+    { "itemId": "g_claim_2", "rater": "r_anna", "task": "claims", "label": "opinion" },
+    { "itemId": "g_claim_2", "rater": "r_ben", "task": "claims", "label": "opinion" },
+    { "itemId": "g_sentiment_1", "rater": "r_anna", "task": "sentiment", "label": "neutral" },
+    { "itemId": "g_sentiment_1", "rater": "r_ben", "task": "sentiment", "label": "neutral" },
+    { "itemId": "g_sentiment_2", "rater": "r_anna", "task": "sentiment", "label": "critical" },
+    { "itemId": "g_sentiment_2", "rater": "r_ben", "task": "sentiment", "label": "neutral" },
+    { "itemId": "g_topics_1", "rater": "r_anna", "task": "topics", "label": "economy" },
+    { "itemId": "g_topics_1", "rater": "r_ben", "task": "topics", "label": "economy" },
+    { "itemId": "g_topics_2", "rater": "r_anna", "task": "topics", "label": "arts" },
+    { "itemId": "g_topics_2", "rater": "r_ben", "task": "topics", "label": "arts" },
+    { "itemId": "g_verdict_1", "rater": "r_anna", "task": "verdicts", "label": "supported" },
+    { "itemId": "g_verdict_1", "rater": "r_ben", "task": "verdicts", "label": "supported" },
+    { "itemId": "g_verdict_2", "rater": "r_anna", "task": "verdicts", "label": "unverified" },
+    { "itemId": "g_verdict_2", "rater": "r_ben", "task": "verdicts", "label": "unverified" }
+  ]
+}
