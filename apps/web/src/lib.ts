@@ -65,6 +65,8 @@ export interface FeedItem {
   /** Search match explanation when a text query is active (PRJ-5986). */
   match?: { terms: string[]; fields: { field: string; terms: string[] }[]; score: number } | null;
   /** Source corrections/retractions attached to this cluster (PRJ-5980). */
+  /** Set only while election mode is on (PRJ-6185). */
+  electionNotice?: { topic: string; label: string } | null;
   correctionBadge?: "retracted" | "corrected" | null;
   corrections?: {
     id: string;
@@ -868,6 +870,7 @@ export interface FeedResponse {
   excludedCount: number;
   items: FeedItem[];
   recovery?: FeedRecovery;
+  election?: { name: string; officialLinks: { label: string; url: string }[] };
 }
 
 export interface HealthResponse {

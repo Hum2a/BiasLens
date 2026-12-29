@@ -728,6 +728,21 @@ export default function App() {
         </div>
       )}
       <main className="layout" id="river">
+        {feed?.election && !shareToken && (
+          <section className="banner banner--election" aria-labelledby="election-title">
+            <h2 id="election-title">{feed.election.name}: official voting information</h2>
+            <p>BiasLens is not an official source. Check how, when and where to vote here:</p>
+            <ul>
+              {feed.election.officialLinks.map((l) => (
+                <li key={l.url}>
+                  <a href={l.url} target="_blank" rel="noopener noreferrer">
+                    {l.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {shareToken ? (
           <SharedQueuePage token={shareToken} />
         ) : view === "methodology" ? (

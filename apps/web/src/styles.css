@@ -2395,3 +2395,21 @@ code {
     flex: 0 0 auto;
   }
 }
+
+/* Election mode (PRJ-6185) */
+.banner--election h2 {
+  font-size: 1.05rem;
+  margin: 0 0 0.35rem;
+}
+.banner--election p {
+  margin: 0;
+}
+.banner--election a {
+  display: inline-block;
+  padding: 0.35rem 0;
+}
+.card__election {
+  border-left: 3px solid currentColor;
+  padding-left: 0.6rem;
+  font-weight: 600;
+}

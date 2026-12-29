@@ -125,8 +125,8 @@ export function createApp(opts: CreateAppOptions) {
     {
       const method = c.req.method.toUpperCase();
       const pathname = new URL(c.req.url).pathname;
-      // The kill switch must still work when the budget has run out.
-      if (opts.rawDb && pathname !== "/api/v1/admin/kill" && pathname.startsWith("/api/v1/") && !["GET", "HEAD", "OPTIONS"].includes(method)) {
+      // The kill switch and election mode must still work when the budget has run out.
+      if (opts.rawDb && pathname !== "/api/v1/admin/kill" && pathname !== "/api/v1/admin/election-mode" && pathname.startsWith("/api/v1/") && !["GET", "HEAD", "OPTIONS"].includes(method)) {
         let isWrite = true;
         if (pathname === "/api/v1/mcp") {
           isWrite = false;
@@ -1039,6 +1039,12 @@ export function createApp(opts: CreateAppOptions) {
     return c.json(service.validateExperimentTemplate(body));
   });
 
+  /** Election mode: official voting links, labels, faster review and a pause on memes about voting (PRJ-6185). */
+  app.get("/api/v1/election-mode", async (c) => sendCached(c, await service.electionMode(), { maxAge: 60, swr: 60 }));
+  app.post("/api/v1/admin/election-mode", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.setElectionMode(await readJson(c), auth));
+  });
   app.post("/api/v1/admin/kill", async (c) => {
     const auth = await authOf(c);
     return c.json(await service.updateKillSwitches(await readJson(c), auth));

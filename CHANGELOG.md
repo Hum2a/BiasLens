@@ -5,6 +5,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 ## [Unreleased]
 
 ### Added
+- Election mode (`election-watch-v1`): official voting links on the front page, a note on stories about voting or results, faster review, and no memes about them. An admin turns it on with an end date. See `docs/legal/ELECTION_RULES.md`.
 - Activity feed showing what agents, human editors and the pipeline did, with a link to each story, source or run (web page, `GET /api/v1/activity`, MCP `activity_feed`).
 - Follow, mute and a personal trust label for each outlet, on story cards, comparison rows and the source page. Muted stories collapse to one line and muting can be undone.
 - Source registry admin (PRJ-5487): add, edit and remove publishers and feeds through `/api/v1/admin/source-registry`, with revision history, diffs and audit events (migration `0037_source_registry_admin`). See `docs/ops/SOURCE_REGISTRY_ADMIN.md`.

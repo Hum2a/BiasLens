@@ -365,6 +365,9 @@ import {
   effectiveWeights,
   explainClusterMatch,
   explainStoryLabels,
+  assessElectionStory,
+  ELECTION_WATCH_VERSION,
+  type ElectionNotice,
   refreshClusterSummary,
   SUMMARY_VERSION,
   computeTrendingTerms,
@@ -441,6 +444,22 @@ export interface KillSwitches {
 }
 
 const KILL_SWITCH_KEY = "kill_switches";
+const ELECTION_MODE_KEY = "election_mode";
+const ELECTION_REVIEW_MINUTES = 30;
+const MAX_ELECTION_WINDOW_DAYS = 90;
+
+interface ElectionModeSetting {
+  name: string;
+  startsAt: string;
+  endsAt: string;
+  officialLinks: { label: string; url: string }[];
+}
+
+/** Official UK pages, used when the admin names none. */
+const DEFAULT_OFFICIAL_LINKS = [
+  { label: "GOV.UK: how to vote", url: "https://www.gov.uk/how-to-vote" },
+  { label: "Electoral Commission", url: "https://www.electoralcommission.org.uk/" },
+];
 
 /** Switches from the deployed settings. */
 function envKillSwitches(env: Record<string, unknown>): KillSwitches {
@@ -547,6 +566,79 @@ export class BiasLensService {
       }
     }
     return { ok: true, killSwitches: this.kill };
+  }
+
+  // ---------- Election mode (PRJ-6185) ----------
+  private electionSetting?: Promise<ElectionModeSetting | null>;
+
+  /** The current election window, or null outside one. A failed read counts as no window, so the site keeps working. */
+  private async activeElection(): Promise<ElectionModeSetting | null> {
+    this.electionSetting ??= this.store.getRuntimeSetting(ELECTION_MODE_KEY).then(
+      (v) => (v as ElectionModeSetting | null | undefined) ?? null,
+      (err) => {
+        console.error(JSON.stringify({ event: "election_mode_read_failed", errorName: (err as Error)?.name ?? "Error" }));
+        return null;
+      },
+    );
+    const setting = await this.electionSetting;
+    const now = this.now().toISOString();
+    return setting && setting.startsAt <= now && now < setting.endsAt ? setting : null;
+  }
+
+  async electionMode() {
+    const active = await this.activeElection();
+    return { version: ELECTION_WATCH_VERSION, active: Boolean(active), election: active };
+  }
+
+  /** Start or end election mode. It always has an end date, so it cannot be left on by mistake. */
+  async setElectionMode(raw: unknown, auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const at = this.now();
+    let setting: ElectionModeSetting | null = null;
+    if (body.enabled !== false) {
+      const bad = (detail: string) => new ApiError(400, "VALIDATION_ERROR", detail);
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      if (!name || name.length > 120) throw bad("name is required, up to 120 characters");
+      const startsAt = body.startsAt === undefined ? at.getTime() : Date.parse(String(body.startsAt));
+      const endsAt = Date.parse(String(body.endsAt));
+      if (!Number.isFinite(startsAt) || !Number.isFinite(endsAt)) throw bad("endsAt is required, and startsAt and endsAt must be ISO dates");
+      if (endsAt <= startsAt || endsAt <= at.getTime()) throw bad("endsAt must be in the future and after startsAt");
+      if (endsAt - startsAt > MAX_ELECTION_WINDOW_DAYS * 86_400_000) throw bad(`the window can be at most ${MAX_ELECTION_WINDOW_DAYS} days`);
+      const links = body.officialLinks === undefined ? DEFAULT_OFFICIAL_LINKS : body.officialLinks;
+      if (!Array.isArray(links) || links.length === 0 || links.length > 5) throw bad("officialLinks must list 1 to 5 links");
+      const officialLinks = links.map((l: { label?: unknown; url?: unknown } | null) => {
+        const label = typeof l?.label === "string" ? l.label.trim() : "";
+        const url = typeof l?.url === "string" && URL.canParse(l.url) ? new URL(l.url) : null;
+        if (!label || label.length > 120 || url?.protocol !== "https:") throw bad("each official link needs a label and an https url");
+        return { label, url: url.toString() };
+      });
+      setting = { name, startsAt: new Date(startsAt).toISOString(), endsAt: new Date(endsAt).toISOString(), officialLinks };
+    }
+    await this.store.saveRuntimeSetting(ELECTION_MODE_KEY, setting, admin.agent, at.toISOString());
+    this.electionSetting = Promise.resolve(setting);
+    try {
+      await this.store.addAuditEvent({ ts: at.toISOString(), actor: admin.agent, actorProfile: admin.profile ?? null, action: "election_mode.changed", targetType: "runtime_setting", targetId: ELECTION_MODE_KEY, meta: { setting } });
+    } catch {
+      // Already saved. A failed log entry must not make it look as if it was not.
+    }
+    return { ok: true, saved: setting, ...(await this.electionMode()) };
+  }
+
+  /** The notice for any story in a cluster while election mode is on. */
+  private electionNotice(stories: Pick<Story, "title" | "excerpt">[]): ElectionNotice | null {
+    for (const s of stories) {
+      const notice = assessElectionStory(s);
+      if (notice) return notice;
+    }
+    return null;
+  }
+
+  /** No memes about voting details or results while an election is on, even with allowRisky. */
+  private async assertNotElectionFrozen(stories: Pick<Story, "title" | "excerpt">[]) {
+    if (!(await this.activeElection())) return;
+    const notice = this.electionNotice(stories);
+    if (notice) throw new ApiError(422, "ELECTION_FREEZE", "Memes about voting details, results or vote fairness are paused during the election", { hint: "Pick another story.", retryable: false, extra: { electionNotice: notice } });
   }
 
   now(): Date {
@@ -1601,6 +1693,10 @@ export class BiasLensService {
           } catch (err) {
             console.error("misinformation risk failed", err instanceof Error ? err.message : err);
           }
+          if ((await this.activeElection()) && this.electionNotice(resolved.members)) {
+            riskySkipped++;
+            continue;
+          }
           if (!req.allowRisky && misinformation?.band === "high") {
             riskySkipped++;
             continue;
@@ -1756,6 +1852,7 @@ export class BiasLensService {
     const cluster = ovBrief.cluster ?? resolvedBrief.cluster;
     const members = resolvedBrief.members;
     if ((cluster.scores?.risk ?? 0) >= 85) throw new ApiError(422, "UNSAFE_STORY", "Story is blocked by risk policy", { hint: "Pick another story." });
+    await this.assertNotElectionFrozen(members);
     const nowIso = this.now().toISOString();
     await this.expire(nowIso);
     let active = await this.store.getActiveClaimForStory(story.id);
@@ -2404,6 +2501,7 @@ export class BiasLensService {
         }
       }
       const preset = (req.preset && PRESETS[req.preset] ? req.preset : "meme-hunt") as keyof typeof PRESETS;
+      await this.assertNotElectionFrozen(members);
       const handoffId = idFromHash("ho", `${story.id}|${a.agent}|${now.getTime()}|${Math.random()}`, 12);
       const { brief, handoffPayload } = buildMemeBrief({
         story,
@@ -2859,6 +2957,7 @@ export class BiasLensService {
       correctionsByCluster.set(c.clusterId, list);
     }
     const { records: overrideRecords } = expireOverrides((await this.store.listLabelOverrides?.()) ?? [], this.now());
+    const election = await this.activeElection();
     const items = [];
     for (const item of ranked.ranked.items.slice(0, 60)) {
       const rawCluster = clusterById.get(item.clusterId);
@@ -2873,6 +2972,7 @@ export class BiasLensService {
       items.push({
         ...item,
         ...(match ? { match } : {}),
+        ...(election ? { electionNotice: this.electionNotice(members) } : {}),
         corrections: clusterCorrections,
         correctionBadge: clusterCorrections.some((c) => c.type === "retraction") ? "retracted" : clusterCorrections.length > 0 ? "corrected" : null,
         statusSince: cluster.statusSince ?? null,
@@ -2963,6 +3063,7 @@ export class BiasLensService {
       sort: effectiveSort ?? "preset",
       query: { text: parsedQuery.text, ...(parsedQuery.sourceId ? { sourceId: parsedQuery.sourceId } : {}), ...(parsedQuery.since ? { since: parsedQuery.since } : {}), ...(parsedQuery.until ? { until: parsedQuery.until } : {}), ...(parsedQuery.spectrum ? { spectrum: parsedQuery.spectrum } : {}) },
       items,
+      ...(election ? { election } : {}),
       ...(ranked.activeQuarantines.length
         ? {
             sourceBanner: {
@@ -4053,15 +4154,17 @@ export class BiasLensService {
     const evergreenMinutes = envNum("REVIEW_SLA_EVERGREEN_MINUTES", 240);
     const slaVersion = "queue-sla-v1";
     type Lane = "breaking" | "evergreen";
+    const election = await this.activeElection();
     const allItems = clusters
       .map((c) => {
         const story = storyById.get(c.representativeArticleId);
         const risk = story?.scores?.risk.score ?? c.scores?.risk ?? 0;
         const flags = [...new Set((story?.scores?.risk.flags ?? []).map((f) => f.type))];
         const virality = c.scores?.virality ?? story?.scores?.virality.score ?? 0;
+        const electionNotice = election ? this.electionNotice(c.articleIds.flatMap((id) => storyById.get(id) ?? [])) : null;
         const lane: Lane =
-          c.lifecycle === "breaking" || c.lifecycle === "developing" || risk >= 85 || virality >= 70 ? "breaking" : "evergreen";
-        const targetMinutes = lane === "breaking" ? breakingMinutes : evergreenMinutes;
+          electionNotice || c.lifecycle === "breaking" || c.lifecycle === "developing" || risk >= 85 || virality >= 70 ? "breaking" : "evergreen";
+        const targetMinutes = electionNotice ? Math.min(ELECTION_REVIEW_MINUTES, breakingMinutes) : lane === "breaking" ? breakingMinutes : evergreenMinutes;
         const queuedAt = c.firstSeenAt ?? nowIso;
         const queuedMs = Date.parse(queuedAt);
         const waitMinutes = Number.isFinite(queuedMs) ? Math.max(0, Math.round(((nowMs - queuedMs) / 60000) * 100) / 100) : 0;
@@ -4086,7 +4189,9 @@ export class BiasLensService {
           checkWorthiness,
           checkWorthinessReasons: story?.scores?.checkWorthiness?.reasons ?? [],
           controversy: story?.scores?.controversy ?? null,
+          electionNotice,
           reviewReasons: [
+            ...(electionNotice ? [`election: ${electionNotice.topic.replace("_", " ")}`] : []),
             ...(story?.scores?.controversy?.reviewTrigger?.reasons ?? []),
             ...(risk >= 60 ? [`risk score ${risk} >= 60 review threshold`] : []),
             ...(risk >= 85 ? [`risk score ${risk} >= 85 hard block`] : []),
@@ -4106,6 +4211,7 @@ export class BiasLensService {
       })
       .filter(
         (c) =>
+          Boolean(c.electionNotice) ||
           c.risk >= 60 ||
           c.lifecycle === "quarantined" ||
           c.lifecycle === "takedown" ||
@@ -4114,6 +4220,8 @@ export class BiasLensService {
       );
     const escalationRank = (e: string) => (e === "breached" ? 0 : e === "warning" ? 1 : 2);
     const flaggedClusters = allItems.sort((a, b) => {
+      const electionOrder = (a.electionNotice ? 0 : 1) - (b.electionNotice ? 0 : 1);
+      if (electionOrder !== 0) return electionOrder;
       const laneOrder = (a.lane === "breaking" ? 0 : 1) - (b.lane === "breaking" ? 0 : 1);
       if (laneOrder !== 0) return laneOrder;
       const esc = escalationRank(a.sla.escalation) - escalationRank(b.sla.escalation);
