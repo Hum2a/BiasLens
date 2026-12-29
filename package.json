@@ -23,6 +23,7 @@
     "breach:drill": "tsx scripts/breach-drill.ts",
     "load:test": "tsx scripts/load-test.ts",
     "audit:bias": "tsx scripts/bias-audit.ts --write docs/ops/BIAS_AUDIT_REPORT.md",
+    "llm:drill": "tsx scripts/llm-outage-drill.ts --write docs/ops/LLM_OUTAGE_DRILL_REPORT.md",
     "build": "npm run build --workspaces --if-present",
     "demo:pipeline": "tsx scripts/demo-pipeline.ts",
     "smoke:live": "tsx scripts/live-smoke.ts",
