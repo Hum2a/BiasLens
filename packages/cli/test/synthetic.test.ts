@@ -31,7 +31,7 @@ describe("synthetic checks (PRJ-6121)", () => {
     const { calls, fetchImpl } = mockAll();
     const res = await runSyntheticChecks("https://biaslens.humza.website", { fetchImpl, tlsCheck: tlsOk, now: () => new Date("2026-12-28T12:00:00Z") });
     expect(res.ok).toBe(true);
-    expect(res.checks.map((c) => c.name)).toEqual(["homepage", "api-health", "openapi", "feed", "search", "mcp", "security-txt", "domain-tls"]);
+    expect(res.checks.map((c) => c.name)).toEqual(["homepage", "api-health", "freshness", "openapi", "feed", "search", "mcp", "security-txt", "domain-tls"]);
     expect(calls.some((u) => u.includes("/api/v1/mcp"))).toBe(true);
     expect(res.checks.find((c) => c.name === "domain-tls")?.detail).toContain("80 days");
   });
@@ -50,6 +50,24 @@ describe("synthetic checks (PRJ-6121)", () => {
     expect(res.checks.find((c) => c.name === "mcp")?.ok).toBe(false);
     expect(res.checks.find((c) => c.name === "domain-tls")?.detail).toContain("3 days");
     expect(res.checks.find((c) => c.name === "homepage")?.ok).toBe(true);
+  });
+
+  it("fails when ingestion data is stale unless allowStale is set", async () => {
+    const staleBody = JSON.stringify({
+      status: "ok",
+      counts: { stories: 1106 },
+      freshness: { stale: true, lagMinutes: 404.6, targetMinutes: 30, latestFetchedAt: "2026-12-29T05:31:14.822Z" },
+    });
+    const { fetchImpl } = mockAll({ "/api/v1/health": { body: staleBody } });
+    const strict = await runSyntheticChecks("https://biaslens.humza.website", { fetchImpl, tlsCheck: tlsOk });
+    expect(strict.ok).toBe(false);
+    expect(strict.checks.find((c) => c.name === "api-health")?.ok).toBe(true);
+    expect(strict.checks.find((c) => c.name === "freshness")?.ok).toBe(false);
+    expect(strict.checks.find((c) => c.name === "freshness")?.detail).toContain("stale");
+
+    const relaxed = await runSyntheticChecks("https://biaslens.humza.website", { fetchImpl, tlsCheck: tlsOk, allowStale: true });
+    expect(relaxed.ok).toBe(true);
+    expect(relaxed.checks.find((c) => c.name === "freshness")?.detail).toContain("WARN stale");
   });
 
   it("skips TLS check for http local bases", async () => {

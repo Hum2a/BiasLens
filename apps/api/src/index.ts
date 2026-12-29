@@ -49,11 +49,11 @@ export default {
           const digest = await runWeeklyDigest({ store, env: env as Record<string, string | undefined> });
           if (!digest.skipped) console.log(JSON.stringify({ event: "weekly_digest", weekStart: digest.digest.weekStart, empty: digest.digest.empty, deliveries: digest.deliveries }));
         } catch (err) {
-          console.error(JSON.stringify({ event: "weekly_digest_error", errorName: (err as Error)?.name ?? "Error" }));
+          console.error(JSON.stringify({ event: "weekly_digest_error", errorName: (err as Error)?.name ?? "Error", errorMessage: String((err as Error)?.message ?? err).slice(0, 500) }));
         }
       }
     } catch (err) {
-      console.error(JSON.stringify({ event: "ingestion_error", errorName: (err as Error)?.name ?? "Error" }));
+      console.error(JSON.stringify({ event: "ingestion_error", errorName: (err as Error)?.name ?? "Error", errorMessage: String((err as Error)?.message ?? err).slice(0, 500) }));
     }
   },
 };

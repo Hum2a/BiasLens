@@ -19,6 +19,7 @@ export interface SyntheticDeps {
   tlsCheck?: (hostname: string) => Promise<TlsInfo>;
   timeoutMs?: number;
   now?: () => Date;
+  allowStale?: boolean;
 }
 
 export function defaultTlsCheck(hostname: string): Promise<TlsInfo> {
@@ -50,6 +51,8 @@ export async function runSyntheticChecks(baseUrl: string, deps: SyntheticDeps = 
   const tlsCheck = deps.tlsCheck ?? defaultTlsCheck;
   const timeoutMs = deps.timeoutMs ?? 10_000;
   const now = deps.now ?? (() => new Date());
+  const allowStale = deps.allowStale ?? false;
+  let healthFreshness: { stale?: boolean; lagMinutes?: number | null; targetMinutes?: number | null; latestFetchedAt?: string | null } | null = null;
   const checks: SyntheticCheckResult[] = [];
 
   async function request(url: string, init?: RequestInit): Promise<{ status: number; text: string; headers: Headers }> {
@@ -91,7 +94,21 @@ export async function runSyntheticChecks(baseUrl: string, deps: SyntheticDeps = 
     const j = JSON.parse(r.text);
     expect(j.status === "ok", `status=${j.status}`);
     expect(j.freshness, "missing freshness");
+    healthFreshness = j.freshness;
     return `status=ok stories=${j.counts?.stories ?? "?"} stale=${j.freshness?.stale}`;
+  });
+
+  await check("freshness", async () => {
+    expect(healthFreshness, "missing freshness from /api/v1/health");
+    const f = healthFreshness!;
+    const lag = f.lagMinutes ?? "?";
+    const target = f.targetMinutes ?? 30;
+    const latest = f.latestFetchedAt ?? "none";
+    if (f.stale) {
+      if (allowStale) return `WARN stale (allowed): lag=${lag}m target=${target}m latestFetchedAt=${latest}`;
+      throw new Error(`ingestion data is stale: lag=${lag}m (target ${target}m), latestFetchedAt=${latest}`);
+    }
+    return `fresh lag=${lag}m target=${target}m latestFetchedAt=${latest}`;
   });
 
   await check("openapi", async () => {
