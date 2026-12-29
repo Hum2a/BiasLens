@@ -283,6 +283,16 @@ import {
   buildProjectsQueueView,
   CLAIM_FAIRNESS_VERSION,
   resolveClaimFairnessPolicy,
+  POST_PERFORMANCE_VERSION,
+  ingestPostPerformance,
+  parsePostPerformanceCsv,
+  buildPostPerformanceSummary,
+  MULTILINGUAL_ROUTING_VERSION,
+  DEFAULT_MULTILINGUAL_MODELS,
+  routeMultilingualTask,
+  buildLanguageCapabilityMatrix,
+  type PostPerformanceInput,
+  type LanguageTaskQualityReport,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -4355,6 +4365,53 @@ export class BiasLensService {
       excludeArticleIds: excluded,
     });
     return { ...result, version: BURST_DETECTION_VERSION, generatedAt: now.toISOString(), endpoint: "GET /api/v1/bursts" };
+  }
+
+  // ---------- Post-performance feedback + multilingual routing (PRJ-5899, PRJ-5699) ----------
+  postPerformancePreview(raw: unknown, auth: AuthContext | null = null) {
+    this.requireAdmin(auth);
+    const data = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+    let rows: PostPerformanceInput[] = [];
+    let parseErrors: { line: number; error: string }[] = [];
+    if (typeof data.csv === "string" && data.csv.trim()) {
+      const parsed = parsePostPerformanceCsv(data.csv);
+      rows = parsed.rows;
+      parseErrors = parsed.errors;
+    } else if (Array.isArray(data.rows)) {
+      rows = data.rows as PostPerformanceInput[];
+    } else {
+      throw new ApiError(400, "VALIDATION_ERROR", "Provide rows[] or csv string");
+    }
+    const ingested = ingestPostPerformance([], rows, { now: this.now() });
+    const summary = buildPostPerformanceSummary(ingested.records, this.now());
+    return {
+      version: POST_PERFORMANCE_VERSION,
+      stored: false,
+      note: "Stateless import preview: metrics normalised/joined/idempotent within request; persistent post-performance ledger requires D1 adapter/approval.",
+      added: ingested.added.length,
+      duplicates: ingested.duplicates,
+      invalid: ingested.invalid,
+      parseErrors,
+      records: ingested.records,
+      summary,
+      endpoint: "POST /api/v1/admin/post-performance/import",
+    };
+  }
+
+  multilingualRouting() {
+    const matrix = buildLanguageCapabilityMatrix({ languages: ["en", "cy", "es", "fr", "de", "ja", "hi"], reports: [] as LanguageTaskQualityReport[] });
+    return {
+      version: MULTILINGUAL_ROUTING_VERSION,
+      models: DEFAULT_MULTILINGUAL_MODELS,
+      tasks: ["sentiment", "emotion", "topics"],
+      matrix,
+      sampleDecisions: {
+        enSentiment: routeMultilingualTask({ task: "sentiment", language: "en" }),
+        jaSentiment: routeMultilingualTask({ task: "sentiment", language: "ja" }),
+      },
+      notes: ["Route sentiment/emotion/topic inference only to per-language validated models; unsupported/unvalidated languages return unavailable, never fabricated scores."],
+      endpoint: "GET /api/v1/multilingual/routing",
+    };
   }
 
   async health() {
