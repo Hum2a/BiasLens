@@ -43,6 +43,7 @@ import {
   type TextSize,
 } from "./lib";
 import { BriefDrawer, ClusterCompare, Methodology, Onboarding, RiverCard, SavedLibrary, SourceHealth } from "./components";
+import { effectsOff } from "./effects";
 import { Insights } from "./insights";
 import { SharedQueuePage } from "./queue";
 import { AttributionLegend } from "./badges";
@@ -246,6 +247,10 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
     store(THEME_KEY, theme);
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.dataset.effectsOff = effectsOff(view, health?.killSwitches?.disabledEffects);
+  }, [view, health]);
 
   useEffect(() => {
     document.documentElement.dataset.textSize = textSize;

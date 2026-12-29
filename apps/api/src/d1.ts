@@ -1337,6 +1337,18 @@ export class D1Store implements Store {
     return results.map(rowToSharedQueueEvent);
   }
 
+  async getRuntimeSetting(key: string): Promise<unknown> {
+    const r = await this.db.prepare(`SELECT value_json FROM runtime_settings WHERE key = ?`).bind(key).first<{ value_json: string }>();
+    return r ? JSON.parse(r.value_json) : undefined;
+  }
+
+  async saveRuntimeSetting(key: string, value: unknown, updatedBy: string, atIso: string): Promise<void> {
+    await this.db
+      .prepare(`INSERT INTO runtime_settings (key, value_json, updated_at, updated_by) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
+      .bind(key, JSON.stringify(value), atIso, updatedBy)
+      .run();
+  }
+
   async addAuditEvent(ev: AuditEventRecord) {
     await this.db
       .prepare(`INSERT INTO audit_events (ts, actor, action, target_type, target_id, meta_json, actor_profile_json, request_id) VALUES (?,?,?,?,?,?,?,?)`)

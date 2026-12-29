@@ -175,8 +175,10 @@ select {
   top: 0;
   z-index: 20;
   background: color-mix(in srgb, var(--paper) 92%, transparent);
-  backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line);
+}
+:where(:root:not([data-effects-off~="header-blur"])) .site-header {
+  backdrop-filter: blur(8px);
 }
 .site-header__inner {
   max-width: 1120px;
@@ -2049,8 +2051,12 @@ code {
 .skeleton {
   background: linear-gradient(90deg, var(--paper-sunken) 25%, var(--line) 37%, var(--paper-sunken) 63%);
   background-size: 400% 100%;
-  animation: shimmer 1.4s ease infinite;
   border-radius: 6px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(:root:not([data-effects-off~="shimmer"])) .skeleton {
+    animation: shimmer 1.4s ease infinite;
+  }
 }
 .skeleton--line {
   height: 0.8rem;

@@ -1,0 +1,341 @@
+{
+  "version": "claims-eval-v1",
+  "note": "Invented headlines. Written alongside the rules: a regression gate, not a measure of real accuracy.",
+  "cases": [
+    {
+      "headline": "Council approves new cycle lane",
+      "claims": [
+        {
+          "subject": "Council",
+          "predicate": "approves",
+          "type": "outlet_assertion",
+          "speaker": null,
+          "modality": "asserted"
+        }
+      ]
+    },
+    {
+      "headline": "Storm damages homes and closes schools",
+      "claims": [
+        {
+          "subject": "Storm",
+          "predicate": "damages",
+          "type": "outlet_assertion",
+          "speaker": null,
+          "modality": "asserted"
+        },
+        {
+          "subject": "Storm",
+          "predicate": "closes",
+          "type": "outlet_assertion",
+          "speaker": null,
+          "modality": "asserted"
+        }
+      ]
+    },
+    {
+      "headline": "Train derails as heavy snow hits region",
+      "claims": [
+        {
+          "subject": "heavy snow",
+          "predicate": "hits",
+          "type": "outlet_assertion",
+          "speaker": null,
+          "modality": "asserted"
+        }
+      ]
+    },
+    {
+      "headline": "Two killed after lorry hits bus in Leeds",
+      "claims": [
+        {
+          "subject": "Two",
+          "predicate": "killed",
+          "type": "outlet_assertion",
+          "speaker": null,
+          "modality": "asserted"
+        },
+        {
+          "subject": "lorry",
+          "predicate": "hits",
+          "type": "outlet_assertion",
+          "speaker": null,
+          "modality": "asserted"
+        }
+      ]
+    },
+    {
+      "headline": "Taxes will rise next year, says chancellor",
+      "claims": [
+        {
+          "subject": "Taxes",
+          "predicate": "will rise",
+          "type": "reported_claim",
+          "speaker": "chancellor",
+          "modality": "predicted"
+        }
+      ]
+    },
+    {
+      "headline": "Rents to climb by 5%, study finds",
+      "claims": [
+        {
+          "subject": "Rents",
+          "predicate": "to climb",
+          "type": "reported_claim",
+          "speaker": "study",
+          "modality": "predicted"
+        }
+      ]
+    },
+    {
+      "headline": "Minister says hospital deaths have fallen",
+      "claims": [
+        {
+          "subject": "hospital deaths",
+          "predicate": "have fallen",
+          "type": "reported_claim",
+          "speaker": "Minister",
+          "modality": "asserted"
+        }
+      ]
+    },
+    {
+      "headline": "Mayor claims rival hid tax records",
+      "claims": [
+        {
+          "subject": "rival",
+          "predicate": "hid",
+          "type": "allegation",
+          "speaker": "Mayor",
+          "modality": "alleged"
+        }
+      ]
+    },
+    {
+      "headline": "Mayor Jane Doe: ‘The bridge is safe’",
+      "claims": [
+        {
+          "subject": "The bridge",
+          "predicate": "is",
+          "type": "attributed_quote",
+          "speaker": "Mayor Jane Doe",
+          "modality": "asserted"
+        }
+      ]
+    },
+    {
+      "headline": "‘We will not pay’: tenants reject new charge",
+      "claims": [
+        {
+          "subject": "We",
+          "predicate": "will not pay",
+          "type": "attributed_quote",
+          "speaker": null,
+          "modality": "predicted"
+        },
+        {
+          "subject": "tenants",
+          "predicate": "reject",
+          "type": "outlet_assertion",
+          "speaker": null,
+          "modality": "asserted"
+        }
+      ]
+    },
+    {
+      "headline": "Footballer arrested on suspicion of assault",
+      "claims": [
+        {
+          "subject": "Footballer",
+          "predicate": "arrested",
+          "type": "allegation",
+          "speaker": null,
+          "modality": "alleged"
+        }
+      ]
+    },
+    {
+      "headline": "Banker accused of stealing £2m from charity",
+      "claims": [
+        {
+          "subject": "Banker",
+          "predicate": "accused",
+          "type": "allegation",
+          "speaker": null,
+          "modality": "alleged"
+        }
+      ]
+    },
+    {
+      "headline": "Company allegedly hid safety report",
+      "claims": [
+        {
+          "subject": "Company allegedly",
+          "predicate": "hid",
+          "type": "allegation",
+          "speaker": null,
+          "modality": "alleged"
+        }
+      ]
+    },
+    {
+      "headline": "According to the ONS, wages rose in May",
+      "claims": [
+        {
+          "subject": "wages",
+          "predicate": "rose",
+          "type": "reported_claim",
+          "speaker": "the ONS",
+          "modality": "asserted"
+        }
+      ]
+    },
+    {
+      "headline": "Unemployment fell in March, according to official figures",
+      "claims": [
+        {
+          "subject": "Unemployment",
+          "predicate": "fell",
+          "type": "reported_claim",
+          "speaker": "official figures",
+          "modality": "asserted"
+        }
+      ]
+    },
+    {
+      "headline": "Village elects cat as honorary mayor",
+      "claims": [
+        {
+          "subject": "Village",
+          "predicate": "elects",
+          "type": "outlet_assertion",
+          "speaker": null,
+          "modality": "asserted"
+        }
+      ]
+    },
+    {
+      "headline": "Airline set to cut 300 jobs",
+      "claims": [
+        {
+          "subject": "Airline",
+          "predicate": "set to cut",
+          "type": "outlet_assertion",
+          "speaker": null,
+          "modality": "predicted"
+        }
+      ]
+    },
+    {
+      "headline": "Police say driver fled as crowds gather at scene",
+      "claims": [
+        {
+          "subject": "driver",
+          "predicate": "fled",
+          "type": "reported_claim",
+          "speaker": "Police",
+          "modality": "asserted"
+        },
+        {
+          "subject": "crowds",
+          "predicate": "gather",
+          "type": "outlet_assertion",
+          "speaker": null,
+          "modality": "asserted"
+        }
+      ]
+    },
+    {
+      "headline": "Woman who lost dog wins lottery",
+      "claims": [
+        {
+          "subject": "Woman who lost dog",
+          "predicate": "wins",
+          "type": "outlet_assertion",
+          "speaker": null,
+          "modality": "asserted"
+        }
+      ]
+    },
+    {
+      "headline": "2027 elections: Party names new leader",
+      "claims": [
+        {
+          "subject": "Party",
+          "predicate": "names",
+          "type": "outlet_assertion",
+          "speaker": null,
+          "modality": "asserted"
+        }
+      ]
+    },
+    {
+      "headline": "Factory closes – report",
+      "claims": [
+        {
+          "subject": "Factory",
+          "predicate": "closes",
+          "type": "reported_claim",
+          "speaker": "report",
+          "modality": "asserted"
+        }
+      ]
+    },
+    {
+      "headline": "Dam could collapse, engineers warn",
+      "claims": [
+        {
+          "subject": "Dam",
+          "predicate": "could collapse",
+          "type": "reported_claim",
+          "speaker": "engineers",
+          "modality": "predicted"
+        }
+      ]
+    },
+    {
+      "headline": "How to save money on heating",
+      "claims": []
+    },
+    {
+      "headline": "Is the economy recovering?",
+      "claims": []
+    },
+    {
+      "headline": "10 best walking boots for winter",
+      "claims": []
+    },
+    {
+      "headline": "Quiz: how well do you know 2026?",
+      "claims": []
+    },
+    {
+      "headline": "Gallery opens after repairs",
+      "excerpt": "The gallery closed in 2024. Visitors can book online.",
+      "claims": [
+        {
+          "subject": "Gallery",
+          "predicate": "opens",
+          "type": "outlet_assertion",
+          "speaker": null,
+          "modality": "asserted"
+        },
+        {
+          "subject": "The gallery",
+          "predicate": "closed",
+          "type": "outlet_assertion",
+          "speaker": null,
+          "modality": "asserted"
+        },
+        {
+          "subject": "Visitors",
+          "predicate": "can book",
+          "type": "outlet_assertion",
+          "speaker": null,
+          "modality": "asserted"
+        }
+      ]
+    }
+  ]
+}

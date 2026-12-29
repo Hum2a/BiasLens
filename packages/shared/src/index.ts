@@ -94,3 +94,4 @@ export * from "./scalingOps";
 export * from "./abuseControls";
 export * from "./cloudflareIaC";
 export * from "./sourceRegistryAdmin";
+export * from "./claims";
