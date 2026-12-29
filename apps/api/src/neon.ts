@@ -265,6 +265,18 @@ export class NeonWorkingStore {
     );
   }
 
+  async saveRawArchives(recs: { contentHash: string; feedId: string; sourceId?: string | null; r2Key: string; fetchedAt: string; expiresAt: string; bytes: number }[]): Promise<void> {
+    for (let i = 0; i < recs.length; i += 500) {
+      await this.q(
+        `INSERT INTO neon_raw_archive (content_hash, feed_id, source_id, r2_key, fetched_at, expires_at, bytes, record)
+         SELECT x.content_hash, x.feed_id, x.source_id, x.r2_key, x.fetched_at, x.expires_at, x.bytes, x.record
+         FROM jsonb_to_recordset($1::jsonb) AS x(content_hash text, feed_id text, source_id text, r2_key text, fetched_at text, expires_at text, bytes int, record jsonb)
+         ON CONFLICT (content_hash) DO NOTHING`,
+        [JSON.stringify(recs.slice(i, i + 500).map((r) => ({ content_hash: r.contentHash, feed_id: r.feedId, source_id: r.sourceId ?? null, r2_key: r.r2Key, fetched_at: r.fetchedAt, expires_at: r.expiresAt, bytes: r.bytes, record: r })))],
+      );
+    }
+  }
+
   async listRawArchive(): Promise<{ contentHash: string; r2Key: string; expiresAt: string; bytes: number }[]> {
     const rows = await this.q<{ content_hash: string; r2_key: string; expires_at: string; bytes: number }>(`SELECT content_hash, r2_key, expires_at, bytes FROM neon_raw_archive`);
     return rows.map((r) => ({ contentHash: r.content_hash, r2Key: r.r2_key, expiresAt: r.expires_at, bytes: Number(r.bytes) }));

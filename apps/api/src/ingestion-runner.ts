@@ -155,7 +155,7 @@ export async function runBudgetedIngestion(opts: {
       const [stories, clusters, states] = await Promise.all([d1.listStories(), d1.listClusters(), d1.getFeedStates()]);
       await neon.seedFromD1(stories, clusters, states);
       // Existing D1 raw-archive metadata is mirrored so retention on Neon sees it.
-      for (const rec of await d1.listRawArchive()) await neon.saveRawArchive(rec);
+      await neon.saveRawArchives(await d1.listRawArchive());
     }
 
     const store = new IngestionStore(db, registry, neon, r2Counter);
