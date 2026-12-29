@@ -87,3 +87,4 @@ export * from "./predictionTracking";
 export * from "./misinformationPolicy";
 export * from "./humanReview";
 export * from "./methodology";
+export * from "./cachingStrategy";
