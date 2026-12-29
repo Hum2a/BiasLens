@@ -1,5 +1,7 @@
 export * from "./http";
 export * from "./feedUrl";
+export * from "./discovery";
+export * from "./sitemapCrawler";
 export * from "./robots";
 export * from "./rss";
 export * from "./jsonfeed";

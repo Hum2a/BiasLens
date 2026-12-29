@@ -5,6 +5,7 @@ import { RobotsManager } from "./robots";
 import { parseFeedXml } from "./rss";
 import { parseJsonFeed } from "./jsonfeed";
 import { parseNewsSitemap } from "./sitemap";
+import { crawlSitemapIndex } from "./sitemapCrawler";
 import { buildGdeltUrl, parseGdeltResponse } from "./gdelt";
 import { buildGuardianUrl, parseGuardianResponse } from "./guardian";
 
@@ -156,7 +157,22 @@ export async function fetchFeed(
         return { ...base, ...urlMetaFor(res, true), status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
       }
       lastResponse = res;
-      items = parseNewsSitemap(res.body, res.url || feed.url);
+      if (/<(?:[a-z0-9_-]+:)?sitemapindex[\s>]/i.test(res.body)) {
+        const crawled = await crawlSitemapIndex(fetcher, res.finalUrl || res.url || feed.url, {
+          initialBody: res.body,
+          initialFinalUrl: res.finalUrl || res.url || feed.url,
+          maxChildren: 10,
+          maxDepth: 2,
+          maxDocuments: 12,
+          maxTotalItems: 200,
+          respectRobots,
+          robots,
+          ...(opts.now ? { now: opts.now } : {}),
+        });
+        items = crawled.items;
+      } else {
+        items = parseNewsSitemap(res.body, res.url || feed.url);
+      }
     } else if (feed.kind === "gdelt") {
       const url = buildGdeltUrl(feed.url, { query: feed.query ?? "politics OR business OR technology OR sport", maxRecords: 50, timespan: "1d" });
       res = await fetcher.fetchText(url, {

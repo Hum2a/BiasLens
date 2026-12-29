@@ -40,7 +40,7 @@ export function buildSandboxPipeline(now: Date = new Date(SANDBOX_NOW_ISO)) {
   return runPipeline(raw, { now, publishers: SOURCE_REGISTRY_SEED.publishers, feeds: SOURCE_REGISTRY_SEED.feeds });
 }
 
-export async function createSandbox(opts: { now?: () => Date; env?: Record<string, string> } = {}) {
+export async function createSandbox(opts: { now?: () => Date; env?: Record<string, string>; ingestionFetcher?: import("@biaslens/ingestion").SafeFetcher } = {}) {
   const now = opts.now ?? (() => new Date(SANDBOX_NOW_ISO));
   const pipeline = buildSandboxPipeline(now());
   const admin = await makeApiKeyRecord({ agent: "opencode", scopes: ["admin", "stories:read"], key: SANDBOX_DEMO_KEYS.admin });
@@ -54,7 +54,7 @@ export async function createSandbox(opts: { now?: () => Date; env?: Record<strin
     HANDOFF_LINK_SECRET: ["sandbox", "dev", "handoff", "link", "not", "production"].join("-"),
     ...(opts.env ?? {}),
   };
-  const app = createApp({ store, env, now, apiKeys: records });
+  const app = createApp({ store, env, now, apiKeys: records, ingestionFetcher: opts.ingestionFetcher });
   const req = async (method: string, p: string, o: { key?: string; body?: unknown; headers?: Record<string, string> } = {}) => {
     const headers: Record<string, string> = { ...(o.headers ?? {}) };
     if (o.key) headers.Authorization = `Bearer ${o.key}`;

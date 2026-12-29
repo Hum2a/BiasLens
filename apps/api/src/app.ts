@@ -66,6 +66,7 @@ export function createApp(opts: CreateAppOptions) {
     deepLinkBase: opts.deepLinkBase,
     fetchImpl: opts.fetchImpl,
     resolveHost: opts.resolveHost,
+    ingestionFetcher: opts.ingestionFetcher,
     archiveBucket: opts.archiveBucket,
   });
   const queueShares = new QueueShareService({ store: opts.store, now: opts.now });
@@ -487,6 +488,12 @@ export function createApp(opts: CreateAppOptions) {
   app.post("/api/v1/admin/sources/:feedId/reenable", async (c) => {
     const auth = await authOf(c);
     return c.json(await service.clearFeedAutoDisable(c.req.param("feedId"), auth, rid(c)));
+  });
+  /** Source feed discovery: homepage <link> tags + respectful well-known probing; suggestions only (PRJ-5502, PRJ-5503). */
+  app.post("/api/v1/admin/sources/discover", async (c) => {
+    const auth = await authOf(c);
+    const body = (await readJson(c)) as Record<string, unknown>;
+    return c.json(await service.discoverSources(body, auth, rid(c)));
   });
   /** Ingestion dead-letter queue: list, replay single feed, discard (PRJ-5604). */
   app.get("/api/v1/admin/dlq", async (c) => {
