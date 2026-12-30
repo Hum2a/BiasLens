@@ -60,6 +60,37 @@ export function applyImageRights(items: FeedItem[], feed: Feed): FeedItem[] {
   return items.map((it) => (it.image ? { ...it, image: { ...it.image, rights: feed.imageRights, usableInMemes: usable } } : it));
 }
 
+/** Hard excerpt cap and image rights for whatever a feed returned. */
+function withinRights(items: FeedItem[], feed: Feed): FeedItem[] {
+  const cap = Math.min(feed.excerptLimit ?? 280, 280);
+  const noExcerpt = feed.licenceStatus === "metadata_only" || feed.licenceStatus === "licensed_wire";
+  return applyImageRights(items.map((it) => ({ ...it, excerpt: noExcerpt || !it.excerpt ? null : it.excerpt.slice(0, feed.paywall ? Math.min(cap, 160) : cap) })), feed);
+}
+
+const SITEMAP_INDEX = /<(?:[a-z0-9_-]+:)?sitemapindex[\s>]/i;
+
+/**
+ * Read a kept copy of a feed as if it had just been fetched (PRJ-6083). Null when the copy alone is not enough: a
+ * sitemap index only lists other files, which are not kept.
+ */
+export function parseStoredFeed(feed: Feed, body: string): FeedItem[] | null {
+  switch (feed.kind) {
+    case "rss":
+    case "atom":
+      return withinRights(parseFeedXml(body, feed.url), feed);
+    case "json":
+      return withinRights(parseJsonFeed(body, feed.url), feed);
+    case "sitemap":
+      return SITEMAP_INDEX.test(body) ? null : withinRights(parseNewsSitemap(body, feed.url), feed);
+    case "gdelt":
+      return withinRights(parseGdeltResponse(body), feed);
+    case "guardian":
+      return withinRights(parseGuardianResponse(body).items, feed);
+    default:
+      return null;
+  }
+}
+
 /** Fetch and parse one feed via its registered kind (PRJ-6070, 5516, 5519). */
 export async function fetchFeed(
   feed: Feed,
@@ -159,7 +190,7 @@ export async function fetchFeed(
         return { ...base, ...urlMetaFor(res, true), status: "not_modified", etag: res.etag, lastModified: res.lastModified, httpStatus: res.status, latencyMs: now() - started };
       }
       lastResponse = res;
-      if (/<(?:[a-z0-9_-]+:)?sitemapindex[\s>]/i.test(res.body)) {
+      if (SITEMAP_INDEX.test(res.body)) {
         const crawled = await crawlSitemapIndex(fetcher, res.finalUrl || res.url || feed.url, {
           initialBody: res.body,
           initialFinalUrl: res.finalUrl || res.url || feed.url,
@@ -207,20 +238,13 @@ export async function fetchFeed(
       return { ...base, status: "unsupported" };
     }
 
-    // Apply hard excerpt cap defensively per feed rights (paywall/metadata-only -> 160 / none).
-    const cap = Math.min(feed.excerptLimit ?? 280, 280);
-    const noExcerpt = feed.licenceStatus === "metadata_only" || feed.licenceStatus === "licensed_wire";
-    const itemsCapped = items.map((it) => ({
-      ...it,
-      excerpt: noExcerpt || !it.excerpt ? null : it.excerpt.slice(0, feed.paywall ? Math.min(cap, 160) : cap),
-    }));
     const directUrlKind = feed.kind === "rss" || feed.kind === "atom" || feed.kind === "json" || feed.kind === "sitemap";
     return {
       ...base,
       ...urlMetaFor(res, directUrlKind),
       status: "ok",
-      items: applyImageRights(itemsCapped, feed),
-      itemsPerHour: Math.round((itemsCapped.length * (60 / Math.max(1, feed.cadenceMinutes))) * 100) / 100,
+      items: withinRights(items, feed),
+      itemsPerHour: Math.round((items.length * (60 / Math.max(1, feed.cadenceMinutes))) * 100) / 100,
       etag: res.etag ?? null,
       lastModified: res.lastModified ?? null,
       httpStatus: res.status,

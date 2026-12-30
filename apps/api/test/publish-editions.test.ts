@@ -203,6 +203,16 @@ describe("edition rollback (PRJ-6082)", () => {
     expect(list("CLUSTER_UNDO_COLUMNS")).toEqual(updated("story_clusters"));
   });
 
+  it("undoes an edition saved before language and topics were kept, leaving those two alone", async () => {
+    const { db, store, publishNext, changed } = await setup();
+    const row = () => db.prepare("SELECT title, language, topics_json FROM articles WHERE id = ?").get(changed.id) as any;
+    const before = row();
+    await publishNext();
+    db.exec("UPDATE read_model_edition_rows SET before_json = json_remove(before_json, '$.language', '$.topics_json') WHERE kind = 'story' AND before_json IS NOT NULL");
+    await store.rollbackEditions(["ed_2"], "ops", T1);
+    expect(row()).toEqual(before);
+  });
+
   it("lets an admin roll back through the API, and stops updates until they are turned on again", async () => {
     const { DB, db, store, publishNext, changed } = await setup();
     const before = dump(db).stories.find((r: any) => r.id === changed.id);

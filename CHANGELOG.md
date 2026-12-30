@@ -11,6 +11,8 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Rebuild stories from kept feed copies (PRJ-6083)**: `POST /api/v1/admin/archive/replay` (admin) re-reads stored feed copies with today's rules in three steps: an estimate, a comparison that saves nothing, and a promotion that saves exactly what was compared and is recorded in the audit log. Removed stories, expired copies and outlets whose licence does not allow it are left out. No outlet is contacted and no AI is used.
+- **Fixed: an edited headline kept its old topics and language (PRJ-6083)**: when an outlet edited a story, its new topics and language were worked out but not saved.
 - **Each claim listed once (PRJ-5654, `claim-dedup-v1`):** `story_claims` and story bundles now show a repeated claim once, with its first source and how many independent outlets make it. Twelve copies of one wire story count as one.
 - **Better topics for Guardian stories (PRJ-5520, `topics-v2`):** the section the Guardian filed a story under is now its main topic. "UK news" no longer counts as world news, and adverts in summaries are ignored.
 - **Weather warnings stay off (PRJ-5583):** the Met Office robots file blocks the feed, and US alerts link only to raw data. Every enabled feed was checked against its robots file.

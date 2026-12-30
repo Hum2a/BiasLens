@@ -397,6 +397,10 @@ export interface Store {
   deleteRawArchive(contentHash: string): Promise<void>;
   linkRawArchive(contentHash: string, articleId: string): Promise<void>;
   listRawArchiveLinks(contentHash?: string): Promise<{ contentHash: string; articleId: string }[]>;
+  /** Stories last built from these feed copies, removed ones included (PRJ-6083). */
+  listStoriesFromArchive(hashes: string[]): Promise<Story[]>;
+  /** Save rebuilt article details on stories that are still live and still come from the same copy. Returns how many changed. */
+  applyReplay(stories: Story[]): Promise<number>;
 
   // Agent cost analytics + runaway-job kill switch (PRJ-6210)
   addCostEvent(ev: AgentCostEvent): Promise<void>;
@@ -1435,6 +1439,22 @@ export class MemoryStore implements Store {
     if (!this.rawArchiveLinks.some((l) => l.contentHash === contentHash && l.articleId === articleId)) {
       this.rawArchiveLinks.push({ contentHash, articleId });
     }
+  }
+
+  async listStoriesFromArchive(hashes: string[]): Promise<Story[]> {
+    const wanted = new Set(hashes);
+    return [...this.stories.values()].filter((s) => s.rawHash && wanted.has(s.rawHash)).map((s) => structuredClone(s));
+  }
+
+  async applyReplay(stories: Story[]): Promise<number> {
+    let changed = 0;
+    for (const s of stories) {
+      const now = this.stories.get(s.id);
+      if (!now || now.rawHash !== s.rawHash || !["active", "ingested"].includes(now.lifecycle)) continue;
+      this.stories.set(s.id, structuredClone(s));
+      changed++;
+    }
+    return changed;
   }
 
   async listRawArchiveLinks(contentHash?: string): Promise<{ contentHash: string; articleId: string }[]> {

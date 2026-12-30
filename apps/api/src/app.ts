@@ -1299,6 +1299,10 @@ export function createApp(opts: CreateAppOptions) {
     const auth = await authOf(c);
     return c.json(await service.purgeArchive(auth));
   });
+  app.post("/api/v1/admin/archive/replay", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.replayArchive(await readJson(c), auth, rid(c)));
+  });
   app.get("/api/v1/admin/archive/:hash", async (c) => {
     const auth = await authOf(c);
     return c.json(await service.getArchive(c.req.param("hash"), { raw: c.req.query("raw") === "1" }, auth));
