@@ -57,7 +57,7 @@ describe("Feed stale detection, auto-disable and alerting (PRJ-5601)", () => {
     const ok = assessFeedLifecycle(feed, { lastSuccessAt: NOW.toISOString(), consecutiveFailures: 0 }, NOW);
     expect(ok).toMatchObject({ status: "ok", stopPolling: false, flagStoredItems: false, shouldAutoDisable: false });
     expect(ok.alerts).toEqual([]);
-    const stale = assessFeedLifecycle(feed, { lastSuccessAt: new Date(NOW.getTime() - 8 * 3600_000).toISOString(), consecutiveFailures: 0 }, NOW);
+    const stale = assessFeedLifecycle(feed, { lastSuccessAt: new Date(NOW.getTime() - 14 * 3600_000).toISOString(), consecutiveFailures: 0 }, NOW);
     expect(stale).toMatchObject({ status: "stale", stopPolling: false, shouldAutoDisable: false });
     expect(stale.alerts.some((a) => a.code === "feed_stale" && a.severity === "warning")).toBe(true);
     const failing = assessFeedLifecycle(feed, { lastSuccessAt: NOW.toISOString(), consecutiveFailures: 5 }, NOW);

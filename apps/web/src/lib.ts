@@ -42,6 +42,8 @@ export interface FeedItem {
   explanation: string;
   contributions: { factor: string; raw: number; normalised: number; weight: number; contribution: number }[];
   riskAdjustment: { included: boolean; multiplier: number; reason?: string };
+  /** Added in the browser from the reader's own outlet trust; never comes from BiasLens. */
+  yourTrust?: { points: number; rankBefore: number };
   computedAt: string;
   presetVersion: string;
   weights: Record<string, number>;
@@ -881,6 +883,9 @@ export interface HealthResponse {
   status: string;
   freshness: { latestFetchedAt: string | null; lagMinutes: number | null; stale: boolean; targetMinutes: number };
   counts: { stories: number; clusters: number; activeClaims: number };
+  /** Missing from older servers. */
+  queues?: { toCheck: number };
+  updates?: { hoursUtc: number[]; nextAt: string | null; paused: "switched_off" | "daily_limit" | "limit" | null };
   killSwitches: { ingestionEnabled: boolean; mcpWritesEnabled: boolean; blockedPresets: string[]; disabledEffects?: string[] };
 }
 

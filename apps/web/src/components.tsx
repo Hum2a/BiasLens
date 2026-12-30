@@ -119,6 +119,15 @@ export function WhyOrder({ item }: { item: FeedItem }) {
           </div>
         ))}
       </div>
+      {item.yourTrust && (
+        <p className="why__yours">
+          <strong>Your setting, not BiasLens's:</strong>{" "}
+          {item.yourTrust.points
+            ? `your trust in ${item.sourceName} ${item.yourTrust.points > 0 ? "adds" : "takes away"} ${Math.abs(item.yourTrust.points)} points here. `
+            : "your trust in other outlets moved this story. "}
+          {item.yourTrust.rankBefore === item.rank ? "It would be in this place without it." : `Without your settings it would be number ${item.yourTrust.rankBefore}.`}
+        </p>
+      )}
       <p className="why__meta">
         Preset <strong>{item.preset}</strong> ({item.presetVersion}) · composite {item.composite.toFixed(1)} · personalisation off · computed {formatClock(item.computedAt)}.
         {item.riskAdjustment.multiplier < 1 ? ` Risk demotion ×${item.riskAdjustment.multiplier}.` : ""}

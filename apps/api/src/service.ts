@@ -397,6 +397,9 @@ import {
   auditToActivity,
   runToActivity,
   type ActivityItem,
+  lastPlannedUpdate,
+  REVIEW_RISK,
+  updatePlan,
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
@@ -5670,8 +5673,9 @@ export class BiasLensService {
 
   async health() {
     await this.expire(this.now().toISOString());
-    const [stories, clusters] = await Promise.all([this.store.listStories(), this.store.listClusters()]);
+    const [stories, clusters, decisions, gate] = await Promise.all([this.store.listStories(), this.store.listClusters(), this.store.listReviewDecisions(), this.freeTierGateSummary()]);
     const now = this.now();
+    const checked = new Set(decisions.filter((d) => d.kind === "safety").map((d) => d.clusterId));
     const latestFetched = stories.reduce((max, s) => (s.fetchedAt > max ? s.fetchedAt : max), "");
     const latestPublished = stories.reduce((max, s) => ((s.publishedAt ?? "") > max ? s.publishedAt ?? max : max), "");
     const ageMin = latestFetched ? (now.getTime() - Date.parse(latestFetched)) / 60000 : null;
@@ -5695,9 +5699,14 @@ export class BiasLensService {
         registryWarnings: validation.warnings.length,
       },
       counts: { stories: stories.length, clusters: clusters.length, activeClaims: this.store.countActiveClaims ? await this.store.countActiveClaims() : 0 },
+      /** Risky live stories no person has checked yet. */
+      queues: {
+        toCheck: clusters.filter((c) => (c.scores?.risk ?? 0) >= REVIEW_RISK && c.lifecycle !== "archived" && !checked.has(c.id)).length,
+      },
+      updates: updatePlan(now, { ingestionEnabled: this.kill.ingestionEnabled, gateReasons: gate.gate === "blocked" ? gate.reasons : null }),
       killSwitches: this.kill,
       mcpWritesEnabled: this.kill.mcpWritesEnabled,
-      freeTierGate: await this.freeTierGateSummary(),
+      freeTierGate: gate,
     };
   }
 
@@ -8327,6 +8336,8 @@ export class BiasLensService {
     const nowMs = now.getTime();
     const states = this.store.getFeedStates ? await this.store.getFeedStates() : {};
     const adaptivePolicy = resolveAdaptiveCadencePolicy(this.env);
+    // A feed is only late once a planned update has passed without it; an update takes a few minutes.
+    const lastPlannedMs = lastPlannedUpdate(new Date(nowMs - 30 * 60_000)).getTime();
     const feeds = this.registry.feeds.map((feed) => {
       const st = states[feed.id];
       const cadence = resolveAdaptiveCadence(feed, st ?? { feedId: feed.id }, adaptivePolicy);
@@ -8345,7 +8356,7 @@ export class BiasLensService {
       else if (st?.autoDisabledAt || lifecycle.status === "auto_disabled") status = "auto_disabled";
       else if (!hasAttempt) status = "pending";
       else if (errorNewer) status = failures >= 2 ? "down" : "degraded";
-      else if (Number.isFinite(lastSuccessMs) && nowMs - lastSuccessMs > Math.max(2 * feed.cadenceMinutes * 60_000, 3600_000)) status = "stale";
+      else if (Number.isFinite(lastSuccessMs) && nowMs - lastSuccessMs > Math.max(2 * feed.cadenceMinutes * 60_000, 3600_000) && lastSuccessMs < lastPlannedMs) status = "stale";
       else status = "ok";
       const lagMinutes = Number.isFinite(lastSuccessMs) ? Math.round(((nowMs - lastSuccessMs) / 60_000) * 10) / 10 : null;
       return {

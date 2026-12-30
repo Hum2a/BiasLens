@@ -1,7 +1,8 @@
 /** Operational alerts for freshness/feed outage, ranking latency and moderation SLA (PRJ-6212). */
 export const OBSERVABILITY_ALERTS_VERSION = "observability-alerts-v1";
 export const DEFAULT_ONCALL_ALERT_MINUTES = 10;
-export const DEFAULT_STALE_FEED_MINUTES = 30;
+/** Same limit as FRESHNESS_STALE_MINUTES: updates are up to 10 hours apart. */
+export const DEFAULT_STALE_FEED_MINUTES = 780;
 export const DEFAULT_RANKING_P95_WARN_MS = 500;
 
 export interface AlertPolicy {

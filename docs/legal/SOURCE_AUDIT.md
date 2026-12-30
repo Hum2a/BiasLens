@@ -9,7 +9,7 @@
 
 Before a feed can be `enabled: true`, the registry must record:
 
-1. **Publisher identity:** canonical ID, name, homepage, ownership, ownership type, region, language, verticals, trust tier (1–5, higher = more trusted), attribution text.
+1. **Publisher identity:** canonical ID, name, homepage, ownership, ownership type, region, language, verticals, trust tier (1–5, 1 = most trusted), attribution text.
 2. **Feed endpoint:** kind (`rss`/`atom`/`gdelt`/`guardian`), URL, cadence, priority, query (GDELT/Guardian).
 3. **Legal status:** `licenceStatus` one of `open_feed | api_free | api_key_free_tier | licensed | metadata_only | licensed_wire | unknown`; `paywall`; `tosUrl`; `tosCheckedAt`; optional `licenceExpiresAt`; `robotsStatus` (`checked`/`api`/`pending`).
 4. **Content rights:** `excerptLimit` (≤280; ≤160 paywall/metadata-only), `imageRights` (`none` default; publisher images not stored/used), attribution text.

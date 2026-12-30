@@ -4,7 +4,8 @@ import type { RawArchiveRecord } from "./archive";
 
 export const SOURCE_LIFECYCLE_VERSION = "source-lifecycle-v1";
 export const DEFAULT_FEED_AUTO_DISABLE_FAILURES = 5;
-export const DEFAULT_FEED_STALE_ALERT_HOURS = 6;
+/** Updates are up to 10 hours apart, so a shorter limit would flag every feed every night. */
+export const DEFAULT_FEED_STALE_ALERT_HOURS = 13;
 export const DEFAULT_ARTICLE_RETENTION_DAYS = 180;
 export const DEFAULT_RAW_ARCHIVE_RETENTION_DAYS = 30;
 export const LICENCE_REVIEW_DAYS = 14;

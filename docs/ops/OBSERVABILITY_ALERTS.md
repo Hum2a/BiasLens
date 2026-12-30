@@ -1,7 +1,7 @@
 # Operational alerts: freshness, ranking and moderation (PRJ-6212)
 
 - **Version:** `observability-alerts-v1` (`packages/shared/src/observabilityAlerts.ts`, admin `GET /api/v1/admin/alerts`, drill `npm run alerts:drill`).
-- **Policy (`resolveAlertPolicy`):** `ONCALL_ALERT_MINUTES` default **10** (1-60); `ALERT_STALE_FEED_MINUTES` default 30; `ALERT_RANKING_P95_MS` default 500; target `on_call`; stale banner threshold 30 min.
+- **Policy (`resolveAlertPolicy`):** `ONCALL_ALERT_MINUTES` default **10** (1-60); `ALERT_STALE_FEED_MINUTES` default 780 (updates are up to 10 hours apart); `ALERT_RANKING_P95_MS` default 500; target `on_call`; stale banner threshold 30 min.
 
 ## Rules
 
