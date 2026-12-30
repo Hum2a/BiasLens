@@ -52,7 +52,7 @@ describe("Shared controls (PRJ-6007)", () => {
   it("shows every component in the gallery", async () => {
     await act(async () => root.render(<Gallery onBack={() => {}} />));
     const headings = [...host.querySelectorAll("h3")].map((h) => h.textContent);
-    expect(headings).toEqual(["Button", "Badge and chip", "Card", "Slider", "Tabs", "Tooltip", "Dialog and notice", "Search list"]);
+    expect(headings).toEqual(["Button", "Badge and chip", "Card", "Slider", "Tabs", "Tooltip", "Dialog and notice", "Motion", "Search list"]);
     for (const part of [".btn--primary:disabled", '.btn[aria-pressed="true"]', ".card--focused", 'input[type="range"]:disabled', "dialog", '[role="tab"]']) expect(host.querySelector(part), part).toBeTruthy();
   });
 

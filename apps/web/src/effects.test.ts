@@ -95,7 +95,7 @@ describe("effects registry (PRJ-6008)", () => {
   it("switches effects off by name, all at once, or by view", () => {
     expect(effectsOff("river")).toBe("");
     expect(effectsOff("river", ["shimmer", "unknown"])).toBe("shimmer");
-    expect(effectsOff("river", ["all"])).toBe("shimmer header-blur");
+    expect(effectsOff("river", ["all"])).toBe("shimmer header-blur insert reorder expand");
     const limited = [{ ...EFFECTS[0], views: ["river"] }];
     expect(effectsOff("river", [], limited)).toBe("");
     expect(effectsOff("saved", [], limited)).toBe("shimmer");

@@ -1,5 +1,9 @@
 /* BiasLens design tokens — ink/paper, colour-blind-safe spectrum, meme accent. */
 :root {
+  /* From Hum2a/playground tokens, see docs/design/playground/tokens.css. */
+  --motion-quick: 180ms;
+  --motion-move: 280ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: light;
   --ink: #17181c;
   --ink-soft: #4b4e57;
@@ -2251,6 +2255,36 @@ code {
   }
   100% {
     background-position: 0 0;
+  }
+}
+
+/* Motion (PRJ-6013). Only opacity and transform, so nothing else on the page is pushed. Spec: docs/design/MOTION.md */
+@media (prefers-reduced-motion: no-preference) {
+  :where(:root:not([data-effects-off~="insert"])) [data-motion="insert"] {
+    animation: insert var(--motion-quick) var(--motion-ease);
+  }
+  :where(:root:not([data-effects-off~="reorder"])) [data-motion="reorder"] {
+    animation: reorder var(--motion-move) var(--motion-ease);
+  }
+  :where(:root:not([data-effects-off~="expand"])) .cluster-panel {
+    animation: expand var(--motion-quick) var(--motion-ease);
+  }
+}
+@keyframes insert {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+@keyframes reorder {
+  from {
+    transform: translateY(var(--from-y));
+  }
+}
+@keyframes expand {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
   }
 }
 

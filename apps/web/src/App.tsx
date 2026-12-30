@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PRESETS as SHARED_PRESETS, PREVIOUS_RANKING_PROFILE, RANKING_CHANGELOG } from "@biaslens/shared";
 import {
   BEATS,
@@ -47,6 +47,7 @@ import { BriefDrawer, ClusterCompare, Methodology, Onboarding, RiverCard, SavedL
 import { ActivityFeed } from "./activity";
 import { ReviewInbox } from "./review";
 import { Gallery } from "./gallery";
+import { cardPositions, playMoves } from "./motion";
 import { effectsOff } from "./effects";
 import { Insights } from "./insights";
 import { SharedQueuePage } from "./queue";
@@ -158,6 +159,9 @@ export default function App() {
   const [sources, setSources] = useState<{ id: string; name: string }[]>([]);
 
   const [compareItem, setCompareItem] = useState<FeedItem | null>(null);
+  const riverRef = useRef<HTMLElement>(null);
+  const movedFrom = useRef<Map<string, number> | null>(null);
+  const [newIds, setNewIds] = useState<string[]>([]);
   const [briefItem, setBriefItem] = useState<FeedItem | null>(null);
   const [sharedMissing, setSharedMissing] = useState(false);
   const [sharedLoading, setSharedLoading] = useState<string | null>(linkedStory);
@@ -509,7 +513,7 @@ export default function App() {
         if (diff.totalChanged === 0 && next.generatedAt === cur.generatedAt) return;
         const scrolled = typeof window !== "undefined" && window.scrollY > 250;
         if (livePaused || scrolled) setPendingFeed(next);
-        else setFeed(next);
+        else showUpdate(next);
       } catch {
         /* ignore transient poll errors; manual refresh still available */
       }
@@ -704,9 +708,19 @@ export default function App() {
       }
     : null;
 
+  /** Puts new results on the page and moves cards from where they were. */
+  const showUpdate = (next: FeedResponse) => {
+    movedFrom.current = cardPositions(riverRef.current);
+    setNewIds(feedRef.current ? diffFeedItems(feedRef.current.items, next.items).newItems.map((i) => i.clusterId) : []);
+    setFeed(next);
+  };
+  useLayoutEffect(() => {
+    if (movedFrom.current) playMoves(riverRef.current, movedFrom.current);
+    movedFrom.current = null;
+  }, [feed]);
   const applyPending = () => {
     if (pendingFeed) {
-      setFeed(pendingFeed);
+      showUpdate(pendingFeed);
       setPendingFeed(null);
       setCatchUp(null);
     }
@@ -733,7 +747,7 @@ export default function App() {
   };
   const applyCatchUp = () => {
     if (catchUp) {
-      setFeed(catchUp.feed);
+      showUpdate(catchUp.feed);
       setCatchUp(null);
       setPendingFeed(null);
     }
@@ -792,6 +806,7 @@ export default function App() {
       focused={focusedClusterId === item.clusterId}
       saved={savedIds.includes(item.clusterId)}
       copied={shareCopiedId === item.clusterId}
+      isNew={newIds.includes(item.clusterId)}
       onToggleSave={toggleSave}
       onShare={shareItem}
       mutedBySource={mutedSources.includes(item.sourceName) && !shownMuted.includes(item.clusterId)}
@@ -1718,7 +1733,7 @@ export default function App() {
                     </div>
                   </div>
                 ) : (
-                  <section className={`river river--${density} ${groupBy !== "none" ? "river--grouped" : ""}`} aria-label="Ranked headline river" id="headlines" tabIndex={-1}>
+                  <section ref={riverRef} className={`river river--${density} ${groupBy !== "none" ? "river--grouped" : ""}`} aria-label="Ranked headline river" id="headlines" tabIndex={-1}>
                     {groups
                       ? groups.map((group) => (
                           <section className="river-group" key={group.key} aria-labelledby={`river-group-${group.key}`}>

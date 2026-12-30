@@ -1,0 +1,85 @@
+/* Snapshot of src/styles/tokens.css from https://github.com/Hum2a/playground at commit 3581631e9d4f97acdce50f64c8bf2cee379bfab8 (30 Dec 2026).
+   MIT License, Copyright (c) 2026 Humza Butt. A reference copy: the site does not load this file. */
+:root {
+  /* Colour — dark is the archive default. Light overrides below. */
+  --ink: #12141a;
+  --panel: #1b1e26;
+  --rule: #2c313c;
+  --pewter: #8a92a0;
+  --disabled: #8a92a0;
+  --chalk: #e6e8ec;
+  --verdigris: #4e9e8f;
+  --grid: color-mix(in srgb, var(--rule) 70%, transparent);
+
+  /* Type scale */
+  --text-2xs: 0.6875rem;
+  --text-xs: 0.8125rem;
+  --text-sm: 1rem;
+  --text-md: 1.375rem;
+  --text-lg: 2rem;
+  --text-xl: 3.25rem;
+
+  /* Font stacks — Archivo Variable with stretch = Expanded */
+  --font-display: 'Archivo Variable', sans-serif;
+  --font-body: 'Inter Tight Variable', 'Inter Tight', sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', monospace;
+
+  /* Spacing */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+
+  /* Chrome */
+  --radius-plate: 10px;
+  --radius-control: 6px;
+  --hairline: 1px solid var(--rule);
+  --motion-duration: 180ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Layout — near full-bleed; grids densify at large breakpoints below */
+  --gutter-inline: clamp(1.25rem, 2vw, 3rem);
+  --content-max: none;
+  --plate-min: 280px;
+  --sheet-min: 140px;
+  --detail-preview-col: 22rem;
+  --shell-sticky-offset: 3.75rem;
+  --tap-min: 44px;
+}
+
+:root[data-theme='light'] {
+  --ink: #f6f4ef;
+  --panel: #fffcf8;
+  --rule: #ddd8ce;
+  --pewter: #4e5663;
+  --chalk: #14161c;
+  --verdigris: #1d6b5e;
+  --grid: color-mix(in srgb, var(--rule) 80%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-duration: 0ms;
+  }
+}
+
+@media (min-width: 90rem) {
+  :root {
+    --plate-min: 240px;
+    --detail-preview-col: 28rem;
+  }
+}
+
+@media (min-width: 120rem) {
+  :root {
+    --plate-min: 220px;
+    --sheet-min: 128px;
+    --detail-preview-col: 32rem;
+  }
+}
+
+@media (max-width:760px){:root{--text-2xs:0.75rem;--text-xs:0.875rem}}

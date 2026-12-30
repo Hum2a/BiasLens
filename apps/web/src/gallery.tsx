@@ -1,9 +1,64 @@
 /** Every shared component in every state, for checking looks by eye. Open `/#gallery` (PRJ-6007). */
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { AttributionBadge } from "./badges";
 import { LifecycleBadge, ScoreChip, Spectrum } from "./components";
 import { Icon } from "./icons";
+import { cardPositions, MOTIONS, playMoves } from "./motion";
 import { Tabs, Tip } from "./ui";
+
+const DEMO = ["Council approves new cycle lanes", "Library opening hours extended", "Harbour bridge closes for repairs", "Night bus returns after two years", "Museum finds lost map in its own attic"];
+
+function MotionDemo() {
+  const list = useRef<HTMLDivElement>(null);
+  const from = useRef<Map<string, number> | null>(null);
+  const [shown, setShown] = useState([0, 1, 2]);
+  const [open, setOpen] = useState(false);
+  const change = (next: number[]) => {
+    from.current = cardPositions(list.current);
+    setShown(next);
+  };
+  useLayoutEffect(() => {
+    if (from.current) playMoves(list.current, from.current);
+    from.current = null;
+  }, [shown]);
+  const spare = DEMO.findIndex((_, i) => !shown.includes(i));
+  return (
+    <>
+      <p>Press a button to see each one. In the feed they also run when an update arrives while you are at the top of the page. If your device asks for reduced motion, the change happens at once.</p>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Movement</th>
+            <th scope="col">Length</th>
+            <th scope="col">Without motion</th>
+          </tr>
+        </thead>
+        <tbody>
+          {MOTIONS.map((m) => (
+            <tr key={m.id}>
+              <th scope="row">{m.when}</th>
+              <td>{m.ms} ms</td>
+              <td>{m.still}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="gallery__row">
+        <button type="button" className="btn" onClick={() => change(spare < 0 ? [0, 1, 2] : [spare, ...shown])}>{spare < 0 ? "Start again" : "Add a story"}</button>
+        <button type="button" className="btn" onClick={() => change([shown.at(-1)!, ...shown.slice(0, -1)])}>Move the last story up</button>
+        <button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close the comparison" : "Open a comparison"}</button>
+      </div>
+      {open && <div className="panel cluster-panel">An example comparison.</div>}
+      <div ref={list} className="gallery__cards">
+        {shown.map((i) => (
+          <article key={i} className="card" data-story={String(i)}>
+            <h4 className="card__headline">{DEMO[i]}</h4>
+          </article>
+        ))}
+      </div>
+    </>
+  );
+}
 
 export function Gallery({ onBack }: { onBack: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -100,6 +155,9 @@ export function Gallery({ onBack }: { onBack: () => void }) {
       <div className="banner banner--stale">A warning banner</div>
       <div className="banner banner--warn">An error banner</div>
       <div className="banner banner--update">An update banner</div>
+
+      <h3>Motion</h3>
+      <MotionDemo />
 
       <h3>Search list</h3>
       <p>Press <kbd>Ctrl</kbd> <kbd>K</kbd> on the river to open the real one.</p>

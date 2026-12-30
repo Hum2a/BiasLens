@@ -168,6 +168,7 @@ export function RiverCard({
   focused,
   saved,
   copied,
+  isNew,
   onToggleSave,
   onShare,
   mutedBySource,
@@ -181,6 +182,8 @@ export function RiverCard({
   focused?: boolean;
   saved?: boolean;
   copied?: boolean;
+  /** Added by the reader's last feed update. */
+  isNew?: boolean;
   onToggleSave?: (item: FeedItem) => void;
   onShare?: (item: FeedItem) => void;
   /** The outlet is muted, so show one line instead of the card. */
@@ -194,7 +197,7 @@ export function RiverCard({
   useSwipe(card, onToggleSave ? { label: saved ? "Remove from saved" : "Save", run: () => onToggleSave(item) } : null, onSendToMeme ? { label: "Send to meme queue", run: () => onSendToMeme(item) } : null);
   if (mutedBySource)
     return (
-      <article className={`card card--muted ${focused ? "card--focused" : ""}`} data-river-card tabIndex={-1} aria-label={`Muted story from ${item.sourceName}`} aria-current={focused ? "true" : undefined}>
+      <article className={`card card--muted ${focused ? "card--focused" : ""}`} data-river-card data-story={item.clusterId} tabIndex={-1} aria-label={`Muted story from ${item.sourceName}`} aria-current={focused ? "true" : undefined}>
         <span>Story from {item.sourceName}, which you muted.</span>
         <button type="button" className="btn btn--ghost" onClick={() => onShowMuted?.(item)} aria-label={`Show anyway: story from ${item.sourceName}`}>
           Show anyway
@@ -202,13 +205,14 @@ export function RiverCard({
       </article>
     );
   return (
-    <article ref={card} className={`card card--swipe ${focused ? "card--focused" : ""}`} data-river-card tabIndex={-1} aria-labelledby={`headline-${item.storyId}`} aria-current={focused ? "true" : undefined}>
+    <article ref={card} className={`card card--swipe ${focused ? "card--focused" : ""}`} data-river-card data-story={item.clusterId} tabIndex={-1} aria-labelledby={`headline-${item.storyId}`} aria-current={focused ? "true" : undefined}>
       <div className="card__top">
         <span className="rank">
           <span aria-hidden="true">#{item.rank}</span>
           <span className="sr-only">Rank {item.rank}</span>
         </span>
         <LifecycleBadge lifecycle={item.lifecycle} />
+        {isNew && <span className="badge badge--coverage">New</span>}
         <AttributionBadge kind="imported" />
         {item.correctionBadge && (
           <span className={`badge badge--${item.correctionBadge}`} role="note">
