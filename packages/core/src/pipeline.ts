@@ -280,7 +280,7 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
   // A risk score that today's rules would change goes first, because it decides what may become a meme.
   const live = (opts.recent ?? []).filter((s) => s.lifecycle === "active" || s.lifecycle === "ingested");
   const riskMoved = live.filter((s) => s.scores && s.scores.risk.score !== computeRisk(s.title, s.excerpt).score);
-  const rescore = new Set([...riskMoved, ...live.filter((s) => scoreStaleness(s.scores))].slice(0, RESCORES_PER_UPDATE).map((s) => s.id));
+  const rescore = new Set([...riskMoved, ...live.filter((s) => (s.scores ? scoreStaleness(s.scores) : !s.duplicateOf))].slice(0, RESCORES_PER_UPDATE).map((s) => s.id));
   for (const it of items) {
     let s: Story | null;
     try {
@@ -302,9 +302,14 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
   for (const id of rescore) normalized.push({ ...recentById.get(id)!, duplicateOf: null });
   // De-duplicate identical IDs produced within the same batch (same URL from overlapping feeds/sources).
   const seenIds = new Set<string>();
+  // One outlet's feeds can carry the same article. It is stored once, so it must be one story here too:
+  // otherwise the unscored duplicate can be the copy that is kept.
+  const seenUrls = new Set<string>();
   const unique = normalized.filter((s) => {
-    if (seenIds.has(s.id)) return false;
+    const url = `${s.sourceId}\0${s.canonicalUrl}`;
+    if (seenIds.has(s.id) || seenUrls.has(url)) return false;
     seenIds.add(s.id);
+    seenUrls.add(url);
     return true;
   });
 
