@@ -8,6 +8,7 @@ export const EVENT_TYPES = [
   "claim.expiring",
   "meme.completed",
   "post.published",
+  "task.updated",
   "subscription.test",
   "subscription.digest",
   "webhook.verification",
@@ -89,6 +90,21 @@ export const PostPublishedEventSchema = z.object({
   }),
 });
 
+/** Sent to an agent when it is given a task, and to whoever gave the task when it changes (PRJ-6004). */
+export const TaskUpdatedEventSchema = z.object({
+  ...envelope,
+  type: z.literal("task.updated"),
+  data: z.object({
+    taskId: z.string(),
+    storyId: z.string(),
+    clusterId: z.string(),
+    kind: z.enum(["watch", "research", "meme_draft"]),
+    status: z.enum(["open", "in_progress", "done", "declined", "cancelled"]),
+    assignee: z.string().nullable(),
+    resultUrl: z.string().nullable(),
+  }),
+});
+
 export const SubscriptionTestEventSchema = z.object({
   ...envelope,
   type: z.literal("subscription.test"),
@@ -148,6 +164,7 @@ export const EventSchema = z.discriminatedUnion("type", [
   ClaimExpiringEventSchema,
   MemeCompletedEventSchema,
   PostPublishedEventSchema,
+  TaskUpdatedEventSchema,
   SubscriptionTestEventSchema,
   SubscriptionDigestEventSchema,
   WebhookVerificationEventSchema,

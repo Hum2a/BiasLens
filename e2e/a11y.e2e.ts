@@ -50,6 +50,27 @@ const VIEWS: Record<string, (page: Page) => Promise<void>> = {
     await page.reload();
     await expect(page.getByRole("heading", { name: "Reports by day" })).toBeVisible();
   },
+  "task form": async (page) => {
+    await page.route("**/api/v1/tasks/mine", (r) => r.fulfill({ json: { agent: "meme-bot", agents: ["meme-bot"], toDo: [], given: [] } }));
+    const card = page.locator("[data-river-card]").first();
+    await card.getByText("Give to an agent", { exact: true }).click();
+    await card.getByLabel("Your BiasLens key").fill("test");
+    await card.getByRole("button", { name: "Use this key" }).click();
+    await expect(card.getByRole("button", { name: "Give task" })).toBeVisible();
+  },
+  tasks: async (page) => {
+    // The test server has no keys, so the answer is fixed here.
+    const at = "2026-12-28T10:00:00.000Z";
+    const task = { taskId: "t1", storyId: "s1", clusterId: "c1", kind: "meme_draft", priority: "high", instructions: "Keep it short", assigner: "meme-bot", assignee: null, status: "open", note: "", resultUrl: null, seen: false, revision: 1, createdAt: at, updatedAt: at, headline: "Village elects cat as honorary mayor", url: "https://example.com/a" };
+    await page.route("**/api/v1/tasks/mine", (r) => r.fulfill({ json: { agent: "meme-bot", agents: ["meme-bot", "research-bot"], toDo: [task], given: [task, { ...task, taskId: "t2", status: "done", assignee: "research-bot", note: "Drafted", resultUrl: "https://example.com/b" }] } }));
+    const card = page.locator("[data-river-card]").first();
+    await card.getByText("Give to an agent", { exact: true }).click();
+    await card.getByLabel("Your BiasLens key").fill("test");
+    await card.getByRole("button", { name: "Use this key" }).click();
+    await expect(card.getByRole("button", { name: "Give task" })).toBeVisible();
+    await open(page, "Activity");
+    await expect(page.getByRole("button", { name: /^Mark as seen/ })).toBeVisible();
+  },
   gallery: async (page) => {
     await page.goto("/#gallery");
     await page.reload();

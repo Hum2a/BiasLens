@@ -42,7 +42,11 @@ export async function getJson<T = any>(url: string, init?: RequestInit): Promise
     res.status === 429
       ? `Too many requests. Try again in ${wait > 0 ? `${wait} ${wait === 1 ? "second" : "seconds"}` : "a minute"}.`
       : res.status >= 500
-        ? "Something went wrong on the BiasLens server."
+        ? code === "FREE_TIER_BUDGET"
+          ? "BiasLens has used up today's free allowance, so nothing new can be saved until tomorrow."
+          : code === "KILL_SWITCH"
+            ? "This is switched off for now."
+            : "Something went wrong on the BiasLens server."
         : (body?.detail ?? body?.title ?? "The request was refused.");
   throw new LoadError(message, code, requestId, body ?? {});
 }

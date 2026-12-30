@@ -57,6 +57,7 @@ export const PREFERRED_DELETE_ORDER = [
   "corrections",
   "content_reports",
   "source_suggestions",
+  "agent_tasks",
   "review_decisions",
   "label_overrides",
   "meme_artifacts",

@@ -5,6 +5,7 @@ import { asLoadError, Failure, getJson, type LoadError } from "./load";
 import { AttributionBadge } from "./badges";
 import { formatClock, formatRelativeTime } from "./lib";
 import { AgentCards } from "./agentCards";
+import { TaskBoard } from "./tasks";
 
 const KIND_LABELS: Record<ActivityKind, string> = { agent: "Agent", human: "Human", system: "Automatic" };
 const ACTION_LABELS: Record<ActivityAction, string> = {
@@ -15,6 +16,7 @@ const ACTION_LABELS: Record<ActivityAction, string> = {
   corrected: "Corrected",
   edited: "Edited or reviewed",
   source_changed: "Changed a source",
+  task: "Tasks",
 };
 
 export function ActivityRow({ item }: { item: ActivityItem }) {
@@ -103,6 +105,7 @@ export function ActivityFeed({ onBack }: { onBack: () => void }) {
           </button>
         </div>
       </div>
+      <TaskBoard />
       <AgentCards
         onShow={(name, automatic) => {
           setKind(automatic ? "system" : "agent");

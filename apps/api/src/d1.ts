@@ -24,7 +24,7 @@ import type {
   IncidentApproval,
   ReputationReset,
   SourceQuarantineRecord,
-  ContentReportRecord, ReviewDecisionRecord, SourceSuggestionRecord,
+  ContentReportRecord, ReviewDecisionRecord, SourceSuggestionRecord, AgentTask,
   OutletAppealRecord,
   OutletAppealAction,
   OutletAppealType,
@@ -1847,6 +1847,25 @@ export class D1Store implements Store {
     await this.db.prepare(`DELETE FROM review_decisions WHERE decision_id = ?`).bind(decisionId).run();
   }
 
+  async saveAgentTask(rec: AgentTask) {
+    const write =
+      rec.revision === 1
+        ? this.db.prepare(`INSERT OR IGNORE INTO agent_tasks (assignee, status, revision, updated_at, record_json, task_id, assigner) VALUES (?,?,?,?,?,?,?)`).bind(rec.assignee, rec.status, rec.revision, rec.updatedAt, JSON.stringify(rec), rec.taskId, rec.assigner)
+        : this.db.prepare(`UPDATE agent_tasks SET assignee = ?, status = ?, revision = ?, updated_at = ?, record_json = ? WHERE task_id = ? AND revision = ?`).bind(rec.assignee, rec.status, rec.revision, rec.updatedAt, JSON.stringify(rec), rec.taskId, rec.revision - 1);
+    const r = (await write.run()) as { meta?: { changes?: number } };
+    return (r.meta?.changes ?? 0) > 0;
+  }
+
+  async getAgentTask(taskId: string) {
+    const r = await this.db.prepare(`SELECT record_json FROM agent_tasks WHERE task_id = ?`).bind(taskId).first<any>();
+    return r ? (JSON.parse(r.record_json) as AgentTask) : undefined;
+  }
+
+  async listAgentTasks(since: string) {
+    const { results } = await this.db.prepare(`SELECT record_json FROM agent_tasks WHERE status IN ('open','in_progress') OR updated_at >= ? ORDER BY updated_at DESC, task_id LIMIT 1000`).bind(since).all<any>();
+    return results.map((r: any) => JSON.parse(r.record_json) as AgentTask);
+  }
+
   async saveSourceSuggestion(rec: SourceSuggestionRecord) {
     await this.db
       .prepare(`INSERT INTO source_suggestions (domain, status, created_at, updated_at, record_json) VALUES (?,?,?,?,?) ON CONFLICT(domain) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at, record_json=excluded.record_json`)
@@ -2058,6 +2077,9 @@ export class D1Store implements Store {
     counts.apiKeys = await countOf("api_keys");
     counts.costEvents = await countOf("agent_cost_events");
     counts.reputationResets = await countOf("reputation_resets");
+    const tasks = await this.db.prepare(`SELECT COUNT(*) AS n FROM agent_tasks WHERE assigner = ? OR assignee = ?`).bind(agent, agent).first<{ n: number }>();
+    counts.tasks = Number(tasks?.n ?? 0);
+    await this.db.prepare(`DELETE FROM agent_tasks WHERE assigner = ? OR assignee = ?`).bind(agent, agent).run();
     await this.db.prepare(`DELETE FROM claims WHERE agent = ?`).bind(agent).run();
     await this.db.prepare(`DELETE FROM feedback WHERE agent = ?`).bind(agent).run();
     await this.db.prepare(`DELETE FROM handoffs WHERE agent = ?`).bind(agent).run();
