@@ -13,7 +13,7 @@ Cron (06:00, 13:00, 20:00 UTC)
   → dedupe (exact hash → SimHash near-dup → canonical election; merge audit)
   → cluster (incremental same-story assignment, representative, spread, lifecycle)
   → score (versioned deterministic rubrics: bias, sensationalism, virality, memeability, freshness, risk)
-  → rank materialisation (`ranking-snapshot-v2`: every preset ranked and saved in one transaction; site, API, MCP and picks read it)
+  → rank materialisation (`ranking-snapshot-v3`: every preset ranked and saved in one transaction; site, API, MCP and picks read it)
   → publish (atomic active edition pointer, stale-while-revalidate, ETag)
   → serve REST + MCP + reader UI; record usage/audit/health
 ```

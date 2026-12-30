@@ -168,6 +168,12 @@ describe("Load test, overload policy and stale-data banner drill (PRJ-6153)", ()
     expect(overload.actions).toMatchObject({ feedLimit: 20, disableNonEssential: true, preferCachedFeed: true, shedLoad: true });
     expect(overload.reasons.length).toBeGreaterThanOrEqual(4);
 
+    // Old data alone is not high demand, and the limit follows the health check.
+    const aged = assessDegradation({ p95RankingMs: 0, queueDepth: 0, staleMinutes: 900, errorRate: 0 }, resolveDegradationPolicy({ FRESHNESS_STALE_MINUTES: "780" }));
+    expect(aged).toMatchObject({ mode: "degraded", actions: { feedLimit: 60, preferCachedFeed: false, shedLoad: false } });
+    expect(aged.banners).toEqual([{ type: "stale_data", severity: "warning", message: "These headlines were last updated 15 hours ago. Newer ones will appear after the next update." }]);
+    expect(assessDegradation({ p95RankingMs: 0, queueDepth: 0, staleMinutes: 600, errorRate: 0 }, resolveDegradationPolicy({ FRESHNESS_STALE_MINUTES: "780" })).mode).toBe("normal");
+
     // Feed API: fresh fixture store has no degradation block; aged store (2h stale) triggers stale_data banner.
     const fresh = await setup();
     const freshFeed = await fresh.req("GET", "/api/v1/feed?preset=balanced");
