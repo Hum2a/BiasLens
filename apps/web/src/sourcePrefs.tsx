@@ -70,10 +70,10 @@ export function SourceControls({ name }: { name: string }) {
   const muted = api.prefs.muted.includes(name);
   return (
     <span className="source-controls" role="group" aria-label={`Your settings for ${name}`}>
-      <button type="button" className="btn btn--ghost" aria-pressed={followed} aria-label={`Follow ${name}`} onClick={() => api.onFollow(name)}>
+      <button type="button" className="btn btn--ghost" aria-pressed={followed} aria-label={`${followed ? "Following" : "Follow"} ${name}`} onClick={() => api.onFollow(name)}>
         {followed ? "Following" : "Follow"}
       </button>
-      <button type="button" className="btn btn--ghost" aria-pressed={muted} aria-label={`Mute ${name}`} onClick={() => api.onMute(name)}>
+      <button type="button" className="btn btn--ghost" aria-pressed={muted} aria-label={`${muted ? "Muted" : "Mute"} ${name}`} onClick={() => api.onMute(name)}>
         {muted ? "Muted" : "Mute"}
       </button>
       <select aria-label={`Your trust in ${name}`} title="Your own label. It does not change scores or ranking." value={api.prefs.trust[name] ?? ""} onChange={(e) => api.onTrust(name, (e.target.value || null) as SourceTrust | null)}>

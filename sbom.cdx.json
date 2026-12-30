@@ -1868,6 +1868,33 @@
     },
     {
       "type": "library",
+      "bom-ref": "axe-core@4.14.1",
+      "name": "axe-core",
+      "version": "4.14.1",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "MPL-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/axe-core@4.14.1",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/dequelabs/axe-core"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "chai@6.3.0",
       "name": "chai",
       "version": "6.3.0",
@@ -3992,6 +4019,10 @@
     },
     {
       "ref": "ast-v8-to-istanbul@1.1.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "axe-core@4.14.1",
       "dependsOn": []
     },
     {

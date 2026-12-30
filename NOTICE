@@ -31,7 +31,7 @@ BiasLens itself is licensed under the MIT License (see LICENSE).
 - xtend@4.0.2 — MIT — https://github.com/Raynos/xtend
 - zod@3.24.1 — MIT — https://github.com/colinhacks/zod
 
-## Development / build tooling (116)
+## Development / build tooling (117)
 - @babel/helper-string-parser@7.29.20 — MIT — https://github.com/babel/babel
 - @babel/helper-validator-identifier@7.29.20 — MIT — https://github.com/babel/babel
 - @babel/parser@7.29.21 — MIT — https://github.com/babel/babel
@@ -101,6 +101,7 @@ BiasLens itself is licensed under the MIT License (see LICENSE).
 - ajv-formats@3.0.1 — MIT — https://github.com/ajv-validator/ajv-formats
 - assertion-error@2.0.1 — MIT — git@github.com:chaijs/assertion-error
 - ast-v8-to-istanbul@1.1.1 — MIT — https://github.com/AriPerkkio/ast-v8-to-istanbul
+- axe-core@4.14.1 — MPL-2.0 — https://github.com/dequelabs/axe-core
 - chai@6.3.0 — MIT — https://github.com/chaijs/chai
 - csstype@3.2.4 — MIT — https://github.com/frenic/csstype
 - detect-libc@2.1.2 — Apache-2.0 — https://github.com/lovell/detect-libc

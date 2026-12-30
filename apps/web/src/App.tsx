@@ -143,6 +143,9 @@ export default function App() {
     };
   }, []);
   const [focusedIndex, setFocusedIndex] = useState(0);
+  const movedByKey = useRef(false);
+  /** Single-key shortcuts clash with voice control, so they can be turned off (WCAG 2.1.4, PRJ-6016). */
+  const [shortcutsOn, setShortcutsOn] = useState(() => readStored("biaslens_shortcuts") !== "off");
 
   const saveDataPreferred = typeof navigator !== "undefined" && (navigator as unknown as { connection?: { saveData?: boolean } }).connection?.saveData === true;
   const [density, setDensity] = useState<RiverDensity>(() => {
@@ -285,9 +288,9 @@ export default function App() {
   }, [textSize]);
 
   useEffect(() => {
-    const lang = typeof navigator !== "undefined" && navigator.language ? navigator.language : "en";
-    document.documentElement.lang = lang;
-    document.documentElement.dir = localeDirection(lang);
+    // The page text is English whatever the browser language is; saying otherwise makes screen readers mispronounce it.
+    document.documentElement.lang = "en";
+    document.documentElement.dir = localeDirection("en");
   }, []);
 
   // Keyboard-first river navigation (PRJ-5941): j/k move, o open, s send to meme, m compare, Esc close.
@@ -303,13 +306,15 @@ export default function App() {
         setBriefItem(null);
         return;
       }
-      if (items.length === 0) return;
+      if (!shortcutsOn || items.length === 0) return;
       const current = Math.min(Math.max(focusedIndex, 0), items.length - 1);
       if (key === "j") {
         e.preventDefault();
+        movedByKey.current = true;
         setFocusedIndex(nextFocusIndex(current, 1, items.length));
       } else if (key === "k") {
         e.preventDefault();
+        movedByKey.current = true;
         setFocusedIndex(nextFocusIndex(current, -1, items.length));
       } else if (key === "o") {
         e.preventDefault();
@@ -325,11 +330,15 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [focusedIndex]);
+  }, [focusedIndex, shortcutsOn]);
+
+  useEffect(() => store("biaslens_shortcuts", shortcutsOn ? "on" : "off"), [shortcutsOn]);
 
   useEffect(() => {
     const cards = document.querySelectorAll("[data-river-card]");
     cards[focusedIndex]?.scrollIntoView({ block: "nearest" });
+    if (movedByKey.current) (cards[focusedIndex] as HTMLElement | undefined)?.focus({ preventScroll: true });
+    movedByKey.current = false;
   }, [focusedIndex]);
 
   useEffect(() => {
@@ -648,8 +657,8 @@ export default function App() {
 
   return (
     <SourcePrefsContext.Provider value={sourcePrefsApi}>
-      <a className="skip-link" href="#river">
-        Skip to headlines
+      <a className="skip-link" href={view === "river" && !shareToken && feed ? "#headlines" : "#river"}>
+        {view === "river" && !shareToken && feed ? "Skip to headlines" : "Skip to content"}
       </a>
       <header className="site-header">
         <div className="site-header__inner">
@@ -687,11 +696,12 @@ export default function App() {
                 className="btn btn--ghost btn--icon"
                 onClick={() => setTextSize((s) => textSizeStep(s, -1))}
                 disabled={textSize === "normal"}
-                aria-label="Decrease text size"
               >
-                A−
+                <span aria-hidden="true">A−</span>
+                <span className="sr-only">Decrease text size</span>
               </button>
-              <span className="text-size-label" aria-live="polite" aria-label={`Text size ${TEXT_SIZE_LABELS[textSize]}`}>
+              <span className="text-size-label" aria-live="polite">
+                <span className="sr-only">Text size </span>
                 {TEXT_SIZE_LABELS[textSize]}
               </span>
               <button
@@ -699,9 +709,9 @@ export default function App() {
                 className="btn btn--ghost btn--icon"
                 onClick={() => setTextSize((s) => textSizeStep(s, 1))}
                 disabled={textSize === "xxlarge"}
-                aria-label="Increase text size"
               >
-                A+
+                <span aria-hidden="true">A+</span>
+                <span className="sr-only">Increase text size</span>
               </button>
             </span>
             <button
@@ -1012,7 +1022,7 @@ export default function App() {
                   </button>
                 </div>
               </form>
-              <div className="saved-searches" aria-label="Saved views">
+              <div className="saved-searches" role="group" aria-label="Saved views">
                 <div className="saved-searches__row">
                   <span className="density-row__label">Saved views:</span>
                   {savedSearches.length === 0 && <span className="panel__meta">None yet — set filters and save the view.</span>}
@@ -1114,7 +1124,7 @@ export default function App() {
                 Search syntax: <code>source:bbc-news</code> · <code>before:2026-12-28</code> · <code>after:2026-12-28</code> · <code>spectrum:left|centre|right</code>. Search history stays in this browser only (no analytics/tracking).
               </p>
               {searchHistory.length > 0 && (
-                <div className="history-row" aria-label="Recent searches">
+                <div className="history-row" role="group" aria-label="Recent searches">
                   <span className="density-row__label">Recent searches:</span>
                   {searchHistory.map((term) => (
                     <button
@@ -1406,7 +1416,14 @@ export default function App() {
                     {feed.excludedCount} excluded by risk/policy · personalisation off
                   </p>
                   <p className="kbd-hint">
-                    Keyboard: <kbd>j</kbd>/<kbd>k</kbd> move · <kbd>o</kbd> open source · <kbd>s</kbd> send to meme queue · <kbd>m</kbd> compare coverage · <kbd>Esc</kbd> close panels
+                    {shortcutsOn && (
+                      <>
+                        Keyboard: <kbd>j</kbd>/<kbd>k</kbd> move · <kbd>o</kbd> open source · <kbd>s</kbd> send to meme queue · <kbd>m</kbd> compare coverage · <kbd>Esc</kbd> close panels{" "}
+                      </>
+                    )}
+                    <button type="button" className="btn btn--ghost" onClick={() => setShortcutsOn(!shortcutsOn)}>
+                      {shortcutsOn ? "Turn off keyboard shortcuts" : "Turn on keyboard shortcuts"}
+                    </button>
                   </p>
                 </div>
                 {bubble && visibleItems.length > 0 && (
@@ -1501,7 +1518,7 @@ export default function App() {
                     </div>
                   </div>
                 ) : (
-                  <section className={`river river--${density} ${groupBy !== "none" ? "river--grouped" : ""}`} aria-label="Ranked headline river">
+                  <section className={`river river--${density} ${groupBy !== "none" ? "river--grouped" : ""}`} aria-label="Ranked headline river" id="headlines" tabIndex={-1}>
                     {groups
                       ? groups.map((group) => (
                           <section className="river-group" key={group.key} aria-labelledby={`river-group-${group.key}`}>
@@ -1546,7 +1563,7 @@ export default function App() {
           <a href="/api/v1/openapi.json" target="_blank" rel="noopener noreferrer">
             API/OpenAPI
           </a>{" "}
-          · <a href="/api/v1/quickstart" target="_blank" rel="noopener noreferrer">Agent quickstart</a>
+          · <a href="/api/v1/quickstart" target="_blank" rel="noopener noreferrer">Agent quickstart</a> · <a href="/accessibility.html">Accessibility</a>
         </p>
       </footer>
     </SourcePrefsContext.Provider>

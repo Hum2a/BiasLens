@@ -923,7 +923,7 @@ export function CollectionsPanel({ items, savedIds }: { items: any[]; savedIds: 
                 </div>
               ) : null;
             })()}
-          <p className="collection-spectrum" aria-label="Collection spectrum summary">
+          <p className="collection-spectrum">
             <strong>Collection spectrum:</strong> {collectionSpectrum(active, feedLikes).label}
           </p>
           <div className="card__actions">

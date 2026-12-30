@@ -47,6 +47,6 @@ export function renderSourcePage(p: SourceProfile): string {
 }
 
 export function renderSitemap(sourceIds: string[]): string {
-  const urls = ["/", ...sourceIds.map((id) => `/sources/${encodeURIComponent(id)}`)];
+  const urls = ["/", "/accessibility", ...sourceIds.map((id) => `/sources/${encodeURIComponent(id)}`)];
   return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${escapeHtml(SITE_ORIGIN + u)}</loc></url>`).join("")}</urlset>`;
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { MEMEABILITY_RISK_BLOCK_SCORE, MEMEABILITY_RISK_DEMOTE_SCORE, MEMEABILITY_RISK_DEMOTION, MEMEABILITY_WEIGHTS, PRESET_VERSION } from "@biaslens/shared";
 import { Icon, IconGallery, type IconName } from "./icons";
+import { usePanelFocus } from "./panelFocus";
 import { MyReports, ReportStory } from "./reports";
 import { SourceControls } from "./sourcePrefs";
 import { AttributionBadge, AttributionLegend } from "./badges";
@@ -183,18 +184,19 @@ export function RiverCard({
   const spread = item.otherHeadlines.length > 0;
   if (mutedBySource)
     return (
-      <article className={`card card--muted ${focused ? "card--focused" : ""}`} data-river-card aria-label={`Muted story from ${item.sourceName}`} aria-current={focused ? "true" : undefined}>
+      <article className={`card card--muted ${focused ? "card--focused" : ""}`} data-river-card tabIndex={-1} aria-label={`Muted story from ${item.sourceName}`} aria-current={focused ? "true" : undefined}>
         <span>Story from {item.sourceName}, which you muted.</span>
-        <button type="button" className="btn btn--ghost" onClick={() => onShowMuted?.(item)} aria-label={`Show story from ${item.sourceName} anyway`}>
+        <button type="button" className="btn btn--ghost" onClick={() => onShowMuted?.(item)} aria-label={`Show anyway: story from ${item.sourceName}`}>
           Show anyway
         </button>
       </article>
     );
   return (
-    <article className={`card ${focused ? "card--focused" : ""}`} data-river-card aria-labelledby={`headline-${item.storyId}`} aria-current={focused ? "true" : undefined}>
+    <article className={`card ${focused ? "card--focused" : ""}`} data-river-card tabIndex={-1} aria-labelledby={`headline-${item.storyId}`} aria-current={focused ? "true" : undefined}>
       <div className="card__top">
-        <span className="rank" aria-label={`Rank ${item.rank} under ${item.preset}`}>
-          #{item.rank}
+        <span className="rank">
+          <span aria-hidden="true">#{item.rank}</span>
+          <span className="sr-only">Rank {item.rank}</span>
         </span>
         <LifecycleBadge lifecycle={item.lifecycle} />
         <AttributionBadge kind="imported" />
@@ -212,7 +214,7 @@ export function RiverCard({
         </a>
       </h2>
       {item.match && (
-        <p className="card__match" aria-label={`Search match explanation: matched in ${item.match.fields.map((f) => f.field).join(", ")}`}>
+        <p className="card__match">
           Matched in {item.match.fields.map((f) => f.field).join(" + ")} · relevance {item.match.score}
         </p>
       )}
@@ -291,7 +293,7 @@ export function RiverCard({
 
       <div className="card__actions">
         {(spread || item.memberCount > 1) && (
-          <button type="button" className="btn btn--ghost" onClick={() => onCompare(item)} aria-label={`Compare coverage for ${item.headline}`}>
+          <button type="button" className="btn btn--ghost" onClick={() => onCompare(item)} aria-label={`Compare coverage (${item.otherHeadlines.length + 1}) for ${item.headline}`}>
             Compare coverage ({item.otherHeadlines.length + 1})
           </button>
         )}
@@ -299,12 +301,12 @@ export function RiverCard({
           {activeBrief ? "Brief open" : "Send to meme queue"}
         </button>
         {onToggleSave && (
-          <button type="button" className="btn btn--ghost" onClick={() => onToggleSave(item)} aria-pressed={Boolean(saved)} aria-label={`${saved ? "Remove from" : "Save"} ${item.headline}`}>
+          <button type="button" className="btn btn--ghost" onClick={() => onToggleSave(item)} aria-pressed={Boolean(saved)} aria-label={`${saved ? "Saved" : "Save"}: ${item.headline}`}>
             <Icon name={saved ? "bookmarkFilled" : "bookmark"} size={15} /> {saved ? "Saved" : "Save"}
           </button>
         )}
         {onShare && (
-          <button type="button" className="btn btn--ghost" onClick={() => onShare(item)} aria-label={`Share ${item.headline}`}>
+          <button type="button" className="btn btn--ghost" onClick={() => onShare(item)} aria-label={`${copied ? "Link copied" : "Share"}: ${item.headline}`}>
             {copied ? "Link copied" : "Share"}
           </button>
         )}
@@ -318,6 +320,7 @@ export function RiverCard({
 
 export function ClusterCompare({ item, onClose }: { item: FeedItem; onClose: () => void }) {
   const [blind, setBlind] = useState(false);
+  const heading = usePanelFocus(item.clusterId);
   const rows = [
     { sourceName: item.sourceName, headline: item.headline, url: item.url, bias: item.scores.bias, confidence: item.scores.biasConfidence, publishedAt: item.publishedAt, representative: true },
     ...item.otherHeadlines.map((h) => ({ sourceName: h.sourceName, headline: h.headline, url: h.url, bias: h.bias ?? 0, confidence: null as number | null, publishedAt: h.publishedAt, representative: false })),
@@ -325,11 +328,11 @@ export function ClusterCompare({ item, onClose }: { item: FeedItem; onClose: () 
   const spread = item.bias.spread;
   const disagreement = spread >= 45 ? "High framing disagreement" : spread >= 20 ? "Moderate framing disagreement" : "Broadly similar framing";
   return (
-    <section className="panel cluster-panel" aria-labelledby="cluster-panel-title" aria-describedby="cluster-sr-table">
+    <section className="panel cluster-panel" aria-labelledby="cluster-panel-kind cluster-panel-title" aria-describedby="cluster-sr-table">
       <div className="panel__head">
         <div>
-          <p className="eyebrow">One story, every framing</p>
-          <h2 id="cluster-panel-title">{item.headline}</h2>
+          <p className="eyebrow" id="cluster-panel-kind">One story, every framing</p>
+          <h2 id="cluster-panel-title" ref={heading} tabIndex={-1}>{item.headline}</h2>
         </div>
         <div className="card__actions">
           <button type="button" className="btn btn--ghost" onClick={() => setBlind((b) => !b)} aria-pressed={blind}>
@@ -375,7 +378,10 @@ export function ClusterCompare({ item, onClose }: { item: FeedItem; onClose: () 
                 </td>
                 <td data-label="Lean estimate">
                   {blind ? (
-                    <span className="lean-pill" aria-label="Lean estimate hidden in blind mode">? ? ?</span>
+                    <span className="lean-pill">
+                      <span aria-hidden="true">? ? ?</span>
+                      <span className="sr-only">Lean estimate hidden in blind mode</span>
+                    </span>
                   ) : (
                     <>
                       <span className="lean-pill">{h.bias > 0 ? `+${h.bias}` : h.bias}</span> <small>{biasPlainLabel(h.bias)}</small>
@@ -421,6 +427,7 @@ interface BriefResponse {
 }
 
 export function BriefDrawer({ item, onClose }: { item: FeedItem; onClose: () => void }) {
+  const heading = usePanelFocus(item.storyId);
   const [data, setData] = useState<BriefResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -471,13 +478,14 @@ export function BriefDrawer({ item, onClose }: { item: FeedItem; onClose: () => 
     : null;
 
   return (
-    <section className="panel brief-panel" aria-labelledby="brief-panel-title" aria-live="polite">
+    <section className="panel brief-panel" aria-labelledby="brief-panel-kind brief-panel-title">
+      <p className="sr-only" role="status">{data ? "Brief loaded" : ""}</p>
       <div className="panel__head">
         <div>
-          <p className="eyebrow">
+          <p className="eyebrow" id="brief-panel-kind">
             Meme queue packet · MemeBrief v1 <AttributionBadge kind="agent" label="Agent brief" />
           </p>
-          <h2 id="brief-panel-title">{item.headline}</h2>
+          <h2 id="brief-panel-title" ref={heading} tabIndex={-1}>{item.headline}</h2>
         </div>
         <button type="button" className="btn btn--ghost" onClick={onClose} aria-label="Close meme brief">
           Close
@@ -489,7 +497,7 @@ export function BriefDrawer({ item, onClose }: { item: FeedItem; onClose: () => 
         </div>
       )}
       {!data && !error && (
-        <div className="skeleton-lines" aria-label="Loading brief">
+        <div className="skeleton-lines" role="status" aria-label="Loading brief">
           <div className="skeleton skeleton--line" />
           <div className="skeleton skeleton--line" />
           <div className="skeleton skeleton--line skeleton--short" />
@@ -878,7 +886,8 @@ export function SavedLibrary({
     return (
       <li key={id} className={`queue-item ${read ? "queue-item--read" : ""}`}>
         <div className="queue-item__main">
-          <span className="queue-item__pos" aria-label={`Queue position ${idx + 1}`}>
+          <span className="queue-item__pos">
+            <span className="sr-only">Queue position </span>
             {idx + 1}
           </span>
           <div>
