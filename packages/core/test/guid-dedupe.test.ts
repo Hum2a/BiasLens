@@ -25,6 +25,20 @@ function item(overrides: Partial<FeedItem> = {}): FeedItem {
 }
 
 describe("GUID stability and cross-feed deduplication keys (PRJ-5590)", () => {
+  it("keeps one scored story when two feeds of an outlet carry it under different guids", () => {
+    const res = runPipeline([{ item: item({ guid: "plan#0" }), feed: bbcFeed, publisher: bbcPub }, { item: item({ guid: "plan#1" }), feed: bbcBizFeed, publisher: bbcPub }], { now: NOW, publishers: [bbcPub] });
+    expect(res.stories).toHaveLength(1);
+    expect(res.stories[0].scores).toBeTruthy();
+    expect(res.stories[0].duplicateOf ?? null).toBeNull();
+  });
+
+  it("scores a stored story that was saved without scores, even if no feed repeats it", () => {
+    const [stored] = runPipeline([{ item: item(), feed: bbcFeed, publisher: bbcPub }], { now: NOW, publishers: [bbcPub] }).stories;
+    const { scores: _gone, ...bare } = stored;
+    const res = runPipeline([], { now: NOW, publishers: [bbcPub], recent: [bare] });
+    expect(res.stories.map((s) => [s.id, Boolean(s.scores)])).toEqual([[stored.id, true]]);
+  });
+
   it("derives deterministic source+guid, URL and title+date keys", () => {
     const a = normalizeArticle({ item: item(), feed: bbcFeed, publisher: bbcPub }, { now: NOW })!;
     const b = normalizeArticle({ item: item(), feed: bbcFeed, publisher: bbcPub }, { now: NOW })!;
