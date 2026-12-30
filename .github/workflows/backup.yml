@@ -1,0 +1,45 @@
+name: Nightly backup
+
+# Copies the production database to private R2 storage after test-restoring it (PRJ-6140). See docs/ops/BACKUP_DR.md.
+# This repository is public: never upload the export as an artifact or print its contents.
+
+on:
+  schedule:
+    - cron: "20 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER: npx --yes wrangler@4.177.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # The database does not answer during the export. Readers get cached pages.
+      - name: Export
+        run: $WRANGLER d1 export biaslens-db --remote --config apps/api/wrangler.toml --env="" --output "$RUNNER_TEMP/backup.sql" > /dev/null
+      - name: Test-restore
+        run: npm run -s backup:verify -- --file "$RUNNER_TEMP/backup.sql"
+      - name: Upload to private R2
+        run: |
+          gzip -9 "$RUNNER_TEMP/backup.sql"
+          key="backups/d1/$(date -u +%F).sql.gz"
+          $WRANGLER r2 object put "biaslens-raw/$key" --remote --file "$RUNNER_TEMP/backup.sql.gz" --content-type application/gzip
+          $WRANGLER r2 object get "biaslens-raw/$key" --remote --file "$RUNNER_TEMP/check.sql.gz"
+          cmp "$RUNNER_TEMP/backup.sql.gz" "$RUNNER_TEMP/check.sql.gz"
+          echo "Stored and read back $key ($(stat -c %s "$RUNNER_TEMP/check.sql.gz") bytes)"

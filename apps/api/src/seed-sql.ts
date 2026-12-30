@@ -24,9 +24,7 @@ export async function buildSeedSql(now: Date): Promise<{ sql: string; rows: numb
   const db = new DatabaseSync(":memory:");
   const dir = new URL("../../../migrations/", import.meta.url);
   for (const f of readdirSync(dir).filter((n) => n.endsWith(".sql")).sort()) db.exec(readFileSync(new URL(f, dir), "utf8"));
-  // Ordinary tables only: triggers fill the search index.
-  const ordinary = new Set((db.prepare("PRAGMA table_list").all() as { name: string; type: string }[]).filter((t) => t.type === "table").map((t) => t.name));
-  const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY rowid").all() as { name: string }[]).map((t) => t.name).filter((t) => ordinary.has(t));
+  const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY rowid").all() as { name: string }[]).map((t) => t.name);
   const lines = () => tables.flatMap((t) => (db.prepare(`SELECT * FROM "${t}"`).all() as Record<string, unknown>[]).map((r) => `INSERT OR REPLACE INTO "${t}" (${Object.keys(r).map((c) => `"${c}"`).join(", ")}) VALUES (${Object.values(r).map(literal).join(", ")});`));
   const before = new Set(lines());
 

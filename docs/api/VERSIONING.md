@@ -87,6 +87,7 @@ D1 migrations run automatically from `migrations/*.sql` during `deploy.yml` (`wr
 | `0037_source_registry_admin` | New table `source_registry_revisions` | `/api/v1`, MemeBrief 1.0 | Additive registry snapshots from admin edits. The old Worker ignores the table and keeps using the seed. The new Worker uses the seed until the first admin edit, and also if the table is missing. |
 | `0038_activity_index` | New index `idx_audit_action` on `audit_events` | `/api/v1`, MemeBrief 1.0 | Additive index for the public activity feed (`activity-v1`); old Worker is unaffected. |
 | `0039_runtime_settings` | New table `runtime_settings` | `/api/v1`, MemeBrief 1.0 | Additive store for settings changed at runtime (kill switches); old Worker ignores it. |
+| `0042_drop_unused_search_index` | Drops `articles_fts` and its triggers | `/api/v1`, MemeBrief 1.0 | Nothing reads the index. It blocked D1 exports. Rebuildable from `articles`. |
 | `0041_read_model_editions` | New tables `read_model_editions`, `read_model_edition_rows` | `/api/v1`, MemeBrief 1.0 | Additive undo copies for the last 6 story updates; old Worker ignores them. |
 | `0040_content_reports` | New table `content_reports` | `/api/v1`, MemeBrief 1.0 | Additive table for anonymous reader reports, decisions and appeals; old Worker ignores it. |
 
