@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-import { SOURCE_REGISTRY_SEED } from "@biaslens/shared";
-import { CLUSTERING_VERSION, evaluateSameEvent, runPipeline, SAME_EVENT_FLOOR, type SameEventGold } from "@biaslens/core";
+import { pairKeyFor, SOURCE_REGISTRY_SEED } from "@biaslens/shared";
+import { CLUSTERING_VERSION, evaluateSameEvent, mergeCandidates, runPipeline, SAME_EVENT_FLOOR, type SameEventGold } from "@biaslens/core";
 import { D1Store, type D1Like } from "../src/d1";
 import { createSandbox } from "../src/sandbox";
 
@@ -40,6 +40,27 @@ function database() {
   };
   return { db, store: new D1Store(d1, SOURCE_REGISTRY_SEED) };
 }
+
+describe("suggested merges (PRJ-5631)", () => {
+  const gold = JSON.parse(readFileSync(new URL("fixtures/evals/same-event-gold.json", root), "utf8")) as SameEventGold;
+  it("improve grouping on the tuning headlines, do no harm on the check set and add no unrelated pairs", () => {
+    for (const set of ["tuning", "check"] as const) {
+      const before = evaluateSameEvent(gold.sets[set]);
+      const after = evaluateSameEvent(gold.sets[set], { repair: true });
+      if (set === "tuning") expect(after.f1).toBeGreaterThan(before.f1 + 0.1);
+      else expect(after.f1).toBeGreaterThanOrEqual(before.f1);
+      expect(after.unrelated, set).toBe(before.unrelated);
+    }
+  }, 40_000);
+
+  it("never offer a pair a reviewer kept apart", () => {
+    const at = NOW.toISOString();
+    const story = (id: string, title: string, excerpt: string) => ({ id, clusterId: `cl_${id}`, title, excerpt, publishedAt: at, fetchedAt: at });
+    const pair = [story("b", first.item.title, first.item.excerpt), story("a", later.item.title, later.item.excerpt), story("c", other.item.title, other.item.excerpt)];
+    expect(mergeCandidates(pair, { now: NOW }).map((m) => [...m.clusterIds].sort())).toEqual([["cl_a", "cl_b"]]);
+    expect(mergeCandidates(pair, { now: NOW, apart: new Set([pairKeyFor("cl_b", "cl_a")]) })).toEqual([]);
+  });
+});
 
 describe("same-event grouping (PRJ-6079)", () => {
   it("stays above the floor on hand-labelled headlines", () => {

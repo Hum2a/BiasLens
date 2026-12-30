@@ -4020,9 +4020,9 @@ export class BiasLensService {
       const c = clusterById.get(id);
       return c && c.lifecycle !== "takedown" && c.lifecycle !== "quarantined" && c.lifecycle !== "archived" ? c : null;
     };
-    const merge = mergeCandidates(stories, { now, limit: 50 }).map((m) => {
+    const merge = mergeCandidates(stories, { now, limit: 50, apart: kept }).map((m) => {
       const pair = m.clusterIds.map(open);
-      if (!pair[0] || !pair[1] || kept.has(pairKeyFor(pair[0].id, pair[1].id))) return null;
+      if (!pair[0] || !pair[1]) return null;
       // The older, larger group keeps its address.
       const [into, from] = [pair[0], pair[1]].sort((a, b) => b.articleIds.length - a.articleIds.length || a.firstSeenAt.localeCompare(b.firstSeenAt) || a.id.localeCompare(b.id)) as [StoryCluster, StoryCluster];
       return make("merge", into.id, [into.id, from.id].sort(), {
@@ -4031,7 +4031,7 @@ export class BiasLensService {
         evidence: [
           ...(m.sharedNames.length ? [`Names in both: ${m.sharedNames.join(", ")}`] : []),
           ...(m.sharedWords.length ? [`Words in both: ${m.sharedWords.join(", ")}`] : []),
-          `How alike the closest two stories are: ${Math.round(m.similarity * 100)} of 100`,
+          `How alike the closest two stories are: ${Math.round(m.similarity * 100)} of 100. Across both groups: ${Math.round(m.average * 100)}`,
         ],
         groups: [into, from].map((c) => ({
           clusterId: c.id,
