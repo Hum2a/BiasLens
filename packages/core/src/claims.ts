@@ -52,7 +52,7 @@ const AMBIGUOUS = new Set<string>();
 const VOWEL = /[aeiou]/;
 for (const b of VERB_BASES) {
   const s = /(?:s|sh|ch|x|z|o)$/.test(b) ? `${b}es` : /[^aeiou]y$/.test(b) ? `${b.slice(0, -1)}ies` : `${b}s`;
-  const doubled = /^[^aeiou]*[aeiou][^aeiouwxy]$/.test(b) || ["admit", "commit", "submit", "expel"].includes(b);
+  const doubled = /^[^aeiou]*[aeiou][^aeiouwxy]$/.test(b) || ["admit", "commit", "submit", "expel", "cancel"].includes(b);
   const ed = b.endsWith("e") ? `${b}d` : /[^aeiou]y$/.test(b) ? `${b.slice(0, -1)}ied` : doubled ? `${b}${b.slice(-1)}ed` : `${b}ed`;
   VERBS.add(ed);
   VERBS.add(b);

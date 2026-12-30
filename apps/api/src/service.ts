@@ -8309,11 +8309,15 @@ export class BiasLensService {
     return canonicalClaims({ stories: scope, syndicationGroups: cluster.syndicationGroups ?? [], sourceNameBySource: Object.fromEntries(scope.map((s) => [s.sourceId, this.sourceName(s.sourceId)])) });
   }
 
-  /** The short form in a bundle: only claims that more than one outlet makes. */
+  /** The short form in a bundle: claims that more than one outlet makes, denies or passes on. Disputed ones come first. */
   private repeatedClaims(cluster: StoryCluster, stories: Story[]) {
     const { version, claims } = this.canonicalClaims(cluster, stories);
-    const items = claims.filter((c) => c.outletCount > 1).slice(0, 10).map(({ mentions, ...c }) => ({ ...c, sourceNames: [...new Set(mentions.map((m) => m.sourceName))] }));
-    return { version, items, note: "independentMentions leaves out shared copy, owners and wording. When soleSpeaker is set, the outlets agree on who said it, not that it is true." };
+    const items = claims
+      .filter((c) => new Set([...c.mentions, ...c.denials].map((m) => m.sourceId)).size > 1)
+      .sort((a, b) => Number(b.disputed) - Number(a.disputed))
+      .slice(0, 10)
+      .map(({ mentions, denials, ...c }) => ({ ...c, sourceNames: [...new Set(mentions.map((m) => m.sourceName))], deniedIn: [...new Set(denials.map((d) => d.sourceName))] }));
+    return { version, items, note: "independentMentions leaves out shared copy, owners and wording. When soleSpeaker is set, the outlets agree on who said it, not that it is true. stances counts outlets: supports states it as fact, refutes says it is not so, reports passes on what someone else says." };
   }
 
   // ---------- Headline gaming detection (PRJ-5833) ----------

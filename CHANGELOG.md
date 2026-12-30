@@ -11,6 +11,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Who supports or denies each claim** (PRJ-5656): `story_claims`, `GET /api/v1/stories/:id/claims` and story bundles now count outlets that state a claim as fact, say it is not so, or only pass it on, and name who denies it (`claim-stance-v1`, `claim-dedup-v2`).
 - **Fixed: real news labelled as satire (PRJ-5741, `satire-v2`):** phrases like "man who" made crime stories "possibly satirical", and reviews of satires counted as satire. All 13 labels on 2,107 live stories were wrong. Only a satire site or a satire label counts now.
 - **Quoted words are not the outlet's slant (PRJ-5741, `lean-axes-v2`):** the framing and trust axes skip quotes and claims by a named speaker. Satire gets no lean score.
 - **Try new model versions safely (PRJ-5715, `model-rollout-v1`):** a new topic classifier can run beside the current one without being seen, then be used for a share of new stories. If it misbehaves, its answers are dropped in the same update and it is switched off. Admins control it at `/api/v1/admin/model-rollout`. Paid versions are refused. See `docs/ops/MODEL_ROLLOUT.md`.

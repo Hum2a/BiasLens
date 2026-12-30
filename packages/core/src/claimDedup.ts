@@ -6,11 +6,13 @@
  */
 import type { AtomicClaim, ClaimModality, Story } from "@biaslens/shared";
 import { extractClaims, usableClaims } from "./claims";
+import { denials } from "./claimDenials";
 import { buildIndependentCorroboration } from "./corroboration";
 import { sha256Hex } from "./hash";
 import { detectSyndication, type SyndicationGroup } from "./syndication";
 
-export const CLAIM_DEDUP_VERSION = "claim-dedup-v1";
+export const CLAIM_DEDUP_VERSION = "claim-dedup-v2";
+export const CLAIM_STANCE_VERSION = "claim-stance-v1";
 /** Share of all content words two claims must have in common. */
 export const CLAIM_MATCH_OVERLAP = 0.6;
 /** Or, for a short claim inside a longer one, the share of the shorter claim's words, with at least four words. */
@@ -28,6 +30,24 @@ export interface ClaimMention {
   speaker: string | null;
   modality: ClaimModality;
   publishedAt: string | null;
+  stance: ClaimStance;
+}
+
+/**
+ * What an outlet does with a claim (PRJ-5656). supports: states it as fact. refutes: says it is not so. reports: passes on
+ * what someone else says, for or against. unclear: does both.
+ */
+export type ClaimStance = "supports" | "refutes" | "reports" | "unclear";
+
+/** An outlet that says the claim is not so, or names someone who does. */
+export interface ClaimDenial {
+  storyId: string;
+  sourceId: string;
+  sourceName: string;
+  field: "headline" | "excerpt";
+  text: string;
+  /** Who denies it. Null when the outlet itself says so. */
+  deniedBy: string | null;
 }
 
 export interface CanonicalClaim {
@@ -41,7 +61,14 @@ export interface CanonicalClaim {
   mentionCount: number;
   outletCount: number;
   independentMentions: number;
+  /** Outlets by what they do with the claim. Each outlet is counted once. */
+  stances: Record<ClaimStance, number>;
+  /** Outlets stating it as fact, after joining those with shared copy, owner or wording. */
+  independentSupport: number;
+  /** An outlet says it is not so, or someone named denies it. */
+  disputed: boolean;
   mentions: ClaimMention[];
+  denials: ClaimDenial[];
 }
 
 export interface CanonicalClaims {
@@ -75,7 +102,7 @@ const SAME: Record<string, string> = Object.fromEntries(
   ].flatMap(([to, ...from]) => from.map((w) => [w, to!] as [string, string])),
 );
 const PHRASES = Object.keys(SAME).filter((k) => /[ %]/.test(k)).sort((a, b) => b.length - a.length);
-const IRREGULAR: Record<string, string> = { won: "win", lost: "lose", left: "leave", sued: "sue", died: "die", dies: "die", dying: "die", got: "get", took: "take", taken: "take", made: "make", gave: "give", given: "give", went: "go", sent: "send", found: "find", met: "meet", fought: "fight", bought: "buy", broke: "break", broken: "break", stole: "steal", stolen: "steal", shot: "shoot", saw: "see", grew: "grow", beaten: "beat", sold: "sell", paid: "pay" };
+const IRREGULAR: Record<string, string> = { won: "win", lost: "lose", left: "leave", sued: "sue", died: "die", dies: "die", dying: "die", got: "get", took: "take", taken: "take", taking: "take", making: "make", giving: "give", leaving: "leave", cancelled: "cancel", cancelling: "cancel", made: "make", gave: "give", given: "give", went: "go", sent: "send", found: "find", met: "meet", fought: "fight", bought: "buy", broke: "break", broken: "break", stole: "steal", stolen: "steal", shot: "shoot", saw: "see", grew: "grow", beaten: "beat", sold: "sell", paid: "pay" };
 const NUMBERS: Record<string, string> = Object.fromEntries("zero one two three four five six seven eight nine ten eleven twelve".split(" ").map((w, i) => [w, String(i)]));
 /** Subjects that name nobody: "three people killed by storm" is not about a different doer from "storm kills three". */
 const ANYONE = new Set("people person man men woman women child children boy girl other least more".split(" "));
@@ -119,6 +146,22 @@ interface Entry {
   run: string;
 }
 
+/** Who did it, in "plan approved by council". */
+const DONE_BY = /\b\p{L}+(?:ed|en|un|ck|ld|nt|de) by (?!\d|then|now|law)((?:the |a )?(?:[\p{L}'’-]+\s?){1,4}?)(?=$| (?:in|on|at|after|over|for|from|to|as|with|during|amid)\b)/u;
+
+function entryOf(claim: AtomicClaim, mention: ClaimMention): Entry {
+  return {
+    claim,
+    mention,
+    words: wordSet(claim.text),
+    subject: new Set([...wordSet(claim.text.match(DONE_BY)?.[1] ?? claim.subject)].filter((w) => !ANYONE.has(w) && !/^\d/.test(w))),
+    verb: [...wordSet(claim.predicate)].pop() ?? "",
+    names: names(claim.text),
+    numbers: new Set(plain(claim.text).match(/\d+(?:\.\d+)?/g) ?? []),
+    run: rawWords(claim.text).join(" "),
+  };
+}
+
 function names(text: string): Set<string> {
   // Skips the first word, which is capitalised whatever it is.
   return new Set([...text.matchAll(/(?<=\s)[‘'“"]?(\p{Lu}[\p{L}'’-]+)/gu)].flatMap((m) => [...wordSet(m[1]!)]));
@@ -127,8 +170,8 @@ function names(text: string): Set<string> {
 const only = (a: Set<string>, b: Set<string>) => [...a].filter((x) => !b.has(x));
 const shared = (a: Set<string>, b: Set<string>) => [...a].filter((x) => b.has(x)).length;
 
-function same(a: Entry, b: Entry): boolean {
-  if (a.claim.negated !== b.claim.negated) return false;
+function same(a: Entry, b: Entry, ignoreNot = false): boolean {
+  if (!ignoreNot && a.claim.negated !== b.claim.negated) return false;
   if (a.run === b.run) return true;
   // A prediction is not a report that the thing happened.
   if ((a.claim.modality === "predicted") !== (b.claim.modality === "predicted")) return false;
@@ -179,15 +222,33 @@ function independent(entries: Entry[], stories: Map<string, Story>, groups: Synd
   return new Set([...ids].map(find)).size;
 }
 
+/** Read as fact only if nobody else is named as saying it and nothing marks it as alleged. */
+const stanceOf = (claim: AtomicClaim): ClaimStance => (claim.attribution.speaker || claim.modality === "alleged" ? "reports" : "supports");
+
+/** The rejected statement as an entry, so it can be matched like any other claim. */
+function deniedEntry(text: string, mention: ClaimMention): Entry | null {
+  const parsed = usableClaims(extractClaims({ title: text })).find((c) => !c.negated);
+  const gerund = text.match(/^(.*?)\s([a-z]+ing)\b/);
+  if (!parsed && !gerund) return null;
+  return entryOf({ text, subject: parsed?.subject ?? gerund![1]!, predicate: parsed?.predicate ?? gerund![2]!, negated: false, modality: parsed?.modality ?? "asserted" } as AtomicClaim, mention);
+}
+
+/** One count per outlet. An outlet that states a claim and also says it is not so is unclear. */
+function countStances(byOutlet: Map<string, Set<ClaimStance>>): Record<ClaimStance, number> {
+  const n: Record<ClaimStance, number> = { supports: 0, refutes: 0, reports: 0, unclear: 0 };
+  for (const s of byOutlet.values()) n[s.has("supports") && s.has("refutes") ? "unclear" : s.has("supports") ? "supports" : s.has("refutes") ? "refutes" : "reports"]++;
+  return n;
+}
+
 /** Join the claims in a story's coverage. The same input always gives the same output, and nothing is stored. */
 export function canonicalClaims(input: { stories: Story[]; syndicationGroups?: SyndicationGroup[]; sourceNameBySource?: Record<string, string> }): CanonicalClaims {
   const stories = new Map([...input.stories].sort((a, b) => a.id.localeCompare(b.id)).map((s) => [s.id, s]));
   const entries: Entry[] = [];
+  const denied: { entry: Entry; text: string; by: string | null }[] = [];
   for (const s of stories.values()) {
     for (const claim of usableClaims(extractClaims({ title: s.title, excerpt: s.excerpt }))) {
-      entries.push({
-        claim,
-        mention: {
+      entries.push(
+        entryOf(claim, {
           claimId: claim.claimId,
           storyId: s.id,
           sourceId: s.sourceId,
@@ -197,20 +258,24 @@ export function canonicalClaims(input: { stories: Story[]; syndicationGroups?: S
           speaker: claim.attribution.speaker,
           modality: claim.modality,
           publishedAt: s.publishedAt ?? null,
-        },
-        words: wordSet(claim.text),
-        subject: new Set([...wordSet(claim.subject)].filter((w) => !ANYONE.has(w) && !/^\d/.test(w))),
-        verb: [...wordSet(claim.predicate)].pop() ?? "",
-        names: names(claim.text),
-        numbers: new Set(plain(claim.text).match(/\d+(?:\.\d+)?/g) ?? []),
-        run: rawWords(claim.text).join(" "),
-      });
+          stance: stanceOf(claim),
+        }),
+      );
+    }
+    for (const [field, text] of [["headline", s.title], ["excerpt", s.excerpt]] as const) {
+      for (const d of text ? denials(text) : []) {
+        const mention: ClaimMention = { claimId: "", storyId: s.id, sourceId: s.sourceId, sourceName: input.sourceNameBySource?.[s.sourceId] ?? s.sourceId, field, text: d.text, speaker: d.by, modality: "asserted", publishedAt: s.publishedAt ?? null, stance: d.by ? "reports" : "refutes" };
+        const entry = deniedEntry(d.text, mention);
+        if (entry) denied.push({ entry, text: text!, by: d.by });
+      }
     }
   }
   entries.sort((a, b) => time(a.mention) - time(b.mention) || a.mention.storyId.localeCompare(b.mention.storyId) || a.claim.field.localeCompare(b.claim.field) * -1 || a.claim.start - b.claim.start);
   // Every member must match every other, so A~B and B~C never joins an unlike A and C.
   const groups: Entry[][] = [];
   for (const e of entries) {
+    // "False claim that X" also reads as a mention of X. It is a denial, not a repeat.
+    if (denied.some((d) => d.entry.mention.storyId === e.mention.storyId && d.entry.mention.field === e.mention.field && !e.claim.negated && shared(d.entry.words, e.words) >= e.words.size - 1)) continue;
     const home = groups.find((g) => g.every((x) => same(x, e)));
     if (home) home.push(e);
     else groups.push([e]);
@@ -222,6 +287,16 @@ export function canonicalClaims(input: { stories: Story[]; syndicationGroups?: S
       const fit = (x: Entry) => g.reduce((n, o) => n + shared(x.words, o.words) / Math.max(x.words.size, o.words.size), 0);
       return fit(e) > fit(top) + 1e-9 ? e : top;
     }, first);
+    // The opposite claim: "has not approved" against "approved", or a denial of this one.
+    const against: ClaimDenial[] = [
+      ...entries.filter((e) => e.claim.negated !== first.claim.negated && g.every((x) => same(x, e, true))).map((e) => ({ m: e.mention, text: e.claim.text, by: e.mention.speaker ?? (/^den(?:y|ies|ied)$/i.test(e.claim.predicate.trim()) ? e.claim.subject : null) })),
+      ...(first.claim.negated ? [] : denied.filter((d) => g.every((x) => same(x, d.entry))).map((d) => ({ m: d.entry.mention, text: d.text, by: d.by }))),
+    ].filter((d, i, all) => all.findIndex((x) => x.m.storyId === d.m.storyId && x.m.field === d.m.field) === i).map(({ m, text, by }) => ({ storyId: m.storyId, sourceId: m.sourceId, sourceName: m.sourceName, field: m.field, text, deniedBy: by }));
+    const byOutlet = new Map<string, Set<ClaimStance>>();
+    const note = (id: string, s: ClaimStance) => byOutlet.set(id, (byOutlet.get(id) ?? new Set()).add(s));
+    for (const e of g) note(e.mention.sourceId, e.mention.stance);
+    for (const d of against) note(d.sourceId, d.deniedBy ? "reports" : "refutes");
+    const factual = g.filter((e) => e.mention.stance === "supports");
     return {
       canonicalId: `ccl_${sha256Hex(`${first.mention.storyId}:${first.claim.claimId}`).slice(0, 16)}`,
       text: best.claim.text,
@@ -232,7 +307,11 @@ export function canonicalClaims(input: { stories: Story[]; syndicationGroups?: S
       mentionCount: g.length,
       outletCount: new Set(g.map((e) => e.mention.sourceId)).size,
       independentMentions: independent(g, stories, input.syndicationGroups ?? [], input.sourceNameBySource),
+      stances: countStances(byOutlet),
+      independentSupport: factual.length ? independent(factual, stories, input.syndicationGroups ?? [], input.sourceNameBySource) : 0,
+      disputed: against.length > 0,
       mentions: g.map((e) => e.mention),
+      denials: against,
     };
   });
   claims.sort((a, b) => b.independentMentions - a.independentMentions || b.outletCount - a.outletCount || b.mentionCount - a.mentionCount || a.canonicalId.localeCompare(b.canonicalId));
