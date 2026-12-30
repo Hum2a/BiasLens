@@ -506,6 +506,11 @@ import {
   verdictOverrideFor,
   computeReliabilityReport,
   RELIABILITY_SAMPLE_DATASET,
+  COVERAGE_ANGLE_VERSION,
+  angleGroups,
+  coverageAngle,
+  detectIrony,
+  withToneCheck,
   computeEmotionRankingFeatures,
   computeValenceArousal,
   computeEntitySalience,
@@ -1269,7 +1274,7 @@ export class BiasLensService {
         ? {
             dominant: story.scores.emotions.dominant,
             scores: story.scores.emotions.scores,
-            confidence: story.scores.emotions.confidence,
+            ...withToneCheck({ confidence: story.scores.emotions.confidence }, detectIrony(story)),
             cappedForUncertainty: story.scores.emotions.cappedForUncertainty,
             rubricVersion: story.scores.emotions.rubricVersion,
             eventCharge: story.scores.emotions.eventCharge,
@@ -3375,7 +3380,7 @@ export class BiasLensService {
         statusSignals: cluster.statusSignals ?? null,
         language: story?.language ?? null,
         languageLowConfidence: story?.languageLowConfidence ?? false,
-        emotions: story?.scores?.emotions ?? null,
+        emotions: story?.scores?.emotions ? withToneCheck(story.scores.emotions, detectIrony(story)) : null,
         summary: cluster.summaryStale ? null : cluster.summary,
         summaryStale: Boolean(cluster.summaryStale),
         summaryAsOf: cluster.summaryAsOf ?? null,
@@ -5986,8 +5991,9 @@ export class BiasLensService {
     const publisher = this.registry.publishers.find((p) => p.id === story.sourceId) ?? null;
     const feed = this.registry.feeds.find((f) => f.id === story.feedId) ?? null;
     const claims = (await this.store.listAllClaims()).filter((c) => c.clusterId === cluster.id).map((c) => c.caption ?? c.clusterId).filter((x): x is string => Boolean(x));
-    const emotionRanking = computeEmotionRankingFeatures(story.title, story.excerpt ?? null, { now: this.now() });
-    const valenceArousal = computeValenceArousal(story.title, story.excerpt ?? null, { now: this.now(), env: this.env });
+    const irony = detectIrony(story);
+    const emotionRanking = withToneCheck(computeEmotionRankingFeatures(story.title, story.excerpt ?? null, { now: this.now() }), irony);
+    const valenceArousal = withToneCheck(computeValenceArousal(story.title, story.excerpt ?? null, { now: this.now(), env: this.env }), irony);
     const entitySalience = computeEntitySalience({ title: story.title, excerpt: story.excerpt ?? null, claims });
     const geoScope = extractStoryGeoScope({ title: story.title, excerpt: story.excerpt ?? null, publisher, feed });
     return {
@@ -5996,6 +6002,7 @@ export class BiasLensService {
       storyId: story.id,
       clusterId: cluster.id,
       memberCount: members.length,
+      irony,
       emotionRanking,
       valenceArousal,
       entitySalience,
@@ -8264,6 +8271,7 @@ export class BiasLensService {
         firstSeenAt: m.firstSeenAt ?? m.fetchedAt ?? null,
         perspective: band,
         angle: band,
+        coverageAngle: coverageAngle(m).angle,
         topics: m.topics ?? [],
         bias: m.scores?.bias ? { score: m.scores.bias.score, label: m.scores.bias.label, confidence: m.scores.bias.confidence ?? null } : null,
         risk: m.scores?.risk?.score ?? null,
@@ -8290,8 +8298,9 @@ export class BiasLensService {
     const related = await this.linkRelated(cluster, story);
     const publisher = this.registry.publishers.find((p) => p.id === story.sourceId) ?? null;
     const feed = this.registry.feeds.find((f) => f.id === story.feedId) ?? null;
-    const emotionRanking = computeEmotionRankingFeatures(story.title, story.excerpt ?? null, { now: this.now() });
-    const valenceArousal = computeValenceArousal(story.title, story.excerpt ?? null, { now: this.now(), env: this.env });
+    const irony = detectIrony(story);
+    const emotionRanking = withToneCheck(computeEmotionRankingFeatures(story.title, story.excerpt ?? null, { now: this.now() }), irony);
+    const valenceArousal = withToneCheck(computeValenceArousal(story.title, story.excerpt ?? null, { now: this.now(), env: this.env }), irony);
     const entitySalience = computeEntitySalience({ title: story.title, excerpt: story.excerpt ?? null });
     const geoScope = extractStoryGeoScope({ title: story.title, excerpt: story.excerpt ?? null, publisher, feed });
     const costEvents = await this.store.listAiCostEvents({ clusterId: cluster.id, limit: 1000 });
@@ -8305,6 +8314,8 @@ export class BiasLensService {
     };
     return {
       aiCost,
+      irony,
+      coverageAngles: { version: COVERAGE_ANGLE_VERSION, angles: angleGroups(allMembers) },
       emotionRanking,
       valenceArousal,
       entitySalience,

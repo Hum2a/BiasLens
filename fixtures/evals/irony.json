@@ -1,0 +1,210 @@
+{
+ "version": "irony-gold-v1",
+ "labelledBy": "claude",
+ "labelledAt": "2026-12-30",
+ "note": "Invented headlines. noCue marks sarcasm with no telling phrase, which the rules are expected to miss. On 2,405 real stories from 29 and 30 December the rules flagged two, both rightly.",
+ "items": [
+  {
+   "title": "Government launches fourth plan to fix third plan. What could possibly go wrong?",
+   "ironic": true
+  },
+  {
+   "title": "Billionaire recommends hard work, surprising absolutely no one",
+   "ironic": true
+  },
+  {
+   "title": "Who could have predicted that selling the reservoirs would cause a drought?",
+   "ironic": true
+  },
+  {
+   "title": "In shock news, politician blames predecessor",
+   "ironic": true
+  },
+  {
+   "title": "Nothing says festive cheer like a nine-hour rail replacement bus",
+   "ironic": true
+  },
+  {
+   "title": "Just what the country needed: another podcast by two former ministers",
+   "ironic": true
+  },
+  {
+   "title": "Trains cancelled because of snow in January. What a surprise!",
+   "ironic": true
+  },
+  {
+   "title": "Oh great, the printer is sentient now",
+   "ironic": true
+  },
+  {
+   "title": "Won't somebody think of the poor landlords",
+   "ironic": true
+  },
+  {
+   "title": "How thoughtful of the water company to share its sewage",
+   "ironic": true
+  },
+  {
+   "title": "Spare a thought for the billionaires this Christmas",
+   "ironic": true
+  },
+  {
+   "title": "Well done everyone, we broke the summer",
+   "ironic": true
+  },
+  {
+   "title": "Minister finds lost report down back of sofa, nothing to see here",
+   "ironic": true
+  },
+  {
+   "title": "Yeah, right: airline says legroom is ‘generous’",
+   "ironic": true
+  },
+  {
+   "title": "The hosepipe ban arrives in a flood because of course it does",
+   "ironic": true
+  },
+  {
+   "title": "Heroic MP completes entire day of work",
+   "ironic": true,
+   "noCue": true
+  },
+  {
+   "title": "Britain leads world in announcing things",
+   "ironic": true,
+   "noCue": true
+  },
+  {
+   "title": "Nation relieved to learn the consultants were paid",
+   "ironic": true,
+   "noCue": true
+  },
+  {
+   "title": "A brave stand by the man who owns the building",
+   "ironic": true,
+   "noCue": true
+  },
+  {
+   "title": "Finally, a car park where the library was",
+   "ironic": true,
+   "noCue": true
+  },
+  {
+   "title": "Another triumph for the committee that lost the money",
+   "ironic": true,
+   "noCue": true
+  },
+  {
+   "title": "The pothole outside my house turns 10. We are throwing it a party",
+   "ironic": true,
+   "noCue": true
+  },
+  {
+   "title": "Local man wins argument with wife, he reports from the shed",
+   "ironic": true,
+   "noCue": true
+  },
+  {
+   "title": "What went wrong with the Mars lander",
+   "ironic": false
+  },
+  {
+   "title": "Nobody hurt in warehouse fire",
+   "ironic": false
+  },
+  {
+   "title": "No one surprised to see Littler in the final, says coach",
+   "ironic": false
+  },
+  {
+   "title": "Doctors shocked by rise in measles cases",
+   "ironic": false
+  },
+  {
+   "title": "Who would replace the chancellor?",
+   "ironic": false
+  },
+  {
+   "title": "Tributes to a genius of British design",
+   "ironic": false
+  },
+  {
+   "title": "Well done: how to cook the perfect steak",
+   "ironic": false
+  },
+  {
+   "title": "Congratulations pour in for Olympic champion",
+   "ironic": false
+  },
+  {
+   "title": "Yet another storm heads for Scotland",
+   "ironic": false
+  },
+  {
+   "title": "The gift guide: what to buy for Christmas",
+   "ironic": false
+  },
+  {
+   "title": "Brilliant Bedingham leaves England needing history",
+   "ironic": false
+  },
+  {
+   "title": "Lucky escape for driver after bridge collapse",
+   "ironic": false
+  },
+  {
+   "title": "What a year it was: 2026 in pictures",
+   "ironic": false
+  },
+  {
+   "title": "How generous is the state pension?",
+   "ironic": false
+  },
+  {
+   "title": "Just what is quantum computing?",
+   "ironic": false
+  },
+  {
+   "title": "Police say there is nothing suspicious to see at the site",
+   "ironic": false
+  },
+  {
+   "title": "Thanks to volunteers, the lifeboat station stays open",
+   "ironic": false
+  },
+  {
+   "title": "Good luck messages sent to England squad",
+   "ironic": false
+  },
+  {
+   "title": "Apparently healthy adults urged to get blood pressure checked",
+   "ironic": false
+  },
+  {
+   "title": "Threat to coastal homes grows as cliffs erode",
+   "ironic": false
+  },
+  {
+   "title": "So-called ‘zombie knives’ banned from today",
+   "ironic": false
+  },
+  {
+   "title": "Fans fooled by fake ticket site",
+   "ironic": false
+  },
+  {
+   "title": "Mission accomplished as probe lands on asteroid",
+   "ironic": false
+  },
+  {
+   "title": "The Breakdown | World Rugby has taken its prize asset and butchered it. What could possibly go wrong?",
+   "ironic": true,
+   "real": true
+  },
+  {
+   "title": "Trump sparks MAGA revolt after launching ‘precision’ strike on Cuba: ‘Threat to absolutely no one’",
+   "ironic": true,
+   "real": true
+  }
+ ]
+}
