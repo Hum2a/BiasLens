@@ -50,6 +50,7 @@ export * from "./angleNovelty";
 export * from "./controversy";
 export * from "./biasAudit";
 export * from "./rankingExperiment";
+export * from "./pictures";
 export * from "./emotionRanking";
 export * from "./entityGeo";
 export * from "./leanGovernance";

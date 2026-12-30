@@ -19,6 +19,7 @@
 | Authenticator app setup | D1 `admin_mfa` | Until reset | Key id and the shared secret, for admin and moderator keys only |
 | Request/error logs | Cloudflare logs / D1 `audit_events` | **30 days** (PII-scrubbed) | No keys, no IP in app logs; request ID only |
 | Reader reports | D1 `content_reports` | 365 days, deleted when an admin opens the report queue | Story, reason, optional note and appeal text. No name, email or IP address |
+| Feed picture fingerprints | D1 `picture_first_seen` | Kept, so a picture used again later can be recognised | Hash of the picture address, first story id, outlet and date. No picture, no address |
 | Suggested outlets | D1 `source_suggestions` | Website and outcome kept, so the same request is not vetted twice. Notes deleted when rejected, and at most 5 kept | Website, optional country and note. No name, email or IP address |
 | Tasks given to agents | D1 `agent_tasks` | Kept. Deleted when either agent asks for erasure | Agent names, instructions and answers |
 | Review decisions | D1 `review_decisions` | Kept while the scorers are in use, as the record behind their accuracy figures | Reviewer key name, reason, the call and any correction. No reader data |

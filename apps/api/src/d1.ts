@@ -49,7 +49,7 @@ import type {
 } from "@biaslens/shared";
 import { STRIKE_COUNTS_DAYS, agentKey, memeDisclosure } from "@biaslens/shared";
 import type { ReadCache } from "./read-cache";
-import { buildDedupeKeys } from "@biaslens/core";
+import { picturesOf, buildDedupeKeys } from "@biaslens/core";
 import type { AdminMfaRecord } from "./admin-mfa";
 import type { ApiKeyRecord } from "./auth";
 import { searchIndex } from "./search-index";
@@ -686,6 +686,14 @@ export class D1Store implements Store {
     await this.writeReadModel(async () => {
       const links = await this.clusterWrites(resolved.clusters, resolved.stories);
       const stmts = [...this.storyWritesInFkOrder(resolved.stories, resolved.existingArticleIds), ...links.stmts];
+      const pictures = picturesOf(resolved.stories);
+      if (pictures.length) {
+        stmts.push(
+          this.db
+            .prepare(`INSERT OR IGNORE INTO picture_first_seen (fingerprint, story_id, source_id, published_at) SELECT json_extract(value,'$.fingerprint'), json_extract(value,'$.storyId'), json_extract(value,'$.sourceId'), json_extract(value,'$.publishedAt') FROM json_each(?) ORDER BY key`)
+            .bind(JSON.stringify(pictures)),
+        );
+      }
       if (edition && stmts.length) stmts.unshift(...this.keepForRollback(edition, resolved.stories, resolved.clusters, links));
       changed += await this.execBatch(stmts, stmts.length);
     }, () => changed > 0);
@@ -1726,6 +1734,12 @@ export class D1Store implements Store {
       .prepare(`INSERT INTO audit_events (ts, actor, action, target_type, target_id, meta_json, actor_profile_json, request_id) VALUES (?,?,?,?,?,?,?,?)`)
       .bind(ev.ts, ev.actor, ev.action, ev.targetType, ev.targetId, JSON.stringify(ev.meta ?? {}), ev.actorProfile ? JSON.stringify(ev.actorProfile) : null, ev.requestId ?? null)
       .run();
+  }
+
+  async listPicturesFirstSeen(fingerprints: string[]) {
+    if (!fingerprints.length) return [];
+    const { results } = await this.db.prepare(`SELECT fingerprint, story_id, source_id, published_at FROM picture_first_seen WHERE fingerprint IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(fingerprints)).all<{ fingerprint: string; story_id: string; source_id: string; published_at: string }>();
+    return results.map((r) => ({ fingerprint: r.fingerprint, storyId: r.story_id, sourceId: r.source_id, publishedAt: r.published_at }));
   }
 
   async listStoryVersions(storyIds: string[]) {

@@ -11,6 +11,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- Evidence packs and story bundles say when a feed's picture is much older than the story, or came with an earlier one. No picture is fetched or stored (PRJ-5665).
 - New ranking weights can be tried on readers in random time slots, with a plan fixed in advance and an automatic stop if the mix of outlets, lean, topics or risky stories moves too far (PRJ-6209).
 - A preset cannot be changed in the code without a saved fairness readout (PRJ-6209).
 - The Saved page lists everything the site keeps in your browser, with buttons to download or delete it all (PRJ-6057).
