@@ -36,6 +36,16 @@ export function computeCohenKappa(raterA: string[], raterB: string[]): CohenKapp
   return { n, observedAgreement: r4(po), expectedAgreement: r4(pe), kappa: r4(kappa) };
 }
 
+/** Agreement on an ordered scale. Being two steps apart counts four times as much as one step (quadratic weights). */
+export function computeWeightedKappa(raterA: number[], raterB: number[]): number {
+  if (raterA.length !== raterB.length) throw new Error("weightedKappa: raters must rate the same number of items");
+  const n = raterA.length;
+  if (n === 0) return 0;
+  const observed = raterA.reduce((sum, a, i) => sum + (a - raterB[i]) ** 2, 0) / n;
+  const expected = raterA.reduce((sum, a) => sum + raterB.reduce((inner, b) => inner + (a - b) ** 2, 0), 0) / (n * n);
+  return expected === 0 ? 1 : r4(1 - observed / expected);
+}
+
 export interface FleissKappaResult {
   items: number;
   raters: number;

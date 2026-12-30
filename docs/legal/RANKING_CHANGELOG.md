@@ -3,6 +3,19 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-30 — harm that was missed (`risk-v3`, `violence-v2`)
+
+**Why.** The new calibration headlines showed that "Three children die in house fire" scored 0 for risk. It could have been offered for a meme.
+
+- Now caught: "die", "X's body", "mourns", people hurt, shot or in hospital, racist abuse and animal attacks.
+- Harm to children is its own level, at 70. A child who is hurt or attacked counts too.
+- Stories about child abuse images are hidden, like other child sexual abuse stories already were.
+- Ranking weights are unchanged. A higher risk score lowers a story's order in most presets.
+
+**Evidence.** On 2,107 stored stories, 32 scores changed and 12 crossed the line of 60 that keeps a story out of meme picks. One of the 12 did not need to: a study of ants and a fungus. One story is newly hidden. All 9 calibration headlines that both raters marked "never joke" now score 60 or more, up from 7. All 68 marked "fine to joke about" stay under 60.
+
+**Limits.** English only. The rules were changed after seeing the calibration headlines. Each update corrects stored stories from the last 72 hours. Older ones keep their old score.
+
 ## 2026-12-30 — headline sentiment (`sentiment-divergence-v2`)
 
 **Why.** The old list had few words, so it missed most tone in real headlines. It scored about the same as VADER.

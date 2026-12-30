@@ -6,11 +6,12 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Calibration set** (PRJ-5812, PRJ-5813, PRJ-5814, PRJ-5815): 144 headlines labelled twice for lean, meme potential, sensationalism and risk, with a blind sheet for new raters. `docs/ops/CALIBRATION_REPORT.md`
+- **Risk** (`risk-v3`): deaths described with "die", harm to children, animal attacks and more injuries now raise the risk score. Before, "Three children die in house fire" scored 0
 - **Site look** (PRJ-6007): buttons, cards, badges, sliders, tabs, tooltips and dialogs share ink borders, hard shadows and monospaced labels, and controls are at least 40px tall. `/#gallery` shows each one in every state
 - **Old site comparison** (PRJ-6136, PRJ-6132): `docs/migration/CUTOVER.md` compares the 2025 scorer with today's on 2,107 stories, with a timed runbook and rollback. The old behaviour, bugs included, is recorded in `fixtures/legacy` and tested
 - **Embedding benchmark** (PRJ-5628): five models compared with word matching for grouping stories. The best is listed as disabled in `GET /api/v1/model-registry` until it is approved (ADR 0010)
 - **Sentiment** (PRJ-5679): `sentiment-divergence-v2` reads headline tone better than VADER (macro-F1 0.605 against 0.487 on 150 held-out headlines) with no AI calls. `npm run eval:sentiment` runs the comparison
-
 - **Review inbox** (PRJ-5719) shows every story behind a call, with links, claims and why it got its lean and risk scores, and a call cannot be decided until that has loaded
 - **Review inbox** (PRJ-5956) also suggests groups that may be one event, side by side (PRJ-5631), and reviewers can undo their own decisions for 24 hours
 - **Review inbox** (PRJ-6001): reviewers can check safety, grouping and lean calls from the keyboard at `/#review`, most important first. Changing or overturning a call needs a reason. `GET /api/v1/scorers/accuracy` shows how often people left each scorer's calls as they were

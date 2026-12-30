@@ -42,6 +42,14 @@ describe("scoring stage (PRJ-6080)", () => {
     expect(healed.stories.find((s) => s.id === tram.id)?.clusterId).toBe(tram.clusterId);
   });
 
+  it("scores a stored story again when the risk rules now see harm in it", () => {
+    const first = runPipeline([item("Three children die in house fire", 1), item("Council approves new tram line for city centre", 2)], { now, publishers, feeds });
+    const recent = first.stories.map((s) => ({ ...s, scores: { ...s.scores!, computedAt: "before", risk: { score: 0, confidence: 0.7, flags: [] } } }));
+    const next = runPipeline([item("Snail race abandoned after photo finish", 3)], { now, publishers, feeds, recent }).stories;
+    expect(next.find((s) => /children/.test(s.title))!.scores!.risk.score).toBeGreaterThanOrEqual(60);
+    expect(next.find((s) => /tram/.test(s.title))?.scores?.computedAt ?? "before").toBe("before");
+  });
+
   it("moves stories to a new rubric a few at a time, and flags the rest", () => {
     const many = Array.from({ length: RESCORES_PER_UPDATE + 5 }, (_, i) => item(`Report ${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${i} on topic number ${i * 7}`, i));
     const recent = runPipeline(many, { now, publishers, feeds }).stories.map((s) => ({ ...s, scores: { ...s.scores!, rubricVersion: "scores-v0" } }));
