@@ -58,6 +58,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 - Register of visual effects. CI rejects any that are unlisted, too big or ignore reduced motion, and each can be switched off on the live site.
 
 ### Fixed
+- `/llms.txt` showed the app instead of the guide for AI tools. A test now checks that every page the server makes is sent to it.
 - `historical-links-v2`: ordinary words such as "Get" no longer link unrelated stories, and labels follow the order of events.
 - The outlet comparison pairs the two most similar headlines for an event, not the newest ones.
 - A headline with no lean score was shown as 0. It now says "Not scored".
