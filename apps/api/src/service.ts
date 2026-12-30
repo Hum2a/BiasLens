@@ -368,6 +368,13 @@ import {
   parsePostPerformanceCsv,
   buildPostPerformanceSummary,
   buildAttributionReport,
+  MEME_SPIKE_VERSION,
+  findMemeSpikes,
+  shouldRaise,
+  templateRisks,
+  type MemeOutcome,
+  type MemeSignal,
+  type MemeWatch,
   buildWeightProposal,
   toStoredPerformance,
   MEMEABILITY_VERSION,
@@ -568,6 +575,7 @@ export interface ServiceDeps {
   ingestionFetcher?: SafeFetcher;
   /** Private R2-compatible bucket for raw payload archive restore/purge (PRJ-6089). */
   archiveBucket?: RawArchiveBucket;
+  waitUntil?: (work: Promise<unknown>) => void;
 }
 
 export interface KillSwitches {
@@ -669,6 +677,8 @@ export class BiasLensService {
   private readonly ingestionFetcher?: SafeFetcher;
   private readonly resolveHost?: HostResolver;
 
+  private readonly waitUntil?: (work: Promise<unknown>) => void;
+
   constructor(deps: ServiceDeps) {
     this.registry = deps.registry;
     this.store = withoutWithdrawnSources(deps.store, () => this.withdrawn);
@@ -691,6 +701,7 @@ export class BiasLensService {
       resolveHost: deps.resolveHost,
     });
     this.kill = envKillSwitches(this.env);
+    this.waitUntil = deps.waitUntil;
   }
 
   /** Must run before each request: the Worker builds a new service every time. */
@@ -2689,6 +2700,8 @@ export class BiasLensService {
         },
       });
       if (req.outcome === "posted" && req.postedUrl) {
+        const posted = await this.store.getStory(req.storyId);
+        if (posted) await this.watchMemes(posted);
         try {
           await this.webhooks.emitAgentEvent(a.agent, "post.published", {
             storyId: req.storyId,
@@ -7811,6 +7824,7 @@ export class BiasLensService {
       requestId: requestId ?? null,
       meta: { outcomeId: outcome.outcomeId, storyId: outcome.storyId, clusterId: outcome.clusterId, state: outcome.state, performanceBucket: outcome.performanceBucket, hasMetrics: Boolean(outcome.metrics), hasPostedUrl: Boolean(outcome.postedUrl) },
     });
+    if (outcome.postedUrl) await this.watchMemes(story);
     const outcomes = await this.store.listMemeOutcomes({ storyId: story.id, limit: 1000 });
     return {
       version: MEME_OUTCOME_VERSION,
@@ -7951,6 +7965,7 @@ export class BiasLensService {
     }
     await this.store.saveMemeJob(job);
     await this.store.saveMemeArtifact(artifact);
+    await this.watchMemes(story);
     await this.store.addAuditEvent({
       ts: artifact.createdAt,
       actor: a.agent,
@@ -8773,6 +8788,7 @@ export class BiasLensService {
       appeal: null,
     };
     await this.store.saveContentReport(rec);
+    await this.watchMemes(story);
     return { ok: true, version: CONTENT_REPORT_VERSION, report: this.reportPublicView(rec) };
   }
 
@@ -8796,6 +8812,107 @@ export class BiasLensService {
     const updated: ContentReportRecord = { ...rec, status: "appealed", appeal: { statement, at, dueAt: addHours(at, REPORT_APPEAL_TARGET_HOURS), decision: null } };
     await this.store.saveContentReport(updated);
     return { ok: true, version: CONTENT_REPORT_VERSION, report: this.reportPublicView(updated) };
+  }
+
+  /** Each post once, by its address: an agent may send feedback, an outcome and later results for the same one. */
+  private postedSignals(clusterId: (storyId: string) => string | null, outcomes: MemeOutcome[], feedback: Feedback[]): MemeSignal[] {
+    const first = new Map<string, MemeSignal>();
+    const add = (url: string | null | undefined, cluster: string | null, at: string) => {
+      if (!url || !cluster) return;
+      const seen = first.get(url);
+      if (!seen || at < seen.at) first.set(url, { step: "posted", clusterId: cluster, at });
+    };
+    for (const o of outcomes) add(o.postedUrl, o.clusterId ?? clusterId(o.storyId), o.createdAt);
+    for (const f of feedback) if (f.outcome === "posted") add(f.postedUrl, clusterId(f.storyId), f.createdAt);
+    return [...first.values()];
+  }
+
+  /**
+   * Runs as each meme, post or report arrives, because updates are hours apart (PRJ-6208). On the Worker it finishes after
+   * the reply, and a failure never affects the caller.
+   */
+  private async watchMemes(story: Story): Promise<void> {
+    if (!story.clusterId) return;
+    const work = this.raiseMemeSpike(story.clusterId, story.id).catch((err) => console.error(JSON.stringify({ event: "meme_watch_failed", errorName: (err as Error)?.name ?? "Error" })));
+    if (this.waitUntil) this.waitUntil(work);
+    else await work;
+  }
+
+  private async raiseMemeSpike(clusterId: string, storyId: string) {
+    const now = this.now();
+    const [memes, outcomes, feedback, reports] = await Promise.all([
+      this.store.listMemeArtifacts({ clusterId, limit: 500 }),
+      this.store.listMemeOutcomes({ clusterId, limit: 1000 }),
+      this.store.listFeedback(storyId),
+      this.store.listContentReports(this.daysAgo(1)),
+    ]);
+    const [spike] = findMemeSpikes([
+      ...memes.map((m): MemeSignal => ({ step: "made", clusterId, at: m.createdAt })),
+      ...this.postedSignals(() => clusterId, outcomes, feedback),
+      ...reports.filter((r) => r.clusterId === clusterId).map((r): MemeSignal => ({ step: "reported", clusterId, at: r.createdAt })),
+    ], now);
+    if (!spike) return;
+    const last = (await this.store.listAuditEventsByActions(["meme.spike"], 200)).find((e) => e.targetId === clusterId);
+    if (!shouldRaise(spike, last ? { at: last.ts, level: String(last.meta?.level) } : null, now)) return;
+    const reviewers = await this.reviewerAgents();
+    // Saved first, so a second event arriving now does not send it again, and it is on the page even if sending fails.
+    await this.store.addAuditEvent({ ts: now.toISOString(), actor: "system", actorProfile: null, action: "meme.spike", targetType: "cluster", targetId: clusterId, requestId: null, meta: { level: spike.level, reasons: spike.reasons, told: reviewers.length } });
+    for (const agent of reviewers) await this.webhooks.emitAgentEvent(agent, "meme.spike", spike);
+  }
+
+  /** Reviewers who would get an alert: a working key with the scope, and a verified webhook. */
+  private async reviewerAgents(): Promise<string[]> {
+    const now = this.now().getTime();
+    const agents = [...new Set((await this.store.listApiKeys()).filter((k) => !k.revokedAt && (!k.expiresAt || Date.parse(k.expiresAt) > now) && k.scopes.some((s) => PRIVILEGED_SCOPES.includes(s))).map((k) => k.agent))];
+    const hooked = new Set((await this.store.listSubscriptions()).filter((s) => s.enabled && s.verified).map((s) => s.agent));
+    return agents.filter((a) => hooked.has(a)).sort();
+  }
+
+  async memeWatch(auth: AuthContext | null): Promise<MemeWatch> {
+    this.requireModerator(auth);
+    const DAYS = 30;
+    const since = this.daysAgo(DAYS);
+    const now = this.now();
+    const [allMemes, allOutcomes, allFeedback, reports, raised, reviewers] = await Promise.all([
+      this.store.listMemeArtifacts({ limit: 500 }),
+      this.store.listMemeOutcomes({ limit: 1000 }),
+      this.store.listFeedback(),
+      this.store.listContentReports(since),
+      this.store.listAuditEventsByActions(["meme.spike"], 20),
+      this.reviewerAgents(),
+    ]);
+    const memes = allMemes.filter((m) => m.createdAt >= since);
+    const outcomes = allOutcomes.filter((o) => o.createdAt >= since);
+    const feedback = allFeedback.filter((f) => f.createdAt >= since && f.outcome === "posted");
+    const clusterOf = new Map((await this.store.getStories([...new Set(feedback.map((f) => f.storyId))].slice(0, 90))).map((s) => [s.id, s.clusterId ?? null]));
+    const posted = this.postedSignals((id) => clusterOf.get(id) ?? null, outcomes, feedback);
+    const spikes = findMemeSpikes([
+      ...memes.flatMap((m): MemeSignal[] => (m.clusterId ? [{ step: "made", clusterId: m.clusterId, at: m.createdAt }] : [])),
+      ...posted,
+      ...reports.map((r): MemeSignal => ({ step: "reported", clusterId: r.clusterId, at: r.createdAt })),
+    ], now).slice(0, 10);
+    const headline = async (id: string) => {
+      const c = await this.store.getCluster(id);
+      return c ? ((await this.store.getStory(c.representativeArticleId))?.title ?? null) : null;
+    };
+    const upheld = new Set(reports.filter((r) => (r.appeal?.decision ?? r.decision)?.outcome === "upheld").map((r) => r.clusterId));
+    return {
+      version: MEME_SPIKE_VERSION,
+      generatedAt: now.toISOString(),
+      funnel: {
+        days: DAYS,
+        made: memes.length,
+        posted: posted.length,
+        didWell: new Set(outcomes.filter((o) => o.performanceBucket === "performed").map((o) => o.postedUrl)).size,
+        reports: reports.length,
+        withheld: memes.filter((m) => m.moderationStatus === "rejected" || m.moderationStatus === "quarantined").length,
+      },
+      spikes: await Promise.all(spikes.map(async (s) => ({ ...s, headline: await headline(s.clusterId) }))),
+      alerts: raised.map((e) => ({ at: e.ts, clusterId: String(e.targetId), level: String(e.meta?.level), reasons: (e.meta?.reasons as string[] | undefined) ?? [], told: Number(e.meta?.told ?? 0) })),
+      templates: templateRisks(memes, upheld),
+      partial: allMemes.length >= 500 || allOutcomes.length >= 1000 || allFeedback.length >= 1000 || reports.length >= 2000,
+      reviewersReached: reviewers.length,
+    };
   }
 
   /** Admin queue: reports and appeals waiting for a decision, most urgent first, with figures for the last 90 days. */

@@ -97,6 +97,7 @@ export * from "./projectsCnt";
 export * from "./claimFairness";
 export * from "./postPerformance";
 export * from "./performanceAttribution";
+export * from "./memeSpikes";
 export * from "./multilingualRouting";
 export * from "./quoteVerification";
 export * from "./predictionTracking";

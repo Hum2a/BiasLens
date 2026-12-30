@@ -3626,3 +3626,7 @@ body {
   border: 1px solid var(--line-strong);
   border-radius: 8px;
 }
+
+.meme-watch__table {
+  overflow-x: auto;
+}

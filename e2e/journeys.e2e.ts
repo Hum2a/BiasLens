@@ -203,6 +203,7 @@ test("a reviewer key with a second step asks for a code, then opens the inbox", 
     const session = req.headers()["x-biaslens-session"];
     if (!session) return r.fulfill({ status: 401, json: { code: "SECOND_STEP_REQUIRED", detail: "This key needs a code from your authenticator app" } });
     sent.push(session);
+    if (req.url().endsWith("/admin/meme-watch")) return r.fulfill({ json: { funnel: { days: 30, made: 0, posted: 0, didWell: 0, reports: 0, withheld: 0 }, spikes: [], alerts: [], templates: [], partial: false, reviewersReached: 1 } });
     return r.fulfill({ json: { total: 0, late: 0, byKind: { lean: 0, safety: 0, merge: 0 }, items: [], accuracy: [] } });
   });
   await page.goto("/#review");
