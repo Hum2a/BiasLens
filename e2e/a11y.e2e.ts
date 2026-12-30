@@ -9,6 +9,9 @@ import { expect, test, type Page } from "@playwright/test";
 const EXCEPTIONS: { rule: string; view: string; ticket: string; owner: string; expires: string }[] = [];
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 
+/** Checks the page as it settles, not halfway through a fade. */
+test.use({ contextOptions: { reducedMotion: "reduce" } });
+
 const open = async (page: Page, name: string) => {
   const target = page.locator("#site-nav, .thumb-bar").getByRole("button", { name, exact: true }).filter({ visible: true });
   if (!(await target.count())) await page.getByRole("button", { name: "Menu", exact: true }).click();

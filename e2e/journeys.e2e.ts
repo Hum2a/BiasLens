@@ -154,3 +154,38 @@ test("the page does not jump while it loads", async ({ page }) => {
   await page.waitForTimeout(600);
   expect(await page.evaluate(() => (window as any).shift)).toBeLessThan(0.05);
 });
+
+for (const reducedMotion of ["no-preference", "reduce"] as const)
+  test(`an update shows what is new and what moved (motion: ${reducedMotion})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.setViewportSize({ width: page.viewportSize()!.width, height: 2400 }); // tall, so cards are on screen
+    await page.clock.install();
+    let updated = false;
+    let fresh = "";
+    let moved = "";
+    await page.route("**/api/v1/feed*", async (route) => {
+      const reply = await route.fetch();
+      const body = await reply.json();
+      // First without its last story, then with that story on top.
+      const last = body.items.pop();
+      fresh = last.clusterId;
+      moved = body.items[0].clusterId;
+      if (updated) body.items.unshift(last);
+      await route.fulfill({ response: reply, json: body });
+    });
+    await page.goto("/");
+    await expect(cards(page).first()).toBeVisible();
+    await page.evaluate(() => {
+      (window as any).ran = [];
+      document.addEventListener("animationstart", (e) => (window as any).ran.push(e.animationName));
+    });
+    updated = true;
+    await page.clock.runFor(46_000);
+    const first = page.locator(`[data-story="${fresh}"]`);
+    await expect(first.getByText("New", { exact: true })).toBeVisible();
+    await expect(page.locator(`[data-story="${moved}"]`).getByText("New", { exact: true })).toHaveCount(0);
+    await page.waitForTimeout(400);
+    const ran = await page.evaluate(() => [...new Set((window as any).ran)].filter((n) => n === "insert" || n === "reorder").sort());
+    if (reducedMotion === "reduce") expect(ran).toEqual([]);
+    else expect(ran).toEqual(["insert", "reorder"]);
+  });
