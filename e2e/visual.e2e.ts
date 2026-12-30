@@ -17,7 +17,7 @@ const STORIES: Record<string, (item: any) => void> = {
 const WIDTHS = [320, 768, 1280];
 
 async function open(page: Page, width: number, theme: string, change: (item: any) => void) {
-  await page.setViewportSize({ width, height: 900 });
+  await page.setViewportSize({ width, height: 4000 }); // tall, so nothing scrolls under the header
   await page.clock.setFixedTime(new Date("2026-12-28T12:30:00Z"));
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: theme as "dark" | "light" });
   await page.route("**/api/v1/feed*", async (route) => {
@@ -32,6 +32,7 @@ async function open(page: Page, width: number, theme: string, change: (item: any
   await page.goto("/");
   await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
   await expect(page.locator("[data-river-card]")).toHaveCount(1);
+  await page.waitForLoadState("networkidle");
   await page.evaluate(() => document.fonts.ready);
 }
 
