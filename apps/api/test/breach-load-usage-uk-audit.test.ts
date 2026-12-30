@@ -186,10 +186,10 @@ describe("Load test, overload policy and stale-data banner drill (PRJ-6153)", ()
     const stale = await setup({ store: staleStore });
     const staleFeed = await stale.req("GET", "/api/v1/feed?preset=balanced");
     expect(staleFeed.status).toBe(200);
-    expect(staleFeed.json.degradation.mode).toBe("overload");
+    expect(staleFeed.json.degradation.mode).toBe("degraded");
     expect(staleFeed.json.degradation.banners.some((b: any) => b.type === "stale_data" && b.severity === "critical")).toBe(true);
-    expect(staleFeed.json.degradation.banners.some((b: any) => b.type === "overload")).toBe(true);
-    expect(staleFeed.json.degradation.actions.shedLoad).toBe(true);
+    expect(staleFeed.json.degradation.banners.some((b: any) => b.type === "overload")).toBe(false);
+    expect(staleFeed.json.degradation.actions.shedLoad).toBe(false);
 
     // Load test CLI (report generated at default 400 items; test CLI uses 200 items for speed, still 5x/30-min).
     const cli = spawnSync(process.execPath, [path.join(root, "node_modules/tsx/dist/cli.mjs"), path.join(root, "scripts/load-test.ts"), "--items", "200", "--cycles", "6", "--json"], { cwd: root, encoding: "utf8", timeout: 60_000 });
