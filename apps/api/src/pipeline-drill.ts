@@ -4,6 +4,7 @@
  */
 import { SOURCE_REGISTRY_SEED, type SourceRegistry } from "@biaslens/shared";
 import { SafeFetcher } from "@biaslens/ingestion";
+import type { Scorer } from "@biaslens/core";
 import { D1Store, type D1Like } from "./d1";
 import { runBudgetedIngestion } from "./ingestion-runner";
 import { BiasLensService } from "./service";
@@ -45,7 +46,10 @@ export async function runPipelineDrill(opts: { db: D1Like; call: DrillCall; now?
   const titles: Record<number, [string, string]> = {
     1: [`Zeppelin museum in Quorrington reopens after ${tag} badger flood`, `Quorrington zeppelin museum reopens following ${tag} badger flood`],
     2: [`Marmalade festival in Brindlewick halted by ${tag} accordion shortage`, `Brindlewick marmalade festival halted over ${tag} accordion shortage`],
+    3: [`Lighthouse in Pemberwick painted with ${tag} custard by mistake`, `Pemberwick lighthouse painted with ${tag} custard in mistake`],
+    4: [`Snail race in Thistleham abandoned after ${tag} photo finish`, `Thistleham snail race abandoned over ${tag} photo finish`],
   };
+  const words: Record<number, string> = { 1: "badger", 2: "accordion", 3: "custard", 4: "snail" };
   const fetcher = new SafeFetcher({
     perHostMinIntervalMs: 0,
     retries: 0,
@@ -63,8 +67,9 @@ export async function runPipelineDrill(opts: { db: D1Like; call: DrillCall; now?
       return new Response(rss([{ title, link, at }, { title, link: `${link}?utm_source=rss`, at }]), { headers: { "content-type": "application/rss+xml", etag } });
     },
   });
-  const run = (db: D1Like) =>
+  const run = (db: D1Like, scorer?: Scorer) =>
     runBudgetedIngestion({
+      scorer,
       env: { DB: db, INGESTION_ENABLED: "true" },
       trigger: "admin",
       registry,
@@ -77,7 +82,7 @@ export async function runPipelineDrill(opts: { db: D1Like; call: DrillCall; now?
   let lookups = 0;
   const find = async (r: number) => {
     // The number makes each address new, because pages are cached for 2 minutes.
-    const { json } = await call("GET", `/api/v1/stories?q=${encodeURIComponent(`${tag} ${r === 1 ? "badger" : "accordion"}`)}&drill=${tag}${lookups++}`);
+    const { json } = await call("GET", `/api/v1/stories?q=${encodeURIComponent(`${tag} ${words[r]}`)}&drill=${tag}${lookups++}`);
     return (json.items ?? []) as any[];
   };
   const ranking = async () => (await call("POST", "/api/v1/rank", { preset: "balanced", limit: 50 })).json;
@@ -105,6 +110,20 @@ export async function runPipelineDrill(opts: { db: D1Like; call: DrillCall; now?
   check("failed publish changes nothing", failed.status === "error" && (await find(2)).length === 0 && same(during) === same(after), `run ${failed.status}: ${failed.error?.slice(0, 80)}; ranking ${during.snapshot?.id}`);
   const retried = await run(opts.db);
   check("next run recovers the stories", retried.status === "ok" && (await find(2)).length === 1, `${retried.stories?.writtenToD1 ?? 0} stories written`);
+
+  round = 3;
+  const outage = await run(opts.db, () => { throw new Error("scorer down"); });
+  const entry = async () => {
+    const id = (await find(3))[0]?.cluster?.id;
+    const list = await ranking();
+    return { item: list.items?.find((i: any) => i.clusterId === id), others: (list.items ?? []).filter((i: any) => i.clusterId !== id) };
+  };
+  const flagged = await entry();
+  check("scoring outage: still ranked, and flagged", outage.status === "ok" && flagged.item?.staleScores?.reason === "scorer_failed" && flagged.others.length > 0 && flagged.others.every((i: any) => !i.staleScores), `run ${outage.status}, ${outage.summary?.scoresStale} stories not scored; ranked ${flagged.item?.rank ?? "nowhere"}; ${flagged.others.length} others ranked with current scores`);
+  round = 4;
+  const healed = await run(opts.db);
+  const clean = await entry();
+  check("next run scores them", healed.status === "ok" && Boolean(clean.item) && !clean.item.staleScores, `${healed.summary?.scoresStale} stories not scored; flag ${clean.item?.staleScores ? "still there" : "gone"}`);
   return checks;
 }
 

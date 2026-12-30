@@ -92,6 +92,55 @@ function matchCues(input: { title: string; excerpt?: string | null }, cues: Cue[
 
 export { classifyTopics } from "./topics";
 
+/** Everything that depends on nothing but the words. */
+export interface TextScores {
+  cues: DerivedCueScores;
+  risk: ReturnType<typeof assessRisk>;
+  sensational: MatchedCue[];
+  lean: { attributed: ScoreSignal[]; matched: MatchedCue[] };
+  axes: ReturnType<typeof computeLeanAxes>;
+  numericClaims: ReturnType<typeof extractNumericClaims>;
+}
+
+const TEXT_CACHE_MAX = 6000;
+const textCache = new Map<string, TextScores>();
+
+/** Kept per isolate, so outlets running the same headline share one result and rankings do not repeat the work. */
+export function textScores(title: string, excerpt?: string | null): TextScores {
+  const key = `${title}\u0000${excerpt ?? ""}`;
+  const hit = textCache.get(key);
+  if (hit) return hit;
+  const value: TextScores = {
+    cues: computeCueScores(title, excerpt),
+    risk: assessRisk(title, excerpt),
+    get sensational() { return keep(this, "sensational", matchCues({ title, excerpt }, SENSATIONALISM_CUES)); },
+    get lean() { return keep(this, "lean", matchLeanCues({ title, excerpt })); },
+    get axes() { return keep(this, "axes", computeLeanAxes(title, excerpt)); },
+    get numericClaims() { return keep(this, "numericClaims", extractNumericClaims(title, excerpt)); },
+  };
+  if (textCache.size >= TEXT_CACHE_MAX) textCache.delete(textCache.keys().next().value as string);
+  textCache.set(key, value);
+  return value;
+}
+
+/** Works a value out on first use. Rankings never need the lean parts. */
+function keep<T>(target: object, name: string, value: T): T {
+  Object.defineProperty(target, name, { value });
+  return value;
+}
+
+/** Quoted or attributed words are the speaker's framing, not the outlet's (PRJ-5652). They are listed with no weight. */
+function matchLeanCues(input: { title: string; excerpt?: string | null }): TextScores["lean"] {
+  const own = { title: maskAttributed(input.title), excerpt: input.excerpt ? maskAttributed(input.excerpt) : input.excerpt };
+  const attributed: ScoreSignal[] = [];
+  for (const c of matchCues(input, [...LEFT_CUES, ...RIGHT_CUES, ...ESTABLISHMENT_CUES])) {
+    if (!matchCues(own, [c.cue]).length) attributed.push({ type: "attributed_cue", term: c.cue.term, direction: 0, weight: 0, evidence: `${c.where}: quoted or attributed, not counted` });
+  }
+  const directed = (cues: Cue[], direction: (cue: Cue) => Cue["direction"]) => matchCues(own, cues).map((m) => ({ cue: { ...m.cue, direction: direction(m.cue) }, where: m.where }));
+  const matched = [...directed(LEFT_CUES, () => -1), ...directed(RIGHT_CUES, () => 1), ...directed(ESTABLISHMENT_CUES, (c) => c.direction).filter((m) => m.cue.direction)];
+  return { attributed, matched };
+}
+
 export interface DerivedCueScores {
   absurdity: number;
   relatability: number;
@@ -284,9 +333,8 @@ export function assessRisk(title: string, excerpt?: string | null): { score: num
 export function computeBias(
   input: { title: string; excerpt?: string | null; sourceId: string; sourceName?: string; language?: string; languageLowConfidence?: boolean },
 ): { score: number; confidence: number; label: string; signals: ScoreSignal[]; axes: ReturnType<typeof computeLeanAxes> } {
-  const parts = textParts(input);
   const signals: ScoreSignal[] = [];
-  const axes = computeLeanAxes(input.title, input.excerpt);
+  const { axes } = textScores(input.title, input.excerpt);
   // Route downstream cue model by language (PRJ-5694): English cue lexicons are not valid for other languages.
   const lang = (input.language ?? "en").toLowerCase();
   if (lang !== "en" && !lang.startsWith("en-") && lang !== "und") {
@@ -301,28 +349,8 @@ export function computeBias(
   if (input.languageLowConfidence) {
     signals.push({ type: "language_low_confidence", direction: 0, weight: 0, evidence: "low-confidence language detection; score is flagged" });
   }
-  // Quoted or attributed words are the speaker's framing, not the outlet's (PRJ-5652). They are listed with no weight.
-  const own = { title: maskAttributed(input.title), excerpt: input.excerpt ? maskAttributed(input.excerpt) : input.excerpt };
-  for (const c of matchCues(input, [...LEFT_CUES, ...RIGHT_CUES, ...ESTABLISHMENT_CUES])) {
-    if (!matchCues(own, [c.cue]).length) signals.push({ type: "attributed_cue", term: c.cue.term, direction: 0, weight: 0, evidence: `${c.where}: quoted or attributed, not counted` });
-  }
-  const matched: MatchedCue[] = [];
-  for (const cue of LEFT_CUES) {
-    for (const c of matchCues(own, [cue])) {
-      matched.push({ cue: { ...c.cue, direction: -1 }, where: c.where });
-    }
-  }
-  for (const cue of RIGHT_CUES) {
-    for (const c of matchCues(own, [cue])) {
-      matched.push({ cue: { ...c.cue, direction: 1 }, where: c.where });
-    }
-  }
-  for (const cue of ESTABLISHMENT_CUES) {
-    for (const c of matchCues(own, [cue])) {
-      const dir = cue.direction ?? 0;
-      if (dir !== 0) matched.push({ cue: { ...c.cue, direction: dir }, where: c.where });
-    }
-  }
+  const { attributed, matched } = textScores(input.title, input.excerpt).lean;
+  signals.push(...attributed);
   let cueNet = 0;
   let cueStrength = 0;
   for (const m of matched) {
@@ -352,8 +380,6 @@ export function computeBias(
   const raw = clamp(cueNet * 0.75 + priorNet * (1 - cueStrength), -1, 1);
   const score = clamp(Math.round(raw * 100), -100, 100);
   const confidence = round2(clamp(0.2 + cueStrength * 0.65 + (prior.confidence > 0 ? 0.08 : 0), 0.2, 0.9));
-  // keep parts referenced
-  void parts;
   return { score, confidence, label: "Lean estimate", signals, axes };
 }
 
@@ -395,7 +421,8 @@ export function computeMemeability(input: {
 
 export function scoreStory(input: ScoreInput, now: Date = new Date()): ScoreObject {
   const topics = input.topics?.length ? input.topics : classifyTopics(`${input.title} ${input.excerpt ?? ""}`);
-  const derived = computeCueScores(input.title, input.excerpt);
+  const text = textScores(input.title, input.excerpt);
+  const derived = text.cues;
   const bias = computeBias(input);
   if (input.languageLowConfidence) {
     bias.confidence = round2(Math.min(bias.confidence, 0.3));
@@ -403,10 +430,10 @@ export function scoreStory(input: ScoreInput, now: Date = new Date()): ScoreObje
       bias.signals.push({ type: "language_low_confidence", direction: 0, weight: 0, evidence: "low-confidence language detection; score is flagged" });
     }
   }
-  const risk = computeRisk(input.title, input.excerpt);
+  const risk = { score: text.risk.score, confidence: text.risk.confidence, flags: text.risk.flags };
   const freshness = computeFreshness(input.publishedAt, input.fetchedAt, topics, now);
 
-  const sensHits = matchCues(input, SENSATIONALISM_CUES);
+  const sensHits = text.sensational;
   const sensSignals: ScoreSignal[] = sensHits.map((m) => ({ type: "sensational_cue", term: m.cue.term, weight: m.cue.weight, evidence: m.where }));
   const sensConfidence = round2(clamp(0.4 + 0.08 * sensHits.length, 0.4, 0.9));
 
@@ -462,7 +489,7 @@ export function scoreStory(input: ScoreInput, now: Date = new Date()): ScoreObje
       virality,
       freshness: freshness.score,
       topics,
-      numericClaims: extractNumericClaims(input.title, input.excerpt),
+      numericClaims: text.numericClaims,
       publishedAt: input.publishedAt ?? null,
       now,
     }),

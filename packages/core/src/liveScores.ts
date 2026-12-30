@@ -1,7 +1,7 @@
 import type { ScoreSignal, Story, StoryCluster } from "@biaslens/shared";
 import { clamp } from "./hash";
 import { computeBiasDistribution, electRepresentative } from "./cluster";
-import { assessRisk, computeCueScores, computeFreshness, computeMemeability, computeViralityScore, type DerivedCueScores } from "./scoring";
+import { computeFreshness, computeMemeability, computeViralityScore, textScores } from "./scoring";
 
 /**
  * Read-time score refresh.
@@ -10,25 +10,6 @@ import { assessRisk, computeCueScores, computeFreshness, computeMemeability, com
  * decays and stored risk/memeability stay on whatever rubric was live at ingestion. Rankings, picks and briefs refresh
  * those four scores here, from the same pure functions ingestion uses, so every view of a story agrees.
  */
-
-interface TextScores {
-  cues: DerivedCueScores;
-  risk: ReturnType<typeof assessRisk>;
-}
-
-const TEXT_CACHE_MAX = 6000;
-const textCache = new Map<string, TextScores>();
-
-/** Text-only scores depend on nothing but the words, so they are memoised per isolate. */
-export function textScores(title: string, excerpt?: string | null): TextScores {
-  const key = `${title}\u0000${excerpt ?? ""}`;
-  const hit = textCache.get(key);
-  if (hit) return hit;
-  const value = { cues: computeCueScores(title, excerpt), risk: assessRisk(title, excerpt) };
-  if (textCache.size >= TEXT_CACHE_MAX) textCache.delete(textCache.keys().next().value as string);
-  textCache.set(key, value);
-  return value;
-}
 
 const HARD_BLOCK_SCORE = 85;
 const REGRADED_FLAGS = new Set(["violence", "graphic_violence"]);

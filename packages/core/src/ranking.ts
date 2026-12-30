@@ -7,7 +7,9 @@ import {
   type StoryCluster,
 } from "@biaslens/shared";
 import { clamp, round2 } from "./hash";
-import { nonViolenceRisk, textScores } from "./liveScores";
+import { nonViolenceRisk } from "./liveScores";
+import { textScores } from "./scoring";
+import { scoreStaleness } from "./scoreStage";
 import { computeUkRelevance } from "./ukRelevance";
 import { attachRankingUncertainty } from "./uncertainty";
 
@@ -320,7 +322,8 @@ export function rankClusters(input: RankInput): RankResult {
     }
     composite = round2(composite * multiplier);
 
-    const explanation = buildExplanation(preset, weights, values, contributions, risk, multiplier);
+    const staleScores = members.map((m) => scoreStaleness(m.scores)).find(Boolean) ?? undefined;
+    const explanation = buildExplanation(preset, weights, values, contributions, risk, multiplier) + (staleScores ? " Some scores are out of date." : "");
     items.push({
       rank: 0,
       clusterId: cluster.id,
@@ -341,6 +344,7 @@ export function rankClusters(input: RankInput): RankResult {
         risk: rawScores.risk,
         diversity: rawScores.diversity,
       },
+      ...(staleScores ? { staleScores } : {}),
       explanation,
       contributions,
       riskAdjustment: {

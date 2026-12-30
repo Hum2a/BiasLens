@@ -10,6 +10,7 @@
 import type { RankingRun } from "./ranking-snapshot";
 import { SOURCE_REGISTRY_SEED, type SourceRegistry, type Story, type StoryCluster } from "@biaslens/shared";
 import type { FeedFetchResult, FeedSyncState, HostResolver, SafeFetcher } from "@biaslens/ingestion";
+import type { Scorer } from "@biaslens/core";
 import { D1Store, type D1Like } from "./d1";
 import { runIngestion, type IngestionRunSummary } from "./ingest";
 import type { RawArchiveBucket } from "./archive";
@@ -49,8 +50,8 @@ function days(env: Record<string, string | undefined>, key: string, fallback: nu
   return Number.isFinite(n) && n >= 1 ? Math.floor(n) : fallback;
 }
 
-function storyFingerprint(s: { contentHash?: string | null; title: string; excerpt?: string | null; clusterId?: string | null; duplicateOf?: string | null; lifecycle?: string | null; updatedAt?: string | null }): string {
-  return JSON.stringify([s.contentHash ?? null, s.title, s.excerpt ?? null, s.clusterId ?? null, s.duplicateOf ?? null, s.lifecycle ?? null, s.updatedAt ?? null]);
+function storyFingerprint(s: { contentHash?: string | null; title: string; excerpt?: string | null; clusterId?: string | null; duplicateOf?: string | null; lifecycle?: string | null; updatedAt?: string | null; scores?: Story["scores"] | null }): string {
+  return JSON.stringify([s.contentHash ?? null, s.title, s.excerpt ?? null, s.clusterId ?? null, s.duplicateOf ?? null, s.lifecycle ?? null, s.updatedAt ?? null, s.scores?.rubricVersion ?? null, s.scores?.stale?.since ?? null]);
 }
 
 /** More bad records than this and the update is refused. A few are normal feed noise; many mean something broke. */
@@ -146,6 +147,7 @@ export async function runBudgetedIngestion(opts: {
   forceAll?: boolean;
   maxFeeds?: number;
   feedIds?: string[];
+  scorer?: Scorer;
   now?: () => Date;
   /** Ranks and saves every preset once the stories are stored (PRJ-6081). Gets the metered database. */
   publishRankings?: (db: D1Like) => Promise<RankingRun[]>;
@@ -211,9 +213,11 @@ export async function runBudgetedIngestion(opts: {
       forceAll: opts.forceAll ?? false,
       maxFeeds: opts.maxFeeds,
       feedIds: opts.feedIds,
+      scorer: opts.scorer,
       archiveBucket: env.RAW ? (env.RAW as RawArchiveBucket) : undefined,
     });
     result.summary = summary;
+    if (summary.scoresStale) await recordAlert(db, "scoring_failed", { runId, stories: summary.scoresStale });
 
     const captured = store.captured ?? { stories: [], clusters: [] };
     const stats = await syncChangedToD1({ d1, neon, incoming: captured, meter, budgets, day, db, envVars, runId, now: nowFn });
@@ -354,6 +358,8 @@ async function syncChangedToD1(args: {
   // 3. Classify against D1.
   let nNew = 0, nChanged = 0, nUnchanged = 0;
   const toWrite: Story[] = [];
+  /** The group's own scores come from its stories, so it is written again with them. */
+  const rescored = new Set<string>();
   for (const s of stories) {
     const prev = byId.get(s.id);
     if (!prev) {
@@ -362,6 +368,7 @@ async function syncChangedToD1(args: {
     } else if (prev.fingerprint !== storyFingerprint(s)) {
       nChanged++;
       toWrite.push(s);
+      if (JSON.stringify(JSON.parse(prev.fingerprint).slice(-2)) !== JSON.stringify(JSON.parse(storyFingerprint(s)).slice(-2))) rescored.add(s.id);
     } else {
       nUnchanged++;
     }
@@ -371,7 +378,7 @@ async function syncChangedToD1(args: {
     const prev = existingClusters.get(c.id);
     if (!prev) return true;
     if (prev.representativeHeadline !== c.representativeHeadline || prev.representativeArticleId !== c.representativeArticleId || prev.lifecycle !== c.lifecycle) return true;
-    return c.articleIds.some((a) => !prev.articleIds.has(a));
+    return c.articleIds.some((a) => !prev.articleIds.has(a) || rescored.has(a));
   });
   const newClusterIds = new Set(clustersToWrite.filter((c) => !existingClusters.has(c.id)).map((c) => c.id));
 

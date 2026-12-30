@@ -5,6 +5,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 ## [Unreleased]
 
 ### Added
+- If scoring fails, stories keep their last scores and are still ranked. `staleScores` on a ranked item says why its scores are out of date. After a rubric change, stored stories are scored again 200 at a time. See ADR 0009.
 - Pipeline drill: `npm run pipeline:drill -- --env staging` sends made-up stories through every stage and checks that failures stay contained. The stages and what happens when each fails are in ADR 0008.
 - One saved ranking per preset (`ranking-snapshot-v2`), read by the site, API, MCP and meme picks, so they all show the same order. It is remade after every story update, when a story or outlet is hidden, and after 30 minutes. Responses name it in `snapshot`, and admins can see each run's duration and candidate count at `GET /api/v1/admin/rankings`. The order itself is worked out as before.
 - Restore drill on real data, with timings and a rewritten recovery guide. `backup:verify -- --restoring` accepts backups from before the latest migration. See `docs/ops/RESTORE_DRILL_REPORT.md`.

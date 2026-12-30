@@ -3,6 +3,7 @@ export * from "./url";
 export * from "./text";
 export * from "./dedupe";
 export * from "./scoring";
+export * from "./scoreStage";
 export * from "./cluster";
 export * from "./eventMatch";
 export * from "./sameEventEval";

@@ -417,7 +417,8 @@ export class D1Store implements Store {
          ON CONFLICT(id) DO UPDATE SET title=excluded.title, excerpt=excluded.excerpt, content_hash=excluded.content_hash, simhash=excluded.simhash, updated_at=excluded.updated_at, cluster_id=excluded.cluster_id, duplicate_of=excluded.duplicate_of, lifecycle=excluded.lifecycle, scores_json=excluded.scores_json, explanation_json=excluded.explanation_json, updated_at_ts=excluded.updated_at_ts, last_seen_at=excluded.last_seen_at, language_confidence=excluded.language_confidence, language_low_confidence=excluded.language_low_confidence, language_method=excluded.language_method, provenance_json=excluded.provenance_json, geo_json=excluded.geo_json, translation_json=excluded.translation_json, uk_relevance_json=excluded.uk_relevance_json, entities_json=excluded.entities_json, topic_labels_json=excluded.topic_labels_json, sentiment_json=excluded.sentiment_json, satire_json=excluded.satire_json, syndication_json=excluded.syndication_json, uk_calendar_hooks_json=excluded.uk_calendar_hooks_json, personas_json=excluded.personas_json, numeric_claims_json=excluded.numeric_claims_json, fandom_json=excluded.fandom_json, novelty_json=excluded.novelty_json, ownership_json=excluded.ownership_json, visual_json=excluded.visual_json, raw_hash=excluded.raw_hash
          WHERE articles.content_hash IS NOT excluded.content_hash OR articles.title IS NOT excluded.title OR articles.excerpt IS NOT excluded.excerpt
             OR articles.cluster_id IS NOT excluded.cluster_id OR articles.duplicate_of IS NOT excluded.duplicate_of OR articles.lifecycle IS NOT excluded.lifecycle
-            OR articles.updated_at IS NOT excluded.updated_at OR (articles.raw_hash IS NULL AND excluded.raw_hash IS NOT NULL)`,
+            OR articles.updated_at IS NOT excluded.updated_at OR (articles.raw_hash IS NULL AND excluded.raw_hash IS NOT NULL)
+            OR json_extract(articles.scores_json, '$.rubricVersion') IS NOT json_extract(excluded.scores_json, '$.rubricVersion') OR json_extract(articles.scores_json, '$.stale.since') IS NOT json_extract(excluded.scores_json, '$.stale.since')`,
       )
       .bind(
         s.id, s.sourceId, s.feedId, s.title, s.excerpt ?? null, s.url, s.canonicalUrl, s.guid ?? null, s.author ?? null, s.publishedAt ?? null, s.fetchedAt, s.updatedAt ?? null,
@@ -1209,14 +1210,14 @@ export class D1Store implements Store {
   /** Compact fingerprints of the read model, used to skip unchanged stories on re-ingestion. */
   async storyFingerprints(): Promise<{ id: string; sourceId: string; canonicalUrl: string; clusterId: string | null; fingerprint: string }[]> {
     const { results } = await this.db
-      .prepare(`SELECT id, source_id, canonical_url, cluster_id, content_hash, title, excerpt, duplicate_of, lifecycle, updated_at FROM articles`)
+      .prepare(`SELECT id, source_id, canonical_url, cluster_id, content_hash, title, excerpt, duplicate_of, lifecycle, updated_at, json_extract(scores_json, '$.rubricVersion') AS rubric, json_extract(scores_json, '$.stale.since') AS stale_since FROM articles`)
       .all<any>();
     return results.map((r: any) => ({
       id: r.id,
       sourceId: r.source_id,
       canonicalUrl: r.canonical_url,
       clusterId: r.cluster_id ?? null,
-      fingerprint: JSON.stringify([r.content_hash ?? null, r.title, r.excerpt ?? null, r.cluster_id ?? null, r.duplicate_of ?? null, r.lifecycle ?? null, r.updated_at ?? null]),
+      fingerprint: JSON.stringify([r.content_hash ?? null, r.title, r.excerpt ?? null, r.cluster_id ?? null, r.duplicate_of ?? null, r.lifecycle ?? null, r.updated_at ?? null, r.rubric ?? null, r.stale_since ?? null]),
     }));
   }
 

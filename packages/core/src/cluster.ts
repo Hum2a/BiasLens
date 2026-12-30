@@ -1,7 +1,8 @@
 import { inferOwnershipGroup, inferSourceRole, type ScoreObject, type Story, type StoryCluster, type ClusterLifecycle } from "@biaslens/shared";
 import { buildEventFeatures, CLUSTERING_VERSION, EVENT_MATCH, fitToGroup, GroupIndex, plainSimilarity, type EventFeatures } from "./eventMatch";
 import { idFromHash, clamp, round2, sha256Hex } from "./hash";
-import { scoreStory } from "./scoring";
+import { scoreStory, type ScoreInput } from "./scoring";
+import { scoreOrFlag, type Scorer } from "./scoreStage";
 import { extractKeyphrases } from "./keyphrases";
 import { buildClusterBullets, computeBulletsMaterialHash, BULLETS_VERSION } from "./bullets";
 import { buildSummaryVariants } from "./variants";
@@ -61,6 +62,9 @@ export interface ClusterOptions {
   assigned?: ReadonlyMap<string, string>;
   /** Return only groups holding one of these stories. The rest are compared against but not rebuilt. */
   changed?: ReadonlySet<string>;
+  scorer?: Scorer;
+  /** Last known scores by story id, used when scoring fails. */
+  previousScores?: ReadonlyMap<string, ScoreObject>;
 }
 
 interface WorkCluster {
@@ -240,6 +244,8 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
     }
   }
 
+  const score = (m: Story, input: ScoreInput) => scoreOrFlag(opts.scorer ?? scoreStory, input, m.scores ?? opts.previousScores?.get(m.id), now);
+
   // Score each cluster with spread & distinct sources, then members with final spread.
   const clusters: StoryCluster[] = [];
   for (const c of work) {
@@ -251,7 +257,8 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
     for (const m of c.members) {
       // One story has no spread to work out, so it is scored once, below.
       if (!m.scores && c.members.length > 1) {
-        m.scores = scoreStory(
+        m.scores = score(
+          m,
           {
             title: m.title,
             excerpt: m.excerpt,
@@ -264,7 +271,6 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
             language: m.language,
             languageLowConfidence: m.languageLowConfidence,
           },
-          now,
         );
       }
     }
@@ -272,7 +278,8 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
     const spread = biasDist.spread;
     // Re-score members with spread & distinctSources (bias unchanged).
     for (const m of c.members) {
-      m.scores = scoreStory(
+      m.scores = score(
+        m,
         {
           title: m.title,
           excerpt: m.excerpt,
@@ -287,7 +294,6 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
           language: m.language,
           languageLowConfidence: m.languageLowConfidence,
         },
-        now,
       );
     }
     const biasFinal = computeBiasDistribution(c.members);
