@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MEMEABILITY_RISK_BLOCK_SCORE, MEMEABILITY_RISK_DEMOTE_SCORE, MEMEABILITY_RISK_DEMOTION, MEMEABILITY_WEIGHTS, PRESET_VERSION } from "@biaslens/shared";
 import { Icon, IconGallery, type IconName } from "./icons";
 import { usePanelFocus } from "./panelFocus";
 import { MyReports, ReportStory } from "./reports";
 import { SourceControls } from "./sourcePrefs";
+import { useSwipe } from "./swipe";
 import { AttributionBadge, AttributionLegend } from "./badges";
 import { CollectionsPanel, MemeQueueBoard } from "./queue";
 import {
@@ -182,6 +183,8 @@ export function RiverCard({
 }) {
   const risk = riskTier(item.scores.risk);
   const spread = item.otherHeadlines.length > 0;
+  const card = useRef<HTMLElement>(null);
+  useSwipe(card, onToggleSave ? { label: saved ? "Remove from saved" : "Save", run: () => onToggleSave(item) } : null, { label: "Send to meme queue", run: () => onSendToMeme(item) });
   if (mutedBySource)
     return (
       <article className={`card card--muted ${focused ? "card--focused" : ""}`} data-river-card tabIndex={-1} aria-label={`Muted story from ${item.sourceName}`} aria-current={focused ? "true" : undefined}>
@@ -192,7 +195,7 @@ export function RiverCard({
       </article>
     );
   return (
-    <article className={`card ${focused ? "card--focused" : ""}`} data-river-card tabIndex={-1} aria-labelledby={`headline-${item.storyId}`} aria-current={focused ? "true" : undefined}>
+    <article ref={card} className={`card card--swipe ${focused ? "card--focused" : ""}`} data-river-card tabIndex={-1} aria-labelledby={`headline-${item.storyId}`} aria-current={focused ? "true" : undefined}>
       <div className="card__top">
         <span className="rank">
           <span aria-hidden="true">#{item.rank}</span>
@@ -733,6 +736,7 @@ function lsWrite(key: string, value: unknown) {
 }
 
 export function SavedLibrary({
+  firstTab = "queue",
   savedIds,
   searchHistory,
   hiddenSources,
@@ -745,6 +749,7 @@ export function SavedLibrary({
   onImportBundle,
   onBack,
 }: {
+  firstTab?: "queue" | "board";
   savedIds: string[];
   searchHistory: string[];
   hiddenSources: string[];
@@ -764,7 +769,7 @@ export function SavedLibrary({
   const [alertOpts, setAlertOpts] = useState<string[]>(() => lsRead<string[]>("biaslens_saved_alert_opts", []));
   const [alertBatched, setAlertBatched] = useState<boolean>(() => lsRead<boolean>("biaslens_saved_alert_batched", true));
   const [changeDigest, setChangeDigest] = useState<ReturnType<typeof buildSavedChangeDigest> | null>(null);
-  const [savedTab, setSavedTab] = useState<"queue" | "board" | "collections">("queue");
+  const [savedTab, setSavedTab] = useState<"queue" | "board" | "collections">(firstTab);
 
   useEffect(() => {
     if (savedIds.length === 0) {

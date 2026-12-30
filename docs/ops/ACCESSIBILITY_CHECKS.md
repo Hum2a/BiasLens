@@ -15,6 +15,7 @@ Do this without a mouse after any change to navigation, story cards or panels.
 | Press `s`, then Escape | The same for the meme brief. |
 | Use "Turn off keyboard shortcuts", then press `j` | Nothing moves. The choice is kept after a reload. |
 | Press Ctrl+K, type, use the arrow keys, press Enter | Search opens with focus in the box. Enter opens the highlighted result and focus moves to it. Escape closes search. |
+| On a phone, use only the buttons to save a story, send it to the meme queue, open the board, search and change a filter | Everything works without swiping. The bottom bar does not cover the last story. |
 | On Insights, open "Show as a table" | Every chart has one. Heatmap counts are buttons that show example headlines. |
 
 ## Automated check

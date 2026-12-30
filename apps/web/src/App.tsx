@@ -77,7 +77,10 @@ function store(key: string, value: string) {
 }
 
 export default function App() {
-  const [view, setView] = useState<"river" | "methodology" | "sources" | "saved" | "insights" | "activity">("river");
+  const [view, setView] = useState<"river" | "clusters" | "queue" | "methodology" | "sources" | "saved" | "insights" | "activity">("river");
+  /** On phones the menu and the filters start folded away, so headlines come first (PRJ-6014). */
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [theme, setTheme] = useState<Theme>(() => {
     const t = readStored(THEME_KEY);
     return t === "light" || t === "dark" ? t : "auto";
@@ -337,6 +340,12 @@ export default function App() {
       });
   };
 
+  /** Opens the brief and puts the story on the meme queue board, which is made of saved stories (PRJ-6014). */
+  const sendToMeme = useCallback((item: FeedItem) => {
+    setBriefItem(item);
+    setSavedIds((prev) => (prev.includes(item.clusterId) ? prev : [...prev, item.clusterId]));
+  }, []);
+
   // Keyboard-first river navigation (PRJ-5941): j/k move, o open, s send to meme, m compare, Esc close.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -365,7 +374,7 @@ export default function App() {
         window.open(items[current].url, "_blank", "noopener,noreferrer");
       } else if (key === "s") {
         e.preventDefault();
-        setBriefItem(items[current]);
+        sendToMeme(items[current]);
       } else if (key === "m") {
         e.preventDefault();
         const it = items[current];
@@ -374,7 +383,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [focusedIndex, shortcutsOn]);
+  }, [focusedIndex, shortcutsOn, sendToMeme]);
 
   useEffect(() => store("biaslens_shortcuts", shortcutsOn ? "on" : "off"), [shortcutsOn]);
 
@@ -588,13 +597,19 @@ export default function App() {
     setWeightOverride(null);
   };
 
+  const filtersOn = [q, topic, sourceId, minMeme > 0, hideRisky, sliders, savedOnly, followedOnly, chronological, sort].filter(Boolean).length;
+  const showsRiver = (view === "river" || view === "clusters") && !shareToken;
+  const goTo = (next: typeof view) => {
+    setView(next);
+    window.scrollTo(0, 0);
+  };
   const hasFilters = Boolean(q || topic || sourceId || minMeme > 0 || hideRisky || sliders);
   const stale = Boolean(health?.freshness.stale) || healthError;
   const disabled = Boolean(health?.killSwitches && !health.killSwitches.mcpWritesEnabled);
 
   const visibleItems = useMemo(
-    () => (feed?.items ?? []).filter((i) => (!followedOnly || sourcePrefs.followed.includes(i.sourceName)) && (!savedOnly || savedIds.includes(i.clusterId))),
-    [feed, followedOnly, sourcePrefs.followed, savedOnly, savedIds],
+    () => (feed?.items ?? []).filter((i) => (view !== "clusters" || i.otherHeadlines.length > 0) && (!followedOnly || sourcePrefs.followed.includes(i.sourceName)) && (!savedOnly || savedIds.includes(i.clusterId))),
+    [feed, view, followedOnly, sourcePrefs.followed, savedOnly, savedIds],
   );
   const pendingDiff = useMemo(() => (feed && pendingFeed ? diffFeedItems(feed.items, pendingFeed.items) : null), [feed, pendingFeed]);
   const sortedVisible = useMemo(() => (chronological ? chronologicalSort(visibleItems) : visibleItems), [visibleItems, chronological]);
@@ -687,7 +702,7 @@ export default function App() {
       key={item.clusterId}
       item={item}
       onCompare={setCompareItem}
-      onSendToMeme={setBriefItem}
+      onSendToMeme={sendToMeme}
       activeBrief={briefItem?.storyId === item.storyId}
       focused={focusedClusterId === item.clusterId}
       saved={savedIds.includes(item.clusterId)}
@@ -701,8 +716,8 @@ export default function App() {
 
   return (
     <SourcePrefsContext.Provider value={sourcePrefsApi}>
-      <a className="skip-link" href={view === "river" && !shareToken && feed ? "#headlines" : "#river"}>
-        {view === "river" && !shareToken && feed ? "Skip to headlines" : "Skip to content"}
+      <a className="skip-link" href={showsRiver && feed ? "#headlines" : "#river"}>
+        {showsRiver && feed ? "Skip to headlines" : "Skip to content"}
       </a>
       <header className="site-header">
         <div className="site-header__inner">
@@ -715,7 +730,17 @@ export default function App() {
               <p className="brand__tagline">Same story, different framing. Estimates, not verdicts.</p>
             </div>
           </div>
-          <nav className="site-nav" aria-label="Primary">
+          <button type="button" className="btn btn--ghost menu-toggle" aria-expanded={menuOpen} aria-controls="site-nav" onClick={() => setMenuOpen(!menuOpen)}>
+            Menu
+          </button>
+          <nav
+            id="site-nav"
+            className={`site-nav ${menuOpen ? "is-open" : ""}`}
+            aria-label="Primary"
+            onClick={(e) => {
+              if ((e.target as Element).closest(".nav-btn")) setMenuOpen(false);
+            }}
+          >
             {!shareToken && (
               <button type="button" className="btn btn--ghost search-open" onClick={() => setSearchOpen(true)} aria-keyshortcuts="Control+K Meta+K">
                 <Icon name="search" size={16} /> Search <kbd>{/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘K" : "Ctrl K"}</kbd>
@@ -842,13 +867,15 @@ export default function App() {
             items={feed?.items ?? []}
             generatedAt={feed?.generatedAt}
             onQueue={(item) => {
-              setBriefItem(item);
+              sendToMeme(item);
               setView("river");
             }}
             onBack={() => setView("river")}
           />
-        ) : view === "saved" ? (
+        ) : view === "saved" || view === "queue" ? (
           <SavedLibrary
+            key={view}
+            firstTab={view === "queue" ? "board" : "queue"}
             savedIds={savedIds}
             searchHistory={searchHistory}
             hiddenSources={mutedSources}
@@ -875,7 +902,10 @@ export default function App() {
                 }}
               />
             )}
-            <section className="controls" aria-label="Feed controls">
+            <section className={`controls ${filtersOpen ? "is-open" : ""}`} aria-label="Feed controls">
+              <button type="button" className="btn btn--ghost filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
+                <Icon name="sliders" size={16} /> Filters and sorting{filtersOn > 0 ? ` (${filtersOn} on)` : ""}
+              </button>
               {alertBanner && (
                 <div className="banner banner--alert" role="status">
                   <strong>Saved search alert — {alertBanner.search.name} ({alertBanner.search.alerts.frequency}):</strong> {alertBanner.preview.summary}
@@ -1454,10 +1484,16 @@ export default function App() {
             {feed && !error && (
               <>
                 <div className="river-meta">
+                  {view === "clusters" && (
+                    <p>
+                      <strong>Clusters:</strong> only stories covered by several outlets ({visibleItems.length}).
+                    </p>
+                  )}
                   <p>
                     Showing <strong>{feed.items.length}</strong> ranked {feed.items.length === 1 ? "story" : "stories"} for <strong>{presetConfig.label}</strong> · updated {formatClock(feed.generatedAt)} ·{" "}
                     {feed.excludedCount} excluded by risk/policy · personalisation off
                   </p>
+                  <p className="swipe-hint">Swipe a story right to save it, or left to send it to the meme queue. The buttons do the same.</p>
                   <p className="kbd-hint">
                     {shortcutsOn && (
                       <>
@@ -1493,7 +1529,9 @@ export default function App() {
                   <div className="state state--empty">
                     <h2>No stories match these filters</h2>
                     <p>
-                      {feed.items.length > 0 && (savedOnly || followedOnly)
+                      {view === "clusters" && feed.items.length > 0 && !savedOnly && !followedOnly
+                        ? "None of the loaded stories are covered by several outlets."
+                        : feed.items.length > 0 && (savedOnly || followedOnly)
                         ? "No loaded stories match your Saved only or Followed only filter."
                         : hasFilters
                           ? "Try a broader search, another preset, or clear the filters."
@@ -1580,23 +1618,25 @@ export default function App() {
         )}
       </main>
 
-      <nav className="thumb-bar" aria-label="Quick navigation (thumb zone)">
-        <button type="button" className={view === "river" ? "is-active" : ""} onClick={() => setView("river")} aria-current={view === "river" ? "page" : undefined}>
-          <Icon name="pulse" size={18} /> River
-        </button>
-        <button type="button" onClick={() => setSearchOpen(true)}>
-          <Icon name="search" size={18} /> Search
-        </button>
-        <button type="button" className={view === "saved" ? "is-active" : ""} onClick={() => setView("saved")} aria-current={view === "saved" ? "page" : undefined}>
-          <Icon name="bookmark" size={18} /> Saved
-        </button>
-        <button type="button" className={view === "insights" ? "is-active" : ""} onClick={() => setView("insights")} aria-current={view === "insights" ? "page" : undefined}>
-          <Icon name="grid" size={18} /> Insights
-        </button>
-        <button type="button" className={view === "methodology" ? "is-active" : ""} onClick={() => setView("methodology")} aria-current={view === "methodology" ? "page" : undefined}>
-          <Icon name="info" size={18} /> Method
-        </button>
-      </nav>
+      {!shareToken && (
+        <nav className="thumb-bar" aria-label="Quick navigation">
+          {(
+            [
+              ["river", "pulse", "River"],
+              ["clusters", "cluster", "Clusters"],
+              ["queue", "meme", "Meme queue"],
+              ["saved", "bookmark", "Saved"],
+            ] as const
+          ).map(([id, icon, label]) => (
+            <button key={id} type="button" className={view === id ? "is-active" : ""} onClick={() => goTo(id)} aria-current={view === id ? "page" : undefined}>
+              <Icon name={icon} size={18} /> {label}
+            </button>
+          ))}
+          <button type="button" onClick={() => setSearchOpen(true)}>
+            <Icon name="search" size={18} /> Search
+          </button>
+        </nav>
+      )}
 
       <footer className="site-footer">
         <AttributionLegend compact />
