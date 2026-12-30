@@ -10,6 +10,7 @@ export const EVENT_TYPES = [
   "post.published",
   "task.updated",
   "meme.spike",
+  "report.urgent",
   "subscription.test",
   "subscription.digest",
   "webhook.verification",
@@ -119,6 +120,13 @@ export const MemeSpikeEventSchema = z.object({
   }),
 });
 
+/** Sent to reviewers when a reader says a story is harmful (PRJ-6218). Holds no report id or note: the id is the reader's key. */
+export const ReportUrgentEventSchema = z.object({
+  ...envelope,
+  type: z.literal("report.urgent"),
+  data: z.object({ storyId: z.string(), clusterId: z.string(), reason: z.string(), reportedAt: z.string().datetime(), decideBy: z.string().datetime() }),
+});
+
 export const SubscriptionTestEventSchema = z.object({
   ...envelope,
   type: z.literal("subscription.test"),
@@ -180,6 +188,7 @@ export const EventSchema = z.discriminatedUnion("type", [
   PostPublishedEventSchema,
   TaskUpdatedEventSchema,
   MemeSpikeEventSchema,
+  ReportUrgentEventSchema,
   SubscriptionTestEventSchema,
   SubscriptionDigestEventSchema,
   WebhookVerificationEventSchema,

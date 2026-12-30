@@ -155,6 +155,8 @@ import {
   buildModerationTransparencyReport,
   CONTENT_REPORT_VERSION,
   REPORT_REASONS,
+  REPORT_ALERT_LIMIT,
+  REPORT_ALERT_REPEAT_HOURS,
   REPORT_DECISION_REASONS,
   REPORT_TARGET_HOURS,
   REPORT_APPEAL_TARGET_HOURS,
@@ -9026,8 +9028,27 @@ export class BiasLensService {
       appeal: null,
     };
     await this.store.saveContentReport(rec);
+    if (reason === "harmful") await this.afterReply("report_alert_failed", this.alertHarmful(rec));
     await this.watchMemes(story);
     return { ok: true, version: CONTENT_REPORT_VERSION, report: this.reportPublicView(rec) };
+  }
+
+  /** Finishes after the reply on the Worker, and a failure never affects the caller. */
+  private async afterReply(event: string, job: Promise<unknown>): Promise<void> {
+    const work = job.catch((err) => console.error(JSON.stringify({ event, errorName: (err as Error)?.name ?? "Error" })));
+    if (this.waitUntil) this.waitUntil(work);
+    else await work;
+  }
+
+  /** Tells the reviewer on duty at once (PRJ-6218). The report is in the queue whether or not this gets through. */
+  private async alertHarmful(rec: ContentReportRecord) {
+    const since = Date.parse(rec.createdAt) - REPORT_ALERT_REPEAT_HOURS * 3_600_000;
+    const sent = (await this.store.listAuditEventsByActions(["report.urgent"], 200)).filter((e) => Date.parse(e.ts) > since);
+    if (sent.length >= REPORT_ALERT_LIMIT || sent.some((e) => e.targetId === rec.clusterId)) return;
+    const reviewers = await this.reviewerAgents();
+    await this.store.addAuditEvent({ ts: rec.createdAt, actor: "system", actorProfile: null, action: "report.urgent", targetType: "cluster", targetId: rec.clusterId, requestId: null, meta: { told: reviewers.length } });
+    const data = { storyId: rec.storyId, clusterId: rec.clusterId, reason: REPORT_REASONS[rec.reason], reportedAt: rec.createdAt, decideBy: rec.dueAt };
+    for (const agent of reviewers) await this.webhooks.emitAgentEvent(agent, "report.urgent", data);
   }
 
   private async contentReport(reportId: string): Promise<ContentReportRecord> {
@@ -9071,9 +9092,7 @@ export class BiasLensService {
    */
   private async watchMemes(story: Story): Promise<void> {
     if (!story.clusterId) return;
-    const work = this.raiseMemeSpike(story.clusterId, story.id).catch((err) => console.error(JSON.stringify({ event: "meme_watch_failed", errorName: (err as Error)?.name ?? "Error" })));
-    if (this.waitUntil) this.waitUntil(work);
-    else await work;
+    await this.afterReply("meme_watch_failed", this.raiseMemeSpike(story.clusterId, story.id));
   }
 
   private async raiseMemeSpike(clusterId: string, storyId: string) {

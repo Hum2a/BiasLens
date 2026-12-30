@@ -11,6 +11,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- A reader's report that a story is harmful now alerts reviewers at once (`report.urgent`). Also written: who is on duty and when to pass a case on, the scope for an outside neutrality audit, and the rules for deals with publishers (PRJ-6218, PRJ-6191, PRJ-6222).
 - GDELT is off. It rarely answers, and it lists headlines from outlets that do not allow us to use them ([ADR 0019](docs/adr/0019-gdelt.md), PRJ-5517, PRJ-5518).
 - Evidence packs and story bundles say when a feed's picture is much older than the story, or came with an earlier one. No picture is fetched or stored (PRJ-5665).
 - New ranking weights can be tried on readers in random time slots, with a plan fixed in advance and an automatic stop if the mix of outlets, lean, topics or risky stories moves too far (PRJ-6209).
