@@ -349,7 +349,14 @@ export function createApp(opts: CreateAppOptions) {
   app.post("/api/v1/admin/post-performance/import", async (c) => {
     const auth = await authOf(c);
     const body = await readJson(c);
-    return c.json(service.postPerformancePreview(body, auth));
+    return c.json(await service.importPostPerformance(body, auth, rid(c)));
+  });
+  app.get("/api/v1/admin/post-performance/report", async (c) => c.json(await service.performanceReport(await authOf(c))));
+  app.get("/api/v1/admin/weight-proposals", async (c) => c.json(await service.listWeightProposals(await authOf(c))));
+  app.post("/api/v1/admin/weight-proposals", async (c) => c.json(await service.proposeWeights(await authOf(c), rid(c)), 201));
+  app.post("/api/v1/admin/weight-proposals/:id/decide", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.decideWeights(c.req.param("id"), await readJson(c), auth, rid(c)));
   });
   /** Breaking-news burst detection over current clusters (independent-source velocity + decay) (PRJ-5637). */
   app.get("/api/v1/bursts", async (c) => sendCached(c, await service.burstReport(c.req.query() as Record<string, unknown>), { maxAge: 30, swr: 60 }));

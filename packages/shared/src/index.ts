@@ -96,6 +96,7 @@ export * from "./rankingScales";
 export * from "./projectsCnt";
 export * from "./claimFairness";
 export * from "./postPerformance";
+export * from "./performanceAttribution";
 export * from "./multilingualRouting";
 export * from "./quoteVerification";
 export * from "./predictionTracking";

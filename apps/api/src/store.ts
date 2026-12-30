@@ -21,7 +21,7 @@ import type {
   IncidentUpdateRecord,
   ReputationReset,
   SourceQuarantineRecord,
-  ContentReportRecord, ReviewDecisionRecord, SourceSuggestionRecord, AgentTask, AgentStrike,
+  ContentReportRecord, ReviewDecisionRecord, SourceSuggestionRecord, AgentTask, AgentStrike, StoredPerformance, WeightProposal,
   OutletAppealRecord,
   MemeFingerprintRecord,
   CaptionVersion,
@@ -244,6 +244,16 @@ export interface Store {
 
   // Agent tasks (PRJ-6004)
   /** Saves revision n only over revision n - 1. False means someone changed the task first. */
+  /** Adds measurements not stored yet and returns how many were new (PRJ-5829). */
+  addPerformance(rows: StoredPerformance[]): Promise<number>;
+  /** The latest measurements, newest first. */
+  listPerformance(limit: number): Promise<StoredPerformance[]>;
+  /** False when the same proposal is already there. */
+  addWeightProposal(rec: WeightProposal): Promise<boolean>;
+  getWeightProposal(proposalId: string): Promise<WeightProposal | undefined>;
+  listWeightProposals(): Promise<WeightProposal[]>;
+  /** False when someone has already decided it. */
+  decideWeightProposal(rec: WeightProposal): Promise<boolean>;
   saveAgentStrike(rec: AgentStrike): Promise<void>;
   getAgentStrike(strikeId: string): Promise<AgentStrike | undefined>;
   /** Strikes given since then, newest first. */
@@ -855,6 +865,39 @@ export class MemoryStore implements Store {
 
   async deleteReviewDecision(decisionId: string): Promise<void> {
     for (const [key, r] of this.reviewDecisions) if (r.decisionId === decisionId) this.reviewDecisions.delete(key);
+  }
+
+  private performance = new Map<string, StoredPerformance>();
+  private weightProposals = new Map<string, WeightProposal>();
+
+  async addPerformance(rows: StoredPerformance[]): Promise<number> {
+    const before = this.performance.size;
+    for (const r of rows) if (!this.performance.has(r.recordId)) this.performance.set(r.recordId, structuredClone(r));
+    return this.performance.size - before;
+  }
+
+  async listPerformance(limit: number): Promise<StoredPerformance[]> {
+    return structuredClone([...this.performance.values()].sort((a, b) => b.measuredAt.localeCompare(a.measuredAt)).slice(0, limit));
+  }
+
+  async addWeightProposal(rec: WeightProposal): Promise<boolean> {
+    if (this.weightProposals.has(rec.proposalId)) return false;
+    this.weightProposals.set(rec.proposalId, structuredClone(rec));
+    return true;
+  }
+
+  async getWeightProposal(proposalId: string): Promise<WeightProposal | undefined> {
+    return structuredClone(this.weightProposals.get(proposalId));
+  }
+
+  async listWeightProposals(): Promise<WeightProposal[]> {
+    return structuredClone([...this.weightProposals.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+  }
+
+  async decideWeightProposal(rec: WeightProposal): Promise<boolean> {
+    if (this.weightProposals.get(rec.proposalId)?.status !== "proposed") return false;
+    this.weightProposals.set(rec.proposalId, structuredClone(rec));
+    return true;
   }
 
   private agentStrikes = new Map<string, AgentStrike>();

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { securityHeaders } from "@biaslens/shared";
 import { createSandbox } from "../src/sandbox";
 import { LedgerBuffer } from "../src/usage-gate";
@@ -15,6 +15,9 @@ describe("what callers without a key can cost us (PRJ-6198)", () => {
   });
 
   it("limits ranking, picking and changes per caller, before anything is written", async () => {
+    // Limits count by the clock minute, so a real clock can start a new count partway through.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => void vi.useRealTimers());
     const { req, store } = await createSandbox({ env: { RATE_LIMIT_DISABLED: "0" } });
     const statuses = async (path: string, n: number) => {
       const seen: number[] = [];

@@ -367,11 +367,19 @@ import {
   ingestPostPerformance,
   parsePostPerformanceCsv,
   buildPostPerformanceSummary,
+  buildAttributionReport,
+  buildWeightProposal,
+  toStoredPerformance,
+  MEMEABILITY_VERSION,
+  MEMEABILITY_WEIGHTS,
+  type StoredPerformance,
+  type WeightProposal,
   MULTILINGUAL_ROUTING_VERSION,
   DEFAULT_MULTILINGUAL_MODELS,
   routeMultilingualTask,
   buildLanguageCapabilityMatrix,
   type PostPerformanceInput,
+  type PostPerformanceRecord,
   type LanguageTaskQualityReport,
   PREDICTION_TRACKING_VERSION,
   extractPredictions,
@@ -535,7 +543,7 @@ import { ADMIN_MFA_VERSION, PRIVILEGED_SCOPES, makeAdminSession, matchTotp, newM
 import { ALL_SCOPES, loadApiKeysFromEnv, makeApiKeyRecord, requireAdminScope, requireAuth, requireScope, requireWriter, type AuthContext } from "./auth";
 import type { RankResult } from "@biaslens/core";
 import type { ScoreSignal } from "@biaslens/shared";
-import { leanBasis, wordingDrift, wordingScore } from "@biaslens/core";
+import { leanBasis, memeSubscales, wordingDrift, wordingScore } from "@biaslens/core";
 import { buildRankingSnapshot, RANKING_SNAPSHOT_ITEMS, RANKING_SNAPSHOT_MAX_AGE_MINUTES, RANKING_SNAPSHOT_VERSION, type RankingRun, type RankingSnapshot } from "./ranking-snapshot";
 import type { HandoffRecord, Store } from "./store";
 import { ModelRolloutRequestSchema, SOURCE_REGISTRY_SEED, TOPIC_DEFINITIONS } from "@biaslens/shared";
@@ -570,6 +578,10 @@ export interface KillSwitches {
   disabledEffects: string[];
 }
 
+/** Each story needs its group read too, and a free Worker may make 50 database calls per request. */
+const PERFORMANCE_SAVE_MAX = 20;
+const PERFORMANCE_REPORT_ROWS = 2000;
+const WEIGHT_PROPOSAL_NOTE = "Approving records the decision and changes no score. Weights change only in a release, with a new version and a line in the ranking changelog.";
 const KILL_SWITCH_KEY = "kill_switches";
 const ELECTION_MODE_KEY = "election_mode";
 const ELECTION_REVIEW_MINUTES = 30;
@@ -6160,8 +6172,9 @@ export class BiasLensService {
   }
 
   // ---------- Post-performance feedback + multilingual routing (PRJ-5899, PRJ-5699) ----------
-  postPerformancePreview(raw: unknown, auth: AuthContext | null = null) {
-    this.requireAdmin(auth);
+  /** Results for posted memes. A preview unless `save` is true (PRJ-5899, PRJ-5829). */
+  async importPostPerformance(raw: unknown, auth: AuthContext | null = null, requestId?: string | null) {
+    const admin = this.requireAdmin(auth);
     const data = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
     let rows: PostPerformanceInput[] = [];
     let parseErrors: { line: number; error: string }[] = [];
@@ -6176,10 +6189,12 @@ export class BiasLensService {
     }
     const ingested = ingestPostPerformance([], rows, { now: this.now() });
     const summary = buildPostPerformanceSummary(ingested.records, this.now());
+    const saved = data.save === true ? await this.savePerformance(ingested.added, admin.agent, requestId) : null;
     return {
       version: POST_PERFORMANCE_VERSION,
-      stored: false,
-      note: "Stateless import preview: metrics normalised/joined/idempotent within request; persistent post-performance ledger requires D1 adapter/approval.",
+      stored: saved !== null,
+      ...(saved ? { saved } : {}),
+      note: saved ? "Saved with the scores each story has now. See GET /api/v1/admin/post-performance/report." : "Stateless import preview: nothing was saved. Send save: true to keep these results.",
       added: ingested.added.length,
       duplicates: ingested.duplicates,
       invalid: ingested.invalid,
@@ -6188,6 +6203,74 @@ export class BiasLensService {
       summary,
       endpoint: "POST /api/v1/admin/post-performance/import",
     };
+  }
+
+  /** Keeps results with the scores each story has now, because the story itself is deleted later. */
+  private async savePerformance(records: PostPerformanceRecord[], by: string, requestId?: string | null) {
+    this.assertWritesEnabled();
+    if (records.length > PERFORMANCE_SAVE_MAX) throw new ApiError(400, "VALIDATION_ERROR", `Save at most ${PERFORMANCE_SAVE_MAX} rows at a time`);
+    const now = this.now();
+    if (records.some((r) => Date.parse(r.measuredAt) > now.getTime() + 300_000)) throw new ApiError(400, "VALIDATION_ERROR", "measuredAt is in the future");
+    const stories = new Map((await this.store.getStories([...new Set(records.flatMap((r) => r.joins.storyId ?? []))])).map((s) => [s.id, s]));
+    const clusters = new Map<string, StoryCluster | undefined>();
+    for (const id of new Set([...stories.values()].flatMap((s) => s.clusterId ?? []))) clusters.set(id, await this.store.getCluster(id));
+    const rows: StoredPerformance[] = records.map((r) => {
+      const story = r.joins.storyId ? stories.get(r.joins.storyId) : undefined;
+      const cluster = story?.clusterId ? clusters.get(story.clusterId) : undefined;
+      const formatId = resolveFormatId(r.joins.formatId);
+      return toStoredPerformance({ ...r, joins: { ...r.joins, formatId } }, story ? memeSubscales(story, cluster) : null, now.toISOString());
+    });
+    const added = await this.store.addPerformance(rows);
+    await this.store.addAuditEvent({ ts: now.toISOString(), actor: by, actorProfile: null, action: "performance.imported", targetType: "performance", targetId: "import", requestId: requestId ?? null, meta: { sent: rows.length, added } });
+    return {
+      added,
+      alreadyStored: rows.length - added,
+      storyNotFound: rows.filter((r) => !r.scores).map((r) => r.postKey),
+      formatNotKnown: rows.filter((r) => !r.formatId).map((r) => r.postKey),
+      withoutReach: rows.filter((r) => !r.metrics.reach).map((r) => r.postKey),
+    };
+  }
+
+  /** Which subscales went with better results, and the weights that would follow (PRJ-5830, PRJ-5831). */
+  async performanceReport(auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const report = buildAttributionReport(await this.store.listPerformance(PERFORMANCE_REPORT_ROWS), this.now());
+    return { ...report, currentWeights: MEMEABILITY_WEIGHTS };
+  }
+
+  async listWeightProposals(auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    return { currentWeights: MEMEABILITY_WEIGHTS, weightsVersion: MEMEABILITY_VERSION, items: await this.store.listWeightProposals(), note: WEIGHT_PROPOSAL_NOTE };
+  }
+
+  /** Puts the report's weights forward for a decision. Refused while the evidence is too thin (PRJ-5832). */
+  async proposeWeights(auth: AuthContext | null, requestId?: string | null) {
+    const admin = this.requireAdmin(auth);
+    this.assertWritesEnabled();
+    const at = this.now().toISOString();
+    const report = buildAttributionReport(await this.store.listPerformance(PERFORMANCE_REPORT_ROWS), this.now());
+    const proposal = buildWeightProposal(report, admin.agent, at);
+    if (!proposal) throw new ApiError(409, "NOT_ENOUGH_EVIDENCE", report.blockers.join(" "));
+    if (!(await this.store.addWeightProposal(proposal))) throw new ApiError(409, "ALREADY_PROPOSED", "The same results already led to this proposal");
+    await this.store.addAuditEvent({ ts: at, actor: admin.agent, actorProfile: null, action: "weights.proposed", targetType: "weight_proposal", targetId: proposal.proposalId, requestId: requestId ?? null, meta: { changes: proposal.report.suggestion.changes, posts: report.posts.used } });
+    return { proposal, note: WEIGHT_PROPOSAL_NOTE };
+  }
+
+  async decideWeights(proposalId: string, raw: unknown, auth: AuthContext | null, requestId?: string | null) {
+    const admin = this.requireAdmin(auth);
+    this.assertWritesEnabled();
+    const body = (raw && typeof raw === "object" ? raw : {}) as { outcome?: unknown; reason?: unknown };
+    const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+    if (body.outcome !== "approved" && body.outcome !== "rejected") throw new ApiError(400, "VALIDATION_ERROR", "outcome must be approved or rejected");
+    if (reason.length < 10 || reason.length > 1000) throw new ApiError(400, "VALIDATION_ERROR", "reason must be 10 to 1000 characters");
+    const rec = await this.store.getWeightProposal(proposalId);
+    if (!rec) throw new ApiError(404, "NOT_FOUND", "Proposal not found");
+    if (body.outcome === "approved" && rec.report.weightsVersion !== MEMEABILITY_VERSION) throw new ApiError(409, "OUT_OF_DATE", "The weights have changed since this was proposed");
+    const at = this.now().toISOString();
+    const decided: WeightProposal = { ...rec, status: body.outcome, decision: { by: admin.agent, at, reason } };
+    if (!(await this.store.decideWeightProposal(decided))) throw new ApiError(409, "ALREADY_DECIDED", "This proposal has already been decided");
+    await this.store.addAuditEvent({ ts: at, actor: admin.agent, actorProfile: null, action: "weights.decided", targetType: "weight_proposal", targetId: proposalId, requestId: requestId ?? null, meta: { outcome: body.outcome } });
+    return { proposal: decided, note: WEIGHT_PROPOSAL_NOTE };
   }
 
   multilingualRouting() {

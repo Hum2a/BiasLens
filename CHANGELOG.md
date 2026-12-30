@@ -11,6 +11,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- Meme results can be saved with each story's scores, and a report shows which parts of the memeability score went with better results. Weight changes can be proposed from it and need an admin's decision. Approval changes no score by itself. Admin only, `performance-attribution-v1` (PRJ-5829, PRJ-5830, PRJ-5831, PRJ-5832).
 - Stories whose headline says more than the outlet's own summary are labelled `headline_goes_further`, with the word that goes too far marked in the evidence panel. In story details, `get_evidence` and meme briefs. `labels-v2` (PRJ-5675).
 - Name pages now show how each outlet's headlines put a person, place or organisation: in a good light, a bad light or neither, with the headline and the words that decided it. Also in `GET /api/v1/names/:slug` and MCP `get_name_coverage` as `tone` (PRJ-5682).
 - WCAG 2.2 AA self-audit with every point and its result (`docs/ops/WCAG_AUDIT.md`), and browser tests for focus, 320px screens, wider text spacing, high-contrast mode and charts without colour (PRJ-6228).

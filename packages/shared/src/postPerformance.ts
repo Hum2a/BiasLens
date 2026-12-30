@@ -24,6 +24,9 @@ export interface PostPerformanceInput {
   comments: number;
   shares: number;
   saves: number;
+  /** Accounts that saw it, and new followers it brought (PRJ-5829). */
+  reach?: number | null;
+  follows?: number | null;
   accountBaseline?: { likes: number; comments: number; shares: number; saves: number } | null;
   source?: "manual" | "api" | "csv";
 }
@@ -37,7 +40,7 @@ export interface PostPerformanceRecord {
   postId: string;
   platform: string;
   joins: { storyId: string | null; clusterId: string | null; handoffId: string | null; agent: string | null; angleId: string | null; formatId: string | null };
-  metrics: { likes: number; comments: number; shares: number; saves: number; weightedEngagement: number };
+  metrics: { likes: number; comments: number; shares: number; saves: number; reach?: number | null; follows?: number | null; weightedEngagement: number };
   normalised: { postAgeHours: number; baselineEngagementPerDay: number; engagementPerHour: number; relativePerformance: number; normalisedScore: number; baselineUsed: boolean };
   postedAt: string;
   measuredAt: string;
@@ -73,6 +76,10 @@ function validateMetrics(row: PostPerformanceInput): string | null {
     const v = Number(row[k]);
     if (!Number.isFinite(v) || v < 0) return `${k} must be a non-negative number`;
   }
+  for (const k of ["reach", "follows"] as const) {
+    const v = row[k];
+    if (v !== null && v !== undefined && !(Number.isFinite(Number(v)) && Number(v) >= 0)) return `${k} must be a non-negative number`;
+  }
   return null;
 }
 
@@ -89,7 +96,7 @@ export function normalisePostMetrics(row: PostPerformanceInput, opts: { now?: Da
   if (measuredMs < postedMs) throw new Error("measuredAt cannot be before postedAt");
   const err = validateMetrics(row);
   if (err) throw new Error(err);
-  const metrics = { likes: Number(row.likes), comments: Number(row.comments), shares: Number(row.shares), saves: Number(row.saves), weightedEngagement: 0 };
+  const metrics = { likes: Number(row.likes), comments: Number(row.comments), shares: Number(row.shares), saves: Number(row.saves), ...(row.reach == null ? {} : { reach: Number(row.reach) }), ...(row.follows == null ? {} : { follows: Number(row.follows) }), weightedEngagement: 0 };
   metrics.weightedEngagement = weighted(metrics);
   const baseline = row.accountBaseline ?? DEFAULT_ACCOUNT_BASELINE;
   const baselineWeighted = weighted({ likes: Math.max(1, Number(baseline.likes) || 1), comments: Math.max(0, Number(baseline.comments) || 0), shares: Math.max(0, Number(baseline.shares) || 0), saves: Math.max(0, Number(baseline.saves) || 0) });
@@ -190,6 +197,8 @@ export function parsePostPerformanceCsv(csv: string): { rows: PostPerformanceInp
       comments: Number(obj.comments),
       shares: Number(obj.shares),
       saves: Number(obj.saves),
+      ...(obj.reach ? { reach: Number(obj.reach) } : {}),
+      ...(obj.follows ? { follows: Number(obj.follows) } : {}),
       source: "csv",
       accountBaseline: obj.accountBaselineLikes ? { likes: Number(obj.accountBaselineLikes), comments: Number(obj.accountBaselineComments || 0), shares: Number(obj.accountBaselineShares || 0), saves: Number(obj.accountBaselineSaves || 0) } : null,
     };

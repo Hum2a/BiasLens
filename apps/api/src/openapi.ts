@@ -402,6 +402,19 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
       "/api/v1/me/strikes/{id}/appeal": {
         post: { tags: ["Agents"], summary: "Appeal a strike once. Works while paused or suspended", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: json({ type: "object", required: ["statement"], properties: { statement: { type: "string", minLength: 10, maxLength: 1000 } } }) }, responses: { "201": { description: "Appeal received", content: json({ type: "object" }) }, "404": errResp, "409": errResp } },
       },
+      "/api/v1/admin/post-performance/import": {
+        post: { tags: ["Admin"], summary: "Results for posted memes, as rows or CSV. A preview unless save is true", security: [{ bearerAuth: [] }], requestBody: { required: true, content: json({ type: "object", properties: { rows: { type: "array", items: { type: "object" } }, csv: { type: "string" }, save: { type: "boolean", default: false } } }) }, responses: { "200": { description: "What was read and saved", content: json({ type: "object" }) }, "400": errResp, "401": errResp, "403": errResp } },
+      },
+      "/api/v1/admin/post-performance/report": {
+        get: { tags: ["Admin"], summary: "Which meme subscales went with better results, and the weights that would follow. Changes nothing", security: [{ bearerAuth: [] }], responses: { "200": { description: "Report", content: json({ type: "object" }) }, "401": errResp, "403": errResp } },
+      },
+      "/api/v1/admin/weight-proposals": {
+        get: { tags: ["Admin"], summary: "Weight changes put forward, and what was decided", security: [{ bearerAuth: [] }], responses: { "200": { description: "Proposals", content: json({ type: "object" }) }, "401": errResp, "403": errResp } },
+        post: { tags: ["Admin"], summary: "Put the report's weights forward for a decision. Refused when the evidence is too thin", security: [{ bearerAuth: [] }], responses: { "201": { description: "Proposal", content: json({ type: "object" }) }, "401": errResp, "403": errResp, "409": errResp } },
+      },
+      "/api/v1/admin/weight-proposals/{id}/decide": {
+        post: { tags: ["Admin"], summary: "Approve or reject a proposal. Approval is a record only: weights change in a release", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: json({ type: "object", required: ["outcome", "reason"], properties: { outcome: { type: "string", enum: ["approved", "rejected"] }, reason: { type: "string", minLength: 10, maxLength: 1000 } } }) }, responses: { "200": { description: "Decided", content: json({ type: "object" }) }, "400": errResp, "404": errResp, "409": errResp } },
+      },
       "/api/v1/admin/strikes": {
         get: { tags: ["Admin"], summary: "Appeals waiting, agents with strikes and lookalikes", security: [{ bearerAuth: [] }], responses: { "200": { description: "Strikes and figures", content: json({ type: "object" }) }, "401": errResp, "403": errResp } },
         post: { tags: ["Admin"], summary: "Give an agent a strike. 1 point warns, 2 pause for a week, 3 suspend", security: [{ bearerAuth: [] }], requestBody: { required: true, content: json({ type: "object", required: ["agent", "reason", "note"], properties: { agent: { type: "string" }, reason: { type: "string", enum: Object.keys(STRIKE_REASONS) }, note: { type: "string", minLength: 10, maxLength: 500 }, about: { type: "string", maxLength: 200 } } }) }, responses: { "201": { description: "Strike and new standing", content: json({ type: "object" }) }, "404": errResp, "409": errResp } },
