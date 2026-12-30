@@ -14,6 +14,7 @@ Do this without a mouse after any change to navigation, story cards or panels.
 | Press Escape | The comparison closes and focus returns to the story card. |
 | Press `s`, then Escape | The same for the meme brief. |
 | Use "Turn off keyboard shortcuts", then press `j` | Nothing moves. The choice is kept after a reload. |
+| Press Ctrl+K, type, use the arrow keys, press Enter | Search opens with focus in the box. Enter opens the highlighted result and focus moves to it. Escape closes search. |
 | On Insights, open "Show as a table" | Every chart has one. Heatmap counts are buttons that show example headlines. |
 
 ## Automated check

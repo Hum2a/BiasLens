@@ -24,6 +24,7 @@ Full detail: [PRIVACY_DATA_MAP.md](PRIVACY_DATA_MAP.md), [RETENTION_POLICY.md](R
 
 - No advertising or analytics cookies. No third-party trackers.
 - Necessary local storage in the reader UI only stores preferences on your device: colour theme (`biaslens_theme`) and onboarding-dismissed flag (`biaslens_onboarding_seen`). These are strictly necessary for requested UI preferences, not shared with anyone, and can be cleared in browser settings. No consent banner required for these under PECR; if non-essential analytics is added later, we will add prior consent.
+- Your last 8 searches are kept in this browser (`biaslens_search_history`). You can clear them in the search window.
 - Turning keyboard shortcuts off is remembered in this browser (`biaslens_shortcuts`).
 - If you report a problem, your browser stores the tracking code and the headline (`biaslens_reports`) so you can see the outcome. You can remove them on the Saved page.
 - Server/API uses no cookies; authentication uses explicit `Authorization: Bearer` headers, not cookies.
