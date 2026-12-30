@@ -1,51 +1,63 @@
 # Backup, restore and disaster recovery
 
-- **Tickets:** PRJ-6139, PRJ-6141
-- **Status:** v1 plan + commands, 2026-12-28. Free-tier first.
+- **Tickets:** PRJ-6139, PRJ-6140, PRJ-6141
+- **Last drill:** 2026-12-30, passed. See `docs/ops/RESTORE_DRILL_REPORT.md`. Run it again every quarter.
 
 ## What is backed up
 
-| Asset | Mechanism | Frequency / retention | Notes |
-| --- | --- | --- | --- |
-| D1 `biaslens-db` | D1 Time Travel (30 days on paid; 7 days on free — verify current Cloudflare allowance) + nightly `wrangler d1 export` to `backups/YYYY-MM-DD.sql` uploaded to R2 `biaslens-raw/backups/` | Nightly; keep 14 daily + 4 weekly | Export excludes no user accounts (none); contains stories/claims/keys hashes |
-| R2 `biaslens-raw` | R2 object versioning enabled (if available free) + lifecycle 30-day expiry | Continuous; 30d archive | Raw payloads are reproducible from feeds except historical expired |
-| Config/seeds | Git (`data/source-registry.seed.json`, `migrations/`, `wrangler.toml`, rubrics) | Every change | Restore by git checkout |
-| Secrets | Cloudflare secret store only; encrypted vault backup by Humza (never git) | On rotation | Document key names only in SECRETS.md |
-| Code | GitHub repo + archive tag `legacy-2025-archive` | Every PR | Redeploy previous Worker version via wrangler rollback |
+| Asset | How | Kept for |
+| --- | --- | --- |
+| D1 `biaslens-db` | Time Travel: any minute can be restored | 7 days on the free plan |
+| D1 `biaslens-db` | `.github/workflows/backup.yml` exports it at 04:20 UTC, test-restores it and stores `backups/d1/<date>.sql.gz` in the private R2 bucket `biaslens-raw` | Until deleted. An expiry rule is needed, see "Known gaps" |
+| R2 raw feed payloads | One copy, addressed by content hash | 30 days |
+| Neon working store | Not backed up. The next ingestion run fills it again | n/a |
+| Code, migrations, source list, config | Git | Always |
+| Secrets | Cloudflare and GitHub secret stores. Names only in `SECRETS.md` | n/a |
 
-## Backup commands (operator, not CI secrets)
+The export holds API key hashes. Keep it private: never upload it as a workflow artifact or commit it.
+
+## Which restore to use
+
+- **A bad story update:** use the rollback below. It takes seconds.
+- **Bad data in the last 7 days:** Time Travel. It took 7 seconds in the drill and restores the whole database, so anything written since is lost.
+- **The database is gone, or the damage is older than 7 days:** restore a nightly export into a new database.
+
+Run these from `apps/api`. Switch ingestion off first (`POST /api/v1/admin/kill` with `{"ingestion": false}`).
+
+### Time Travel
 
 ```bash
-# D1 export (local or CI with CLOUDFLARE_API_TOKEN secret)
-wrangler d1 export biaslens-db --remote --output backups/biaslens-$(date +%F).sql
-wrangler r2 object put biaslens-raw/backups/biaslens-$(date +%F).sql --file backups/biaslens-$(date +%F).sql
-
-# Re-apply schema to a fresh D1
-wrangler d1 migrations apply biaslens-db --remote
+wrangler d1 time-travel info biaslens-db --env="" --timestamp="2026-12-30T02:00:00Z"   # prints the bookmark
+wrangler d1 time-travel restore biaslens-db --env="" --bookmark="<bookmark>"
 ```
 
-## Restore drill (run quarterly / before launch; record result here)
+The restore prints a `previous_bookmark`. Keep it: restoring to it undoes the restore.
 
-1. **Point-in-time D1:** restore to new DB from export SQL (`wrangler d1 execute biaslens-new --file backup.sql`), point `wrangler.toml` D1 binding at new DB in staging, verify `/api/v1/health` counts and `/api/v1/feed`.
-2. **Fresh-account rebuild:** create new Cloudflare account resources (`biaslens-db`, `biaslens-raw`), apply migrations, seed registry via pipeline run (`smoke:live` cron), redeploy Worker from GitHub tag, verify reader/pick/MCP.
-3. **Raw archive replay:** fetch a raw payload from R2, parse with current adapter, compare story id/hash deterministic (contentHash/simhash/id) against DB row.
-4. Record RTO/RPO achieved in drill log; target RTO 4h / RPO 24h.
+### Nightly export
+
+```bash
+wrangler r2 object get biaslens-raw/backups/d1/<date>.sql.gz --remote --file backup.sql.gz && gunzip backup.sql.gz
+npm run --prefix ../.. backup:verify -- --file "$PWD/backup.sql" --restoring   # also lists migrations to apply
+wrangler d1 create biaslens-db-restored
+wrangler d1 execute biaslens-db-restored --remote --file backup.sql
+# Put the new database_id and database_name in wrangler.toml, then:
+wrangler d1 migrations apply biaslens-db-restored --env="" --remote
+npm run --prefix ../.. synthetic:checks -- --base https://biaslens.humza.website
+```
+
+A restore writes about 72,000 rows and the free plan allows 100,000 a day for the whole Cloudflare account. So one full restore fits in a day, and a second does not. Rehearse locally with `--local --persist-to <folder>`, never into staging.
+
+If anyone's data was erased on request after the backup was made, erase it again before readers see the site (`docs/legal/DSAR_FLOW.md`).
 
 ## Disaster scenarios
 
 | Scenario | Response | RTO/RPO |
 | --- | --- | --- |
 | Bad deploy | `wrangler rollback` to previous version; kill switch `/admin/kill` if needed; no data loss | < 15 min |
-| D1 corruption/deletion | Restore latest export/Time Travel to new DB; repoint binding; redeploy; verify counts | 1–2 h / ≤ 24h |
+| D1 corruption/deletion | Time Travel, or the latest export into a new database (see above) | 1–2 h / ≤ 24h |
 | R2 bucket loss | Re-run ingestion from enabled feeds (fresh data); historical raw archive lost (not user data) | 1h / n/a |
 | Cloudflare account compromise | Rotate all secrets/API keys (revoke via admin/humza), disable Worker routes, recreate resources; notify per PRIVACY_DATA_MAP breach outline | 4h |
 | Source outage/poisoning | Disable feed in registry, purge raw/stored items if malicious, rerun from trusted feeds | < 30 min |
-
-## Ownership / cadence
-
-- Backups automated via GitHub Actions scheduled workflow (fast-follow; secrets only in GitHub/Cloudflare).
-- Restore drill before public launch and quarterly after; results logged in Projects ticket PRJ-6140 fast-follow.
-- Free-tier limits: keep exports < R2 10GB; prune backups per retention.
 
 ## Undo a bad story update (PRJ-6082)
 
@@ -65,8 +77,12 @@ What it does and does not change:
 
 ## Known gaps
 
-- Automated nightly export workflow and versioning enablement require Cloudflare credentials (operator to enable).
-- D1 Time Travel retention on free plan may be shorter than 30 days; verify in dashboard before relying on it.
+- **No expiry on nightly exports.** `docs/legal/DSAR_FLOW.md` promises backups are gone within 30 days, and the first one reaches that on 2027-01-29. The rule deletes files for good, so it needs Humza's approval: `wrangler r2 bucket lifecycle add biaslens-raw expire-d1-backups backups/d1/ --expire-days 30`.
+- Every copy is in the same Cloudflare account. Losing the account loses the site's data.
+- Up to 24 hours of data can be lost if Time Travel cannot be used.
+- Restoring an export into a new remote D1 database has not been rehearsed, because of the daily write limit.
+- GitHub switches off scheduled workflows in a public repository after 60 days without a commit.
+- Links from raw payloads to stories made since the move to Neon are only in Neon, so they are not in the export.
 
 ## Automated backup / restore / DR drill (PRJ-6215)
 
@@ -74,5 +90,4 @@ What it does and does not change:
 - **Restore:** `restoreBackupSnapshot(snapshot, targetStore)` restores into a fresh store and re-reads it to compare section hashes: full snapshot, **moderation history** (stories/clusters/corrections/overrides/merges/cannot-links), **audit history** and **claims + feedback**.
 - **Targets:** RTO ≤ `DR_RTO_MINUTES` (default **30 minutes**); RPO ≤ `DR_RPO_MINUTES` (default **10 minutes**, measured as snapshot age at drill time).
 - **Drill:** `npm run dr:drill -- --write docs/ops/DR_DRILL_REPORT.md` seeds a store with a converted claim, posted feedback, a quarantined cluster, correction, label override and audit events; snapshots at T-4 min, restores into a fresh MemoryStore and verifies integrity/RTO/RPO. Committed result: `docs/ops/DR_DRILL_REPORT.md` (**PASS** — RTO well under 30 min, RPO 4 min ≤ 10 min, moderation/audit/claims intact).
-- **Production enablement (operator):** schedule nightly D1 export to R2 (`wrangler d1 export`), enable R2 object versioning/lifecycle, quarterly live restore rehearsal using this drill as the checklist.
 
