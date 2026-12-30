@@ -6,6 +6,9 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Story history** under the side-by-side headlines: a timeline you can step through (PRJ-5950), names some outlets leave out (PRJ-5949) and related stories (PRJ-5953).
+- **Headline changes are kept** (PRJ-5625): `story-versions-v1`, migration `0047_story_versions`, `GET /api/v1/stories/:id/versions`, MCP `get_story_versions` and `get_omissions`.
+- **Briefing** to print, save as PDF or download as Markdown at `/briefing/<cluster id>` (PRJ-5957).
 - **Outlet directory** at `/#sources` (PRJ-5978): search, filters that stay in the address, a lean map, and follow or mute from each outlet.
 - **Compare two outlets** at `/sources/compare` (PRJ-5977), also as `GET /api/v1/sources/compare` and MCP `compare_sources`: lean, topics, headline style, and the same event in both outlets' words.
 - **Official sources:** GOV.UK, ONS, NHS England, the European Commission, ECDC, the White House, the US Bureau of Labor Statistics, NASA, CDC and FDA. Six more are listed but off, each with its reason. (PRJ-5560, PRJ-5561, PRJ-5562, PRJ-5566)
@@ -55,6 +58,10 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 - Register of visual effects. CI rejects any that are unlisted, too big or ignore reduced motion, and each can be switched off on the live site.
 
 ### Fixed
+- `/llms.txt` showed the app instead of the guide for AI tools. A test now checks that every page the server makes is sent to it.
+- `historical-links-v2`: ordinary words such as "Get" no longer link unrelated stories, and labels follow the order of events.
+- The outlet comparison pairs the two most similar headlines for an event, not the newest ones.
+- A headline with no lean score was shown as 0. It now says "Not scored".
 - `headline-style-v2`: phrases in single quotes now count as quotes, as UK outlets write them.
 - The BBC's lean estimate was missing from its outlet page.
 - The title of the `/bot` page showed garbled characters.

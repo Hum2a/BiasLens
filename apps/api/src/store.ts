@@ -39,7 +39,7 @@ import type {
   SourceRegistryRevisionSummary,
   SourceRegistryRevisionFilter,
 } from "@biaslens/shared";
-import { summariseRegistryRevision } from "@biaslens/shared";
+import { summariseRegistryRevision, type StoryVersion } from "@biaslens/shared";
 
 export interface AuditEventRecord {
   ts: string;
@@ -150,6 +150,8 @@ export interface Store {
   findClusterForStory(storyId: string): Promise<StoryCluster | undefined>;
   replaceDataset(stories: Story[], clusters: StoryCluster[]): Promise<void>;
   upsertStoriesAndClusters(stories: Story[], clusters: StoryCluster[]): Promise<void>;
+  /** Headlines and excerpts an outlet has since replaced, oldest first (PRJ-5625). */
+  listStoryVersions(storyIds: string[]): Promise<StoryVersion[]>;
   /** Recent updates that can be undone, newest first (PRJ-6082). Only the D1 store keeps them. */
   listEditions?(): Promise<EditionRecord[]>;
   rollbackEditions?(editionIds: string[], by: string, atIso: string): Promise<void>;
@@ -452,8 +454,20 @@ export class MemoryStore implements Store {
     for (const c of clusters) this.clusters.set(c.id, { ...c });
   }
 
+  private storyVersions: StoryVersion[] = [];
+
+  async listStoryVersions(storyIds: string[]) {
+    const ids = new Set(storyIds);
+    return this.storyVersions.filter((v) => ids.has(v.storyId)).map((v) => ({ ...v }));
+  }
+
   async upsertStoriesAndClusters(stories: Story[], clusters: StoryCluster[]) {
-    for (const s of stories) this.stories.set(s.id, { ...s });
+    for (const s of stories) {
+      const old = this.stories.get(s.id);
+      if (s.lifecycle === "takedown") this.storyVersions = this.storyVersions.filter((v) => v.storyId !== s.id);
+      else if (old && (old.title !== s.title || (old.excerpt ?? null) !== (s.excerpt ?? null))) this.storyVersions.push({ storyId: s.id, title: old.title, excerpt: old.excerpt ?? null, replacedAt: s.fetchedAt });
+      this.stories.set(s.id, { ...s });
+    }
     for (const c of clusters) {
       const existing = this.clusters.get(c.id);
       if (
@@ -502,6 +516,7 @@ export class MemoryStore implements Store {
 
   async deleteStory(id: string): Promise<void> {
     this.stories.delete(id);
+    this.storyVersions = this.storyVersions.filter((v) => v.storyId !== id);
   }
 
   async listStories(filter: StoryFilter = {}) {

@@ -1,6 +1,6 @@
 # Story timeline, material changes, what-changed diffs, updates feed and historical context (PRJ-5700, PRJ-5701, PRJ-5702, PRJ-5704, PRJ-5705)
 
-- **Versions:** `timeline-events-v1`, `material-change-v1`, `what-changed-v1`, `updates-feed-v1`, `historical-links-v1`, `cluster-snapshot-v1` (`packages/shared/src/timelineUpdates.ts`).
+- **Versions:** `timeline-events-v1`, `material-change-v1`, `what-changed-v1`, `updates-feed-v1`, `historical-links-v2`, `story-versions-v1`, `omissions-v1`, `cluster-snapshot-v1` (`packages/shared/src/timelineUpdates.ts`).
 - **Persistence:** migration `0034_cluster_timeline_updates` adds `cluster_versions` and `update_events`; `MemoryStore` and `D1Store` implement save/get/list methods.
 - **Cost/privacy:** deterministic, offline metadata-only extraction from headline/excerpt/publish timestamps; no article bodies, no publisher images, no paid AI/API calls ($0).
 
@@ -28,7 +28,31 @@ Admin-scoped (403 for non-admin). Validates `parseClusterSnapshotInput` (400 on 
 
 ## Historical context linking (`linkHistoricalContext`)
 
-`GET /api/v1/clusters/:id/related?minConfidence=0.55&includeWeak=true` (MCP `get_related_stories`) links clusters via shared entities/topics plus event cues into relationship labels: `follow_up` (Follow-up), `sequel` (Sequel), `anniversary` (Anniversary), `same_inquiry` (Same inquiry). Each link carries `sharedEntities`, `sharedTopics`, `daysApart`, `confidence` (0–1), `weak` flag and provenance. Weak links (confidence < threshold) still show confidence and are excludable via `includeWeak=false` or a higher `minConfidence`; unrelated clusters and self are excluded. Bundled as `bundle.historicalContext`.
+`GET /api/v1/clusters/:id/related?minConfidence=0.55&includeWeak=true` (MCP `get_related_stories`) links clusters that name the same people or places. A name is a capitalised word that never appears without its capital in the text to hand, so "Get" no longer counts, and a name in more than 3% of stories counts for less. Shared headline words, topics and time add to the confidence. Labels: `follow_up` (Follow-up, reported later), `earlier` (Earlier report), `reaction` (Reaction), `same_inquiry` (Same inquiry), `sequel` (Sequel), `anniversary` (Anniversary) and `same_names` (Same people or places). Each link has `story` with its headline, page, outlet count and difference in wording. Each link carries `sharedEntities`, `sharedTopics`, `daysApart`, `confidence` (0–1), `weak` flag and provenance. Weak links (confidence < threshold) still show confidence and are excludable via `includeWeak=false` or a higher `minConfidence`; unrelated clusters and self are excluded. Bundled as `bundle.historicalContext`.
+
+## Headline changes (`assessEdit`, PRJ-5625)
+
+A story keeps its id when an outlet rewrites it, so the new wording used to replace the old. Migration `0047_story_versions` adds a trigger that keeps the old headline and excerpt. It writes only when one of them changed and the new copy is more recent, so a rollback is not recorded as an edit. Old wording is deleted with the story, or when it is taken down.
+
+An edit is `material` when a number, date, outcome, name or level of certainty changed, when it was negated, or when words were swapped for others with a different meaning. Adding, removing or reordering words is `minor`. For excerpts only a changed number or outcome counts. Classing happens when read, so a better rule applies to old edits too.
+
+| Labelled set (`fixtures/labels/`) | Correct |
+| --- | --- |
+| `headline-edits` (used to write the rule) | 46 of 48 |
+| `headline-edits-unseen` (used once to change it) | 21 of 24 |
+| `headline-edits-unseen-2` (never used to change it) | 26 of 30 (87%) |
+
+The pairs are invented and one labeller (Claude) labelled them. Three of the four misses in the last set called a harmless rewording material. Check against real edits once some have been collected.
+
+`GET /api/v1/stories/:id/versions` (MCP `get_story_versions`) returns every wording. `GET /api/v1/clusters/:id/timeline` has `coverage`: each report, material edits only, and corrections, in time order. BiasLens reads feeds three times a day, so it misses edits made and replaced in between.
+
+## What some outlets leave out (`findOmissions`, PRJ-5949)
+
+`GET /api/v1/clusters/:id/omissions` (MCP `get_omissions`) lists names at least two outlets put in a headline or summary and at least one does not, with links to both. `clear` needs three outlets and enough text from the others to judge. The full article may still have the name, and the response says so.
+
+## Briefing (PRJ-5957)
+
+`/briefing/:id` is a page made for printing or "Save as PDF". `GET /api/v1/clusters/:id/briefing.md` is the same in Markdown. Both have source links, times in UTC, headline changes and how to read the figures.
 
 ## Limitations
 

@@ -223,6 +223,16 @@ export const MCP_TOOLS: McpToolDef[] = [
     inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string" }, since: { type: "string", description: "ISO timestamp to diff from" } } },
   },
   {
+    name: "get_story_versions",
+    description: "Every headline and summary an outlet has used for one story, with each change classed as minor or material and why (PRJ-5625).",
+    inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string", description: "Story id (st_...), or cl_... for the story shown first" } } },
+  },
+  {
+    name: "get_omissions",
+    description: "Names some outlets put in a headline or summary and others leave out, with links to both. Headlines and summaries only, so a name may still be in the article (PRJ-5949).",
+    inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string" } } },
+  },
+  {
     name: "get_updates",
     description: "Cursor-based updates feed of material changes, verdict moves and corrections, filterable by topic/entity, with idempotent event IDs (PRJ-5704).",
     inputSchema: { type: "object", additionalProperties: false, properties: { cursor: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100, default: 20 }, topic: { type: "string" }, entity: { type: "string" }, since: { type: "string" } } },
@@ -234,7 +244,7 @@ export const MCP_TOOLS: McpToolDef[] = [
   },
   {
     name: "get_related_stories",
-    description: "Historical context links to related clusters with follow-up/sequel/anniversary/same-inquiry labels and confidence; weak links are filterable (PRJ-5705).",
+    description: "Historical context links to related clusters with a label (follow-up, earlier report, reaction, same inquiry, sequel, anniversary, same people or places), the linked headline and confidence; weak links are filterable (PRJ-5705).",
     inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string" }, minConfidence: { type: "number", minimum: 0, maximum: 1, default: 0.55 }, includeWeak: { type: "boolean", default: true }, limit: { type: "integer", minimum: 1, maximum: 50, default: 10 } } },
   },
   {
@@ -317,6 +327,12 @@ export async function handleMcpRequest(body: unknown, service: BiasLensService, 
         break;
       case "get_story_timeline":
         result = await service.clusterTimeline(asString(args.id));
+        break;
+      case "get_story_versions":
+        result = await service.storyVersions(asString(args.id));
+        break;
+      case "get_omissions":
+        result = await service.clusterOmissions(asString(args.id));
         break;
       case "get_what_changed": {
         const since = typeof args.since === "string" ? { since: args.since } : {};

@@ -71,6 +71,30 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           responses: { "200": { description: "Profile with a source and date for each fact; unrecorded values are null", content: json({ type: "object" }) }, "404": errResp },
         },
       },
+      "/api/v1/stories/{id}/versions": {
+        get: {
+          tags: ["Agents"],
+          summary: "Every wording an outlet has used for a story, with minor and material changes (get_story_versions)",
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          responses: { "200": { description: "Current wording and each change", content: json({ type: "object" }) }, "404": errResp, "410": errResp },
+        },
+      },
+      "/api/v1/clusters/{id}/omissions": {
+        get: {
+          tags: ["Agents"],
+          summary: "Names some outlets mention and others leave out of headlines and summaries (get_omissions)",
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          responses: { "200": { description: "Names, with links to outlets on each side", content: json({ type: "object" }) }, "404": errResp, "410": errResp },
+        },
+      },
+      "/api/v1/clusters/{id}/briefing.md": {
+        get: {
+          tags: ["Agents"],
+          summary: "A citable briefing in Markdown. The printable page is /briefing/{id}",
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          responses: { "200": { description: "Markdown", content: { "text/markdown": { schema: { type: "string" } } } }, "404": errResp, "410": errResp },
+        },
+      },
       "/api/v1/sources/compare": {
         get: {
           tags: ["Agents"],

@@ -3,6 +3,18 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-30 — headline changes, omissions and related stories (`story-versions-v1`, `omissions-v1`, `historical-links-v2`)
+
+**Why.** Related stories were linked by ordinary words such as "Get", at up to 95% confidence. Headline changes and omissions are new.
+
+- Two stories are now linked only by a shared name or topic. Names in more than 3% of stories count for less.
+- A headline change is material or minor. A name some outlets leave out is clear or less certain. See `docs/ops/TIMELINE_UPDATES.md` for the rules.
+- Story ranking is unchanged.
+
+**Evidence.** The edit rule was right on 26 of 30 labelled pairs it was not tuned on (87%). Related stories were read by eye for 14 live stories, not scored.
+
+**Limits.** The labelled pairs are invented and one labeller (Claude) labelled them. English only.
+
 ## 2026-12-30 — search matching (`search-v2`)
 
 **Why.** Search matched letters anywhere, so "rat" found "strategy" and "uk" found "ukulele". A typing mistake such as "trmp" found nothing.

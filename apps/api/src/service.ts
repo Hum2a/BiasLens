@@ -302,6 +302,11 @@ import {
   WHAT_CHANGED_VERSION,
   UPDATES_FEED_VERSION,
   HISTORICAL_LINKS_VERSION,
+  OMISSIONS_VERSION,
+  STORY_VERSIONS_VERSION,
+  findOmissions,
+  contentTokens,
+  versionSteps,
   CLUSTER_SNAPSHOT_VERSION,
   extractTimelineEvents,
   detectMaterialChange,
@@ -4972,19 +4977,17 @@ export class BiasLensService {
   }
 
   private historicalInput(cluster: StoryCluster, story: Story | undefined) {
-    const text = `${cluster.representativeHeadline} ${story?.excerpt ?? ""}`;
     return {
       clusterId: cluster.id,
       headline: cluster.representativeHeadline,
       excerpt: story?.excerpt ?? null,
-      eventDate: cluster.lastSeenAt ?? cluster.firstSeenAt ?? null,
+      eventDate: cluster.firstSeenAt ?? null,
       topics: cluster.topics ?? [],
-      entities: extractEntities(text),
       sourceIds: cluster.sourceIds ?? [],
     };
   }
 
-  private async linkRelated(cluster: StoryCluster, story: Story | undefined, raw: Record<string, unknown> = {}): Promise<{ links: HistoricalLink[]; threshold: number; includeWeak: boolean }> {
+  private async linkRelated(cluster: StoryCluster, story: Story | undefined, raw: Record<string, unknown> = {}): Promise<{ links: (HistoricalLink & { story: { headline: string; page: string; firstSeenAt: string; outletCount: number; wordingDifference: number | null } })[]; threshold: number; includeWeak: boolean }> {
     const minRaw = Number(raw.minConfidence ?? 0.55);
     const minConfidence = Number.isFinite(minRaw) ? Math.max(0, Math.min(1, minRaw)) : 0.55;
     const includeWeak = raw.includeWeak !== "false" && raw.includeWeak !== false;
@@ -4998,8 +5001,89 @@ export class BiasLensService {
     const candidates = [...live, ...(older?.clusters ?? [])]
       .filter((c) => c.id !== cluster.id)
       .map((c) => this.historicalInput(c, storyById.get(c.representativeArticleId)));
-    const links = linkHistoricalContext(this.historicalInput(cluster, story), candidates, { minConfidence, includeWeak, maxLinks });
+    const clusterById = new Map([...live, ...(older?.clusters ?? [])].map((c) => [c.id, c]));
+    const middle = cluster.bias?.median ?? null;
+    const links = linkHistoricalContext(this.historicalInput(cluster, story), candidates, { minConfidence, includeWeak, maxLinks }).map((l) => {
+      const c = clusterById.get(l.toClusterId)!;
+      const theirs = c.bias?.median ?? null;
+      return { ...l, story: { headline: c.representativeHeadline, page: `/?cluster=${encodeURIComponent(c.id)}`, firstSeenAt: c.firstSeenAt, outletCount: c.sourceIds.length, wordingDifference: middle === null || theirs === null ? null : theirs - middle } };
+    });
     return { links, threshold: minConfidence, includeWeak };
+  }
+
+  /** Every wording an outlet has used for one story, and whether each change matters (PRJ-5625). */
+  async storyVersions(id: string) {
+    const { story } = await this.resolve(id);
+    const changes = versionSteps(await this.store.listStoryVersions([story.id]), story);
+    return {
+      version: STORY_VERSIONS_VERSION,
+      storyId: story.id,
+      sourceName: this.sourceName(story.sourceId),
+      url: story.canonicalUrl || story.url,
+      firstSeenAt: story.firstSeenAt ?? story.fetchedAt,
+      current: { title: story.title, excerpt: story.excerpt ?? null },
+      changes,
+      materialCount: changes.filter((c) => c.kind === "material").length,
+      note: "Changes BiasLens saw when it read the feed. An outlet may have made others in between.",
+      endpoint: "GET /api/v1/stories/:id/versions",
+    };
+  }
+
+  /** Each outlet's report, material headline changes and recorded corrections, in time order (PRJ-5950). */
+  private async coverageTimeline(cluster: StoryCluster, members: Story[]) {
+    const [replaced, corrections] = await Promise.all([this.store.listStoryVersions(members.map((m) => m.id)), this.store.listCorrections({ clusterId: cluster.id, limit: 100 })]);
+    const seen = new Set<string>();
+    const reports = [...members]
+      .map((m) => ({ m, at: m.publishedAt ?? m.fetchedAt }))
+      .sort((a, b) => a.at.localeCompare(b.at) || a.m.id.localeCompare(b.m.id))
+      .map(({ m, at }) => {
+        const steps = versionSteps(replaced.filter((v) => v.storyId === m.id), m);
+        const firstFromOutlet = !seen.has(m.sourceId);
+        seen.add(m.sourceId);
+        return { m, at, steps, firstFromOutlet };
+      });
+    const base = (m: Story) => ({ storyId: m.id, sourceId: m.sourceId, sourceName: this.sourceName(m.sourceId), url: m.canonicalUrl || m.url });
+    return [
+      ...reports.map((r) => ({ at: r.at, kind: "report" as const, ...base(r.m), headline: r.steps[0]?.before.title ?? r.m.title, was: null as string | null, reasons: [] as string[], firstFromOutlet: r.firstFromOutlet, wording: r.m.scores?.bias.score ?? null })),
+      ...reports.flatMap((r) =>
+        r.steps
+          .filter((s) => s.kind === "material")
+          .map((s) => ({ at: s.at, kind: "headline_edit" as const, ...base(r.m), headline: s.after.title, was: s.before.title as string | null, reasons: s.reasons, firstFromOutlet: false, wording: r.m.scores?.bias.score ?? null })),
+      ),
+      ...corrections.map((c) => ({ at: c.publishedAt, kind: c.type, storyId: c.storyId ?? "", sourceId: c.sourceId, sourceName: this.sourceName(c.sourceId), url: c.sourceUrl ?? "", headline: c.correctedHeadline ?? c.originalHeadline, was: c.correctedHeadline ? c.originalHeadline : null, reasons: [c.note], firstFromOutlet: false, wording: null as number | null })),
+    ].sort((a, b) => a.at.localeCompare(b.at) || a.storyId.localeCompare(b.storyId));
+  }
+
+  /** Names some outlets put in a headline or summary and others leave out (PRJ-5949). */
+  async clusterOmissions(id: string) {
+    const { story, cluster, members } = await this.resolve(id);
+    const items = findOmissions(members.map((m) => ({ storyId: m.id, sourceId: m.sourceId, sourceName: this.sourceName(m.sourceId), title: m.title, excerpt: m.excerpt ?? null, url: m.canonicalUrl || m.url })));
+    return {
+      version: OMISSIONS_VERSION,
+      storyId: story.id,
+      clusterId: cluster.id,
+      outletCount: new Set(members.map((m) => m.sourceId)).size,
+      items,
+      note: "BiasLens reads headlines and short summaries only, so a name may still be in the full article. Found by rule, not checked by a person.",
+      endpoint: "GET /api/v1/clusters/:id/omissions",
+    };
+  }
+
+  /** What the printable briefing and its Markdown copy need (PRJ-5957). */
+  async clusterBriefing(id: string) {
+    const { cluster, members } = await this.resolve(id);
+    const rows = [...members]
+      .sort((a, b) => (a.publishedAt ?? a.fetchedAt).localeCompare(b.publishedAt ?? b.fetchedAt) || a.id.localeCompare(b.id))
+      .map((m) => ({ outlet: this.sourceName(m.sourceId), headline: m.title, url: m.canonicalUrl || m.url, publishedAt: m.publishedAt ?? null, seenAt: m.fetchedAt, wording: m.scores?.bias.score ?? null }));
+    return {
+      clusterId: cluster.id,
+      headline: cluster.representativeHeadline,
+      generatedAt: this.now().toISOString(),
+      outletCount: new Set(members.map((m) => m.sourceId)).size,
+      wording: { middle: cluster.bias?.median ?? null, spread: cluster.bias?.spread ?? null },
+      rows,
+      changes: (await this.coverageTimeline(cluster, members)).filter((e) => e.kind !== "report"),
+    };
   }
 
   /** Public: dated timeline extracted from cluster headlines/excerpts with deduped citations (PRJ-5700). */
@@ -5014,6 +5098,7 @@ export class BiasLensService {
       clusterId: cluster.id,
       events,
       count: events.length,
+      coverage: await this.coverageTimeline(cluster, members),
       provenance: {
         version: TIMELINE_EVENTS_VERSION,
         rule: "dated event extraction from headline/excerpt metadata only; dedupe by event date + normalised report text; ordered by event time; every event cites >=1 member source",
@@ -5053,7 +5138,7 @@ export class BiasLensService {
       weakCount: links.filter((l) => l.weak).length,
       threshold,
       includeWeak,
-      provenance: { version: HISTORICAL_LINKS_VERSION, rule: "shared entities/topics + event-type cues (follow-up/sequel/anniversary/same-inquiry); weak links carry confidence and are excludable", inputs: { clusterId: cluster.id } },
+      provenance: { version: HISTORICAL_LINKS_VERSION, rule: "shared names, headline words and topics, plus the order and wording of the two stories; weak links carry confidence and are excludable", inputs: { clusterId: cluster.id } },
       endpoint: "GET /api/v1/clusters/:id/related",
     };
   }
@@ -7276,21 +7361,32 @@ export class BiasLensService {
       };
     };
     const [left, right] = await Promise.all([side(a), side(b)]);
-    const newest = (stories: Story[]) => {
-      const byCluster = new Map<string, Story>();
-      for (const s of stories) {
-        const seen = s.clusterId ? byCluster.get(s.clusterId) : undefined;
-        if (s.clusterId && (!seen || (s.publishedAt ?? s.fetchedAt) > (seen.publishedAt ?? seen.fetchedAt))) byCluster.set(s.clusterId, s);
-      }
-      return byCluster;
+    const byEvent = (stories: Story[]) => {
+      const out = new Map<string, Story[]>();
+      for (const s of stories) if (s.clusterId) out.set(s.clusterId, [...(out.get(s.clusterId) ?? []), s]);
+      return out;
     };
-    const theirs = newest(right.stories);
+    const theirs = byEvent(right.stories);
+    // An outlet may have many reports of one event, so compare the two whose headlines have most words in common.
+    const closest = (mine: Story[], other: Story[]) => {
+      let best = { overlap: -1, l: mine[0], r: other[0] };
+      const wordsOf = new Map([...mine, ...other].map((s) => [s.id, new Set(contentTokens(s.title))]));
+      for (const l of mine)
+        for (const r of other) {
+          const [x, y] = [wordsOf.get(l.id)!, wordsOf.get(r.id)!];
+          const both = [...x].filter((w) => y.has(w)).length;
+          const overlap = both / Math.max(1, x.size + y.size - both);
+          if (overlap > best.overlap) best = { overlap, l, r };
+        }
+      return best;
+    };
     const headline = (s: Story) => ({ storyId: s.id, title: s.title, url: s.canonicalUrl || s.url, publishedAt: s.publishedAt ?? null, tone: s.sentiment?.headline.score ?? null, wording: s.scores?.bias.score ?? null });
-    const shared = [...newest(left.stories)]
+    const shared = [...byEvent(left.stories)]
       .filter(([id]) => theirs.has(id))
-      .map(([clusterId, s]) => {
-        const l = headline(s);
-        const r = headline(theirs.get(clusterId)!);
+      .map(([clusterId, mine]) => {
+        const pair = closest(mine, theirs.get(clusterId)!);
+        const l = headline(pair.l);
+        const r = headline(pair.r);
         const gap = (x: number | null, y: number | null) => (x === null || y === null ? 0 : Math.abs(x - y));
         return { clusterId, page: `/?cluster=${encodeURIComponent(clusterId)}`, a: l, b: r, difference: Math.max(gap(l.tone, r.tone), gap(l.wording, r.wording)) };
       })

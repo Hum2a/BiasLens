@@ -7,13 +7,15 @@
  * headline/excerpt metadata only (no article body, no publisher images), cite sources,
  * and keep cosmetic edits out of timeline entries/alerts.
  */
+import { contentTokens } from "./headlineStyle";
+import { findNames, ordinaryWords } from "./names";
 import { hashText64 } from "./memeDedupe";
 
 export const TIMELINE_EVENTS_VERSION = "timeline-events-v1";
 export const MATERIAL_CHANGE_VERSION = "material-change-v1";
 export const WHAT_CHANGED_VERSION = "what-changed-v1";
 export const UPDATES_FEED_VERSION = "updates-feed-v1";
-export const HISTORICAL_LINKS_VERSION = "historical-links-v1";
+export const HISTORICAL_LINKS_VERSION = "historical-links-v2";
 export const CLUSTER_SNAPSHOT_VERSION = "cluster-snapshot-v1";
 
 // ---------------- Timeline event extraction (PRJ-5700) ----------------
@@ -623,7 +625,7 @@ export interface RelatedClusterInput {
   sourceIds?: string[];
 }
 
-export type HistoricalRelationship = "follow_up" | "sequel" | "anniversary" | "same_inquiry";
+export type HistoricalRelationship = "follow_up" | "earlier" | "reaction" | "sequel" | "anniversary" | "same_inquiry" | "same_names";
 
 export interface HistoricalLink {
   version: string;
@@ -660,20 +662,23 @@ export function extractEntities(text: string): string[] {
 
 const INQUIRY_CUES = /\b(inquiry|inquest|hearing|probe|investigation|trial|court|committee|review|watchdog|report|audit|lawsuit|case)\b/i;
 const ANNIVERSARY_CUES = /\b(anniversary|one year|two years|five years|years? since|marks? .*years?|remembering|memorial)\b/i;
-const FOLLOW_UP_CUES = /\b(follow[- ]?up|update|latest|now|after|resumes?|reopens?|extends?|delayed|second round)\b/i;
-const SEQUEL_CUES = /\b(sequel|part (?:2|ii|two)|returns?|again|next chapter|spin[- ]?off|prequel|reboot|season (?:2|two))\b/i;
+const SEQUEL_CUES = /\b(sequel|prequel|spin[- ]?off|reboot|season (?:2|two)|part (?:2|ii|two))\b/i;
+const REACTION_CUES = /\b(reacts?|responds?|condemns?|condemned|hits? back|backlash|criticis\w*|denounc\w*|defends?|praises?|hails?|urges?|protests?|rall(?:y|ies))\b/i;
 
 const REL_LABEL: Record<HistoricalRelationship, string> = {
   follow_up: "Follow-up",
+  earlier: "Earlier report",
+  reaction: "Reaction",
+  same_names: "Same people or places",
   sequel: "Sequel",
   anniversary: "Anniversary",
   same_inquiry: "Same inquiry",
 };
 
 /**
- * Link a target cluster to prior/related clusters via shared entities/topics and event-type
- * cues (follow-up, sequel, anniversary, same-inquiry). Weak links carry confidence and can
- * be excluded with `includeWeak:false` or a `minConfidence` threshold.
+ * Link a story to others that name the same people or places. A name is a capitalised word that never appears without
+ * its capital in the text to hand, so "Get" does not count. Names in many stories, such as a president's, count for less.
+ * Weak links carry confidence and can be excluded with `includeWeak:false` or a `minConfidence` threshold.
  */
 export function linkHistoricalContext(
   target: RelatedClusterInput,
@@ -683,52 +688,67 @@ export function linkHistoricalContext(
   const minConfidence = Number.isFinite(Number(opts.minConfidence)) ? Math.max(0, Math.min(1, Number(opts.minConfidence))) : 0.55;
   const includeWeak = opts.includeWeak !== false;
   const maxLinks = Math.max(1, Math.min(50, Math.floor(opts.maxLinks ?? 10)));
-  const targetEntities = new Set([...(target.entities ?? []), ...extractEntities(`${target.headline} ${target.excerpt ?? ""}`)].map((e) => e.toLowerCase()));
+  const textOf = (c: RelatedClusterInput) => `${c.headline}. ${c.excerpt ?? ""}`;
+  const targetText = textOf(target);
+  const usable = candidates.filter((c) => c && c.clusterId && c.clusterId !== target.clusterId);
+  const ordinary = ordinaryWords([targetText, ...usable.map(textOf)]);
+  const namesOf = (c: RelatedClusterInput) => new Map([...findNames(textOf(c), ordinary), ...(c.entities ?? []).map((e) => ({ key: e.toLowerCase().split(" ").at(-1)!, text: e }))].map((n) => [n.key, n.text.toLowerCase()]));
+  const wordsOf = (c: RelatedClusterInput, names: Map<string, string>) => new Set(contentTokens(c.headline).map((w) => w.replace(/(?:ing|ed|es|s)$/, "")).filter((w) => w.length > 3 && !names.has(w)));
+  const targetNames = namesOf(target);
+  const targetWords = wordsOf(target, targetNames);
   const targetTopics = new Set((target.topics ?? []).map((t) => t.toLowerCase()));
   const targetTime = target.eventDate ? Date.parse(target.eventDate) : NaN;
-  const targetText = `${target.headline} ${target.excerpt ?? ""}`;
+  const candidateNames = usable.map(namesOf);
+  const used = new Map<string, number>();
+  for (const names of candidateNames) for (const k of names.keys()) if (targetNames.has(k)) used.set(k, (used.get(k) ?? 0) + 1);
+  const isCommon = (k: string) => usable.length >= 50 && (used.get(k) ?? 0) / usable.length > 0.03;
   const links: HistoricalLink[] = [];
-  for (const cand of candidates) {
-    if (!cand || !cand.clusterId || cand.clusterId === target.clusterId) continue;
-    const candEntities = new Set([...(cand.entities ?? []), ...extractEntities(`${cand.headline} ${cand.excerpt ?? ""}`)].map((e) => e.toLowerCase()));
-    const sharedEntities = [...targetEntities].filter((e) => candEntities.has(e)).sort();
-    const sharedTopics = [...targetTopics].filter((t) => new Set((cand.topics ?? []).map((x) => x.toLowerCase())).has(t)).sort();
+  for (const [i, cand] of usable.entries()) {
+    const candNames = candidateNames[i];
+    const sharedKeys = [...targetNames.keys()].filter((k) => candNames.has(k) && (candNames.get(k)!.includes(targetNames.get(k)!) || targetNames.get(k)!.includes(candNames.get(k)!))).sort();
+    const sharedEntities = sharedKeys.map((k) => (targetNames.get(k)!.length >= candNames.get(k)!.length ? targetNames.get(k)! : candNames.get(k)!));
+    const candTopics = new Set((cand.topics ?? []).map((x) => x.toLowerCase()));
+    const sharedTopics = [...targetTopics].filter((t) => candTopics.has(t)).sort();
     if (sharedEntities.length === 0 && sharedTopics.length === 0) continue;
-    const candText = `${cand.headline} ${cand.excerpt ?? ""}`;
+    const candText = textOf(cand);
+    const sharedWords = [...wordsOf(cand, candNames)].filter((w) => targetWords.has(w)).length;
     const candTime = cand.eventDate ? Date.parse(cand.eventDate) : NaN;
-    const daysApart = Number.isFinite(targetTime) && Number.isFinite(candTime) ? Math.round(Math.abs(targetTime - candTime) / 86_400_000) : null;
-    let relationship: HistoricalRelationship = "follow_up";
+    const gap = candTime - targetTime;
+    const daysApart = Number.isFinite(gap) ? Math.round(Math.abs(gap) / 86_400_000) : null;
+    const rare = sharedKeys.filter((k) => !isCommon(k)).length;
+    const connected = sharedKeys.length > 0 && (rare > 0 || sharedWords > 0);
+    let relationship: HistoricalRelationship = "same_names";
     let cueHit = "";
-    if (ANNIVERSARY_CUES.test(targetText) || ANNIVERSARY_CUES.test(candText)) {
+    if (sharedKeys.length && (ANNIVERSARY_CUES.test(targetText) || ANNIVERSARY_CUES.test(candText))) {
       relationship = "anniversary";
-      cueHit = "anniversary cue";
-    } else if (SEQUEL_CUES.test(targetText) || SEQUEL_CUES.test(candText)) {
+      cueHit = "anniversary wording";
+    } else if (sharedKeys.length && (SEQUEL_CUES.test(targetText) || SEQUEL_CUES.test(candText))) {
       relationship = "sequel";
-      cueHit = "sequel cue";
-    } else if (INQUIRY_CUES.test(targetText) && INQUIRY_CUES.test(candText)) {
+      cueHit = "sequel wording";
+    } else if (connected && INQUIRY_CUES.test(targetText) && INQUIRY_CUES.test(candText)) {
       relationship = "same_inquiry";
-      cueHit = "shared inquiry cue";
-    } else if (FOLLOW_UP_CUES.test(targetText) || FOLLOW_UP_CUES.test(candText)) {
+      cueHit = "both about an inquiry or case";
+    } else if (connected && gap >= 0 && REACTION_CUES.test(candText) && !REACTION_CUES.test(target.headline)) {
+      relationship = "reaction";
+      cueHit = "reaction wording";
+    } else if (connected && gap > 0 && daysApart! <= 30) {
       relationship = "follow_up";
-      cueHit = "follow-up cue";
-    } else if (sharedEntities.length > 0) {
-      relationship = "follow_up";
-      cueHit = "shared entity";
+    } else if (connected && gap < 0 && daysApart! <= 30) {
+      relationship = "earlier";
     }
-    let confidence = 0.35;
-    confidence += 0.15 * Math.min(3, sharedEntities.length);
-    confidence += sharedTopics.length > 0 ? 0.1 : 0;
-    confidence += cueHit && cueHit !== "shared entity" ? 0.25 : 0;
+    let confidence = 0.2 + 0.2 * Math.min(2, rare) + 0.07 * Math.min(2, sharedKeys.length - rare) + 0.1 * Math.min(2, sharedKeys.length ? sharedWords : 0);
+    if (sharedTopics.length > 0) confidence += 0.1;
+    if (cueHit) confidence += 0.15;
     if (daysApart !== null) {
       if (relationship === "anniversary" && daysApart >= 300) confidence += 0.2;
-      else if (daysApart <= 7) confidence += 0.2;
-      else if (daysApart <= 30) confidence += 0.1;
+      else if (daysApart <= 7) confidence += 0.15;
+      else if (daysApart <= 30) confidence += 0.07;
       else if (daysApart > 730 && relationship !== "anniversary") confidence -= 0.1;
     }
     confidence = Math.round(Math.max(0.05, Math.min(0.95, confidence)) * 100) / 100;
     const weak = confidence < minConfidence;
     if (weak && !includeWeak) continue;
-    const reason = `${REL_LABEL[relationship]}: ${sharedEntities.length ? `shared entities [${sharedEntities.slice(0, 4).join(", ")}]` : `shared topics [${sharedTopics.join(", ")}]`}${cueHit ? `; ${cueHit}` : ""}${daysApart !== null ? `; ${daysApart}d apart` : ""}`;
+    const reason = `${REL_LABEL[relationship]}: ${sharedEntities.length ? `both name ${sharedEntities.slice(0, 4).join(", ")}` : `only the topic is shared (${sharedTopics.join(", ")})`}${cueHit ? `; ${cueHit}` : ""}${daysApart !== null ? `; ${daysApart} ${daysApart === 1 ? "day" : "days"} apart` : ""}`;
     links.push({
       version: HISTORICAL_LINKS_VERSION,
       fromClusterId: target.clusterId,
@@ -741,7 +761,7 @@ export function linkHistoricalContext(
       sharedTopics,
       daysApart,
       reason,
-      provenance: { ruleVersion: HISTORICAL_LINKS_VERSION, method: "shared-entities-topics-event-cues", inputs: [target.clusterId, cand.clusterId] },
+      provenance: { ruleVersion: HISTORICAL_LINKS_VERSION, method: "shared-names-words-topics", inputs: [target.clusterId, cand.clusterId] },
     });
   }
   return links
