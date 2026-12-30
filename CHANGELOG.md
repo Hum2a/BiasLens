@@ -11,6 +11,9 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- The Saved page lists everything the site keeps in your browser, with buttons to download or delete it all (PRJ-6057).
+- **Fixed:** the privacy notice named only 5 of the things kept in your browser. It now names them all, and a test keeps it complete (PRJ-6057).
+- A written promise that labels, methods and corrections stay free (PRJ-6219).
 - A command that picks the headlines most worth labelling next, with a random third to keep accuracy figures fair. `active-learning-v1` (PRJ-5818).
 - Admins can replay a ranking preset over posted memes to see which of its weights helped. Changes are only put forward, and a person decides. `preset-replay-v1` (PRJ-5900).
 - **Fixed:** the claim graph took 2 to 4 seconds because it indexed the names in every story. It now looks up only the names in its claims (PRJ-5659).
