@@ -89,6 +89,14 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           responses: { "200": { description: "Grouping reasons, score signals with rule versions, and the history of changes", content: json({ type: "object" }) }, "404": errResp, "410": errResp },
         },
       },
+      "/api/v1/taxonomy": {
+        get: {
+          tags: ["Stories"],
+          summary: "Topics, regions and languages with ids and other names, and the share of stories with no topic (get_taxonomy, PRJ-6061)",
+          parameters: [{ name: "kind", in: "query", schema: { type: "string", enum: ["topic", "region", "language"] } }, { name: "find", in: "query", description: "Look up one term by id, name or other name", schema: { type: "string", maxLength: 80 } }],
+          responses: { "200": { description: "Terms and coverage, or the one term found", content: json({ type: "object" }) }, "400": errResp },
+        },
+      },
       "/api/v1/names": {
         get: {
           tags: ["Stories"],

@@ -8,6 +8,7 @@ import {
   RANK_FACTORS,
   RANKING_CONTRACT_VERSION,
   RankableScoresSchema,
+  hasTopic,
   type PresetName,
   type RankFactor,
   type RankedItem,
@@ -87,7 +88,7 @@ function getStory(stories: Map<string, Story> | Record<string, Story>, id: strin
 }
 
 export function matchesFilters(cluster: StoryCluster, members: Story[], f: SearchFilters = {}): boolean {
-  if (f.topic && !matchesTopic(cluster.topics, f.topic)) return false;
+  if (f.topic && !matchesTopic(cluster.topics, f.topic, members)) return false;
   if (f.sourceId) {
     const wanted = String(f.sourceId).split(",").map((s) => s.trim()).filter(Boolean);
     if (wanted.length > 0 && !wanted.some((id) => cluster.sourceIds.includes(id))) return false;
@@ -340,8 +341,12 @@ export function rankClusters(input: RankInput): RankResult {
   return { preset, weights, items, excludedCount, invalidCount, rankingKey, presetVersion: PRESET_VERSION };
 }
 
-/** `wanted` is one topic or several separated by commas. A story matches if it has any of them (PRJ-6032). */
-export function matchesTopic(topics: readonly string[], wanted: string): boolean {
-  const list = wanted.toLowerCase().split(",").map((t) => t.trim()).filter(Boolean);
-  return list.length === 0 || topics.some((t) => list.includes(t.toLowerCase()));
+/**
+ * `wanted` is one topic or several separated by commas. A story matches if it has any of them (PRJ-6032). Ids, short
+ * names and other names all work: topic:sport.football, football and soccer are the same filter (PRJ-6061).
+ */
+export function matchesTopic(topics: readonly string[], wanted: string, members: readonly Pick<Story, "topicLabels">[] = []): boolean {
+  const list = wanted.split(",").map((t) => t.trim()).filter(Boolean);
+  const labels = members.flatMap((m) => m.topicLabels?.labels ?? []);
+  return list.length === 0 || list.some((w) => hasTopic({ topics, labels }, w));
 }

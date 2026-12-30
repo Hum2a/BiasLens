@@ -10,7 +10,7 @@ const filterSchema = {
   additionalProperties: false,
   properties: {
     q: { type: "string" },
-    topic: { type: "string" },
+    topic: { type: "string", description: "Id, name or several with commas, such as topic:sport.football or gaming" },
     sourceId: { type: "string" },
     since: { type: "string" },
     until: { type: "string" },
@@ -238,6 +238,11 @@ export const MCP_TOOLS: McpToolDef[] = [
     inputSchema: { type: "object", additionalProperties: false, properties: {} },
   },
   {
+    name: "get_taxonomy",
+    description: "Topic ids and other names for filters, and how many current stories have no topic. Give find to look one up, such as soccer (PRJ-6061).",
+    inputSchema: { type: "object", additionalProperties: false, properties: { kind: { type: "string", enum: ["topic", "region", "language"], default: "topic" }, find: { type: "string", maxLength: 80 } } },
+  },
+  {
     name: "get_name_coverage",
     description: "Everything current headlines report about one person, place or organisation: story groups, lean spread, reports by day and names it appears with. Give a slug such as donald-trump, or q to find one. entity.id is a Wikidata ID, or bl:… for a name we could not place (PRJ-5987).",
     inputSchema: { type: "object", additionalProperties: false, properties: { slug: { type: "string", maxLength: 80 }, q: { type: "string", maxLength: 80 }, limit: { type: "integer", minimum: 1, maximum: 50 } } },
@@ -376,6 +381,9 @@ export async function handleMcpRequest(body: unknown, service: BiasLensService, 
         break;
       case "get_agents":
         result = await service.agentProfileCards();
+        break;
+      case "get_taxonomy":
+        result = await service.taxonomy({ kind: "topic", ...args });
         break;
       case "get_name_coverage":
         result = typeof args.slug === "string" && args.slug ? await service.nameCoverage(args.slug) : await service.listNames(args);

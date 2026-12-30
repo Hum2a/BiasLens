@@ -13,6 +13,7 @@ export * from "./corrections";
 export * from "./http";
 export * from "./spend";
 export * from "./taxonomy";
+export * from "./taxonomyIds";
 export * from "./leanRubrics";
 export * from "./satire";
 export * from "./impersonation";

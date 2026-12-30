@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { PRESETS as SHARED_PRESETS, PREVIOUS_RANKING_PROFILE, RANKING_CHANGELOG } from "@biaslens/shared";
+import { PRESETS as SHARED_PRESETS, PREVIOUS_RANKING_PROFILE, RANKING_CHANGELOG, TOPIC_DEFINITIONS } from "@biaslens/shared";
 import {
   BEATS,
   DENSITY_MODES,
@@ -69,7 +69,7 @@ import { applyTrust, readRankingLink, type SharedRanking } from "./rankingProfil
 import { OutletTrust, RankingTuner, type TrustOutlet } from "./rankingTuner";
 import { StatusStrip, updateNote } from "./statusStrip";
 
-const TOPICS = ["politics", "world", "business", "tech", "science", "sport", "culture", "weird", "general"];
+const TOPICS = Object.keys(TOPIC_DEFINITIONS);
 const ONBOARD_KEY = "biaslens_onboarding_seen";
 const THEME_KEY = "biaslens_theme";
 
