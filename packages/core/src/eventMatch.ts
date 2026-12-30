@@ -193,3 +193,48 @@ export class GroupIndex {
     return [...groups].sort((a, b) => a - b);
   }
 }
+
+export interface MergeCandidate {
+  clusterIds: [string, string];
+  /** The closest story from each group. */
+  storyIds: [string, string];
+  /** 0 to 1. How alike the two closest stories are. */
+  similarity: number;
+  sharedNames: string[];
+  sharedWords: string[];
+}
+
+/** Pairs below this are rarely the same event. Read off 2,107 real stories: nearly all of the 40 closest pairs were one event. */
+export const MERGE_SUGGEST_MIN = 0.5;
+
+/** Separate groups that may be about one event, closest first. For a person to judge, never merged from here (PRJ-5956). */
+export function mergeCandidates(stories: Pick<Story, "id" | "title" | "excerpt" | "publishedAt" | "fetchedAt" | "clusterId">[], opts: { now: Date; limit?: number }): MergeCandidate[] {
+  const at = (s: (typeof stories)[number]) => Date.parse(s.publishedAt ?? s.fetchedAt);
+  const since = opts.now.getTime() - EVENT_MATCH.windowHours * 3600_000;
+  const recent = stories.filter((s) => s.clusterId && at(s) >= since);
+  const features = buildEventFeatures(recent, (i) => at(recent[i]!));
+  const index = new GroupIndex();
+  const best = new Map<string, { a: number; b: number; similarity: number }>();
+  recent.forEach((story, i) => {
+    for (const j of index.candidates(features[i]!)) {
+      const other = recent[j]!;
+      if (other.clusterId === story.clusterId) continue;
+      const similarity = (plainSimilarity(features[i]!, features[j]!) + rareWordSimilarity(features[i]!, features[j]!)) / 2;
+      if (similarity < MERGE_SUGGEST_MIN) continue;
+      const key = [story.clusterId, other.clusterId].sort().join("|");
+      if (similarity > (best.get(key)?.similarity ?? 0)) best.set(key, { a: j, b: i, similarity });
+    }
+    index.add(i, features[i]!);
+  });
+  const both = (x: Set<string>, y: Set<string>) => [...x].filter((w) => y.has(w)).slice(0, 8);
+  return [...best.entries()]
+    .sort((x, y) => y[1].similarity - x[1].similarity || x[0].localeCompare(y[0]))
+    .slice(0, opts.limit ?? 50)
+    .map(([, { a, b, similarity }]) => ({
+      clusterIds: [recent[a]!.clusterId!, recent[b]!.clusterId!],
+      storyIds: [recent[a]!.id, recent[b]!.id],
+      similarity: Math.min(1, Math.round(similarity * 100) / 100),
+      sharedNames: both(features[a]!.entities, features[b]!.entities),
+      sharedWords: both(features[a]!.specific, features[b]!.specific),
+    }));
+}

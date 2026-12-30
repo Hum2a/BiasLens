@@ -208,6 +208,7 @@ export interface Store {
 
   // Review inbox decisions (PRJ-6001). Saving returns false when the call was already decided.
   saveReviewDecision(rec: ReviewDecisionRecord): Promise<boolean>;
+  updateReviewDecision(rec: ReviewDecisionRecord): Promise<void>;
   listReviewDecisions(): Promise<ReviewDecisionRecord[]>;
   deleteReviewDecision(decisionId: string): Promise<void>;
   // Reader reports (PRJ-6183)
@@ -771,6 +772,10 @@ export class MemoryStore implements Store {
     if (this.reviewDecisions.has(rec.callKey)) return false;
     this.reviewDecisions.set(rec.callKey, structuredClone(rec));
     return true;
+  }
+
+  async updateReviewDecision(rec: ReviewDecisionRecord): Promise<void> {
+    if (this.reviewDecisions.has(rec.callKey)) this.reviewDecisions.set(rec.callKey, structuredClone(rec));
   }
 
   async listReviewDecisions(): Promise<ReviewDecisionRecord[]> {

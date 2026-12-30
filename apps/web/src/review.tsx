@@ -3,21 +3,23 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { REVIEW_LEAN_LABELS, type ReviewDecisionType, type ReviewInboxItem, type ReviewKind, type ScorerAccuracy } from "@biaslens/shared";
 import { formatRelativeTime } from "./lib";
 
-export const KIND_NAMES: Record<ReviewKind, string> = { safety: "Safety", grouping: "Grouping", lean: "Lean" };
+export const KIND_NAMES: Record<ReviewKind, string> = { safety: "Safety", grouping: "Grouping", merge: "Possible merge", lean: "Lean" };
 const AGE_NAMES: Record<ReviewInboxItem["age"], string> = { ok: "On time", due_soon: "Due soon", late: "Late" };
 const QUICK_REASONS: Record<ReviewKind, string[]> = {
   safety: ["The words are used in another sense", "The story is not about harm", "Too sensitive to joke about"],
   grouping: ["Different event", "Same topic, different event", "Follow-up story, not the same event"],
+  merge: ["Same event", "Same announcement, two headlines", "Updated version of the same story"],
   lean: ["The headline quotes someone", "The wording is neutral", "Leans the other way"],
 };
 /** What each choice does, said before it is done. */
 const EFFECTS: Record<ReviewKind, Record<Exclude<ReviewDecisionType, "approve">, string>> = {
-  safety: { correct: "Hides the story from readers.", overturn: "Clears the flag and keeps the story visible." },
+  safety: { correct: "Hides the story from readers.", overturn: "Records the flag as wrong and keeps the story visible. Its risk score stays, so at 85 or more it is still kept out of memes." },
   grouping: { correct: "Moves the ticked stories into their own group.", overturn: "Moves the weakest match into its own group." },
+  merge: { correct: "", overturn: "Joins the two groups into one." },
   lean: { correct: "Replaces the lean label readers see.", overturn: "Changes the lean label to “unclear”." },
 };
 
-export type InboxKey = { type: "move"; by: 1 | -1 } | { type: "decide"; decision: ReviewDecisionType } | null;
+export type InboxKey = { type: "move"; by: 1 | -1 } | { type: "decide"; decision: ReviewDecisionType } | { type: "undo" } | null;
 
 /** Keys only work while the list itself has focus, so typing in a box or using a browser shortcut never decides anything. */
 export function inboxKey(e: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean }): InboxKey {
@@ -35,6 +37,8 @@ export function inboxKey(e: { key: string; ctrlKey?: boolean; metaKey?: boolean;
       return { type: "decide", decision: "correct" };
     case "o":
       return { type: "decide", decision: "overturn" };
+    case "u":
+      return { type: "undo" };
     default:
       return null;
   }
@@ -71,7 +75,7 @@ export function ReviewInbox({ onBack }: { onBack: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState("");
-  const [done, setDone] = useState(0);
+  const [done, setDone] = useState<{ id: string; headline: string }[]>([]);
   /** Raised after loading or deciding, to put the keyboard back on the list once it has been redrawn. */
   const [focusList, setFocusList] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
@@ -79,7 +83,7 @@ export function ReviewInbox({ onBack }: { onBack: () => void }) {
   const item = inbox?.items[active];
 
   const call = async (path: string, body?: unknown) => {
-    const r = await fetch(`/api/v1/admin/review/inbox${path}`, {
+    const r = await fetch(`/api/v1/admin/review${path}`, {
       method: body ? "POST" : "GET",
       headers: { Authorization: `Bearer ${apiKey.trim()}`, ...(body ? { "Content-Type": "application/json" } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
@@ -93,7 +97,7 @@ export function ReviewInbox({ onBack }: { onBack: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      setInbox(await call(`?limit=50${k ? `&kind=${k}` : ""}`));
+      setInbox(await call(`/inbox?limit=50${k ? `&kind=${k}` : ""}`));
       setActive(0);
       setForm(null);
       setFocusList((n) => n + 1);
@@ -129,13 +133,29 @@ export function ReviewInbox({ onBack }: { onBack: () => void }) {
     setMoving([]);
     setFocusList((n) => n + 1);
     try {
-      const saved = await call(`/${encodeURIComponent(item.itemId)}`, body);
+      const saved = await call(`/inbox/${encodeURIComponent(item.itemId)}`, body);
       setInbox((box) => box && { ...box, accuracy: saved.accuracy });
-      setDone((n) => n + 1);
+      setDone((d) => [...d, { id: saved.decisionId, headline: item.headline }]);
       setSaid(`${decision === "approve" ? "Agreed" : decision === "correct" ? "Changed" : "Overturned"}: ${item.headline}`);
     } catch (err) {
       setInbox((box) => box && count(box, 1, [...box.items.slice(0, position), item, ...box.items.slice(position)]));
       setError(`Not saved, so it is back in the list: ${item.headline}. ${(err as Error).message}`);
+    }
+  };
+
+  const undo = async () => {
+    const last = done[done.length - 1];
+    if (!last || busy) return;
+    setBusy(true);
+    try {
+      await call(`/decisions/${encodeURIComponent(last.id)}/undo`, {});
+      setDone((d) => d.filter((x) => x.id !== last.id));
+      await load();
+      setSaid(`Undone: ${last.headline}`);
+    } catch (err) {
+      setError(`Could not undo: ${last.headline}. ${(err as Error).message}`);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -151,11 +171,12 @@ export function ReviewInbox({ onBack }: { onBack: () => void }) {
     if (!k) return;
     e.preventDefault();
     // Holding a key down must not decide calls nobody has read.
-    if (e.repeat && k.type === "decide") return;
+    if (e.repeat && k.type !== "move") return;
     if (k.type === "move") {
       setForm(null);
       setActive((i) => Math.min(inbox.items.length - 1, Math.max(0, i + k.by)));
-    } else if (!busy) open(k.decision);
+    } else if (k.type === "undo") void undo();
+    else if (!busy && !(k.decision === "correct" && item?.kind === "merge")) open(k.decision);
   };
   const cancel = () => {
     setForm(null);
@@ -224,11 +245,18 @@ export function ReviewInbox({ onBack }: { onBack: () => void }) {
             </label>
           </div>
           <p className="panel__meta" data-testid="review-count">
-            {inbox.total} waiting · {inbox.late} late · {done} done this visit
+            {inbox.total} waiting · {inbox.late} late · {done.length} done this visit
           </p>
           <p className="panel__meta" id="review-keys">
-            With the list focused: <kbd>J</kbd> next, <kbd>K</kbd> previous, <kbd>A</kbd> agree, <kbd>C</kbd> change, <kbd>O</kbd> overturn. In a form, <kbd>Enter</kbd> sends and <kbd>Esc</kbd> cancels.
+            With the list focused: <kbd>J</kbd> next, <kbd>K</kbd> previous, <kbd>A</kbd> agree, <kbd>C</kbd> change, <kbd>O</kbd> overturn, <kbd>U</kbd> undo. In a form, <kbd>Enter</kbd> sends and <kbd>Esc</kbd> cancels.
           </p>
+          {done.length > 0 && (
+            <p>
+              <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => void undo()}>
+                Undo last: {done[done.length - 1]!.headline}
+              </button>
+            </p>
+          )}
           {inbox.items.length === 0 ? (
             <p role="status">{inbox.total > 0 ? "That page is clear. Load again for more." : "Nothing is waiting for review."}</p>
           ) : (
@@ -250,6 +278,22 @@ export function ReviewInbox({ onBack }: { onBack: () => void }) {
                             <li key={x}>{e}</li>
                           ))}
                         </ul>
+                      )}
+                      {i.groups && (
+                        <div className="review__pair">
+                          {i.groups.map((g, x) => (
+                            <section key={g.clusterId} aria-label={`Group ${x + 1}`}>
+                              <h4>{g.headline}</h4>
+                              <ul className="review__evidence">
+                                {g.stories.map((s) => (
+                                  <li key={s.storyId}>
+                                    {s.source}: {s.title}
+                                  </li>
+                                ))}
+                              </ul>
+                            </section>
+                          ))}
+                        </div>
                       )}
                       {i.stories && form !== "correct" && (
                         <ul className="review__evidence">
@@ -325,7 +369,7 @@ export function ReviewInbox({ onBack }: { onBack: () => void }) {
                           </div>
                           <div className="card__actions">
                             <button type="submit" className="btn" disabled={busy || (form === "correct" && i.kind === "grouping" && (moving.length === 0 || moving.length === i.stories?.length))}>
-                              {form === "correct" ? "Change" : "Overturn"}
+                              {form === "correct" ? "Change" : i.kind === "merge" ? "Merge" : "Overturn"}
                             </button>
                             <button type="button" className="btn btn--ghost" onClick={cancel}>
                               Cancel
@@ -335,13 +379,15 @@ export function ReviewInbox({ onBack }: { onBack: () => void }) {
                       ) : (
                         <div className="card__actions">
                           <button type="button" className="btn" disabled={busy} onClick={() => open("approve")}>
-                            Agree
+                            {i.kind === "merge" ? "Keep apart" : "Agree"}
                           </button>
-                          <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => open("correct")}>
-                            Change
-                          </button>
+                          {i.kind !== "merge" && (
+                            <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => open("correct")}>
+                              Change
+                            </button>
+                          )}
                           <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => open("overturn")}>
-                            Overturn
+                            {i.kind === "merge" ? "Merge" : "Overturn"}
                           </button>
                         </div>
                       )}

@@ -100,6 +100,7 @@ import {
   REVIEW_LEAN_LABELS,
   REVIEW_SAFETY_ACTIONS,
   REVIEW_TARGET_HOURS,
+  REVIEW_UNDO_HOURS,
   REVIEW_ACCURACY_MIN_SAMPLE,
   reviewAge,
   reviewPriority,
@@ -442,7 +443,7 @@ import {
   BURST_DETECTION_VERSION,
 } from "@biaslens/core";
 import { SafeFetcher, buildSourceMaps, checkSafeUrl, discoverFeedsFromHomepage, redactUrlSecrets, resolveAdaptiveCadence, resolveAdaptiveCadencePolicy, validateRegistry } from "@biaslens/ingestion";
-import { clusterStories, CLUSTERING_VERSION, EVENT_MATCH, sha256Hex, idFromHash } from "@biaslens/core";
+import { clusterStories, CLUSTERING_VERSION, EVENT_MATCH, mergeCandidates, sha256Hex, idFromHash } from "@biaslens/core";
 import { ApiError, validationError } from "./errors";
 import { ALL_SCOPES, makeApiKeyRecord, requireAuth, requireScope, type AuthContext } from "./auth";
 import type { RankResult } from "@biaslens/core";
@@ -3949,14 +3950,14 @@ export class BiasLensService {
     ]);
     const storyById = new Map(stories.map((s) => [s.id, s]));
     const clusterById = new Map(clusters.map((c) => [c.id, c]));
-    const make = (kind: ReviewKind, clusterId: string, callParts: unknown[], rest: { call: string; evidence: string[]; impact: number; confidence: number; queuedAt: string; dueAt?: string; stories?: ReviewInboxItem["stories"] }): ReviewInboxItem | null => {
+    const make = (kind: ReviewKind, clusterId: string, callParts: unknown[], rest: { call: string; evidence: string[]; impact: number; confidence: number; queuedAt: string; dueAt?: string; stories?: ReviewInboxItem["stories"]; groups?: ReviewInboxItem["groups"]; itemId?: string }): ReviewInboxItem | null => {
       const c = clusterById.get(clusterId);
       const story = c && storyById.get(c.representativeArticleId);
       if (!c || !story) return null;
       const dueAt = rest.dueAt ?? new Date(Date.parse(rest.queuedAt) + REVIEW_TARGET_HOURS * 3600_000).toISOString();
       const age = reviewAge(rest.queuedAt, dueAt, now);
       return {
-        itemId: `${kind}:${clusterId}`,
+        itemId: rest.itemId ?? `${kind}:${clusterId}`,
         callKey: idFromHash("call", JSON.stringify([kind, clusterId, ...callParts]), 20),
         kind,
         scorer: REVIEW_SCORERS[kind],
@@ -3968,6 +3969,7 @@ export class BiasLensService {
         call: rest.call,
         evidence: rest.evidence,
         ...(rest.stories ? { stories: rest.stories } : {}),
+        ...(rest.groups ? { groups: rest.groups } : {}),
         impact: Math.round(Math.min(100, Math.max(0, rest.impact))),
         confidence: Math.round(Math.min(1, Math.max(0, rest.confidence)) * 100) / 100,
         priority: reviewPriority({ impact: rest.impact, confidence: rest.confidence, age }),
@@ -4013,7 +4015,38 @@ export class BiasLensService {
           queuedAt: c.firstSeenAt,
         });
       });
-    return [...safety, ...grouping, ...lean].filter((i): i is ReviewInboxItem => i !== null);
+    const kept = new Set(((await this.store.listCannotLinks?.()) ?? []).map((l) => l.pairKey));
+    const open = (id: string) => {
+      const c = clusterById.get(id);
+      return c && c.lifecycle !== "takedown" && c.lifecycle !== "quarantined" && c.lifecycle !== "archived" ? c : null;
+    };
+    const merge = mergeCandidates(stories, { now, limit: 50 }).map((m) => {
+      const pair = m.clusterIds.map(open);
+      if (!pair[0] || !pair[1] || kept.has(pairKeyFor(pair[0].id, pair[1].id))) return null;
+      // The older, larger group keeps its address.
+      const [into, from] = [pair[0], pair[1]].sort((a, b) => b.articleIds.length - a.articleIds.length || a.firstSeenAt.localeCompare(b.firstSeenAt) || a.id.localeCompare(b.id)) as [StoryCluster, StoryCluster];
+      return make("merge", into.id, [into.id, from.id].sort(), {
+        itemId: `merge:${into.id}:${from.id}`,
+        call: "These are two separate events",
+        evidence: [
+          ...(m.sharedNames.length ? [`Names in both: ${m.sharedNames.join(", ")}`] : []),
+          ...(m.sharedWords.length ? [`Words in both: ${m.sharedWords.join(", ")}`] : []),
+          `How alike the closest two stories are: ${Math.round(m.similarity * 100)} of 100`,
+        ],
+        groups: [into, from].map((c) => ({
+          clusterId: c.id,
+          headline: c.representativeHeadline,
+          stories: c.articleIds.flatMap((id) => {
+            const s = storyById.get(id);
+            return s ? [{ storyId: s.id, title: s.title, source: this.sourceName(s.sourceId) }] : [];
+          }),
+        })),
+        impact: Math.min(100, 30 + new Set([...into.sourceIds, ...from.sourceIds]).size * 10 + Math.max(into.scores?.virality ?? 0, from.scores?.virality ?? 0) / 3),
+        confidence: 1 - m.similarity,
+        queuedAt: into.firstSeenAt > from.firstSeenAt ? into.firstSeenAt : from.firstSeenAt,
+      });
+    });
+    return [...safety, ...grouping, ...merge, ...lean].filter((i): i is ReviewInboxItem => i !== null);
   }
 
   async reviewInbox(raw: Record<string, unknown>, auth: AuthContext | null) {
@@ -4056,6 +4089,8 @@ export class BiasLensService {
       } else if (item.kind === "safety") {
         if (!(REVIEW_SAFETY_ACTIONS as readonly unknown[]).includes(given.action)) throw new ApiError(400, "VALIDATION_ERROR", `correction.action must be one of ${REVIEW_SAFETY_ACTIONS.join(", ")}`);
         correction = { action: given.action };
+      } else if (item.kind === "merge") {
+        throw new ApiError(400, "VALIDATION_ERROR", "Overturn this call to merge the two groups. There is nothing to correct");
       } else {
         const ids = Array.isArray(given.storyIds) ? given.storyIds.filter((x): x is string => typeof x === "string") : [];
         const inGroup = new Set(item.stories?.map((s) => s.storyId));
@@ -4065,6 +4100,7 @@ export class BiasLensService {
     } else if (decision === "overturn") {
       if (item.kind === "lean") correction = { label: "unclear" };
       else if (item.kind === "safety") correction = { action: "clear" };
+      else if (item.kind === "merge") correction = { mergeInto: item.groups![0]!.clusterId, mergeFrom: item.groups![1]!.clusterId };
       else {
         const suspect = item.stories?.find((s) => s.suspect);
         if (!suspect) throw new ApiError(409, "CONFLICT", "No single story stands out in this group. Use correct and choose the stories to move.");
@@ -4091,13 +4127,29 @@ export class BiasLensService {
     if (!(await this.store.saveReviewDecision(rec))) throw new ApiError(409, "CONFLICT", "Someone has already decided this one");
     let effect: unknown = null;
     try {
-      if (correction && item.kind === "safety") effect = await this.reviewCluster(item.clusterId, { action: correction.action, reason }, auth, requestId);
-      else if (correction && item.kind === "grouping") effect = await this.splitCluster(item.clusterId, { storyIds: correction.storyIds, reason }, auth);
-      else if (correction) effect = await this.createLabelOverride({ targetType: "biasLabel", storyId: item.storyId, value: correction.label, reason }, auth);
+      if (correction && item.kind === "safety") {
+        const done = await this.reviewCluster(item.clusterId, { action: correction.action, reason }, auth, requestId);
+        rec.undo = { lifecycle: done.previousLifecycle };
+        effect = done;
+      } else if (correction && item.kind === "grouping") {
+        const before = (await this.store.getCluster(item.clusterId))!;
+        const done = await this.splitCluster(item.clusterId, { storyIds: correction.storyIds, reason }, auth);
+        rec.undo = { newClusterId: done.newClusterId, group: { grouping: before.grouping, representativeHeadline: before.representativeHeadline, representativeArticleId: before.representativeArticleId } };
+        effect = done;
+      } else if (correction && item.kind === "merge") {
+        const done = await this.mergeClusters({ fromClusterId: correction.mergeFrom, toClusterId: correction.mergeInto, reason }, auth);
+        rec.undo = { mergeId: done.mergeId };
+        effect = { mergeId: done.mergeId };
+      } else if (correction) {
+        const done = await this.createLabelOverride({ targetType: "biasLabel", storyId: item.storyId, value: correction.label, reason }, auth);
+        rec.undo = { overrideId: done.overrideId };
+        effect = done;
+      }
     } catch (err) {
       await this.store.deleteReviewDecision(rec.decisionId);
       throw err;
     }
+    if (rec.undo) await this.store.updateReviewDecision(rec);
     await this.store.addAuditEvent({
       ts: nowIso,
       actor: admin.agent,
@@ -4109,6 +4161,29 @@ export class BiasLensService {
       meta: { decisionId: rec.decisionId, kind: item.kind, scorer: item.scorer, decision, reason: rec.reason, call: item.call, correction },
     });
     return { ...rec, effect, accuracy: scorerAccuracy(await this.store.listReviewDecisions()) };
+  }
+
+  /** Takes back one of the reviewer's own recent decisions and puts things as they were (PRJ-5956). */
+  async undoReview(decisionId: string, auth: AuthContext | null, requestId?: string | null) {
+    const admin = this.requireAdmin(auth);
+    const rec = (await this.store.listReviewDecisions()).find((d) => d.decisionId === decisionId);
+    if (!rec) throw new ApiError(404, "NOT_FOUND", "That decision was not found, or was already undone");
+    if (rec.reviewer !== admin.agent) throw new ApiError(403, "FORBIDDEN", "Only the reviewer who made a decision can undo it");
+    const now = this.now();
+    if (now.getTime() - Date.parse(rec.decidedAt) > REVIEW_UNDO_HOURS * 3600_000) throw new ApiError(409, "CONFLICT", `Decisions can be undone for ${REVIEW_UNDO_HOURS} hours`);
+    const reason = "Undone by the reviewer";
+    if (rec.undo?.lifecycle) await this.store.setClusterLifecycle?.(rec.clusterId, rec.undo.lifecycle as StoryCluster["lifecycle"]);
+    if (rec.undo?.newClusterId) await this.mergeClusters({ fromClusterId: rec.undo.newClusterId, toClusterId: rec.clusterId, reason }, auth);
+    if (rec.undo?.group) {
+      // Joining the stories again does not bring back the headline or how well the group fitted.
+      const joined = await this.store.getCluster(rec.clusterId);
+      if (joined?.articleIds.includes(String(rec.undo.group.representativeArticleId))) await this.store.upsertStoriesAndClusters([], [{ ...joined, ...(rec.undo.group as Partial<StoryCluster>) }]);
+    }
+    if (rec.undo?.mergeId) await this.unmergeClusters(rec.undo.mergeId, { reason }, auth);
+    if (rec.undo?.overrideId) await this.revokeLabelOverride(rec.undo.overrideId, { reason }, auth);
+    await this.store.deleteReviewDecision(decisionId);
+    await this.store.addAuditEvent({ ts: now.toISOString(), actor: admin.agent, actorProfile: admin.profile ?? null, action: "review.undone", targetType: "cluster", targetId: rec.clusterId, requestId: requestId ?? null, meta: { decisionId, kind: rec.kind, decision: rec.decision, call: rec.call, correction: rec.correction } });
+    return { undone: decisionId, itemId: rec.itemId };
   }
 
   /** How often people left each scorer's calls as they were. Public, with no reviewer names or reasons. */
