@@ -21,7 +21,7 @@ import type {
   IncidentUpdateRecord,
   ReputationReset,
   SourceQuarantineRecord,
-  ContentReportRecord, ReviewDecisionRecord, SourceSuggestionRecord, AgentTask,
+  ContentReportRecord, ReviewDecisionRecord, SourceSuggestionRecord, AgentTask, AgentStrike,
   OutletAppealRecord,
   MemeFingerprintRecord,
   CaptionVersion,
@@ -39,7 +39,7 @@ import type {
   SourceRegistryRevisionSummary,
   SourceRegistryRevisionFilter,
 } from "@biaslens/shared";
-import { isActiveTask, summariseRegistryRevision, type StoryVersion } from "@biaslens/shared";
+import { isActiveTask, strikeEndsAt, summariseRegistryRevision, type StoryVersion } from "@biaslens/shared";
 
 export interface AuditEventRecord {
   ts: string;
@@ -244,6 +244,10 @@ export interface Store {
 
   // Agent tasks (PRJ-6004)
   /** Saves revision n only over revision n - 1. False means someone changed the task first. */
+  saveAgentStrike(rec: AgentStrike): Promise<void>;
+  getAgentStrike(strikeId: string): Promise<AgentStrike | undefined>;
+  /** Strikes given since then, newest first. */
+  listAgentStrikes(since: string): Promise<AgentStrike[]>;
   saveAgentTask(rec: AgentTask): Promise<boolean>;
   getAgentTask(taskId: string): Promise<AgentTask | undefined>;
   /** Every unfinished task, and those changed since the given time. */
@@ -849,6 +853,20 @@ export class MemoryStore implements Store {
     for (const [key, r] of this.reviewDecisions) if (r.decisionId === decisionId) this.reviewDecisions.delete(key);
   }
 
+  private agentStrikes = new Map<string, AgentStrike>();
+
+  async saveAgentStrike(rec: AgentStrike): Promise<void> {
+    this.agentStrikes.set(rec.strikeId, structuredClone(rec));
+  }
+
+  async getAgentStrike(strikeId: string): Promise<AgentStrike | undefined> {
+    return structuredClone(this.agentStrikes.get(strikeId));
+  }
+
+  async listAgentStrikes(since: string): Promise<AgentStrike[]> {
+    return structuredClone([...this.agentStrikes.values()].filter((s) => s.at >= since).sort((a, b) => b.at.localeCompare(a.at)));
+  }
+
   async saveAgentTask(rec: AgentTask): Promise<boolean> {
     if ((this.agentTasks.get(rec.taskId)?.revision ?? 0) !== rec.revision - 1) return false;
     this.agentTasks.set(rec.taskId, structuredClone(rec));
@@ -976,7 +994,6 @@ export class MemoryStore implements Store {
   }
 
   async eraseAgentData(agent: string, nowIso: string): Promise<Record<string, number>> {
-    void nowIso;
     const counts: Record<string, number> = {};
     let n = 0;
     for (const [id, c] of [...this.claims.entries()]) if (c.agent === agent) { this.claims.delete(id); n++; }
@@ -992,10 +1009,13 @@ export class MemoryStore implements Store {
     counts.apiKeys = n;
     n = this.costEvents.filter((e) => e.agent === agent).length;
     this.costEvents = this.costEvents.filter((e) => e.agent !== agent);
+    counts.costEvents = n;
     n = 0;
     for (const [id, t] of [...this.agentTasks]) if (t.assigner === agent || t.assignee === agent) { this.agentTasks.delete(id); n++; }
     counts.tasks = n;
-    counts.costEvents = n;
+    n = 0;
+    for (const [id, s] of [...this.agentStrikes]) if (s.agent === agent && Date.parse(strikeEndsAt(s)) <= Date.parse(nowIso)) { this.agentStrikes.delete(id); n++; }
+    counts.strikes = n;
     counts.reputationResets = this.reputationResets.has(agent) ? 1 : 0;
     this.reputationResets.delete(agent);
     this.dailyUsage = new Map([...this.dailyUsage.entries()].filter(([k]) => !k.startsWith(`${agent}:`)));

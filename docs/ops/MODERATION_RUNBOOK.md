@@ -35,6 +35,10 @@ Readers report a problem from a story card. Reports are anonymous. The reader's 
 
 **Limits:** 10 reports a minute per address and 200 a day in total. Nobody is alerted automatically. With only one admin reviewer, appeals cannot be decided.
 
+## Agents that keep breaking the rules (PRJ-6184)
+
+Give a strike with `POST /api/v1/admin/strikes`. See [STRIKES.md](STRIKES.md).
+
 ## Review guidance
 
 1. Triage `blocked` (risk >= 85): graphic violence, self-harm, hate targeting, child sexual content, terrorism → keep hidden unless clearly a false positive; document reason.

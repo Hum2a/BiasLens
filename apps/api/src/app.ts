@@ -274,7 +274,7 @@ export function createApp(opts: CreateAppOptions) {
   });
 
   async function authOf(c: Context): Promise<AuthContext | null> {
-    const auth = await service.applySecondStep(await authenticateRequest(c, lookup, service.now()), c.req.header("x-biaslens-session") ?? null);
+    const auth = await service.applyStrikes(await service.applySecondStep(await authenticateRequest(c, lookup, service.now()), c.req.header("x-biaslens-session") ?? null));
     c.set("authAgent" as never, (auth?.agent ?? null) as never);
     c.set("authKeyId" as never, (auth?.keyId ?? null) as never);
     return auth;
@@ -628,6 +628,13 @@ export function createApp(opts: CreateAppOptions) {
     return c.json(await service.claimStoriesBatch(body, auth, c.req.header("idempotency-key") ?? null, rid(c)));
   });
 
+  /** Strikes against the calling agent, and its one appeal of each (PRJ-6184). */
+  app.get("/api/v1/me/strikes", async (c) => c.json(await service.myStrikes(await authOf(c))));
+  app.post("/api/v1/me/strikes/:id/appeal", async (c) => {
+    const auth = await authOf(c);
+    rateLimit(c, auth, "appeals", 10);
+    return c.json(await service.appealStrike(c.req.param("id"), await readJson(c), auth), 201);
+  });
   app.get("/api/v1/me", async (c) => {
     const auth = await authOf(c);
     return c.json(await service.me(auth));
@@ -1209,6 +1216,15 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/admin/moderation/report", async (c) => {
     const auth = await authOf(c);
     return c.json(await service.moderationReportAdmin(c.req.query() as Record<string, unknown>, auth));
+  });
+  app.get("/api/v1/admin/strikes", async (c) => c.json(await service.adminStrikes(await authOf(c))));
+  app.post("/api/v1/admin/strikes", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.giveStrike(await readJson(c), auth, rid(c)), 201);
+  });
+  app.post("/api/v1/admin/strikes/:id/appeal/decide", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.decideStrikeAppeal(c.req.param("id"), await readJson(c), auth, rid(c)));
   });
   app.get("/api/v1/admin/reports", async (c) => c.json(await service.listContentReports(await authOf(c))));
   app.post("/api/v1/admin/reports/:id/decide", async (c) => {

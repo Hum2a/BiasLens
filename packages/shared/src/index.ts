@@ -110,5 +110,6 @@ export * from "./claims";
 export * from "./contentReports";
 export * from "./rankingContract";
 export * from "./agentTasks";
+export * from "./strikes";
 export * from "./sourceSuggestions";
 export * from "./reviewInbox";

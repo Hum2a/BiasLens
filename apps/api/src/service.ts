@@ -407,6 +407,21 @@ import {
   buildNameIndex,
   ENTITY_LINKS_VERSION,
   entitiesCalled,
+  STRIKES_VERSION,
+  STRIKE_REASONS,
+  STRIKE_COUNTS_DAYS,
+  STRIKE_PAUSE_DAYS,
+  STRIKE_APPEAL_TARGET_HOURS,
+  agentKey,
+  lookalikeKey,
+  agentStanding,
+  isBlocked,
+  strikeCounts,
+  strikeEndsAt,
+  strikeStats,
+  type AgentStrike,
+  type StrikeReason,
+  type AgentProfile,
   AGENT_TASKS_VERSION,
   CreateTaskSchema,
   UpdateTaskSchema,
@@ -502,7 +517,7 @@ import { SafeFetcher, buildSourceMaps, checkSafeUrl, discoverFeedsFromHomepage, 
 import { clusterStories, CLUSTERING_VERSION, EVENT_MATCH, mergeCandidates, sha256Hex, idFromHash } from "@biaslens/core";
 import { ApiError, validationError } from "./errors";
 import { ADMIN_MFA_VERSION, PRIVILEGED_SCOPES, makeAdminSession, matchTotp, newMfaSecret, otpauthUri, validAdminSession } from "./admin-mfa";
-import { ALL_SCOPES, loadApiKeysFromEnv, makeApiKeyRecord, requireAdminScope, requireAuth, requireScope, type AuthContext } from "./auth";
+import { ALL_SCOPES, loadApiKeysFromEnv, makeApiKeyRecord, requireAdminScope, requireAuth, requireScope, requireWriter, type AuthContext } from "./auth";
 import type { RankResult } from "@biaslens/core";
 import type { ScoreSignal } from "@biaslens/shared";
 import { leanBasis, wordingDrift, wordingScore } from "@biaslens/core";
@@ -3034,7 +3049,7 @@ export class BiasLensService {
   /** Meme tool edit-back caption sync: validates, versions, updates handoff/fingerprint/claim and audits (PRJ-5886). */
   async syncHandoffCaption(handoffId: string, raw: unknown, auth: AuthContext | null, requestId?: string | null) {
     this.assertWritesEnabled();
-    const a = requireAuth(auth);
+    const a = requireWriter(auth);
     if (!a.scopes.includes("handoff:write") && !a.scopes.includes("admin")) {
       throw new ApiError(403, "FORBIDDEN_SCOPE", "Caption sync requires handoff:write (or admin) scope");
     }
@@ -3451,6 +3466,146 @@ export class BiasLensService {
     return { ...auth, scopes: auth.scopes.filter((s) => !PRIVILEGED_SCOPES.includes(s)), secondStep: set ? "code" : "enrol" };
   }
 
+  // ---------- Strikes (PRJ-6184) ----------
+  private strikeCache: { at: number; items: AgentStrike[] } | null = null;
+
+  /** Read on every request with a key, so each instance keeps the list for half a minute. */
+  private async recentStrikes(fresh = false): Promise<AgentStrike[]> {
+    const at = this.now().getTime();
+    if (fresh || !this.strikeCache || Math.abs(at - this.strikeCache.at) > 30_000) this.strikeCache = { at, items: await this.store.listAgentStrikes(this.daysAgo(STRIKE_COUNTS_DAYS)) };
+    return this.strikeCache.items;
+  }
+
+  private async strikesOf(agent: string, fresh = false): Promise<AgentStrike[]> {
+    return (await this.recentStrikes(fresh)).filter((s) => agentKey(s.agent) === agentKey(agent));
+  }
+
+  /** Marks the caller as paused or suspended. Reading still works, and so does appealing. */
+  async applyStrikes(auth: AuthContext | null): Promise<AuthContext | null> {
+    if (!auth || auth.secondStep || auth.scopes.some((s) => PRIVILEGED_SCOPES.includes(s))) return auth;
+    const { step, until } = agentStanding(await this.strikesOf(auth.agent), this.now());
+    return step === "paused" || step === "suspended" ? { ...auth, blocked: { step, until } } : auth;
+  }
+
+  /** What the agent itself sees. Not who gave a strike. */
+  private strikeForAgent(s: AgentStrike) {
+    const now = this.now();
+    const d = s.appeal?.decision;
+    return {
+      strikeId: s.strikeId,
+      reason: s.reason,
+      label: STRIKE_REASONS[s.reason].label,
+      points: STRIKE_REASONS[s.reason].points,
+      note: s.note,
+      about: s.about,
+      at: s.at,
+      endsAt: strikeEndsAt(s),
+      counts: strikeCounts(s, now),
+      canAppeal: !s.appeal && strikeCounts(s, now),
+      appeal: s.appeal ? { at: s.appeal.at, dueAt: s.appeal.dueAt, decision: d ? { outcome: d.outcome, note: d.note, at: d.at } : null } : null,
+    };
+  }
+
+  async myStrikes(auth: AuthContext | null) {
+    const a = requireAuth(auth);
+    const mine = await this.strikesOf(a.agent, true);
+    return { version: STRIKES_VERSION, agent: a.agent, standing: agentStanding(mine, this.now()), items: mine.map((s) => this.strikeForAgent(s)), rules: { reasons: STRIKE_REASONS, steps: { 1: "warning", 2: `paused for ${STRIKE_PAUSE_DAYS} days`, 3: "suspended" }, countsForDays: STRIKE_COUNTS_DAYS } };
+  }
+
+  async appealStrike(strikeId: string, raw: unknown, auth: AuthContext | null) {
+    this.assertWritesEnabled();
+    const a = requireAuth(auth);
+    const rec = await this.store.getAgentStrike(strikeId);
+    // The same answer for someone else's strike as for none, so ids cannot be probed.
+    if (!rec || agentKey(rec.agent) !== agentKey(a.agent)) throw new ApiError(404, "NOT_FOUND", "Strike not found");
+    if (!this.strikeForAgent(rec).canAppeal) throw new ApiError(409, "APPEAL_NOT_AVAILABLE", "A strike can be appealed once, while it still counts");
+    const statement = String((raw as { statement?: unknown } | null)?.statement ?? "").trim();
+    if (statement.length < 10 || statement.length > 1000) throw new ApiError(400, "VALIDATION_ERROR", "statement must be 10 to 1000 characters");
+    const at = this.now().toISOString();
+    const updated: AgentStrike = { ...rec, appeal: { statement, at, dueAt: addHours(at, STRIKE_APPEAL_TARGET_HOURS), decision: null } };
+    await this.store.saveAgentStrike(updated);
+    this.strikeCache = null;
+    return { version: STRIKES_VERSION, strike: this.strikeForAgent(updated) };
+  }
+
+  /** Reviewers: appeals waiting first, then every agent with a strike, and others that look like the same agent. */
+  async adminStrikes(auth: AuthContext | null) {
+    const reviewer = this.requireModerator(auth);
+    const now = this.now();
+    const all = await this.recentStrikes(true);
+    const keys = (await this.store.listApiKeys()).filter((k) => !k.revokedAt);
+    const agents = [...new Map(all.map((s) => [agentKey(s.agent), s.agent])).values()].map((agent) => {
+      const strikes = all.filter((s) => agentKey(s.agent) === agentKey(agent));
+      return { agent, standing: agentStanding(strikes, now), strikes, looksLike: [...new Set(keys.filter((k) => agentKey(k.agent) !== agentKey(agent) && lookalikeKey(k.agent) === lookalikeKey(agent)).map((k) => k.agent))] };
+    });
+    const waiting = all.filter((s) => s.appeal && !s.appeal.decision).sort((x, y) => x.appeal!.dueAt.localeCompare(y.appeal!.dueAt));
+    return {
+      version: STRIKES_VERSION,
+      stats: strikeStats(all, now),
+      appeals: waiting.map((s) => ({ ...s, overdue: Date.parse(s.appeal!.dueAt) < now.getTime(), needsOtherReviewer: s.givenBy === reviewer.agent })),
+      agents: agents.sort((x, y) => y.standing.points - x.standing.points || x.agent.localeCompare(y.agent)),
+      reasons: STRIKE_REASONS,
+    };
+  }
+
+  async giveStrike(raw: unknown, auth: AuthContext | null, requestId?: string | null) {
+    const reviewer = this.requireModerator(auth);
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const agent = typeof body.agent === "string" ? body.agent.trim() : "";
+    const key = (await this.store.listApiKeys()).concat(await loadApiKeysFromEnv(this.env as Record<string, string | undefined>).catch(() => [])).filter((k) => agentKey(k.agent) === agentKey(agent));
+    if (!agent || !key.length) throw new ApiError(404, "NOT_FOUND", "No agent has that name");
+    if (key.some((k) => !k.revokedAt && k.scopes.some((s) => PRIVILEGED_SCOPES.includes(s)))) throw new ApiError(409, "PRIVILEGED_AGENT", "Strikes do not apply to admins and moderators", { hint: "An admin can revoke the key instead." });
+    if (typeof body.reason !== "string" || !Object.hasOwn(STRIKE_REASONS, body.reason)) throw new ApiError(400, "VALIDATION_ERROR", `reason must be one of ${Object.keys(STRIKE_REASONS).join(", ")}`);
+    const note = typeof body.note === "string" ? body.note.trim() : "";
+    if (note.length < 10 || note.length > 500) throw new ApiError(400, "VALIDATION_ERROR", "note must be 10 to 500 characters and say what the agent did");
+    const about = typeof body.about === "string" && body.about.trim() ? body.about.trim().slice(0, 200) : null;
+    const before = await this.strikesOf(agent, true);
+    if (about && before.some((s) => s.about === about && s.reason === body.reason && strikeCounts(s, this.now()))) throw new ApiError(409, "ALREADY_GIVEN", "This agent already has a strike for that");
+    const at = this.now().toISOString();
+    const strike: AgentStrike = { strikeId: `stk_${crypto.randomUUID().replace(/-/g, "")}`, agent: key[0]!.agent, reason: body.reason as StrikeReason, note, about, givenBy: reviewer.agent, at, appeal: null };
+    await this.store.saveAgentStrike(strike);
+    this.strikeCache = null;
+    const standing = agentStanding([...before, strike], this.now());
+    await this.store.addAuditEvent({ ts: at, actor: reviewer.agent, actorProfile: null, action: "strike.given", targetType: "agent", targetId: strike.agent, requestId: requestId ?? null, meta: { strikeId: strike.strikeId, reason: strike.reason, about, step: standing.step } });
+    return { version: STRIKES_VERSION, strike, standing };
+  }
+
+  async decideStrikeAppeal(strikeId: string, raw: unknown, auth: AuthContext | null, requestId?: string | null) {
+    const reviewer = this.requireModerator(auth);
+    const rec = await this.store.getAgentStrike(strikeId);
+    if (!rec) throw new ApiError(404, "NOT_FOUND", "Strike not found");
+    if (!rec.appeal || rec.appeal.decision) throw new ApiError(409, "NO_APPEAL_WAITING", "This strike has no appeal waiting for a decision");
+    if (rec.givenBy === reviewer.agent) throw new ApiError(409, "SAME_REVIEWER", "An appeal must be decided by someone other than who gave the strike", { hint: "Use a moderator key that belongs to a different reviewer." });
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    if (body.outcome !== "upheld" && body.outcome !== "overturned") throw new ApiError(400, "VALIDATION_ERROR", "outcome must be upheld or overturned");
+    const note = typeof body.note === "string" ? body.note.trim().slice(0, 1000) : "";
+    const at = this.now().toISOString();
+    const updated: AgentStrike = { ...rec, appeal: { ...rec.appeal, decision: { outcome: body.outcome, note: note || null, reviewer: reviewer.agent, at } } };
+    await this.store.saveAgentStrike(updated);
+    this.strikeCache = null;
+    await this.store.addAuditEvent({ ts: at, actor: reviewer.agent, actorProfile: null, action: "strike.appeal_decided", targetType: "agent", targetId: rec.agent, requestId: requestId ?? null, meta: { strikeId, outcome: body.outcome } });
+    return { version: STRIKES_VERSION, strike: updated, standing: agentStanding(await this.strikesOf(rec.agent, true), this.now()) };
+  }
+
+  /** Refuses a new key that looks like a paused or suspended agent coming back: same or similar name, owner or contact. */
+  private async refuseEvasion(agent: string, profile: AgentProfile | null | undefined, reason?: string) {
+    const now = this.now();
+    const all = await this.recentStrikes(true);
+    const blocked = [...new Set(all.map((s) => s.agent))].filter((a) => isBlocked(agentStanding(all.filter((s) => agentKey(s.agent) === agentKey(a)), now)));
+    if (!blocked.length) return;
+    const plain = (v?: string | null) => (v ?? "").trim().toLowerCase();
+    const people = [plain(profile?.owner), plain(profile?.contact)].filter(Boolean);
+    const keys = await this.store.listApiKeys();
+    for (const other of blocked) {
+      const same = agentKey(other) === agentKey(agent);
+      const sharesOwner = keys.some((k) => agentKey(k.agent) === agentKey(other) && [plain(k.profile?.owner), plain(k.profile?.contact)].some((v) => v && people.includes(v)));
+      if (same) throw new ApiError(409, "AGENT_BLOCKED", `${other} is paused or suspended, so it cannot have a new key`, { hint: "Overturn the strike on appeal, or wait until it ends." });
+      if ((sharesOwner || lookalikeKey(other) === lookalikeKey(agent)) && !reason) {
+        throw new ApiError(409, "POSSIBLE_BAN_EVASION", `${agent} ${sharesOwner ? "has the same owner or contact as" : "looks like"} ${other}, which is paused or suspended`, { hint: "If they are different, send notEvasion with how you know. It is kept in the audit log." });
+      }
+    }
+  }
+
   private async privilegedKey(auth: AuthContext | null) {
     const a = requireAuth(auth);
     if (!a.secondStep && !a.scopes.some((s) => PRIVILEGED_SCOPES.includes(s))) throw new ApiError(403, "FORBIDDEN_SCOPE", "Only admin and moderator keys use a second step");
@@ -3539,6 +3694,7 @@ export class BiasLensService {
     for (const s of req.scopes) {
       if (!allowed.has(s)) throw new ApiError(400, "VALIDATION_ERROR", `Unknown scope: ${s}`, { hint: `Allowed scopes: ${ALL_SCOPES.join(", ")}` });
     }
+    await this.refuseEvasion(req.agent, req.profile, req.notEvasion);
     const expiresAt = req.expiresInDays ? new Date(this.now().getTime() + req.expiresInDays * 86400_000).toISOString() : null;
     const { record, plaintext } = await makeApiKeyRecord({ agent: req.agent, scopes: req.scopes, expiresAt, profile: req.profile ?? null });
     record.createdAt = this.now().toISOString();
@@ -3551,7 +3707,7 @@ export class BiasLensService {
       action: "key.issue",
       targetType: "api_key",
       targetId: record.id,
-      meta: { agent: record.agent, scopes: record.scopes, profile: record.profile ?? null, label: record.label ?? null },
+      meta: { agent: record.agent, scopes: record.scopes, profile: record.profile ?? null, label: record.label ?? null, ...(req.notEvasion ? { notEvasion: req.notEvasion } : {}) },
     });
     return {
       key: { id: record.id, agent: record.agent, prefix: record.prefix, scopes: record.scopes, expiresAt: record.expiresAt, createdAt: record.createdAt, label: record.label ?? null, profile: record.profile ?? null },
@@ -3667,6 +3823,8 @@ export class BiasLensService {
         handoff: await usageOf("handoff"),
       },
       activeClaims: claims.length,
+      /** Why, and how to appeal: GET /api/v1/me/strikes. */
+      standing: agentStanding(await this.strikesOf(a.agent), this.now()),
       subscriptions: subscriptions.length,
       now: this.now().toISOString(),
     };
@@ -4820,6 +4978,7 @@ export class BiasLensService {
     const keys = await this.store.listApiKeys();
     const old = keys.find((k) => k.id === id || k.prefix === id);
     if (!old) throw new ApiError(404, "NOT_FOUND", `API key ${id} not found`);
+    await this.refuseEvasion(old.agent, null);
     if (old.revokedAt) throw new ApiError(409, "KEY_REVOKED", "Cannot rotate a revoked key; issue a new key instead");
     const now = this.now();
     const nowMs = now.getTime();
@@ -6715,7 +6874,7 @@ export class BiasLensService {
 
   /** Record a per-agent/job model usage event; enforces runaway-job cap and returns budget alerts + fallback rule. */
   async recordCostEvent(raw: unknown, auth: AuthContext | null, idemKey?: string | null) {
-    const a = requireAuth(auth);
+    const a = requireWriter(auth);
     const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
     const isAdmin = a.scopes.includes("admin");
     const agent = isAdmin && typeof body.agent === "string" && body.agent.trim() ? body.agent.trim() : a.agent;
@@ -7436,7 +7595,7 @@ export class BiasLensService {
   /** Agent (feedback:write/admin): record downstream outcome with posted link + optional metrics; public output is bucket-only. */
   async recordMemeOutcome(raw: unknown, auth: AuthContext | null, requestId?: string | null) {
     this.assertWritesEnabled();
-    const a = requireAuth(auth);
+    const a = requireWriter(auth);
     if (!a.scopes.includes("feedback:write") && !a.scopes.includes("admin")) throw new ApiError(403, "FORBIDDEN_SCOPE", "feedback:write scope required");
     const req = this.parse(MemeOutcomeInputSchema, raw ?? {});
     const story = await this.store.getStory(req.storyId);
@@ -7563,7 +7722,7 @@ export class BiasLensService {
   /** Agent (handoff:write) or admin: register a generated meme artifact and completed job with lineage/moderation metadata. */
   async createMemeArtifact(raw: unknown, auth: AuthContext | null, requestId?: string | null) {
     this.assertWritesEnabled();
-    const a = requireAuth(auth);
+    const a = requireWriter(auth);
     if (!a.scopes.includes("handoff:write") && !a.scopes.includes("admin")) {
       throw new ApiError(403, "FORBIDDEN_SCOPE", "handoff:write scope required");
     }
@@ -8314,7 +8473,7 @@ export class BiasLensService {
   async publicModerationReport(raw: Record<string, unknown> = {}) {
     const report = await this.buildModerationReport(Number(raw.days ?? 90));
     const readerReports = contentReportStats(await this.store.listContentReports(this.daysAgo(90)), this.now());
-    return { ...report, version: MODERATION_REPORT_VERSION, readerReports, entries: report.entries.map(({ actor: _actor, ...rest }) => rest), entriesPublished: report.entries.length };
+    return { ...report, version: MODERATION_REPORT_VERSION, readerReports, strikes: strikeStats(await this.recentStrikes(), this.now()), entries: report.entries.map(({ actor: _actor, ...rest }) => rest), entriesPublished: report.entries.length };
   }
 
   /** Admin: full moderation transparency report including reviewer actor names. */
@@ -9150,6 +9309,7 @@ export class BiasLensService {
     ]);
     void handoffs;
     const subjectTasks = (await this.store.listAgentTasks("")).filter((t) => t.assigner === subjectId || t.assignee === subjectId);
+    const subjectStrikes = (await this.store.listAgentStrikes("")).filter((s) => agentKey(s.agent) === agentKey(subjectId)).map((s) => this.strikeForAgent(s));
     const subjectKeys = keys.filter((k) => k.agent === subjectId).map((k) => ({ id: k.id, prefix: k.prefix, scopes: k.scopes, createdAt: k.createdAt ?? null, expiresAt: k.expiresAt ?? null, revokedAt: k.revokedAt ?? null, hasProfile: Boolean(k.profile), profile: k.profile ?? null }));
     const subjectClaims = claims.filter((c) => c.agent === subjectId);
     const subjectFeedback = feedback.filter((f) => f.agent === subjectId);
@@ -9161,9 +9321,10 @@ export class BiasLensService {
       dsarId,
       subjectId,
       generatedAt: nowIso,
-      dataCategories: ["api_keys_metadata", "tasks", "claims", "feedback", "handoffs", "audit_events", "cost_events", "dsar_requests"],
+      dataCategories: ["api_keys_metadata", "strikes", "tasks", "claims", "feedback", "handoffs", "audit_events", "cost_events", "dsar_requests"],
       data: {
         apiKeys: subjectKeys,
+        strikes: subjectStrikes,
         tasks: subjectTasks,
         claims: subjectClaims,
         feedback: subjectFeedback,
@@ -9172,7 +9333,7 @@ export class BiasLensService {
         costEvents: costEvents.filter((e) => e.agent === subjectId),
         dsarRequests: (await this.store.listDsarRequests({ subjectId })).map((r) => ({ dsarId: r.dsarId, requestType: r.requestType, status: r.status, receivedAt: r.receivedAt, completedAt: r.completedAt ?? null })),
       },
-      counts: { apiKeys: subjectKeys.length, tasks: subjectTasks.length, claims: subjectClaims.length, feedback: subjectFeedback.length, handoffs: subjectHandoffs.length, auditEvents: subjectAudit.length, costEvents: costEvents.filter((e) => e.agent === subjectId).length },
+      counts: { apiKeys: subjectKeys.length, strikes: subjectStrikes.length, tasks: subjectTasks.length, claims: subjectClaims.length, feedback: subjectFeedback.length, handoffs: subjectHandoffs.length, auditEvents: subjectAudit.length, costEvents: costEvents.filter((e) => e.agent === subjectId).length },
       backupsTimetable: rec.backupsTimetable ?? buildBackupsTimetable(now),
       note: "API key hashes and plaintext are never exported; only metadata/prefixes/scopes are included.",
     };

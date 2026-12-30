@@ -79,6 +79,7 @@ export const PREFERRED_DELETE_ORDER = [
   "audit_events",
   "api_key_usage",
   "admin_mfa",
+  "agent_strikes",
   "api_keys",
   "idempotency_keys",
   "daily_usage",
