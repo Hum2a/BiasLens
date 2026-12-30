@@ -1,4 +1,4 @@
-import type { ScoreSignal, Story, StoryCluster } from "@biaslens/shared";
+import { MEMEABILITY_VERSION, type ScoreSignal, type Story, type StoryCluster } from "@biaslens/shared";
 import { clamp } from "./hash";
 import { computeBiasDistribution, electRepresentative } from "./cluster";
 import { computeFreshness, computeMemeability, computeViralityScore, textScores } from "./scoring";
@@ -34,6 +34,24 @@ export function liveRisk(story: Story): { score: number; confidence: number; fla
 export function nonViolenceRisk(story: Story): number {
   const live = textScores(story.title, story.excerpt).risk;
   return storedRiskStands(story, live.score) ? story.scores!.risk.score : live.nonViolenceScore;
+}
+
+/** The five values behind a story's memeability, as the weights see them (PRJ-5830). */
+export function memeSubscales(story: Story, cluster: StoryCluster | undefined) {
+  const { cues } = textScores(story.title, story.excerpt);
+  const meme = computeMemeability({ cues, risk: liveRisk(story), clusterSpread: cluster?.bias.spread, distinctSources: Math.max(1, cluster?.sourceIds.length ?? 1) });
+  return {
+    subscales: {
+      absurdity: cues.absurdity,
+      // Unknown spread counts as none in the score, so it does here too.
+      framingContrast: cluster ? meme.contrastScore : 0,
+      relatability: cues.relatability,
+      captionability: cues.captionability,
+      sensationalism: cues.sensationalism,
+    },
+    memeability: meme.score,
+    version: MEMEABILITY_VERSION,
+  };
 }
 
 export function refreshStoryScores(story: Story, ctx: { spread: number; distinctSources: number; now: Date }): Story {

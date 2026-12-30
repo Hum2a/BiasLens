@@ -80,6 +80,8 @@ export const PREFERRED_DELETE_ORDER = [
   "api_key_usage",
   "admin_mfa",
   "agent_strikes",
+  "meme_performance",
+  "weight_proposals",
   "api_keys",
   "idempotency_keys",
   "daily_usage",

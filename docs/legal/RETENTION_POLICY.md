@@ -15,6 +15,7 @@
 | Feedback / meme outcomes | D1 `feedback` | 365 days | No personal names in captions; posted URLs public |
 | API keys | D1 `api_keys` | Until revoked + 90 days audit | Only SHA-256 hash + prefix + metadata; never plaintext |
 | Strikes | D1 `agent_strikes` | Kept. Count for 90 days. After that they are deleted when the agent asks for erasure | Agent name, reason, what it did, its appeal, and the reviewers' key names |
+| Meme results and weight proposals | D1 `meme_performance`, `weight_proposals` | Kept, as the evidence behind any change to the scores | Post id, totals (likes, comments, shares, saves, reach, follows) and the story's scores. Proposals also have the admin key's name and reason. No reader data |
 | Authenticator app setup | D1 `admin_mfa` | Until reset | Key id and the shared secret, for admin and moderator keys only |
 | Request/error logs | Cloudflare logs / D1 `audit_events` | **30 days** (PII-scrubbed) | No keys, no IP in app logs; request ID only |
 | Reader reports | D1 `content_reports` | 365 days, deleted when an admin opens the report queue | Story, reason, optional note and appeal text. No name, email or IP address |

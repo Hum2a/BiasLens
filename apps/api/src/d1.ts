@@ -24,7 +24,7 @@ import type {
   IncidentApproval,
   ReputationReset,
   SourceQuarantineRecord,
-  ContentReportRecord, ReviewDecisionRecord, SourceSuggestionRecord, AgentTask, AgentStrike,
+  ContentReportRecord, ReviewDecisionRecord, SourceSuggestionRecord, AgentTask, AgentStrike, StoredPerformance, WeightProposal,
   OutletAppealRecord,
   OutletAppealAction,
   OutletAppealType,
@@ -1913,6 +1913,41 @@ export class D1Store implements Store {
 
   async deleteReviewDecision(decisionId: string) {
     await this.db.prepare(`DELETE FROM review_decisions WHERE decision_id = ?`).bind(decisionId).run();
+  }
+
+  async addPerformance(rows: StoredPerformance[]) {
+    if (!rows.length) return 0;
+    const res: any = await this.db
+      .prepare(`INSERT OR IGNORE INTO meme_performance (record_id, measured_at, record_json) SELECT json_extract(value, '$.recordId'), json_extract(value, '$.measuredAt'), value FROM json_each(?)`)
+      .bind(JSON.stringify(rows))
+      .run();
+    // Each new row also writes to two indexes, and the count covers rows only.
+    return Number(res?.meta?.changes ?? 0);
+  }
+
+  async listPerformance(limit: number) {
+    const { results } = await this.db.prepare(`SELECT record_json FROM meme_performance ORDER BY measured_at DESC LIMIT ?`).bind(limit).all<any>();
+    return results.map((r: any) => JSON.parse(r.record_json) as StoredPerformance);
+  }
+
+  async addWeightProposal(rec: WeightProposal) {
+    const res: any = await this.db.prepare(`INSERT OR IGNORE INTO weight_proposals (proposal_id, created_at, record_json) VALUES (?,?,?)`).bind(rec.proposalId, rec.createdAt, JSON.stringify(rec)).run();
+    return Number(res?.meta?.changes ?? 0) > 0;
+  }
+
+  async getWeightProposal(proposalId: string) {
+    const r = await this.db.prepare(`SELECT record_json FROM weight_proposals WHERE proposal_id = ?`).bind(proposalId).first<any>();
+    return r ? (JSON.parse(r.record_json) as WeightProposal) : undefined;
+  }
+
+  async listWeightProposals() {
+    const { results } = await this.db.prepare(`SELECT record_json FROM weight_proposals ORDER BY created_at DESC LIMIT 100`).all<any>();
+    return results.map((r: any) => JSON.parse(r.record_json) as WeightProposal);
+  }
+
+  async decideWeightProposal(rec: WeightProposal) {
+    const res: any = await this.db.prepare(`UPDATE weight_proposals SET decided_at = ?, record_json = ? WHERE proposal_id = ? AND decided_at IS NULL`).bind(rec.decision!.at, JSON.stringify(rec), rec.proposalId).run();
+    return Number(res?.meta?.changes ?? 0) > 0;
   }
 
   async saveAgentStrike(rec: AgentStrike) {

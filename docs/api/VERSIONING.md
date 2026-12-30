@@ -100,6 +100,7 @@ D1 migrations run automatically from `migrations/*.sql` during `deploy.yml` (`wr
 | `0050_meme_disclosure` | New column `meme_artifacts.disclosure_json` | `/api/v1`, MemeBrief 1.0 | Additive: the AI or satire label for an exported meme (`impersonation-v1`). Old rows work it out from the caption. Old Worker ignores it. |
 | `0051_admin_mfa` | New table `admin_mfa` and trigger `audit_events_no_rewrite` | `/api/v1`, MemeBrief 1.0 | Additive: a second step for admin and moderator keys (`admin-mfa-v1`). Audit records can no longer be changed, except to erase a name. Old Worker ignores the table and never breaks the rule. |
 | `0052_agent_strikes` | New table `agent_strikes` | `/api/v1`, MemeBrief 1.0 | Additive: strikes, pauses, suspensions and appeals for agents (`strikes-v1`). New error codes `AGENT_PAUSED` and `AGENT_SUSPENDED` (403) on calls that change something. Old Worker ignores the table. |
+| `0053_meme_performance` | New tables `meme_performance`, `weight_proposals` | `/api/v1`, MemeBrief 1.0 | Additive: meme results with the scores each story had, and weight changes waiting for a decision (`performance-attribution-v1`). Old Worker ignores them. |
 
 **Without a migration:** `taxonomy-v2` (PRJ-6061) adds the topics `crime` and `emergencies`. Clients that list topics by hand should accept new values; nothing was removed or renamed.
 
