@@ -7,6 +7,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 ### Added
 
 - **Site look** (PRJ-6007): buttons, cards, badges, sliders, tabs, tooltips and dialogs share ink borders, hard shadows and monospaced labels, and controls are at least 40px tall. `/#gallery` shows each one in every state
+- **Old site comparison** (PRJ-6136, PRJ-6132): `docs/migration/CUTOVER.md` compares the 2025 scorer with today's on 2,107 stories, with a timed runbook and rollback. The old behaviour, bugs included, is recorded in `fixtures/legacy` and tested
 - **Embedding benchmark** (PRJ-5628): five models compared with word matching for grouping stories. The best is listed as disabled in `GET /api/v1/model-registry` until it is approved (ADR 0010)
 - **Sentiment** (PRJ-5679): `sentiment-divergence-v2` reads headline tone better than VADER (macro-F1 0.605 against 0.487 on 150 held-out headlines) with no AI calls. `npm run eval:sentiment` runs the comparison
 

@@ -1,0 +1,37 @@
+{
+  "scoring": [
+    { "id": "empty", "source": "BBC", "title": "", "description": "" },
+    { "id": "left-outlet-plain", "source": "The Guardian", "title": "Council opens new library", "description": "The building opens on Monday." },
+    { "id": "right-outlet-plain", "source": "Fox News", "title": "Council opens new library", "description": "The building opens on Monday." },
+    { "id": "centre-outlet-plain", "source": "BBC", "title": "Council opens new library", "description": "The building opens on Monday." },
+    { "id": "unknown-outlet-plain", "source": "NewsAPI", "title": "Council opens new library", "description": "The building opens on Monday." },
+    { "id": "left-words", "source": "NewsAPI", "title": "Union calls for living wage", "description": "Workers want an end to income inequality." },
+    { "id": "right-words", "source": "NewsAPI", "title": "Tax cuts and border security top the list", "description": "The party promised law and order." },
+    { "id": "words-balanced", "source": "NewsAPI", "title": "Union backs tax cuts", "description": "" },
+    { "id": "left-outlet-right-words", "source": "The Guardian", "title": "Party promises tax cuts and border security", "description": "" },
+    { "id": "right-outlet-left-words", "source": "Fox News", "title": "Union calls for living wage", "description": "" },
+    { "id": "centre-outlet-left-words", "source": "BBC", "title": "Union calls for living wage", "description": "" },
+    { "id": "bug-union-in-european-union", "source": "NewsAPI", "title": "European Union agrees fishing deal", "description": "" },
+    { "id": "bug-union-in-reunion", "source": "NewsAPI", "title": "Band announces reunion tour", "description": "" },
+    { "id": "bug-regulation-in-deregulation", "source": "NewsAPI", "title": "Minister defends deregulation", "description": "" },
+    { "id": "bug-conservative-counts-any-mention", "source": "NewsAPI", "title": "Conservative loses seat to Labour", "description": "" },
+    { "id": "bug-nyt-name-not-matched", "source": "NY Times", "title": "Council opens new library", "description": "" },
+    { "id": "bug-bbc-news-name-not-matched", "source": "BBC News", "title": "Council opens new library", "description": "" },
+    { "id": "tone-good", "source": "BBC", "title": "Lost dog found safe and happy", "description": "The family said they were delighted." },
+    { "id": "tone-bad", "source": "BBC", "title": "Two killed in motorway crash", "description": "Police said the scene was horrific." },
+    { "id": "tone-negated", "source": "BBC", "title": "Not a good result for the team", "description": "" },
+    { "id": "tone-shouting", "source": "BBC", "title": "GREAT news for fans!!!", "description": "" },
+    { "id": "tone-but", "source": "BBC", "title": "The show was good but the ending was terrible", "description": "" },
+    { "id": "bug-tone-super-league", "source": "BBC", "title": "Super League fixtures announced", "description": "" },
+    { "id": "bug-tone-warning-lifted", "source": "BBC", "title": "Storm warning lifted", "description": "" }
+  ],
+  "parsing": [
+    { "id": "newsapi", "source": "NewsAPI", "articles": [{ "source": { "name": "BBC News" }, "title": "Example headline", "description": "Example summary", "url": "https://example.org/a", "publishedAt": "2025-01-29T10:00:00Z" }] },
+    { "id": "rss", "source": "RSS", "articles": [{ "title": "Example headline", "link": "https://example.org/b", "summary": "Example summary", "published": "Wed, 29 Jan 2025 10:00:00 GMT" }] },
+    { "id": "bug-guardian-fields-lost", "source": "The Guardian", "articles": [{ "webTitle": "Example headline", "webUrl": "https://example.org/c", "webPublicationDate": "2025-01-29T10:00:00Z" }] },
+    { "id": "bug-nyt-url-lost", "source": "NY Times", "articles": [{ "headline": { "main": "Example headline" }, "web_url": "https://example.org/d", "pub_date": "2025-01-29T10:00:00Z", "abstract": "Example summary" }] },
+    { "id": "bug-mediastack-date-lost", "source": "MediaStack", "articles": [{ "title": "Example headline", "description": "Example summary", "url": "https://example.org/e", "published_at": "2025-01-29T10:00:00Z" }] },
+    { "id": "bug-gdelt-html-lines", "source": "GDELT", "articles": [{ "title": "<div class=\"article\">", "url": "" }] },
+    { "id": "not-an-article", "source": "NewsAPI", "articles": ["error text"] }
+  ]
+}
