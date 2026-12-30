@@ -1,4 +1,4 @@
-﻿import { Hono, type Context } from "hono";
+import { Hono, type Context } from "hono";
 import { SOURCE_REGISTRY_SEED, corsHeaders, securityHeaders, type SourceRegistry } from "@biaslens/shared";
 import { ApiError, validationError } from "./errors";
 import { authenticateRequest, loadApiKeysFromEnv, type ApiKeyRecord, type AuthContext } from "./auth";
@@ -188,13 +188,14 @@ export function createApp(opts: CreateAppOptions) {
         }
         console.log(JSON.stringify({ event: "api_call", requestId, method, path: pathname, status, agent }));
       }
-      if (opts.rawDb && opts.meter && pathname.startsWith("/api/v1/")) {
+      if (opts.rawDb && opts.meter) {
         const m = opts.meter;
         if (m.rowsRead || m.rowsWritten) {
           const rr = m.rowsRead, rw = m.rowsWritten;
           m.rowsRead = 0; m.rowsWritten = 0;
           try {
-            await addLedgerUsage(opts.rawDb, new Date().toISOString().slice(0, 10), { d1RowsRead: rr, d1RowsWritten: rw });
+            // +1 counts the usage_ledger upsert itself so ledger writes are never unmetered.
+            await addLedgerUsage(opts.rawDb, new Date().toISOString().slice(0, 10), { d1RowsRead: rr, d1RowsWritten: rw + 1 });
           } catch {
             // Ledger write failure must never break the API response.
           }

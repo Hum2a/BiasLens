@@ -39,3 +39,14 @@
 ## Compromise steps
 
 - Rotate `CLOUDFLARE_API_TOKEN`, `GUARDIAN_API_KEY`, all agent keys; inspect Cloudflare audit logs; disable Worker via rollback/kill switch if needed; notify per PRIVACY_DATA_MAP breach outline.
+
+## `CLOUDFLARE_ANALYTICS_TOKEN` (Account-Wide D1 Usage Gate)
+
+- **Purpose**: Scoped read-only Cloudflare API token (`biaslens-d1-analytics-read`, permission `Account Analytics Read` on account `e6d408ebc85e159e6e22ee963641d342`) used by the shared free-tier gate to read actual D1 reads/writes across every database on the account via Cloudflare GraphQL.
+- **Where stored**: Worker secret `CLOUDFLARE_ANALYTICS_TOKEN` on `biaslens` (production), `biaslens-staging`, and `biaslens-preview`, plus GitHub Actions secret `CLOUDFLARE_ANALYTICS_TOKEN` on `Hum2a/BiasLens`.
+- **Rotate**:
+  ```bash
+  npm run rotate:cloudflare-analytics-token
+  # Dry run first:
+  npm run rotate:cloudflare-analytics-token -- --dry-run
+  ```

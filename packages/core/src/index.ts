@@ -56,3 +56,4 @@ export * from "./groundedSummary";
 export * from "./electionWatch";
 export * from "./sentimentEval";
 export { TONE_WORDS_VERSION } from "./toneWords";
+export * from "./interestFilter";

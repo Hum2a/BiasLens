@@ -20,6 +20,7 @@ export interface SyntheticDeps {
   timeoutMs?: number;
   now?: () => Date;
   allowStale?: boolean;
+  allowGateBlocked?: boolean;
 }
 
 export function defaultTlsCheck(hostname: string): Promise<TlsInfo> {
@@ -113,13 +114,21 @@ export async function runSyntheticChecks(baseUrl: string, deps: SyntheticDeps = 
 
   await check("free-tier-gate", async () => {
     const res = await request(`${base}/api/v1/usage/gate`);
-    let j: { gate?: string; reasons?: string[]; today?: { d1RowsWritten?: number; d1RowsRead?: number } } = {};
+    let j: { gate?: string; enabled?: boolean; reasons?: string[]; today?: { d1RowsWritten?: number; d1RowsRead?: number }; accountAnalytics?: { status?: string; error?: string } } = {};
     try {
       j = JSON.parse(res.text);
     } catch {
       throw new Error(`gate endpoint returned non-JSON (status ${res.status})`);
     }
-    if (j.gate === "blocked" || res.status === 503) throw new Error(`free-tier gate is blocked: ${(j.reasons ?? []).join("; ")}`);
+    if (j.accountAnalytics?.status === "error") {
+      throw new Error(`account analytics failed: ${j.accountAnalytics.error ?? "unknown"}`);
+    }
+    if (j.gate === "blocked" || res.status === 503) {
+      if (deps.allowGateBlocked && res.status === 200 && j.enabled !== false) {
+        return `gate=blocked (allowed during burst cooldown) todayWrites=${j.today?.d1RowsWritten ?? "?"} reasons=${(j.reasons ?? []).join("; ")}`;
+      }
+      throw new Error(`free-tier gate is blocked: ${(j.reasons ?? []).join("; ")}`);
+    }
     if (j.gate !== "open") throw new Error(`unexpected gate state ${String(j.gate)} (status ${res.status})`);
     return `gate=open todayWrites=${j.today?.d1RowsWritten ?? "?"} todayReads=${j.today?.d1RowsRead ?? "?"}`;
   });

@@ -26,6 +26,7 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
       TARGET: ${{ inputs.environment }}
       WRANGLER: npx --yes wrangler@4.177.0
     steps:
@@ -40,6 +41,8 @@ jobs:
         run: npx vitest run apps/api/test/environments.test.ts
       - name: Build web UI
         run: npm --workspace @biaslens/web run build
+      - name: Check shared D1 free-tier budget before non-prod writes
+        run: node scripts/check-d1-budget.mjs --env "$TARGET" --budget-writes 5000 --account-budget-writes 50000 --estimated-writes 500
       - name: Apply migrations and sample stories
         working-directory: apps/api
         run: |

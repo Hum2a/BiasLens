@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import type { Story, StoryCluster } from "@biaslens/shared";
+import { evaluateStoryInterest, filterStoriesByInterest } from "@biaslens/core";
+
+const now = "2026-12-30T08:00:00.000Z";
+function makeStory(id: string, title: string, extra: Partial<Story> = {}): Story {
+  return {
+    id,
+    sourceId: "bbc-news",
+    feedId: "bbc-news-top-rss",
+    title,
+    excerpt: extra.excerpt ?? "Summary text for the story.",
+    url: "https://example.com/" + id,
+    canonicalUrl: "https://example.com/" + id,
+    guid: null,
+    author: null,
+    publishedAt: now,
+    fetchedAt: now,
+    updatedAt: null,
+    language: "en",
+    topics: extra.topics ?? ["general"],
+    entities: [],
+    rights: { licenceStatus: "open_feed", excerptLimit: 280, imageRights: "none", paywall: false, attributionText: "BBC News" },
+    contentHash: "hash_" + id,
+    simhash: "0",
+    clusterId: "cl_" + id,
+    duplicateOf: null,
+    lifecycle: "active",
+    ...extra,
+  } as Story;
+}
+
+function makeCluster(id: string, articleIds: string[], sourceIds: string[]): StoryCluster {
+  return {
+    id,
+    representativeHeadline: "Headline",
+    representativeArticleId: articleIds[0],
+    articleIds,
+    sourceIds,
+    firstSeenAt: now,
+    lastSeenAt: now,
+    topics: ["general"],
+    bias: { min: 0, max: 0, median: 0, spread: 0, bySource: {} },
+    lifecycle: "developing",
+    confidence: 0.7,
+    summary: "summary",
+  } as unknown as StoryCluster;
+}
+
+describe("pre-save interestingness filter", () => {
+  it("drops obvious filler (lottery, horoscopes, Wordle, shopping deals, listings)", () => {
+    const filler = [
+      makeStory("f1", "EuroMillions results: Winning lottery and Thunderball numbers for Tuesday"),
+      makeStory("f2", "Daily horoscope for December 30: what the zodiac signs hold today"),
+      makeStory("f3", "Wordle hints and answers for today's puzzle #1290"),
+      makeStory("f4", "Best Boxing Day deals: save 40% on headphones and discount codes"),
+      makeStory("f5", "Where to catch the fireworks in your city this New Year's Eve"),
+    ];
+    for (const s of filler) {
+      const ev = evaluateStoryInterest(s, { distinctSources: 1, minScore: 40 });
+      expect(ev.keep, s.title).toBe(false);
+      expect(ev.reason, s.title).toBe("filler");
+    }
+  });
+
+  it("keeps significant neutral hard news even with neutral sentiment", () => {
+    const hardNews = [
+      makeStory("h1", "New 2027 rates for Universal Credit, state pension and PIP shared by DWP", { sourceId: "the-independent", topics: ["uk", "economy"] }),
+      makeStory("h2", "Bank of England holds interest rates at 4.5% as ONS publishes inflation figures", { sourceId: "bbc-news", topics: ["economy"] }),
+      makeStory("h3", "Parliament debates NHS waiting list funding bill in the Commons", { sourceId: "the-guardian", topics: ["politics", "health"] }),
+    ];
+    for (const s of hardNews) {
+      const ev = evaluateStoryInterest(s, { distinctSources: 1, minScore: 40 });
+      expect(ev.keep, s.title).toBe(true);
+      expect(ev.hardNews, s.title).toBe(true);
+    }
+  });
+
+  it("keeps multi-outlet coverage for bias comparison while still dropping hard filler", () => {
+    const s1 = makeStory("m1", "Local council updates parking rules for town centre", { sourceId: "bbc-news", clusterId: "cl_multi" });
+    const s2 = makeStory("m2", "Town centre parking rules updated by local council", { sourceId: "sky-news", clusterId: "cl_multi" });
+    const lotto = makeStory("l1", "EuroMillions results: Winning lottery numbers tonight", { sourceId: "the-independent", clusterId: "cl_lotto" });
+    const clMulti = makeCluster("cl_multi", ["m1", "m2"], ["bbc-news", "sky-news"]);
+    const clLotto = makeCluster("cl_lotto", ["l1"], ["the-independent", "bbc-news"]);
+
+    const res = filterStoriesByInterest([s1, s2, lotto], [clMulti, clLotto], { enabled: true, minScore: 40, maxStoriesPerRun: 100 });
+    expect(res.stories.map((s) => s.id)).toEqual(["m1", "m2"]);
+    expect(res.clusters.map((c) => c.id)).toEqual(["cl_multi"]);
+    expect(res.stats.evaluated).toBe(3);
+    expect(res.stats.kept).toBe(2);
+    expect(res.stats.dropped).toBe(1);
+    expect(res.stats.droppedByReason.filler).toBe(1);
+  });
+
+  it("enforces configurable per-run cap and records aggregate run_cap drops", () => {
+    const stories = Array.from({ length: 5 }, (_, i) =>
+      makeStory(`s${i}`, `Parliament passes major NHS budget reform package ${i}`, { topics: ["politics", "health"] }),
+    );
+    const clusters = stories.map((s) => makeCluster(`cl_${s.id}`, [s.id], ["bbc-news"]));
+    const res = filterStoriesByInterest(stories, clusters, { enabled: true, minScore: 35, maxStoriesPerRun: 2 });
+    expect(res.stories).toHaveLength(2);
+    expect(res.stats.kept).toBe(2);
+    expect(res.stats.dropped).toBe(3);
+    expect(res.stats.droppedByReason.run_cap).toBe(3);
+  });
+});
