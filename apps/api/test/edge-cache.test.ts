@@ -91,6 +91,24 @@ describe("edge cache (PRJ-6142)", () => {
     expect((await get(FEED, { "if-none-match": first.headers.get("etag")! })).status).toBe(304);
   });
 
+  it("answers from a slightly old copy at once and refreshes it a single time", async () => {
+    const { store } = fakeEdge();
+    let now = 0;
+    let made = 0;
+    const work: Promise<unknown>[] = [];
+    const ask = async () => (await answerFromEdge(new Request("https://biaslens.test/swr"), store, async () => new Response(String(++made), { headers: { "cache-control": "public, max-age=30, stale-while-revalidate=60" } }), (p) => work.push(p), () => now)).text();
+    expect(await ask()).toBe("1");
+    await Promise.all(work);
+    now = 45_000;
+    expect(await Promise.all([ask(), ask(), ask()])).toEqual(["1", "1", "1"]);
+    await Promise.all(work);
+    expect(made).toBe(2);
+    expect(await ask()).toBe("2");
+    // Past both limits, the reader waits for a new answer.
+    now += 90_000;
+    expect(await ask()).toBe("3");
+  });
+
   it("serves the last edition when the database is unavailable, and recovers", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-30T12:00:00Z") });
     const { state, instance } = await setup();
