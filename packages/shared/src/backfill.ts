@@ -73,6 +73,15 @@ export const BACKFILL_LICENCE_RULES: Record<LicenceStatus, BackfillLicenceRule> 
     requiresWrittenLicence: true,
     notes: "Wire/licensed content disabled for backfill unless a specific written contract permits historical import; metadata-only current polling only.",
   },
+  terms_forbid: {
+    licenceStatus: "terms_forbid",
+    historicalImportAllowed: false,
+    maxLookbackDays: 0,
+    maxItemsPerFeed: 0,
+    maxItemsPerRun: 0,
+    requiresWrittenLicence: true,
+    notes: "The publisher's terms rule out this use: no polling, no backfill, and stored stories stay hidden until written permission is recorded.",
+  },
   unknown: {
     licenceStatus: "unknown",
     historicalImportAllowed: false,

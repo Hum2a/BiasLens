@@ -11,6 +11,7 @@
 | `api_free` | allowed | 30 days | 300 | 600 | no | free API tier, attribution/rate limits, no paid tier |
 | `api_key_free_tier` | allowed | 30 days | 300 | 600 | no | free quota only; never paid credits |
 | `licensed` | allowed | 365 days | 2,000 | 5,000 | yes (`licenceCheckedAt` + `licenceExpiresAt`, non-expired) | capped to contract period; no paywall bypass unless contract explicitly allows metadata |
+| `terms_forbid` | **denied** | 0 | 0 | 0 | — | the publisher's terms rule out this use |
 | `metadata_only` | **denied** | 0 | 0 | 0 | — | current metadata polling only; excerpts null |
 | `licensed_wire` | **denied** | 0 | 0 | 0 | yes (if future contract permits) | wire content disabled for historical import by default |
 | `unknown` | **denied** | 0 | 0 | 0 | yes | legal review required first |

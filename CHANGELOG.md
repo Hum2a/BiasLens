@@ -5,6 +5,8 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 ## [Unreleased]
 
 ### Added
+
+- **Source terms** (PRJ-5529, PRJ-5530, PRJ-5521 and related): RNZ and The Times of India are paused because their feed terms do not allow this use, and their stored stories are hidden everywhere. Most recorded terms links were dead and now point at real pages; `npm run sources:terms` checks them. AP, Reuters, AFP, PA Media, dpa, the New York Times, NewsAPI, Mediastack, Currents, CNN and five paywalled papers have a recorded licensing decision and stay disabled.
 - If scoring fails, stories keep their last scores and are still ranked. `staleScores` on a ranked item says why its scores are out of date. After a rubric change, stored stories are scored again 200 at a time. See ADR 0009.
 - Pipeline drill: `npm run pipeline:drill -- --env staging` sends made-up stories through every stage and checks that failures stay contained. The stages and what happens when each fails are in ADR 0008.
 - One saved ranking per preset (`ranking-snapshot-v2`), read by the site, API, MCP and meme picks, so they all show the same order. It is remade after every story update, when a story or outlet is hidden, and after 30 minutes. Responses name it in `snapshot`, and admins can see each run's duration and candidate count at `GET /api/v1/admin/rankings`. The order itself is worked out as before.

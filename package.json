@@ -27,6 +27,7 @@
     "llm:drill": "tsx scripts/llm-outage-drill.ts --write docs/ops/LLM_OUTAGE_DRILL_REPORT.md",
     "alerts:drill": "tsx scripts/alert-drill.ts --write docs/ops/ALERT_DRILL_REPORT.md",
     "dsar:drill": "tsx scripts/dsar-drill.ts --write docs/ops/DSAR_DRILL_REPORT.md",
+    "sources:terms": "tsx scripts/source-terms.ts",
     "sources:report": "tsx scripts/source-report.ts --write",
     "feeds:audit": "tsx scripts/feeds-audit.ts --write docs/ops/FEED_URL_AUDIT_REPORT.md",
     "backfill:plan": "tsx scripts/backfill-plan.ts --write docs/ops/BACKFILL_PLAN_REPORT.md",

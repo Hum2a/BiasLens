@@ -1,6 +1,7 @@
 # Source licensing, ToS and robots audit
 
 - **Tickets:** PRJ-6161, PRJ-5489, PRJ-5490, PRJ-5491, PRJ-5493, PRJ-5494, PRJ-5495
+- **Correction, 2026-12-30:** an earlier version said the terms of every enabled source had been checked on 2026-12-28. Most of the recorded links did not open. The links now point at real pages, which were read on 2026-12-30 where a script could load them. RNZ and The Times of India were paused as a result. Whether the remaining outlets need permission is with the owner. Licensed and paywalled sources are covered in [LICENSED_SOURCES.md](LICENSED_SOURCES.md).
 - **Audit date:** 2026-12-28 (placeholder/engineering review, not legal advice)
 - **Registry:** `data/source-registry.seed.json` (authoritative machine-readable record)
 
@@ -19,22 +20,22 @@ Before a feed can be `enabled: true`, the registry must record:
 
 | Publisher (ID) | Ownership type | Status | Licence | Paywall | Excerpt limit | Images | ToS/robots record | Notes / gaps |
 | --- | --- | --- | --- | --- | ---: | --- | --- | --- |
-| BBC News (`bbc-news`) | public | **Enabled** (8 RSS feeds incl. Scotland, Wales, Northern Ireland, England) | open_feed | no | 280 | none | ToS checked 2026-12-28; robots checked | Public RSS; metadata/excerpt only; BBC attribution; no BBC images/logos in memes |
-| The Guardian (`the-guardian`) | commercial | **Enabled** (3 RSS + Content API) | open_feed / api_key_free_tier | no | 280 | none | ToS checked 2026-12-28; robots checked / API | Guardian attribution required; API key via secret env `GUARDIAN_API_KEY`, skipped if absent; no commercial-use tier |
+| BBC News (`bbc-news`) | public | **Enabled** (8 RSS feeds incl. Scotland, Wales, Northern Ireland, England) | open_feed | no | 280 | none | Terms: owner review open; robots checked | Public RSS; metadata/excerpt only; BBC attribution; no BBC images/logos in memes |
+| The Guardian (`the-guardian`) | commercial | **Enabled** (3 RSS + Content API) | open_feed / api_key_free_tier | no | 280 | none | Terms: owner review open; robots checked / API | Guardian attribution required; API key via secret env `GUARDIAN_API_KEY`, skipped if absent; no commercial-use tier |
 | GDELT Project (`gdelt`) | nonprofit | **Enabled** (DOC 2.0) | api_free | no | 280 (title only in practice) | none | Terms checked 2026-12-28; API | Fair-use throttling; 15-min cadence; GDELT tone/themes only enrichment; publisher domain shown if available |
-| Al Jazeera English (`al-jazeera-english`) | state-funded | **Enabled** (RSS all.xml) | open_feed | no | 280 | none | ToS checked 2026-12-28; robots checked (allows /xml) | Live-verified 2026-12-28 (25 items); metadata-only; no images/logos in memes |
-| NPR (`npr`) | nonprofit | **Enabled** (`feeds.npr.org/1001/rss.xml`) | open_feed | no | 280 | none | ToS checked 2026-12-28; feed-host robots 404 allow | Live-verified 2026-12-28 (10 items); metadata-only; no NPR images |
-| Sky News (`sky-news`) | commercial | **Enabled** (`feeds.skynews.com/feeds/rss/home.xml`) | open_feed | no | 280 | none | ToS checked 2026-12-28; robots 200 allows /feed | Live-verified 2026-12-28 (10 items); metadata-only; no Sky images |
-| The Independent (`the-independent`) | commercial | **Enabled** (RSS) | open_feed | no | 280 | none | ToS/robots checked 2026-12-28 | Live-verified 2026-12-28 (100 items); metadata-only; no images |
-| Evening Standard (`evening-standard`) | commercial | **Enabled** (RSS) | open_feed | no | 280 | none | ToS/robots checked 2026-12-28 | Live-verified 2026-12-28 (100 items); metadata-only |
-| Metro (`metro`) | commercial | **Enabled** (RSS) | open_feed | no | 280 | none | ToS/robots checked 2026-12-28 | Live-verified 2026-12-28 (30 items); metadata-only |
-| Guardian Australia (`the-guardian`) | commercial | **Enabled** (`theguardian.com/au/rss`) | open_feed | no | 280 | none | ToS/robots checked 2026-12-28 | Live-verified 2026-12-28 (126 items) |
-| ABC Australia (`abc-australia`) | public | **Enabled** (RSS) | open_feed | no | 280 | none | ToS/robots checked 2026-12-28 | Live-verified 2026-12-28 (25 items); no images |
-| RNZ (`rnz`) | public | **Enabled** (RSS) | open_feed | no | 280 | none | ToS/robots checked 2026-12-28 | Live-verified 2026-12-28 (40 items) |
-| Times of India (`times-of-india`) | commercial | **Enabled** (RSS) | open_feed | no | 280 | none | ToS/robots checked 2026-12-28 | Live-verified 2026-12-28 (20 items) |
-| The Hindu (`the-hindu`) | commercial | **Enabled** (RSS) | open_feed | no | 280 | none | ToS/robots checked 2026-12-28 | Live-verified 2026-12-28 (60 items) |
-| The Indian Express (`indian-express`) | commercial | **Enabled** (RSS) | open_feed | no | 280 | none | ToS/robots checked 2026-12-28 | Live-verified 2026-12-28 (200 items) |
-| WHO (`who`) | international org | **Enabled** (RSS) | open_feed | no | 280 | none | ToS/robots checked 2026-12-28 | Live-verified 2026-12-28 (83 items); health content source-attributed |
+| Al Jazeera English (`al-jazeera-english`) | state-funded | **Enabled** (RSS all.xml) | open_feed | no | 280 | none | Terms: owner review open; robots checked (allows /xml) | Live-verified 2026-12-28 (25 items); metadata-only; no images/logos in memes |
+| NPR (`npr`) | nonprofit | **Enabled** (`feeds.npr.org/1001/rss.xml`) | open_feed | no | 280 | none | Terms: owner review open; feed-host robots 404 allow | Live-verified 2026-12-28 (10 items); metadata-only; no NPR images |
+| Sky News (`sky-news`) | commercial | **Enabled** (`feeds.skynews.com/feeds/rss/home.xml`) | open_feed | no | 280 | none | Terms: owner review open; robots 200 allows /feed | Live-verified 2026-12-28 (10 items); metadata-only; no Sky images |
+| The Independent (`the-independent`) | commercial | **Enabled** (RSS) | open_feed | no | 280 | none | Robots checked 2026-12-28; terms: owner review open | Live-verified 2026-12-28 (100 items); metadata-only; no images |
+| Evening Standard (`evening-standard`) | commercial | **Enabled** (RSS) | open_feed | no | 280 | none | Robots checked 2026-12-28; terms: owner review open | Live-verified 2026-12-28 (100 items); metadata-only |
+| Metro (`metro`) | commercial | **Enabled** (RSS) | open_feed | no | 280 | none | Robots checked 2026-12-28; terms: owner review open | Live-verified 2026-12-28 (30 items); metadata-only |
+| Guardian Australia (`the-guardian`) | commercial | **Enabled** (`theguardian.com/au/rss`) | open_feed | no | 280 | none | Robots checked 2026-12-28; terms: owner review open | Live-verified 2026-12-28 (126 items) |
+| ABC Australia (`abc-australia`) | public | **Enabled** (RSS) | open_feed | no | 280 | none | Robots checked 2026-12-28; terms: owner review open | Live-verified 2026-12-28 (25 items); no images |
+| RNZ (`rnz`) | public | **Paused 2026-12-30** | terms_forbid | no | 280 | none | Feed page read 2026-12-30 | Personal use only; its text may not be posted to a website. Stored stories are hidden |
+| Times of India (`times-of-india`) | commercial | **Paused 2026-12-30** | terms_forbid | no | 280 | none | Feed terms read 2026-12-30 | Personal use only; no displaying or aggregating. Stored stories are hidden |
+| The Hindu (`the-hindu`) | commercial | **Enabled** (RSS) | open_feed | no | 280 | none | Robots checked 2026-12-28; terms: owner review open | Live-verified 2026-12-28 (60 items) |
+| The Indian Express (`indian-express`) | commercial | **Enabled** (RSS) | open_feed | no | 280 | none | Robots checked 2026-12-28; terms: owner review open | Live-verified 2026-12-28 (200 items) |
+| WHO (`who`) | international org | **Enabled** (RSS) | open_feed | no | 280 | none | Robots checked 2026-12-28; terms: owner review open | Live-verified 2026-12-28 (83 items); health content source-attributed |
 | UN News (`un-news`) | international org | Disabled (robots disallowed) | open_feed | no | 280 | none | robots.txt disallows feed path 2026-12-28 | Live smoke returned robots_disallowed; disabled pending review |
 | CNN (`cnn`) | commercial | Disabled seed | unknown | no | 160 | none | robots pending | Legacy `rss.cnn.com` stale since Jan 2025; verify current feed |
 | NewsAPI.org | aggregator | Disabled seed | unknown | no | 160 | none | API | Free dev tier non-production/24h delayed; no API key stored |
