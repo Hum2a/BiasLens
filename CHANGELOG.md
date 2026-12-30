@@ -11,6 +11,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Threat model (PRJ-6198):** `docs/ops/THREAT_MODEL.md` lists the ways in, the defences checked in the code, what is left over, and the top gaps with tickets. Build actions are now pinned to exact commits.
 - **Fixed: requests without a key no longer use up the daily write budget (PRJ-6198):** only a sample of them is stored (all stay in the log), and requests that only read are counted together. `/rank` and `/pick` allow 120 requests a minute per caller, and requests over 1 MB are refused.
 - **Security headers on the web page (PRJ-6198):** the site now sends the same headers as the API, including a content security policy (`apps/web/public/_headers`).
 - **No fake quotes or fake pictures of public figures (PRJ-6186):** captions and registered memes are refused when they give a real person or office words that are not in the story, unless they start with "Satire:". Made or altered pictures of real people are always refused. Every registered meme now has a `disclosure.label` to print. Policy with examples: `docs/legal/IMPERSONATION_POLICY.md`.
