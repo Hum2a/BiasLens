@@ -290,7 +290,7 @@ describe("registry and fixture pipeline", () => {
   it("fetches fixture feeds via adapters and clusters/frames/scores the corpus", async () => {
     const registry = {
       ...SOURCE_REGISTRY_SEED,
-      feeds: SOURCE_REGISTRY_SEED.feeds.filter((f) => ["bbc-news-world-rss", "guardian-world-rss", "gdelt-doc"].includes(f.id)),
+      feeds: SOURCE_REGISTRY_SEED.feeds.filter((f) => ["bbc-news-world-rss", "guardian-world-rss", "gdelt-doc"].includes(f.id)).map((f) => ({ ...f, enabled: true })), // GDELT is off (ADR 0019); its reader is still tested
     };
     const routes: Record<string, { status: number; body: string; contentType: string }> = {
       "https://feeds.bbci.co.uk/news/world/rss.xml": { status: 200, body: fixture("rss/bbc-world.xml"), contentType: "application/rss+xml" },

@@ -91,7 +91,7 @@ Off until a person reads the terms in a browser.
 
 ## Robots files
 
-Every enabled feed was checked against its site's robots file on 30 December 2026. All are allowed, except GDELT, which did not answer. The reader also checks before each fetch and skips a feed that is blocked.
+Every enabled feed was checked against its site's robots file on 30 December 2026. All are allowed. GDELT did not answer and is now off ([ADR 0019](../adr/0019-gdelt.md)). The reader also checks before each fetch and skips a feed that is blocked.
 
 ## State media
 

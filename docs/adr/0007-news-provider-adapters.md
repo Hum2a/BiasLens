@@ -13,7 +13,7 @@ No news API provider, licence or budget is chosen, yet aggregators can fill cove
 | Option | Examples | Licence / attribution | Cost | Pros | Cons | Decision |
 | --- | --- | --- | --- | --- | --- | --- |
 | A. Direct sources | Publisher RSS/Atom/JSON feeds, Google News sitemaps, Guardian Open Platform, official APIs | Per-source registry licence/ToS/robots record; attribution required | $0 first; free tiers where API terms permit | Strongest attribution/provenance; no aggregator redistribution limits; registry already enforces rights | More adapters to maintain; gaps for outlets without feeds | **Selected** |
-| B. Open datasets | GDELT DOC/GKG | Open dataset terms with attribution ("GDELT Project") | $0 | Broad discovery/coverage gap fill; batch-friendly | Noisy dedupe/entity resolution; metadata/attribution must be preserved | **Selected** |
+| B. Open datasets | GDELT DOC/GKG | Open dataset terms with attribution ("GDELT Project") | $0 | Broad discovery/coverage gap fill; batch-friendly | Noisy dedupe/entity resolution; metadata/attribution must be preserved | **Off since 2026-12-30** ([ADR 0019](0019-gdelt.md)) |
 | C. Commercial news APIs | NewsAPI.org, Currents, Mediastack (evaluation only) | Contract-dependent; full-text/image redistribution usually restricted | Paid tiers/quota caps; requires approval under $0 spend policy | Coverage breadth; uniform schema | Cost/quota, attribution/caching/redistribution restrictions; cannot assume paid approval | **Rejected for v1; disabled by default** |
 
 ## Decision
