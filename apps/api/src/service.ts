@@ -489,6 +489,8 @@ import {
   BURST_DETECTION_VERSION,
   findHeadlineContrast,
   groupEvidence,
+  settledPoint,
+  storyAngles,
   GROUP_EVIDENCE_VERSION,
   HEADLINE_CONTRAST_VERSION,
   sensitiveTermsIn,
@@ -5156,6 +5158,7 @@ export class BiasLensService {
         keptApart: await this.keptApart(cluster),
         note: "Worked out again now with the same rule that groups stories. Headlines and short summaries only.",
       },
+      variety: this.variety(cluster, members, line),
       scores: s
         ? {
             rule: s.rubricVersion,
@@ -5167,6 +5170,12 @@ export class BiasLensService {
       history,
       endpoint: "GET /api/v1/clusters/:id/evidence",
     };
+  }
+
+  /** Whether these outlets tell the story separately or repeat one account (PRJ-6195). */
+  private variety(cluster: StoryCluster, members: Story[], line: (id: string) => object | null) {
+    const { different, ...rest } = storyAngles(members.map((m) => ({ id: m.id, sourceId: m.sourceId, title: m.title, bias: m.scores?.bias?.score ?? null })), cluster.corroboration?.independentOriginCount ?? null);
+    return { ...rest, different: different.map((d) => ({ ...line(d.storyId), onlyHere: d.onlyHere })), note: "Worked out by rule from headlines, owners and wire credits. A low number means one account repeated. It does not say whether the account is right." };
   }
 
   /** Similar groups this one was not joined to, and why (PRJ-5632). */
@@ -7841,7 +7850,8 @@ export class BiasLensService {
       summaryAsOf: cluster.summaryAsOf ?? null,
       summaryVersion: cluster.summaryVersion ?? SUMMARY_VERSION,
       labels,
-      viewpointDiversity: assessClusterViewpointDiversity({ cluster, members: allMembers }),
+      viewpointDiversity: assessClusterViewpointDiversity({ cluster, members: allMembers, claimStatus: settledPoint(allMembers.map((m) => m.title)) ? "settled" : null }),
+      variety: this.variety(cluster, allMembers, (sid) => ({ storyId: sid })),
       headlineVariants: groupHeadlineVariants(
         allMembers.map((m) => ({
           id: m.id,
