@@ -1,5 +1,6 @@
 /** Meme jobs and artifacts with headline/cluster lineage and rights/moderation metadata (PRJ-6059). */
 import { z } from "zod";
+import { memeDisclosure, MemeDepictionSchema, type MemeDisclosure } from "./impersonation";
 import { hashText64 } from "./memeDedupe";
 
 export const MEME_ARTIFACT_VERSION = "meme-artifact-v1";
@@ -36,6 +37,8 @@ export const MemeArtifactInputSchema = z.object({
   dimensions: z.object({ width: z.number().int().min(64).max(4096), height: z.number().int().min(64).max(4096) }),
   licence: MemeArtifactLicenceSchema,
   attribution: z.string().min(1).max(300),
+  /** What the picture shows. Say so when it was made with AI or shows a real person (PRJ-6186). */
+  depiction: MemeDepictionSchema.optional(),
   sourceUrl: z.string().url().nullable().optional(),
   expiryDays: z.number().int().min(1).max(MEME_ARTIFACT_MAX_TTL_DAYS).optional(),
   sourceStoryIds: z.array(z.string().regex(/^st_[a-z0-9]+$/)).max(50).optional(),
@@ -64,6 +67,8 @@ export interface MemeArtifact {
   moderationReason: string | null;
   licence: MemeArtifactLicence;
   attribution: string;
+  /** Print `label` on the exported image or in the post. */
+  disclosure: MemeDisclosure;
   sourceUrl: string | null;
   agent: string;
   createdAt: string;
@@ -143,6 +148,7 @@ export function buildMemeArtifactRecords(
     moderationReason: null,
     licence,
     attribution: req.attribution,
+    disclosure: memeDisclosure(req.caption, req.depiction),
     sourceUrl,
     agent: ctx.agent,
     createdAt: nowIso,

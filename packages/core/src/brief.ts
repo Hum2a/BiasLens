@@ -98,7 +98,7 @@ export function renderHookTemplatesForFormat(format: string, ctx: HookTemplateCo
   const out: HookTemplate[] = [];
   for (const def of defs) {
     const text = fillHookTemplate(def.template, ctx).replace(/\s+/g, " ").trim();
-    const v = validateCaption(text, { allowSourceUrl: false });
+    const v = validateCaption(text, { allowSourceUrl: false, sourceTexts: [ctx.headline] });
     const slots = [...new Set([...def.template.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))];
     if (v.ok) out.push({ format, label: def.label, text, slots, passesGuardrails: true });
   }
@@ -299,7 +299,7 @@ export function buildMemeBrief(opts: BriefOptions): BuiltBrief {
     { style: "today", text: "The news cycle has outdone itself again today. #news" },
   ];
   // Caption A/B variants (PRJ-5897): 3 validated drafts with stable variant IDs; guardrail-failing drafts are skipped.
-  const captionDrafts: MemeBrief["captionDrafts"] = buildCaptionVariants(candidates, { limit: 3, sourceUrl: url });
+  const captionDrafts: MemeBrief["captionDrafts"] = buildCaptionVariants(candidates, { limit: 3, sourceUrl: url, sourceTexts: [story.title, story.excerpt ?? ""] });
   // Headline-remix inputs (PRJ-5882): original headline + generated neutral/opposite-lean rewrites + traceable loaded words.
   const headlineRemix = buildHeadlineRemix({
     headline: story.title,

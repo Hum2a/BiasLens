@@ -11,6 +11,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **No fake quotes or fake pictures of public figures (PRJ-6186):** captions and registered memes are refused when they give a real person or office words that are not in the story, unless they start with "Satire:". Made or altered pictures of real people are always refused. Every registered meme now has a `disclosure.label` to print. Policy with examples: `docs/legal/IMPERSONATION_POLICY.md`.
 - **Quiet hours for breaking alerts (PRJ-5441):** a breaking subscription can set `breaking.quietHours`. Stories that qualify overnight are held, and the best one is sent after quiet hours end.
 - **Fixed: breaking alerts (PRJ-5441):** they now follow the subscription's `filters`, send the strongest story when several qualify, and can fire for a story that takes off after its first update. Changing one alert setting no longer resets the others.
 - **How varied the coverage is (PRJ-6195):** "How this was decided" now scores each group from 0 to 100, so ten outlets repeating one agency story no longer look like ten accounts. It lists headlines that stress something the others leave out. On climate change, vaccines and autism, smoking, HIV, evolution and the Moon landings it states what the evidence shows, with a source, and missing "other sides" are not called a gap. `variety` in `GET /api/v1/clusters/:id/evidence` and in the story bundle (`story-angles-v1`).

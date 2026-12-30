@@ -97,5 +97,6 @@ D1 migrations run automatically from `migrations/*.sql` during `deploy.yml` (`wr
 | `0047_story_versions` | New table `story_versions` and three triggers on `articles` | `/api/v1`, MemeBrief 1.0 | Additive: keeps wording an outlet replaced (`story-versions-v1`). Old Worker ignores it, and the triggers still work. |
 | `0048_source_suggestions` | New table `source_suggestions` | `/api/v1`, MemeBrief 1.0 | Additive: outlets readers asked for (`source-suggestions-v1`). Old Worker ignores it. |
 | `0049_agent_tasks` | New table `agent_tasks` | `/api/v1`, MemeBrief 1.0 | Additive: tasks given to agents (`agent-tasks-v1`). Old Worker ignores it. |
+| `0050_meme_disclosure` | New column `meme_artifacts.disclosure_json` | `/api/v1`, MemeBrief 1.0 | Additive: the AI or satire label for an exported meme (`impersonation-v1`). Old rows work it out from the caption. Old Worker ignores it. |
 
 **Pending/upcoming migrations:** record each new migration here in the same PR (CI enforces `docs/api/VERSIONING.md` changes alongside `migrations/*.sql`).

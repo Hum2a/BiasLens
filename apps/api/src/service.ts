@@ -63,6 +63,8 @@ import {
   prepareNewFeedInput,
   prepareFeedPatchInput,
   preparePublisherPatchInput,
+  checkImpersonation,
+  memeDisclosure,
   validateCaption,
   checkNeutralVoice,
   ownershipGraphAt,
@@ -598,6 +600,8 @@ const IDEMPOTENCY_TTL_HOURS = 24;
 
 /** How many recent log entries the activity feed looks through. */
 const ACTIVITY_WINDOW = 300;
+
+const storyTexts = (story: Story | null | undefined): string[] => (story ? [story.title, story.excerpt ?? ""] : []);
 
 export class BiasLensService {
   readonly store: Store;
@@ -3041,7 +3045,7 @@ export class BiasLensService {
     }
     const story = await this.store.getStory(h.storyId);
     const sourceUrl = story?.canonicalUrl || story?.url || h.payload.source.url;
-    const validation = validateCaption(req.caption, { sourceUrl, allowSourceUrl: false });
+    const validation = validateCaption(req.caption, { sourceUrl, allowSourceUrl: false, sourceTexts: storyTexts(story) });
     if (!validation.ok) {
       throw new ApiError(400, "CAPTION_INVALID", "Caption failed guardrail checks", {
         hint: "Remove personal names/mentions, links and loaded or defamatory language; automated captions must contain no personal names.",
@@ -3200,9 +3204,10 @@ export class BiasLensService {
 
   async validateCaption(raw: unknown) {
     const req = this.parse(CaptionValidateRequestSchema, raw ?? {});
-    const validation = validateCaption(req.text, { sourceUrl: req.sourceUrl, allowSourceUrl: Boolean(req.sourceUrl) });
+    const story = req.storyId ? await this.store.getStory(req.storyId) : null;
+    const validation = validateCaption(req.text, { sourceUrl: req.sourceUrl, allowSourceUrl: Boolean(req.sourceUrl), sourceTexts: storyTexts(story) });
     const voice = checkNeutralVoice(req.text);
-    return { ok: validation.ok, violations: validation.violations, voice: { ok: voice.ok, violations: voice.violations } };
+    return { ok: validation.ok, violations: validation.violations, voice: { ok: voice.ok, violations: voice.violations }, disclosure: memeDisclosure(req.text) };
   }
 
   async feed(raw: Record<string, unknown>) {
@@ -7475,6 +7480,13 @@ export class BiasLensService {
     const cluster = clusterId ? await this.store.getCluster(clusterId) : undefined;
     if (clusterId && !cluster) throw new ApiError(404, "NOT_FOUND", `Cluster ${clusterId} not found`);
     const now = this.now();
+    const impersonation = checkImpersonation(req.caption, { sourceTexts: storyTexts(story), depiction: req.depiction });
+    if (impersonation.length) {
+      throw new ApiError(400, "IMPERSONATION", "This meme could pass as a real person's words or picture", {
+        hint: "Quote the story exactly, or start the caption with \"Satire:\". Made or altered pictures of real people are never allowed.",
+        extra: { violations: impersonation },
+      });
+    }
     const { job, artifact } = buildMemeArtifactRecords(req, {
       agent: a.agent,
       now,
