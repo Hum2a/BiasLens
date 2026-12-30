@@ -63,6 +63,11 @@ const cutOff = (page: Page, box: string, parts: string[]) =>
 const compare = async (page: Page, target: string, name: string) => {
   if (!process.env.VISUAL_COMPARE) return;
   await page.addStyleTag({ content: ".thumb-bar, .site-header { display: none !important }" });
+  // On a whole pixel, so a change of height above it does not blur its edges differently.
+  await page.locator(target).first().evaluate((el: HTMLElement) => {
+    const { top } = el.getBoundingClientRect();
+    el.style.marginTop = `${parseFloat(getComputedStyle(el).marginTop) + Math.ceil(top) - top}px`;
+  });
   await expect(page.locator(target).first()).toHaveScreenshot(`${name.replace(/[^a-z0-9]+/g, "-")}.png`, { maxDiffPixelRatio: 0.002 });
 };
 
