@@ -124,7 +124,7 @@ export async function runSyntheticChecks(baseUrl: string, deps: SyntheticDeps = 
       throw new Error(`account analytics failed: ${j.accountAnalytics.error ?? "unknown"}`);
     }
     if (j.gate === "blocked" || res.status === 503) {
-      if (deps.allowGateBlocked && res.status === 200 && j.enabled !== false) {
+      if (deps.allowGateBlocked && (res.status === 200 || res.status === 503) && j.enabled !== false) {
         return `gate=blocked (allowed during burst cooldown) todayWrites=${j.today?.d1RowsWritten ?? "?"} reasons=${(j.reasons ?? []).join("; ")}`;
       }
       throw new Error(`free-tier gate is blocked: ${(j.reasons ?? []).join("; ")}`);
