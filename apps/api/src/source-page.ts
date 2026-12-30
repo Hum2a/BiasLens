@@ -88,6 +88,19 @@ export function renderComparePage(names: { id: string; name: string }[], c: Sour
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)} | BiasLens</title><meta name="description" content="Two news outlets side by side: owner, estimated lean, topics, headline style and how each covered the same events.">${c ? `<link rel="canonical" href="${escapeHtml(SITE_ORIGIN + c.page)}">` : '<meta name="robots" content="noindex">'}${STYLE}</head><body><nav><a href="/">BiasLens</a> · <a href="/#sources">All outlets</a></nav><main><h1>${escapeHtml(title)}</h1>${problem ? `<p role="alert"><strong>${escapeHtml(problem)}</strong></p>` : ""}<form action="/sources/compare">${pick("a", "First outlet")}${pick("b", "Second outlet")}<button>Compare</button></form>${body}</main></body></html>`;
 }
 
+/** The app's page with a title and description about one story, for link previews (PRJ-5954). */
+export function storyPage(index: string, b: Pick<Briefing, "clusterId" | "headline" | "outletCount" | "wording" | "rows">): string {
+  const url = `${SITE_ORIGIN}/story/${encodeURIComponent(b.clusterId)}`;
+  const scores = b.rows.map((r) => r.wording).filter((n): n is number => n !== null);
+  const wording = scores.length > 1 ? ` Headline wording runs from ${signed(Math.min(...scores))} to ${signed(Math.max(...scores))} on a scale from -100 (left) to +100 (right).` : "";
+  const about = `${b.outletCount} ${b.outletCount === 1 ? "outlet" : "outlets"} side by side.${wording} An estimate, not a verdict.`;
+  const set: Record<string, string> = { "og:title": b.headline, "twitter:title": b.headline, "og:description": about, "twitter:description": about, description: about, "og:url": url, "og:type": "article", robots: "noindex,follow" };
+  return index
+    .replace(/<meta (property|name)="([^"]+)" content="[^"]*" \/>/g, (tag, kind, name) => (Object.hasOwn(set, name) ? `<meta ${kind}="${name}" content="${escapeHtml(set[name])}" />` : tag))
+    .replace(/<link rel="canonical" href="[^"]*" \/>/, () => `<link rel="canonical" href="${escapeHtml(url)}" />`)
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${escapeHtml(b.headline)} | BiasLens</title>`);
+}
+
 export type Briefing = Awaited<ReturnType<BiasLensService["clusterBriefing"]>>;
 
 const utc = (iso: string) => `${iso.slice(0, 16).replace("T", " ")} UTC`;

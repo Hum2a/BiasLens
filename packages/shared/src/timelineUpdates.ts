@@ -15,7 +15,7 @@ export const TIMELINE_EVENTS_VERSION = "timeline-events-v1";
 export const MATERIAL_CHANGE_VERSION = "material-change-v1";
 export const WHAT_CHANGED_VERSION = "what-changed-v1";
 export const UPDATES_FEED_VERSION = "updates-feed-v1";
-export const HISTORICAL_LINKS_VERSION = "historical-links-v2";
+export const HISTORICAL_LINKS_VERSION = "historical-links-v3";
 export const CLUSTER_SNAPSHOT_VERSION = "cluster-snapshot-v1";
 
 // ---------------- Timeline event extraction (PRJ-5700) ----------------
@@ -706,7 +706,7 @@ export function linkHistoricalContext(
   for (const [i, cand] of usable.entries()) {
     const candNames = candidateNames[i];
     const sharedKeys = [...targetNames.keys()].filter((k) => candNames.has(k) && (candNames.get(k)!.includes(targetNames.get(k)!) || targetNames.get(k)!.includes(candNames.get(k)!))).sort();
-    const sharedEntities = sharedKeys.map((k) => (targetNames.get(k)!.length >= candNames.get(k)!.length ? targetNames.get(k)! : candNames.get(k)!));
+    const sharedEntities = sharedKeys.map((k) => (targetNames.get(k)!.length <= candNames.get(k)!.length ? targetNames.get(k)! : candNames.get(k)!));
     const candTopics = new Set((cand.topics ?? []).map((x) => x.toLowerCase()));
     const sharedTopics = [...targetTopics].filter((t) => candTopics.has(t)).sort();
     if (sharedEntities.length === 0 && sharedTopics.length === 0) continue;
@@ -722,7 +722,7 @@ export function linkHistoricalContext(
     if (sharedKeys.length && (ANNIVERSARY_CUES.test(targetText) || ANNIVERSARY_CUES.test(candText))) {
       relationship = "anniversary";
       cueHit = "anniversary wording";
-    } else if (sharedKeys.length && (SEQUEL_CUES.test(targetText) || SEQUEL_CUES.test(candText))) {
+    } else if (sharedKeys.length && (SEQUEL_CUES.test(target.headline) || SEQUEL_CUES.test(cand.headline))) {
       relationship = "sequel";
       cueHit = "sequel wording";
     } else if (connected && INQUIRY_CUES.test(targetText) && INQUIRY_CUES.test(candText)) {
@@ -764,8 +764,16 @@ export function linkHistoricalContext(
       provenance: { ruleVersion: HISTORICAL_LINKS_VERSION, method: "shared-names-words-topics", inputs: [target.clusterId, cand.clusterId] },
     });
   }
+  // The same headline in another group is the same report, not a related one.
+  const plain = (h: string) => h.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const headlineOf = new Map(usable.map((c) => [c.clusterId, plain(c.headline)]));
+  const seen = new Set([plain(target.headline)]);
   return links
     .sort((a, b) => b.confidence - a.confidence || a.toClusterId.localeCompare(b.toClusterId))
+    .filter((l) => {
+      const h = headlineOf.get(l.toClusterId)!;
+      return !seen.has(h) && Boolean(seen.add(h));
+    })
     .slice(0, maxLinks);
 }
 

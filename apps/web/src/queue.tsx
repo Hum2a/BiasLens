@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PRESET_VERSION } from "@biaslens/shared";
 import {
   QUEUE_COLUMNS,
@@ -8,6 +8,8 @@ import {
   collectionSpectrum,
   createCollection,
   decodeCollectionShare,
+  describeQueueCard,
+  mergeQueueBoards,
   moveQueueCard,
   normalizeQueueBoard,
   queueBoardStats,
@@ -15,6 +17,7 @@ import {
   removeFromCollection,
   setCollectionVisibility,
   updateCollectionNote,
+  type BoardConflict,
   type Collection,
   type FeedItem,
   type QueueAssignee,
@@ -23,6 +26,7 @@ import {
   type QueueColumn,
   pollWhileVisible
 } from "./lib";
+import { asLoadError, Failure, getJson, type LoadError } from "./load";
 import { Tabs } from "./ui";
 import { Icon } from "./icons";
 import { AttributionBadge } from "./badges";
@@ -265,10 +269,36 @@ function QueueSharePanel({
   );
 }
 
+/** Two versions of one card, for the person to choose between (PRJ-6031). */
+function Conflict({ title, mine, theirs, mineLabel, theirsLabel, onMine, onTheirs }: { title: string; mine: Parameters<typeof describeQueueCard>[0]; theirs: Parameters<typeof describeQueueCard>[0]; mineLabel: string; theirsLabel: string; onMine: () => void; onTheirs: () => void }) {
+  return (
+    <div className="conflict" role="alert">
+      <strong>{title}</strong>
+      <dl>
+        <dt>{mineLabel}</dt>
+        <dd>{describeQueueCard(mine)}</dd>
+        <dt>{theirsLabel}</dt>
+        <dd>{describeQueueCard(theirs)}</dd>
+      </dl>
+      <div className="card__actions">
+        <button type="button" className="btn btn--ghost" onClick={onMine}>
+          Use “{mineLabel}”
+        </button>
+        <button type="button" className="btn btn--ghost" onClick={onTheirs}>
+          Keep “{theirsLabel}”
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Public shared-queue / agent handoff view opened via ?queue=<token> (PRJ-5996). */
 export function SharedQueuePage({ token }: { token: string }) {
   const [data, setData] = useState<SharedQueueViewData | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<LoadError | null>(null);
+  /** The card as it was when the person began filling in the form, so a later change by someone else is noticed (PRJ-6031). */
+  const [openedAt, setOpenedAt] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<{ theirs: QueueCard; mine: Pick<QueueCard, "column" | "assignee" | "postedUrl" | "dropReason"> } | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [cardId, setCardId] = useState("");
   const [completionStatus, setCompletionStatus] = useState<"drafting" | "posted" | "dropped">("drafting");
@@ -279,17 +309,13 @@ export function SharedQueuePage({ token }: { token: string }) {
 
   const load = async () => {
     try {
-      const r = await fetch(`/api/v1/queues/share/${encodeURIComponent(token)}`);
-      const j = await r.json();
-      if (!r.ok) {
-        throw new Error(`${j.detail ?? `HTTP ${r.status}`}${j.code ? ` (${j.code})` : ""}`);
-      }
+      const j = await getJson(`/api/v1/queues/share/${encodeURIComponent(token)}`);
       setData(j);
       setError(null);
       const cards = Object.keys(j.board ?? {});
       setCardId((cur) => (cur && cards.includes(cur) ? cur : cards[0] ?? ""));
     } catch (e) {
-      setError((e as Error).message);
+      setError(asLoadError(e));
     }
   };
   useEffect(() => {
@@ -298,10 +324,20 @@ export function SharedQueuePage({ token }: { token: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
-  const submitCompletion = async () => {
+  const clearForm = () => {
+    setPostedUrl("");
+    setDropReason("");
+    setNote("");
+    setOpenedAt(null);
+    setConflict(null);
+  };
+  const cardVersion = (data?.board as Record<string, { updatedAt?: string }> | undefined)?.[cardId]?.updatedAt ?? null;
+  const beginEdit = () => setOpenedAt((cur) => cur ?? cardVersion);
+
+  const submitCompletion = async (expected = openedAt ?? cardVersion) => {
     setStatus(null);
     try {
-      const r = await fetch(`/api/v1/queues/share/${encodeURIComponent(token)}/complete`, {
+      const j = await getJson(`/api/v1/queues/share/${encodeURIComponent(token)}/complete`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -311,27 +347,27 @@ export function SharedQueuePage({ token }: { token: string }) {
           ...(completionStatus === "dropped" ? { dropReason } : {}),
           actorName: actorName.trim() || undefined,
           note: note.trim() || undefined,
+          expectedUpdatedAt: expected ?? undefined,
         }),
       });
-      const j = await r.json();
-      if (!r.ok) throw new Error(`${j.detail ?? `HTTP ${r.status}`}${j.code ? ` (${j.code})` : ""}`);
       setData(j);
       setStatus("Completion saved — the owner board updates on next sync/poll.");
-      setPostedUrl("");
-      setDropReason("");
-      setNote("");
+      clearForm();
     } catch (e) {
-      setStatus(`Completion failed: ${(e as Error).message}`);
+      const err = asLoadError(e);
+      if (err.code === "CARD_CHANGED" && err.body.current) {
+        setConflict({ theirs: err.body.current as QueueCard, mine: { column: completionStatus, assignee: "unassigned", postedUrl: postedUrl || null, dropReason: dropReason || null } });
+        return;
+      }
+      setStatus(`Not saved. ${err.message} Error code: ${err.reference}`);
     }
   };
 
-  if (error) {
+  if (error && !data) {
     return (
       <section className="panel shared-queue-page" aria-labelledby="shared-queue-title">
         <h2 id="shared-queue-title">Shared queue unavailable</h2>
-        <div className="state state--error" role="alert">
-          {error}
-        </div>
+        <Failure what="The shared queue" error={error} onRetry={() => void load()} />
         <p className="panel__meta">If the owner revoked or expired this link it cannot be reopened; ask them for a new link.</p>
       </section>
     );
@@ -405,10 +441,19 @@ export function SharedQueuePage({ token }: { token: string }) {
         <section className="shared-completion" aria-labelledby="shared-completion-title">
           <h3 id="shared-completion-title">Agent completion callback</h3>
           <p className="panel__meta">Update a card on this assignable link. Posted requires a link; dropped requires a reason. Changes appear in the completion state below and on the owner board.</p>
-          <div className="queue-share-form">
+          {error && <p role="status">Updates are not arriving. {error.message} Showing the last copy.</p>}
+          <div className="queue-share-form" onChange={beginEdit}>
             <label className="field">
               <span>Card</span>
-              <select value={cardId} onChange={(e) => setCardId(e.target.value)}>
+              <select
+                value={cardId}
+                onChange={(e) => {
+                  e.stopPropagation();
+                  setOpenedAt(null);
+                  setConflict(null);
+                  setCardId(e.target.value);
+                }}
+              >
                 {cards.map((c: any) => (
                   <option key={c.clusterId} value={c.clusterId}>
                     {c.title ?? c.clusterId} ({c.column})
@@ -444,10 +489,29 @@ export function SharedQueuePage({ token }: { token: string }) {
               <span>Note (optional)</span>
               <input type="text" value={note} onChange={(e) => setNote(e.target.value)} />
             </label>
-            <button type="button" className="btn btn--primary" onClick={() => void submitCompletion()} disabled={!cardId}>
+            <button type="button" className="btn btn--primary" onClick={() => void submitCompletion()} disabled={!cardId || conflict !== null}>
               <Icon name="check" size={14} /> Submit completion
             </button>
           </div>
+          {conflict && (
+            <Conflict
+              title="Someone else changed this card after you opened it"
+              mine={conflict.mine}
+              theirs={conflict.theirs}
+              mineLabel="Yours"
+              theirsLabel="Now saved"
+              onMine={() => {
+                const expected = conflict.theirs.updatedAt;
+                setConflict(null);
+                setOpenedAt(expected);
+                void submitCompletion(expected);
+              }}
+              onTheirs={() => {
+                clearForm();
+                void load();
+              }}
+            />
+          )}
           {status && (
             <p className="panel__meta" role="status">
               {status}
@@ -504,9 +568,29 @@ export function MemeQueueBoard({ items, savedIds }: { items: any[]; savedIds: st
     setBoard((prev) => normalizeQueueBoard(savedIds, prev, scoreMap, new Date()));
   }, [savedIds, scoreMap]);
 
+  /** The board both tabs last agreed on. Edits since then in this tab and in storage are combined, not overwritten. */
+  const agreed = useRef(board);
+  const latest = useRef(board);
+  latest.current = board;
+  const [conflicts, setConflicts] = useState<BoardConflict[]>([]);
+  const combine = () => {
+    const saved = lsGet<QueueBoard>("biaslens_queue_board", {});
+    const { board: merged, conflicts: found } = mergeQueueBoards(agreed.current, latest.current, saved);
+    agreed.current = merged;
+    if (JSON.stringify(merged) !== JSON.stringify(saved)) lsSet("biaslens_queue_board", merged);
+    if (JSON.stringify(merged) !== JSON.stringify(latest.current)) setBoard(merged);
+    if (found.length) setConflicts((prev) => [...prev.filter((c) => !found.some((f) => f.clusterId === c.clusterId)), ...found]);
+  };
+  useEffect(combine, [board]);
   useEffect(() => {
-    lsSet("biaslens_queue_board", board);
-  }, [board]);
+    const onStorage = (e: StorageEvent) => e.key === "biaslens_queue_board" && combine();
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+  const settle = (c: BoardConflict, card: QueueCard | null) => {
+    setConflicts((prev) => prev.filter((x) => x.clusterId !== c.clusterId));
+    if (card) setBoard((prev) => ({ ...prev, [c.clusterId]: { ...card, updatedAt: new Date().toISOString() } }));
+  };
 
   const itemById = useMemo(() => {
     const m = new Map<string, any>();
@@ -709,6 +793,18 @@ export function MemeQueueBoard({ items, savedIds }: { items: any[]; savedIds: st
           {error}
         </div>
       )}
+      {conflicts.map((c) => (
+        <Conflict
+          key={c.clusterId}
+          title={`Changed in two tabs: ${itemById.get(c.clusterId)?.story?.title ?? c.clusterId}`}
+          mine={c.mine}
+          theirs={c.theirs}
+          mineLabel="This tab"
+          theirsLabel="Other tab"
+          onMine={() => settle(c, c.mine)}
+          onTheirs={() => settle(c, null)}
+        />
+      ))}
       <div className="queue-board">
         {QUEUE_COLUMNS.map((col) => (
           <section

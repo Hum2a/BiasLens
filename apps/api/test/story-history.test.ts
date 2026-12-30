@@ -88,6 +88,25 @@ describe("names, omissions and related stories (PRJ-5949, PRJ-5953)", () => {
     const links = linkHistoricalContext(target, [at("a", "Poundstretcher shuts 40 stores", "2026-12-30"), at("b", "Get ready: how to get cheap flights", "2026-12-28"), at("c", "Poundstretcher sales fall", "2026-12-20"), at("d", "MPs respond to Poundstretcher closures", "2026-12-30")], { includeWeak: false });
     expect(Object.fromEntries(links.map((l) => [l.toClusterId, l.label]))).toEqual({ a: "Follow-up", c: "Earlier report", d: "Reaction" });
   });
+
+  it("does not list the same headline twice, or this story's own", () => {
+    const at = (clusterId: string, headline: string) => ({ clusterId, headline, excerpt: null, eventDate: "2026-12-28", topics: ["general"] });
+    const links = linkHistoricalContext(at("t", "Poundstretcher nears administration"), [at("a", "Poundstretcher nears administration!"), at("b", "Poundstretcher shuts 40 stores"), at("c", "Poundstretcher shuts 40 stores")]);
+    expect(links.map((l) => l.toClusterId)).toEqual(["b"]);
+  });
+});
+
+it("reads a story's reports in one query, however many there are", async () => {
+  const sample = await createSandbox();
+  const [stories, clusters] = [await sample.store.listStories(), await sample.store.listClusters()];
+  const store = database();
+  await store.upsertStoriesAndClusters(stories, clusters);
+  const ids = stories.map((s) => s.id).reverse();
+  let queries = 0;
+  const db = (store as any).db;
+  (store as any).db = { ...db, prepare: (sql: string) => (queries++, db.prepare(sql)) };
+  expect((await store.getStories([...ids, "st_nothere"])).map((s) => s.id)).toEqual(ids);
+  expect(queries).toBe(1);
 });
 
 describe("story pages and endpoints", () => {

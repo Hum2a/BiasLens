@@ -5,6 +5,8 @@ import { usePanelFocus } from "./panelFocus";
 import { MyReports, ReportStory } from "./reports";
 import { SourceControls } from "./sourcePrefs";
 import { StoryHistory } from "./storyHistory";
+import { ShareCard } from "./shareCard";
+import { asLoadError, Failure, getJson, type LoadError } from "./load";
 import { useSwipe } from "./swipe";
 import { AttributionBadge, AttributionLegend } from "./badges";
 import { CollectionsPanel, MemeQueueBoard } from "./queue";
@@ -406,7 +408,14 @@ export function ClusterCompare({ item, onClose }: { item: FeedItem; onClose: () 
       <p className="panel__note">
         Lean estimates are directional framing estimates with confidence, not verdicts on truth. Spread shows how far apart the outlets' framing is.
       </p>
-      {blind ? <p className="panel__note">The timeline and related stories name outlets, so they are hidden in blind mode.</p> : <StoryHistory clusterId={item.clusterId} />}
+      {blind ? (
+        <p className="panel__note">The timeline, related stories and share picture give the answer away, so they are hidden in blind mode.</p>
+      ) : (
+        <>
+          <ShareCard key={item.clusterId} item={item} />
+          <StoryHistory clusterId={item.clusterId} />
+        </>
+      )}
     </section>
   );
 }
@@ -438,7 +447,8 @@ interface BriefResponse {
 export function BriefDrawer({ item, onClose }: { item: FeedItem; onClose: () => void }) {
   const heading = usePanelFocus(item.storyId);
   const [data, setData] = useState<BriefResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<LoadError | null>(null);
+  const [tries, setTries] = useState(0);
   const [copied, setCopied] = useState<string | null>(null);
   const [overrideReason, setOverrideReason] = useState("");
   const [selectedAngleId, setSelectedAngleId] = useState<string | null>(null);
@@ -448,22 +458,14 @@ export function BriefDrawer({ item, onClose }: { item: FeedItem; onClose: () => 
     let cancelled = false;
     setData(null);
     setError(null);
-    fetch(`/api/v1/stories/${encodeURIComponent(item.storyId)}/brief?preset=${encodeURIComponent(item.preset)}`)
-      .then(async (r) => {
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.detail ?? j.title ?? `Request failed (${r.status})`);
-        return j as BriefResponse;
-      })
-      .then((j) => {
-        if (!cancelled) setData(j);
-      })
-      .catch((e) => {
-        if (!cancelled) setError((e as Error).message);
-      });
+    getJson<BriefResponse>(`/api/v1/stories/${encodeURIComponent(item.storyId)}/brief?preset=${encodeURIComponent(item.preset)}`).then(
+      (j) => !cancelled && setData(j),
+      (e) => !cancelled && setError(asLoadError(e)),
+    );
     return () => {
       cancelled = true;
     };
-  }, [item.storyId, item.preset]);
+  }, [item.storyId, item.preset, tries]);
 
   const copy = async (label: string, text: string) => {
     try {
@@ -501,9 +503,11 @@ export function BriefDrawer({ item, onClose }: { item: FeedItem; onClose: () => 
         </button>
       </div>
       {error && (
-        <div className="state state--error" role="alert">
-          Could not load brief: {error}. <button type="button" className="btn btn--ghost" onClick={() => setError(null)}>Dismiss</button>
-        </div>
+        <Failure what="The brief" error={error} onRetry={() => setTries((n) => n + 1)}>
+          <a className="btn btn--ghost" href={item.url} target="_blank" rel="noopener noreferrer">
+            Open the story at {item.sourceName}
+          </a>
+        </Failure>
       )}
       {!data && !error && (
         <div className="skeleton-lines" role="status" aria-label="Loading brief">
@@ -708,8 +712,11 @@ function batchItemToFeedLike(it: any, id: string): FeedItem | null {
 export async function loadSharedStory(clusterId: string): Promise<FeedItem | null> {
   const id = encodeURIComponent(clusterId);
   const [batch, bundle] = await Promise.all([
-    fetch("/api/v1/stories/batch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [clusterId] }) }).then((r) => (r.ok ? r.json() : null)),
-    fetch(`/api/v1/clusters/${id}/bundle?limit=50`).then((r) => (r.ok ? r.json() : null)),
+    getJson("/api/v1/stories/batch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [clusterId] }) }),
+    getJson(`/api/v1/clusters/${id}/bundle?limit=50`).catch((e) => {
+      if (["NOT_FOUND", "HTTP_404", "HTTP_410", "TAKEDOWN", "GONE"].includes(asLoadError(e).code)) return null;
+      throw e;
+    }),
   ]);
   const item = batchItemToFeedLike(batch?.items?.[0], clusterId);
   if (!item || !bundle) return null;
@@ -769,8 +776,9 @@ export function SavedLibrary({
   onBack: () => void;
 }) {
   const [items, setItems] = useState<any[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<LoadError | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [tries, setTries] = useState(0);
   const [preview, setPreview] = useState<PortableImportPreview | null>(null);
   const [alertOpts, setAlertOpts] = useState<string[]>(() => lsRead<string[]>("biaslens_saved_alert_opts", []));
   const [alertBatched, setAlertBatched] = useState<boolean>(() => lsRead<boolean>("biaslens_saved_alert_batched", true));
@@ -785,22 +793,14 @@ export function SavedLibrary({
     }
     let cancelled = false;
     setError(null);
-    fetch("/api/v1/stories/batch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: savedIds, mode: "compact" }) })
-      .then(async (r) => {
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.detail ?? `Request failed (${r.status})`);
-        return j;
-      })
-      .then((j) => {
-        if (!cancelled) setItems(j.items ?? []);
-      })
-      .catch((e) => {
-        if (!cancelled) setError((e as Error).message);
-      });
+    getJson("/api/v1/stories/batch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: savedIds, mode: "compact" }) }).then(
+      (j) => !cancelled && setItems(j.items ?? []),
+      (e) => !cancelled && setError(asLoadError(e)),
+    );
     return () => {
       cancelled = true;
     };
-  }, [savedIds]);
+  }, [savedIds, tries]);
 
   // Detect saved-item changes against locally stored snapshots (opt-in alerts; batched digest by default) (PRJ-5997).
   useEffect(() => {
@@ -1022,9 +1022,7 @@ export function SavedLibrary({
         </div>
       )}
       {error && (
-        <div className="state state--error" role="alert">
-          Could not load saved stories: {error}
-        </div>
+        <Failure what="Your saved stories" error={error} onRetry={() => setTries((n) => n + 1)} />
       )}
       {!error && items === null && <div className="skeleton skeleton--line" />}
 
@@ -1179,7 +1177,7 @@ export function SavedLibrary({
 export function SourceHealth({ onBack }: { onBack: () => void }) {
   const [data, setData] = useState<any>(null);
   const [pipeline, setPipeline] = useState<any>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<LoadError | null>(null);
   const [tick, setTick] = useState(0);
   const [corrections, setCorrections] = useState<any[]>([]);
   const [corrType, setCorrType] = useState("");
@@ -1197,11 +1195,7 @@ export function SourceHealth({ onBack }: { onBack: () => void }) {
     let cancelled = false;
     setError(null);
     Promise.all([
-      fetch("/api/v1/sources/health").then(async (r) => {
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.detail ?? `HTTP ${r.status}`);
-        return j;
-      }),
+      getJson("/api/v1/sources/health"),
       fetch("/api/v1/health/pipeline").then(async (r) => (r.ok ? r.json() : null)).catch(() => null),
     ])
       .then(([s, p]) => {
@@ -1210,7 +1204,7 @@ export function SourceHealth({ onBack }: { onBack: () => void }) {
         setPipeline(p);
       })
       .catch((e) => {
-        if (!cancelled) setError((e as Error).message);
+        if (!cancelled) setError(asLoadError(e));
       });
     return () => {
       cancelled = true;
@@ -1235,9 +1229,7 @@ export function SourceHealth({ onBack }: { onBack: () => void }) {
         </div>
       </div>
       {error && (
-        <div className="state state--error" role="alert">
-          Could not load source health: {error}
-        </div>
+        <Failure what="Outlet health" error={error} onRetry={() => setTick((t) => t + 1)} />
       )}
       {!data && !error && <div className="skeleton skeleton--line" />}
       {data && (
@@ -1266,6 +1258,16 @@ export function SourceHealth({ onBack }: { onBack: () => void }) {
                   Licence: {f.licenceStatus}
                   {f.paywall ? " · paywall" : ""} · {f.enabled ? `next due ${formatClock(f.nextDueAt)}` : "disabled"}
                 </div>
+                {f.enabled && (f.status === "down" || f.status === "degraded" || f.status === "stale") && (
+                  <p className="health-card__help">
+                    {f.status === "stale" ? "Nothing new has arrived for longer than usual." : "The last update could not read this feed."} BiasLens tries again at the next update. <a href={`/sources/${encodeURIComponent(f.sourceId)}`}>See its earlier stories</a>
+                    {f.lastErrorClass && (
+                      <>
+                        . Error code: <code>{`${f.feedId} ${f.lastErrorClass}`}</code>
+                      </>
+                    )}
+                  </p>
+                )}
                 <SourceControls name={f.sourceName} />
               </div>
             ))}

@@ -48,6 +48,20 @@ const board = {
 };
 
 describe("Queue sharing and agent handoff view (PRJ-5996)", () => {
+  it("refuses to overwrite a card someone else changed, and returns their version (PRJ-6031)", async () => {
+    const { req, keys, advance } = await setup();
+    const share = await req("POST", "/api/v1/queues/share", { key: keys.owner, body: { title: "Shared", permission: "assignable", board, expiresInHours: 4 } });
+    expect(share.status).toBe(201);
+    const url = `/api/v1/queues/share/${share.json.token}`;
+    const opened = (await req("GET", url)).json.board.cl_a.updatedAt;
+    advance(60_000);
+    expect((await req("POST", `${url}/complete`, { body: { clusterId: "cl_a", status: "drafting", expectedUpdatedAt: opened } })).status).toBe(200);
+    const late = await req("POST", `${url}/complete`, { body: { clusterId: "cl_a", status: "dropped", dropReason: "Too sad", expectedUpdatedAt: opened } });
+    expect([late.status, late.json.code, late.json.current.column]).toEqual([409, "CARD_CHANGED", "drafting"]);
+    const again = await req("POST", `${url}/complete`, { body: { clusterId: "cl_a", status: "dropped", dropReason: "Too sad", expectedUpdatedAt: late.json.current.updatedAt } });
+    expect([again.status, (await req("GET", url)).json.board.cl_a.column]).toEqual([200, "dropped"]);
+  });
+
   it("creates read-only links, blocks completion with 403, labels permissions, and allows revoke", async () => {
     const { req, keys } = await setup();
     expect((await req("POST", "/api/v1/queues/share", { body: { title: "x", board } })).status).toBe(401);

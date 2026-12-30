@@ -3055,3 +3055,86 @@ body {
 .related .tag {
   margin-left: 0;
 }
+
+/* Failures, conflicts, placeholders and the share card (PRJ-6030, PRJ-6031, PRJ-5954) */
+.failure {
+  margin-bottom: 1rem;
+}
+.failure__code {
+  display: block;
+  margin-top: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.conflict {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1.5px solid var(--warn);
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+}
+.conflict dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.35rem 1rem;
+  overflow-wrap: anywhere;
+}
+.conflict dt {
+  font-weight: 700;
+}
+.conflict dd {
+  margin: 0;
+}
+.health-card__help {
+  margin: 0.5rem 0;
+  font-size: 0.85rem;
+}
+.skeleton--block {
+  height: 24rem;
+}
+.skeleton-directory,
+.compare-skeleton > div {
+  display: grid;
+  gap: 0.75rem;
+}
+.compare-skeleton {
+  min-height: 34rem;
+}
+.compare-skeleton__row {
+  display: grid;
+  grid-template-columns: 1fr 3fr;
+  gap: 1rem;
+  padding: 0.75rem 0;
+}
+.share-card {
+  margin-top: 1rem;
+}
+.share-card summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.share-card canvas {
+  display: block;
+  width: 100%;
+  max-width: 36rem;
+  height: auto;
+}
+.skeleton-meta {
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+  height: 4.4rem;
+}
+.river-skeleton .skeleton-card {
+  min-height: 31rem;
+}
+@media (max-width: 640px) {
+  .skeleton-meta {
+    height: 10.75rem;
+  }
+  .river-skeleton .skeleton-card {
+    min-height: 50rem;
+  }
+}

@@ -6,6 +6,11 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Share a story** (PRJ-5954): a picture with the headline, outlets, wording range and time to download, text for people who cannot see it, and a link at `/story/<cluster id>` whose preview names the story. The preview picture is the general BiasLens one.
+- **Failures you can act on** (PRJ-6031): every view says what went wrong, offers a retry and has a code to copy. If the headlines cannot be loaded, the last copy is shown with its time.
+- **Edits no longer overwrite each other** (PRJ-6031): the meme queue combines changes made in two tabs, and asks when both changed one card. A shared queue refuses an update to a card someone else changed (`expectedUpdatedAt`, `409 CARD_CHANGED`).
+- **Loading placeholders** are the size of what replaces them, and screen readers are told what is loading. (PRJ-6030)
+- Pages about one story read all its reports in one query, not one query each. Related stories no longer repeat a headline. `historical-links-v3`
 - **Story history** under the side-by-side headlines: a timeline you can step through (PRJ-5950), names some outlets leave out (PRJ-5949) and related stories (PRJ-5953).
 - **Headline changes are kept** (PRJ-5625): `story-versions-v1`, migration `0047_story_versions`, `GET /api/v1/stories/:id/versions`, MCP `get_story_versions` and `get_omissions`.
 - **Briefing** to print, save as PDF or download as Markdown at `/briefing/<cluster id>` (PRJ-5957).

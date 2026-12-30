@@ -74,7 +74,7 @@ export class QueueShareService {
     const token = `qsh_${randomToken(20)}`;
     const board: Record<string, QueueShareCard> = {};
     for (const [key, card] of Object.entries(req.board ?? {})) {
-      board[card.clusterId || key] = { ...card, clusterId: card.clusterId || key };
+      board[card.clusterId || key] = { ...card, clusterId: card.clusterId || key, updatedAt: card.updatedAt ?? now };
     }
     const rec: SharedQueueRecord = {
       shareId,
@@ -181,6 +181,9 @@ export class QueueShareService {
     const req = parseOrThrow<QueueShareCompletion>(QueueShareCompletionSchema, raw ?? {}, "completion");
     const card = rec.board[req.clusterId];
     if (!card) throw new ApiError(404, "NOT_FOUND", `Cluster ${req.clusterId} is not on this shared board`);
+    if (req.expectedUpdatedAt && card.updatedAt && req.expectedUpdatedAt !== card.updatedAt) {
+      throw new ApiError(409, "CARD_CHANGED", "Someone else changed this card after you opened it.", { hint: "Compare with `current`, then send again with its updatedAt.", extra: { current: card } });
+    }
     if (req.status === "posted" && !isHttpUrl(req.postedUrl)) {
       throw new ApiError(400, "VALIDATION_ERROR", "postedUrl must be a valid http(s) URL when completing as posted");
     }

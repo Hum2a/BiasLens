@@ -32,6 +32,6 @@ Measure with `npm run build && npm run check:bundle` (script `scripts/check-bund
 - No heavy UI/state libraries: React + Vite only; icons are inline/emoji/text; no web fonts (system/serif stacks) → zero font blocking.
 - Feed requests use API ETag + `Cache-Control: public, max-age=30, stale-while-revalidate=60`; reader sets `Cache-Control: private, no-store` only when Authorization present (reader UI is anonymous).
 - Live polling every 45s only when tab visible? (fast-follow: pause polling on hidden tab + save-data already defaults to paused/scan density).
-- Images: no publisher thumbnails in river (text-first cards); static `og-card.svg`/`favicon.svg` only.
+- Images: no publisher thumbnails in river (text-first cards); static `og-card.png`/`favicon.svg` only.
 - Meme assets handled by meme.humza.website; brief payload compact defaults ≤ ~10 KB; no images embedded unless licensed.
 - Regression: `scripts/check-bundle-size.mjs` exits non-zero on budget breach; update this table + RANKING/WEB_POLISH changelog if budget deliberately changed.

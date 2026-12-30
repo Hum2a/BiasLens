@@ -10,6 +10,7 @@ export default defineConfig({
       "/llms.txt": "http://localhost:8787",
       "/sources/": "http://localhost:8787",
       "/briefing/": "http://localhost:8787",
+      "/story/": "http://localhost:8787",
     },
   },
   build: {

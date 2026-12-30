@@ -3,6 +3,14 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-30 — related stories, second pass (`historical-links-v3`)
+
+**Why.** The first live check showed the same headline listed twice, a news story labelled "Sequel", and "Perth US" given as a shared name.
+
+- A story with the same headline as this one, or as one already listed, is left out.
+- "Sequel" needs a sequel word in a headline, not just in a summary.
+- When two stories write a shared name differently, the shorter form is shown.
+
 ## 2026-12-30 — headline changes, omissions and related stories (`story-versions-v1`, `omissions-v1`, `historical-links-v2`)
 
 **Why.** Related stories were linked by ordinary words such as "Get", at up to 95% confidence. Headline changes and omissions are new.

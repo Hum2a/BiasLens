@@ -134,7 +134,7 @@
 
 ## Social sharing cards with safe previews (PRJ-6231)
 
-- `apps/web/public/og-card.svg` — original text-only card (blue/grey/amber spectrum mark, tagline, "ESTIMATES, NOT VERDICTS · biaslens.humza.website"); no publisher images/logos, no personal names.
+- `apps/web/public/og-card.png` (what the page links to, because social sites do not show SVG) is made from `og-card.svg` — original text-only card (blue/grey/amber spectrum mark, tagline, "ESTIMATES, NOT VERDICTS · biaslens.humza.website"); no publisher images/logos, no personal names.
 - Meta `og:image`/`twitter:image` point to the static safe card; title/description match positioning line; `og:image:alt` provided.
 - No headline text is embedded in static social preview image; dynamic per-cluster previews must reuse only safe template + headline + attribution, never publisher thumbnails, and are fast-follow.
 

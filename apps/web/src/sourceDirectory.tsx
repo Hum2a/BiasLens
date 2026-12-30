@@ -1,5 +1,6 @@
 /** Every outlet with search, filters and a lean map (PRJ-5978). Follow and mute are the same settings the headlines use. */
 import { useContext, useEffect, useMemo, useState } from "react";
+import { asLoadError, Failure, getJson, type LoadError } from "./load";
 import { SourceControls, SourcePrefsContext } from "./sourcePrefs";
 
 export interface DirectoryOutlet {
@@ -86,18 +87,18 @@ const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 
 export function SourceDirectory() {
   const [outlets, setOutlets] = useState<DirectoryOutlet[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<LoadError | null>(null);
   const [tries, setTries] = useState(0);
   const [filters, setFilters] = useState(() => readFilters(window.location.hash));
   const prefs = useContext(SourcePrefsContext)?.prefs ?? { followed: [], muted: [] };
 
   useEffect(() => {
     let cancelled = false;
-    setFailed(false);
-    fetch("/api/v1/sources")
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((j) => !cancelled && setOutlets(j.publishers))
-      .catch(() => !cancelled && setFailed(true));
+    setError(null);
+    getJson("/api/v1/sources").then(
+      (j) => !cancelled && setOutlets(j.publishers),
+      (e) => !cancelled && setError(asLoadError(e)),
+    );
     return () => {
       cancelled = true;
     };
@@ -133,17 +134,11 @@ export function SourceDirectory() {
           Compare two outlets
         </a>
       </div>
-      {failed && (
-        <div className="state state--error" role="alert">
-          The outlet list did not load.{" "}
-          <button type="button" className="btn btn--ghost" onClick={() => setTries(tries + 1)}>
-            Try again
-          </button>
-        </div>
-      )}
-      {!outlets && !failed && (
-        <div role="status" aria-label="Loading outlets">
-          <div className="skeleton skeleton--line" />
+      {error && <Failure what="The outlet list" error={error} onRetry={() => setTries(tries + 1)} />}
+      {!outlets && !error && (
+        <div className="skeleton-directory" role="status" aria-label="Loading outlets">
+          <div className="skeleton skeleton--title" />
+          <div className="skeleton skeleton--block" />
         </div>
       )}
       {outlets && (
