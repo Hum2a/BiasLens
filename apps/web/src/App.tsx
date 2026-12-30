@@ -55,6 +55,7 @@ import { SearchPalette } from "./searchPalette";
 import { AttributionLegend } from "./badges";
 import { Icon } from "./icons";
 import { SourcePrefsContext, readSourcePrefs, setTrust, toggleFollowed, toggleMuted, writeSourcePrefs, type SourcePrefs } from "./sourcePrefs";
+import { SourceDirectory } from "./sourceDirectory";
 
 const TOPICS = ["politics", "world", "business", "tech", "science", "sport", "culture", "weird", "general"];
 const ONBOARD_KEY = "biaslens_onboarding_seen";
@@ -79,7 +80,7 @@ function store(key: string, value: string) {
 }
 
 export default function App() {
-  const [view, setView] = useState<"river" | "clusters" | "queue" | "methodology" | "sources" | "saved" | "insights" | "activity" | "review" | "gallery">(() => (window.location.hash === "#review" ? "review" : window.location.hash === "#gallery" ? "gallery" : "river"));
+  const [view, setView] = useState<"river" | "clusters" | "queue" | "methodology" | "sources" | "saved" | "insights" | "activity" | "review" | "gallery">(() => (window.location.hash.startsWith("#sources") ? "sources" : window.location.hash === "#review" ? "review" : window.location.hash === "#gallery" ? "gallery" : "river"));
   /** On phones the menu and the filters start folded away, so headlines come first (PRJ-6014). */
   const [menuOpen, setMenuOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -766,7 +767,7 @@ export default function App() {
               Saved{savedIds.length > 0 ? ` (${savedIds.length})` : ""}
             </button>
             <button type="button" className={`nav-btn ${view === "sources" ? "is-active" : ""}`} onClick={() => setView("sources")} aria-current={view === "sources" ? "page" : undefined}>
-              Source health
+              Outlets
             </button>
             <span className="text-size-control" role="group" aria-label="Text size">
               <button
@@ -863,7 +864,10 @@ export default function App() {
         ) : view === "methodology" ? (
           <Methodology onBack={() => setView("river")} />
         ) : view === "sources" ? (
-          <SourceHealth onBack={() => setView("river")} />
+          <>
+            <SourceDirectory />
+            <SourceHealth onBack={() => setView("river")} />
+          </>
         ) : view === "activity" ? (
           <ActivityFeed onBack={() => setView("river")} />
         ) : view === "review" ? (

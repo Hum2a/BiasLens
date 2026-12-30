@@ -1,6 +1,23 @@
 /** Source headline style fingerprinting (PRJ-5982). Pure, deterministic text metrics. */
 
-export const HEADLINE_STYLE_VERSION = "headline-style-v1";
+/** What each figure on the outlet comparison means (PRJ-5977). */
+export const SOURCE_COMPARISON_METRICS = {
+  lean: "BiasLens's own estimate for the outlet, from -100 (left) to +100 (right). Not a verdict.",
+  headlineWording: "Average lean of the words in its headlines, on the same scale.",
+  topics: "Share of its stories on each topic. A story can have more than one.",
+  headlines: "Headlines BiasLens holds now, from up to 30 days.",
+  words: "Average for each headline.",
+  questionRate: "Share of headlines with a question mark.",
+  quoteRate: "Share of headlines with words in quotation marks.",
+  numberRate: "Share of headlines with a number.",
+  loadedRate: "Share of headlines with a word from our list of emotive words.",
+  outrageRate: "Share of headlines with a word such as \"fury\" or \"slams\".",
+  clickbaitRate: "Share of headlines with a phrase such as \"you won't believe\".",
+  corrections: "Recorded by BiasLens. The outlet may have published more.",
+  labels: { words: "Words", questionRate: "Questions", quoteRate: "Quotes", numberRate: "Numbers", loadedRate: "Emotive words", outrageRate: "Outrage words", clickbaitRate: "Clickbait phrases" },
+} as const;
+
+export const HEADLINE_STYLE_VERSION = "headline-style-v2";
 
 export const HEADLINE_STOPWORDS = new Set([
   "a", "an", "the", "and", "or", "but", "if", "then", "than", "so", "of", "to", "in", "on", "at", "by", "for", "with", "from", "as", "is", "are", "was", "were", "be", "been", "being",
@@ -100,7 +117,8 @@ export function computeHeadlineStyle(headline: string): HeadlineStyleMetrics {
     question: /\?/.test(raw),
     exclamationCount: (raw.match(/!/g) ?? []).length,
     questionCount: (raw.match(/\?/g) ?? []).length,
-    quoteCount: (raw.match(/["“”]/g) ?? []).length,
+    // Double quotes, or a phrase in single quotes as UK outlets write it. An apostrophe inside a word does not count.
+    quoteCount: (raw.match(/["“”]/g) ?? []).length + 2 * (raw.match(/(?<![\p{L}\p{N}])['‘]\S(?:.*?\S)?['’](?![\p{L}\p{N}])/gu) ?? []).length,
     colonPresent: /:/.test(raw),
     dashPresent: /[–—-]/.test(raw),
     numberCount: (raw.match(/\b\d+(?:[.,]\d+)?(?:%|bn|m|k)?\b/gi) ?? []).length,

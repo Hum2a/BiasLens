@@ -2931,3 +2931,59 @@ body {
   display: block;
   padding: 0.35rem 0;
 }
+
+/* Outlet directory (PRJ-5978) */
+.directory__filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr));
+  gap: 0.75rem;
+}
+.directory__filters .field {
+  min-width: 0;
+}
+.directory__filters :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+.directory__map {
+  margin: 1rem 0;
+}
+.directory__plot {
+  position: relative;
+  border-bottom: 2px solid var(--edge);
+  background: linear-gradient(var(--line-strong), var(--line-strong)) center / 1px 100% no-repeat;
+}
+.directory__plot a {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  margin-left: -1rem;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  background: var(--paper-raised);
+  color: var(--ink);
+  font: 600 0.7rem var(--font-ui);
+  text-decoration: none;
+}
+.directory__plot a:hover {
+  background: var(--accent-soft);
+}
+.directory__axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+.directory__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.directory__list li {
+  overflow-wrap: anywhere;
+}

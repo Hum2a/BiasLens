@@ -13,7 +13,7 @@ import { addLedgerUsage, evaluateGate, gateStatus, meterD1, type D1Meter } from 
 import type { D1Like } from "./d1";
 import { MCP_SERVER_INFO, MCP_TOOLS, handleMcpRequest } from "./mcp";
 import { buildOpenApi } from "./openapi";
-import { renderSitemap, renderSourcePage } from "./source-page";
+import { renderSitemap, renderComparePage, renderSourcePage } from "./source-page";
 import { TokenBucketLimiter } from "./rate-limit";
 import type { Store } from "./store";
 import type { RawArchiveBucket } from "./archive";
@@ -363,6 +363,7 @@ export function createApp(opts: CreateAppOptions) {
   /** Source coverage gap report by region, language, vertical and bias spectrum (PRJ-5615). */
   app.get("/api/v1/sources/coverage-gaps", async (c) => sendCached(c, await service.coverageGaps(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
   /** Source headline style fingerprint (caps/questions/loaded language/clickbait) (PRJ-5982). */
+  app.get("/api/v1/sources/compare", async (c) => sendCached(c, await service.compareSources(c.req.query("a") ?? "", c.req.query("b") ?? ""), { maxAge: 300, swr: 600 }));
   app.get("/api/v1/sources/:sourceId/style", async (c) => sendCached(c, await service.sourceStyle(c.req.param("sourceId")), { maxAge: 300, swr: 600 }));
   /** Fact-check source registry with criteria/methodology/scope/review dates (PRJ-5660). */
   app.get("/api/v1/fact-check-sources", async (c) => sendCached(c, service.factCheckSources(), { maxAge: 300, swr: 600 }));
@@ -391,11 +392,23 @@ export function createApp(opts: CreateAppOptions) {
   const legalContact = env.LEGAL_CONTACT ?? "biaslens@humza.website";
   const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] as string);
   app.get("/bot", (c) =>
-    c.html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BiasLensBot â€” crawler information</title></head><body style="font-family:system-ui;max-width:44rem;margin:3rem auto;padding:0 1rem;line-height:1.5"><h1>BiasLensBot</h1><p><strong>User-Agent:</strong> BiasLensBot/1.0 (+https://biaslens.humza.website/bot)</p><p>BiasLensBot fetches only public RSS/Atom feeds and official news APIs listed in the BiasLens source registry. It respects robots.txt, rate limits, and conditional GET. It never fetches article pages, paywalled content, login walls, or publisher images.</p><p>Contact: <a href="mailto:${escapeHtml(legalContact)}">${escapeHtml(legalContact)}</a> (see docs/ops/BOT_CONTACT.md).</p></body></html>`),
+    c.html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BiasLensBot — crawler information</title></head><body style="font-family:system-ui;max-width:44rem;margin:3rem auto;padding:0 1rem;line-height:1.5"><h1>BiasLensBot</h1><p><strong>User-Agent:</strong> BiasLensBot/1.0 (+https://biaslens.humza.website/bot)</p><p>BiasLensBot fetches only public RSS/Atom feeds and official news APIs listed in the BiasLens source registry. It respects robots.txt, rate limits, and conditional GET. It never fetches article pages, paywalled content, login walls, or publisher images.</p><p>Contact: <a href="mailto:${escapeHtml(legalContact)}">${escapeHtml(legalContact)}</a> (see docs/ops/BOT_CONTACT.md).</p></body></html>`),
   );
   app.get("/security.txt", (c) => c.text(`Contact: mailto:${legalContact}\nPreferred-Languages: en\nCanonical: https://biaslens.humza.website/.well-known/security.txt\nPolicy: https://github.com/Hum2a/BiasLens/blob/master/SECURITY.md\n`, 200, { "Content-Type": "text/plain; charset=utf-8" }));
   app.get("/.well-known/security.txt", (c) => c.redirect("/security.txt", 301));
   /** Indexable outlet profile pages and the sitemap that lists them (PRJ-5975). */
+  app.get("/sources/compare", async (c) => {
+    const { a, b } = c.req.query();
+    if (!a || !b) return c.html(renderComparePage(service.sourceNames(), null, { a, b }));
+    try {
+      const page = renderComparePage(service.sourceNames(), await service.compareSources(a, b), { a, b });
+      c.header("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
+      return c.html(page);
+    } catch (e) {
+      if (!(e instanceof ApiError) || (e.status !== 404 && e.status !== 400)) throw e;
+      return c.html(renderComparePage(service.sourceNames(), null, { a, b }, e.status === 404 ? "BiasLens does not track one of those outlets." : "Choose two different outlets."), e.status);
+    }
+  });
   app.get("/sources/:sourceId", async (c) => {
     try {
       const profile = await service.sourceProfile(c.req.param("sourceId"));

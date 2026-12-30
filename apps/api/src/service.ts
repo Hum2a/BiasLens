@@ -243,6 +243,7 @@ import {
   BACKFILL_POLICY_VERSION,
   planRegistryBackfill,
   HEADLINE_STYLE_VERSION,
+  SOURCE_COMPARISON_METRICS,
   fingerprintSourceStyle,
   GAMING_DETECTION_VERSION,
   GAMING_REVIEW_THRESHOLD,
@@ -5662,7 +5663,7 @@ export class BiasLensService {
 
   async listSources() {
     return {
-      publishers: this.registry.publishers.map((p) => ({ id: p.id, name: p.name, ownership: p.ownership, ownershipType: p.ownershipType, region: p.region, language: p.language, verticals: p.verticals, trustTier: p.trustTier, attributionText: p.attributionText })),
+      publishers: this.registry.publishers.map((p) => ({ id: p.id, name: p.name, active: this.registry.feeds.some((f) => f.sourceId === p.id && f.enabled), lean: outletRatingRecordFor(p.id)?.ratings.filter((r) => !r.illustrative).sort((x, y) => x.reviewedAt.localeCompare(y.reviewedAt)).at(-1)?.score ?? null, ownership: p.ownership, ownershipType: p.ownershipType, region: p.region, language: p.language, verticals: p.verticals, trustTier: p.trustTier, attributionText: p.attributionText })),
       feeds: this.registry.feeds.map((f) => ({
         id: f.id,
         sourceId: f.sourceId,
@@ -7247,6 +7248,67 @@ export class BiasLensService {
       recentHeadlines: stories.slice(0, 10).map((s) => ({ storyId: s.id, title: s.title, url: s.canonicalUrl || s.url, publishedAt: s.publishedAt ?? null })),
       page: `/sources/${encodeURIComponent(pub.id)}`,
     };
+  }
+
+  /** Two outlets side by side, with events both covered (PRJ-5977). Descriptive only: it never says which is better. */
+  async compareSources(a: string, b: string) {
+    if (!a || !b) throw new ApiError(400, "VALIDATION_ERROR", "Give two outlets as a and b");
+    if (a === b) throw new ApiError(400, "VALIDATION_ERROR", "Choose two different outlets");
+    const side = async (id: string) => {
+      const [profile, style, stories] = await Promise.all([this.sourceProfile(id), this.sourceStyle(id), this.store.listStories({ sourceId: id })]);
+      const shown = profile.underReview ? [] : stories.filter((s) => s.sourceId === id && s.lifecycle !== "takedown" && s.lifecycle !== "quarantined");
+      const scored = shown.filter((s) => s.scores);
+      return {
+        stories: shown,
+        outlet: {
+          id,
+          name: profile.name,
+          page: profile.page,
+          underReview: profile.underReview,
+          facts: profile.facts,
+          lean: profile.leanHistory.at(-1) ?? null,
+          correctionCount: profile.corrections.length,
+          storyCount: profile.storyCount,
+          topics: profile.topics.map((t) => ({ ...t, share: profile.storyCount ? t.count / profile.storyCount : 0 })),
+          headlineWording: scored.length ? Math.round(scored.reduce((n, s) => n + s.scores!.bias.score, 0) / scored.length) : null,
+          style: profile.underReview || !style.sampleSize ? null : { headlines: style.sampleSize, words: style.averages.words, ...style.distribution },
+        },
+      };
+    };
+    const [left, right] = await Promise.all([side(a), side(b)]);
+    const newest = (stories: Story[]) => {
+      const byCluster = new Map<string, Story>();
+      for (const s of stories) {
+        const seen = s.clusterId ? byCluster.get(s.clusterId) : undefined;
+        if (s.clusterId && (!seen || (s.publishedAt ?? s.fetchedAt) > (seen.publishedAt ?? seen.fetchedAt))) byCluster.set(s.clusterId, s);
+      }
+      return byCluster;
+    };
+    const theirs = newest(right.stories);
+    const headline = (s: Story) => ({ storyId: s.id, title: s.title, url: s.canonicalUrl || s.url, publishedAt: s.publishedAt ?? null, tone: s.sentiment?.headline.score ?? null, wording: s.scores?.bias.score ?? null });
+    const shared = [...newest(left.stories)]
+      .filter(([id]) => theirs.has(id))
+      .map(([clusterId, s]) => {
+        const l = headline(s);
+        const r = headline(theirs.get(clusterId)!);
+        const gap = (x: number | null, y: number | null) => (x === null || y === null ? 0 : Math.abs(x - y));
+        return { clusterId, page: `/?cluster=${encodeURIComponent(clusterId)}`, a: l, b: r, difference: Math.max(gap(l.tone, r.tone), gap(l.wording, r.wording)) };
+      })
+      .sort((x, y) => y.difference - x.difference || (y.a.publishedAt ?? "").localeCompare(x.a.publishedAt ?? "") || x.clusterId.localeCompare(y.clusterId));
+    return {
+      version: "source-comparison-v1",
+      a: left.outlet,
+      b: right.outlet,
+      sharedCount: shared.length,
+      shared: shared.slice(0, 10),
+      metrics: SOURCE_COMPARISON_METRICS,
+      note: "These figures describe headlines. They do not say which outlet is better or more accurate.",
+      page: `/sources/compare?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`,
+    };
+  }
+
+  sourceNames(): { id: string; name: string }[] {
+    return this.registry.publishers.map((p) => ({ id: p.id, name: p.name })).sort((x, y) => x.name.localeCompare(y.name));
   }
 
   sourceIds(): string[] {

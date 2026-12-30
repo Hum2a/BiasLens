@@ -6,6 +6,8 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Outlet directory** at `/#sources` (PRJ-5978): search, filters that stay in the address, a lean map, and follow or mute from each outlet.
+- **Compare two outlets** at `/sources/compare` (PRJ-5977), also as `GET /api/v1/sources/compare` and MCP `compare_sources`: lean, topics, headline style, and the same event in both outlets' words.
 - **Official sources:** GOV.UK, ONS, NHS England, the European Commission, ECDC, the White House, the US Bureau of Labor Statistics, NASA, CDC and FDA. Six more are listed but off, each with its reason. (PRJ-5560, PRJ-5561, PRJ-5562, PRJ-5566)
 - **One update at a time:** an update that starts while another is running is skipped. (PRJ-6047)
 - `GET /api/v1/feed` accepts `limit`, from 1 to 60.
@@ -53,6 +55,9 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 - Register of visual effects. CI rejects any that are unlisted, too big or ignore reduced motion, and each can be switched off on the live site.
 
 ### Fixed
+- `headline-style-v2`: phrases in single quotes now count as quotes, as UK outlets write them.
+- The BBC's lean estimate was missing from its outlet page.
+- The title of the `/bot` page showed garbled characters.
 - **Rate limits now work on the live site.** The Worker made a new counter for every request, so no limit ever applied. Callers are told apart by the address Cloudflare sees, not one they send. MCP calls are limited to 240 a minute.
 - One headline that cannot be processed no longer stops the update for every outlet. It is left out and listed with the failed feeds.
 - Updates no longer stop half-way at Cloudflare's CPU limit, as happened on 29 December at 20:00 UTC. They use half the CPU, the limit is higher, and a stopped update is recorded with an alert.

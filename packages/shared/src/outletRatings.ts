@@ -53,10 +53,12 @@ export const OUTLET_RATING_RECORDS: OutletRatingRecord[] = OUTLET_BIAS_SEEDS.map
   };
 });
 
+/** Registry ids that differ from the id in the ratings table. */
+const RATING_ALIASES: Record<string, string> = { "bbc-news": "bbc" };
 const ratingBySource = new Map(OUTLET_RATING_RECORDS.map((r) => [r.sourceId, r]));
 
 export function outletRatingRecordFor(sourceId: string): OutletRatingRecord | undefined {
-  return ratingBySource.get(sourceId);
+  return ratingBySource.get(sourceId) ?? ratingBySource.get(RATING_ALIASES[sourceId] ?? "");
 }
 
 export type RatingDisagreement = "none" | "low" | "moderate" | "high" | "insufficient_sources";

@@ -161,6 +161,16 @@ export const MCP_TOOLS: McpToolDef[] = [
     },
   },
   {
+    name: "compare_sources",
+    description: "Two outlets side by side: owner, lean estimate, topics, headline style, corrections, and events both covered with each one's headline, biggest difference first. Descriptive, not a verdict (PRJ-5977).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["a", "b"],
+      properties: { a: { type: "string", description: "Source id, e.g. bbc-news" }, b: { type: "string", description: "A different source id, e.g. the-guardian" } },
+    },
+  },
+  {
     name: "activity_feed",
     description: "Recent actions by agents, human editors and the BiasLens pipeline: ingested, clustered, meme_flagged, feedback, corrected, edited or source_changed. Each links to the story, source or run it was about. Filters combine (PRJ-5999).",
     inputSchema: {
@@ -365,6 +375,9 @@ export async function handleMcpRequest(body: unknown, service: BiasLensService, 
         break;
       case "source_profile":
         result = await service.sourceProfile(asString(args.id));
+        break;
+      case "compare_sources":
+        result = await service.compareSources(asString(args.a), asString(args.b));
         break;
       case "activity_feed":
         result = await service.activityFeed(args);
