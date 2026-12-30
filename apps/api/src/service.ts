@@ -583,6 +583,36 @@ export class BiasLensService {
     return { ok: true, killSwitches: this.kill };
   }
 
+  // ---------- Editions and rollback (PRJ-6082) ----------
+  async listEditions(auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    return { editions: (await this.store.listEditions?.()) ?? [], ingestionEnabled: this.kill.ingestionEnabled };
+  }
+
+  /** Undo this update and every later one. Updates stop until an admin turns ingestion back on, or the next run would bring it back. */
+  async rollbackEdition(editionId: string, auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    const find = async () => {
+      const editions = (await this.store.listEditions?.()) ?? [];
+      const at = editions.findIndex((e) => e.editionId === editionId);
+      if (at < 0) throw new ApiError(404, "NOT_FOUND", `Edition ${editionId} not found`);
+      if (editions[at].rolledBackAt) throw new ApiError(409, "NOT_ACTIVE", `Edition ${editionId} was already rolled back`);
+      return editions.slice(0, at + 1).filter((e) => !e.rolledBackAt).map((e) => e.editionId);
+    };
+    await find();
+    await this.updateKillSwitches({ ingestion: false }, auth);
+    // Listed again: a run may have published just before updates stopped.
+    const undone = await find();
+    const at = this.now().toISOString();
+    await this.store.rollbackEditions!(undone, admin.agent, at);
+    try {
+      await this.store.addAuditEvent({ ts: at, actor: admin.agent, actorProfile: admin.profile ?? null, action: "edition.rolled_back", targetType: "edition", targetId: editionId, meta: { undone } });
+    } catch {
+      // Already rolled back. A failed log entry must not make it look as if it was not.
+    }
+    return { ok: true, rolledBack: undone, ingestionEnabled: this.kill.ingestionEnabled, next: "Updates are off. Turn them on with POST /api/v1/admin/kill and { \"ingestion\": true } once the cause is fixed." };
+  }
+
   // ---------- Election mode (PRJ-6185) ----------
   private electionSetting?: Promise<ElectionModeSetting | null>;
 

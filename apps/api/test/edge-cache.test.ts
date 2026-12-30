@@ -34,6 +34,7 @@ async function setup() {
   const prepare = (sql: string) => {
     let params: any[] = [];
     const stmt = {
+      reads: /^\s*SELECT/i.test(sql), // D1 batches return the rows of a SELECT.
       bind: (...a: any[]) => ((params = a), stmt),
       first: async () => run(sql).get(...params) ?? null,
       all: async () => ({ results: run(sql).all(...params), meta: {} }),
@@ -41,7 +42,7 @@ async function setup() {
     };
     return stmt;
   };
-  const DB = { prepare, batch: async (list: any[]) => { const out = []; for (const s of list) out.push(await s.run()); return out; } } as any;
+  const DB = { prepare, batch: async (list: any[]) => { const out = []; for (const s of list) out.push(await (s.reads ? s.all() : s.run())); return out; } } as any;
   const writer = new D1Store(DB, SOURCE_REGISTRY_SEED);
   const sample = await createSandbox();
   await writer.upsertStoriesAndClusters(await sample.store.listStories(), await sample.store.listClusters());

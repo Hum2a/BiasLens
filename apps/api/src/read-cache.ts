@@ -11,25 +11,37 @@ import type { SharedRows } from "./edge-cache";
 export const READ_CACHE_MAX_AGE_MS = 60 * 60_000;
 
 export class ReadCache {
-  private entries = new Map<string, { version: string; at: number; rows: readonly unknown[] }>();
+  private entries = new Map<string, { version: string; at: number; rows: readonly unknown[]; set?: string }>();
 
   constructor(private now: () => number = Date.now, private shared?: () => SharedRows | undefined) {}
 
-  /** `load` runs when the rows are missing, changed or too old. Callers must not change the returned rows. */
-  async rows<T>(key: string, version: string, load: () => Promise<T[]>): Promise<readonly T[]> {
+  /**
+   * Lists that belong together. `load` runs when any is missing, changed or too old, and copies loaded at different times
+   * are never mixed (PRJ-6082). Callers must not change the returned rows.
+   */
+  async together<K extends string>(keys: readonly K[], version: string, load: () => Promise<Record<K, unknown[]>>): Promise<Record<K, readonly unknown[]>> {
     const usable = (e?: { version: string; at: number }) => e !== undefined && e.version === version && this.now() - e.at < READ_CACHE_MAX_AGE_MS;
-    const hit = this.entries.get(key);
-    if (hit && usable(hit)) return hit.rows as readonly T[];
+    const pick = (list: ({ version: string; at: number; rows: readonly unknown[]; set?: string } | undefined)[]) =>
+      list.every((e) => usable(e) && e!.set !== undefined && e!.set === list[0]!.set) ? (Object.fromEntries(keys.map((k, i) => [k, list[i]!.rows])) as Record<K, readonly unknown[]>) : undefined;
+    const held = pick(keys.map((k) => this.entries.get(k)));
+    if (held) return held;
     const shared = this.shared?.();
-    const copy = await shared?.get(key).catch(() => undefined);
-    if (copy && usable(copy)) {
-      this.entries.set(key, copy);
-      return copy.rows as readonly T[];
+    if (shared) {
+      const copies = await Promise.all(keys.map((k) => shared.get(k).catch(() => undefined)));
+      const found = pick(copies);
+      if (found) {
+        keys.forEach((k, i) => this.entries.set(k, copies[i]!));
+        return found;
+      }
     }
     const at = this.now();
-    const rows = await load();
-    this.entries.set(key, { version, at, rows });
-    await shared?.set(key, { version, at, rows }).catch(() => undefined);
-    return rows;
+    const loaded = await load();
+    const set = crypto.randomUUID();
+    for (const k of keys) {
+      const entry = { version, at, rows: loaded[k], set };
+      this.entries.set(k, entry);
+      await shared?.set(k, entry).catch(() => undefined);
+    }
+    return loaded;
   }
 }

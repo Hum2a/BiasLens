@@ -100,6 +100,16 @@ export interface IdempotencyRecord {
   expiresAt: string;
 }
 
+/** One update of the published stories (PRJ-6082). */
+export interface EditionRecord {
+  editionId: string;
+  createdAt: string;
+  stories: number;
+  clusters: number;
+  rolledBackAt: string | null;
+  rolledBackBy: string | null;
+}
+
 export interface Store {
   getStory(id: string): Promise<Story | undefined>;
   listStories(): Promise<Story[]>;
@@ -110,6 +120,9 @@ export interface Store {
   findClusterForStory(storyId: string): Promise<StoryCluster | undefined>;
   replaceDataset(stories: Story[], clusters: StoryCluster[]): Promise<void>;
   upsertStoriesAndClusters(stories: Story[], clusters: StoryCluster[]): Promise<void>;
+  /** Recent updates that can be undone, newest first (PRJ-6082). Only the D1 store keeps them. */
+  listEditions?(): Promise<EditionRecord[]>;
+  rollbackEditions?(editionIds: string[], by: string, atIso: string): Promise<void>;
 
   getClaim(claimId: string): Promise<Claim | undefined>;
   getActiveClaimForStory(storyId: string): Promise<Claim | undefined>;
