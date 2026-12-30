@@ -88,6 +88,10 @@ describe("kill switches on the deployed Worker", () => {
     const spy = vi.spyOn(gate, "evaluateGate").mockResolvedValue({ allowed: false, reasons: ["test"] } as never);
     expect((await call("POST", "/api/v1/stories/st_x/claim", AGENT_KEY, {})).json.code).toBe("FREE_TIER_BUDGET");
     expect((await call("POST", "/api/v1/admin/kill", ADMIN_KEY, { mcpWrites: false })).status).toBe(200);
+    const refused = async (path: string, key = ADMIN_KEY, method = "POST") => (await call(method, `/api/v1/${path}`, key, {})).json?.code === "FREE_TIER_BUDGET";
+    for (const path of ["stories/batch", "rank", "pick", "captions/validate", "reports", "reports/r1/appeal", "outlet-appeals", "stories/st_x/report", "admin/reports/r1/decide", "admin/corrections", "admin/dsar", "admin/sources/bbc-news/quarantine", "queues/shares/s1/revoke"]) expect(await refused(path), path).toBe(false);
+    expect(await refused("admin/keys/k1", ADMIN_KEY, "DELETE")).toBe(false);
+    for (const path of ["stories/st_x/claim", "feedback", "admin/ingest", "admin/keys", "meme-outcomes", "handoff"]) expect(await refused(path), path).toBe(true);
     spy.mockRestore();
   });
 

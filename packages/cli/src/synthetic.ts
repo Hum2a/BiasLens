@@ -133,6 +133,16 @@ export async function runSyntheticChecks(baseUrl: string, deps: SyntheticDeps = 
     return `gate=open todayWrites=${j.today?.d1RowsWritten ?? "?"} todayReads=${j.today?.d1RowsRead ?? "?"}`;
   });
 
+  // The page behind every shared link loads its story this way. It only reads, so a spent budget must not stop it.
+  await check("shared-link", async () => {
+    const feed = JSON.parse((await request(`${base}/api/v1/feed?preset=meme-hunt`)).text);
+    const id = feed.items?.[0]?.clusterId;
+    if (!id) return "no stories to open";
+    const r = await request(`${base}/api/v1/stories/batch`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: [id] }) });
+    expect(r.status === 200, `HTTP ${r.status} ${r.text.slice(0, 120)}`);
+    return `opened ${id}`;
+  });
+
   await check("openapi", async () => {
     const r = await request(`${base}/api/v1/openapi.json`);
     expect(r.status === 200, `HTTP ${r.status}`);
