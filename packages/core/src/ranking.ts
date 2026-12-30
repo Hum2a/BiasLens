@@ -1,4 +1,8 @@
 import {
+  GAMING_TEMPLATE_KEEP,
+  GAMING_DEMOTE_MULTIPLIER,
+  GAMING_DEMOTE_THRESHOLD,
+  GAMING_DETECTION_VERSION,
   PRESET_VERSION,
   PRESETS,
   RANK_FACTORS,
@@ -224,7 +228,9 @@ export function rankClusters(input: RankInput): RankResult {
       members.some((m) => textScores(m.title, m.excerpt).risk.score >= cfg.riskDemoteThreshold) &&
       members.every((m) => nonViolenceRisk(m) < cfg.riskDemoteThreshold);
     const riskAdjusted = risk >= cfg.riskDemoteThreshold && !input.allowRisky && !newsworthy;
-    const multiplier = riskAdjusted ? cfg.riskDemoteMultiplier : 1;
+    const gaming = textScores(rep.title, rep.excerpt).gaming;
+    const gamed = gaming.score >= GAMING_DEMOTE_THRESHOLD;
+    const multiplier = (riskAdjusted ? cfg.riskDemoteMultiplier : 1) * (gamed ? GAMING_DEMOTE_MULTIPLIER : 1);
 
     const contributions: { factor: string; raw: number; normalised: number; weight: number; contribution: number }[] = [];
     let composite = 0;
@@ -267,7 +273,8 @@ export function rankClusters(input: RankInput): RankResult {
       riskAdjustment: {
         included: true,
         multiplier,
-        reason: riskAdjusted ? `Risk ${risk} >= ${cfg.riskDemoteThreshold}; demoted for ${preset}` : undefined,
+        reason:
+          [riskAdjusted ? `Risk ${risk} >= ${cfg.riskDemoteThreshold}; demoted for ${preset}` : "", gamed ? `Looks written to win ranking: ${gaming.reason}` : ""].filter(Boolean).join(". ") || undefined,
       },
       computedAt,
       presetVersion: PRESET_VERSION,
@@ -278,12 +285,30 @@ export function rankClusters(input: RankInput): RankResult {
     });
   }
 
+  // One outlet swapping names in the same sentence keeps its best few; the rest rank lower (PRJ-5835).
+  const templates = new Map<string, RankedItem[]>();
+  for (const item of items) {
+    const rep = getStory(input.storiesById, item.storyId)!;
+    const { template } = textScores(rep.title, rep.excerpt);
+    if (template) templates.set(`${rep.sourceId}|${template}`, [...(templates.get(`${rep.sourceId}|${template}`) ?? []), item]);
+  }
+  for (const group of templates.values()) {
+    const stories = [...new Set(group.sort((a, b) => b.composite - a.composite || (a.storyId < b.storyId ? -1 : 1)).map((i) => i.storyId))];
+    for (const item of group) {
+      if (stories.indexOf(item.storyId) < GAMING_TEMPLATE_KEEP) continue;
+      item.composite = round2(item.composite * GAMING_DEMOTE_MULTIPLIER);
+      item.riskAdjustment.multiplier = round2(item.riskAdjustment.multiplier * GAMING_DEMOTE_MULTIPLIER);
+      item.riskAdjustment.reason = [item.riskAdjustment.reason, `One of ${stories.length} headlines from this outlet with the same wording and different names`].filter(Boolean).join(". ");
+    }
+  }
+
   // Each headline ranks once, under the cluster it scores best in.
   const clusterById = new Map(input.clusters.map((c) => [c.id, c]));
   const rankingKey = `rk_${sha256Hex(
     JSON.stringify([
       RANKING_CONTRACT_VERSION,
       PRESET_VERSION,
+      GAMING_DETECTION_VERSION,
       preset,
       FACTOR_ORDER.map((f) => weights[f]),
       items.map((i) => [i.clusterId, i.storyId, i.composite, i.scores.freshness, i.scores.virality, clusterById.get(i.clusterId)!.firstSeenAt]).sort((a, b) => (a[0]! < b[0]! ? -1 : 1)),

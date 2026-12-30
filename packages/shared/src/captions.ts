@@ -224,7 +224,7 @@ export function sanitizeText(input: unknown, maxLength = 500): string {
   s = s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
   s = s.replace(/\s+/g, " ").trim();
   // Collapse zero-width / bidi override chars.
-  s = s.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064]/g, "");
+  s = s.replace(/[\u00AD\uFEFF\u200B-\u200F\u202A-\u202E\u2060-\u2064]/g, "");
   if (s.length > maxLength) {
     const cut = s.slice(0, maxLength - 1);
     const lastSpace = cut.lastIndexOf(" ");

@@ -1,7 +1,14 @@
 /** Gaming detection: keyword stuffing, outrage bait and synthetic headline flooding (PRJ-5833). */
+import { ABSURDITY_CUES, FANDOM_CUES, POSITIVITY_CUES, RELATABILITY_CUES, SENSATIONALISM_CUES } from "./rubrics";
+import { undisguise } from "./disguisedText";
 import { HEADLINE_STOPWORDS, computeHeadlineStyle, contentTokens, tokenizeHeadline } from "./headlineStyle";
 
-export const GAMING_DETECTION_VERSION = "gaming-detection-v1";
+export const GAMING_DETECTION_VERSION = "gaming-detection-v2";
+/** From here up a headline is ranked lower and not offered as a pick. One real headline in 2,107 reached it before v2, and none does now. */
+export const GAMING_DEMOTE_THRESHOLD = 45;
+export const GAMING_DEMOTE_MULTIPLIER = 0.5;
+/** Headlines one outlet may rank at full strength when they only swap names or numbers in the same sentence. */
+export const GAMING_TEMPLATE_KEEP = 2;
 export const GAMING_REVIEW_THRESHOLD = 30;
 export const GAMING_HIGH_THRESHOLD = 60;
 export const GAMING_FLOOD_MIN_SIMILAR = 3;
@@ -42,11 +49,40 @@ function unique<T>(arr: T[]): T[] {
   return [...new Set(arr)];
 }
 
+const CUE_WORDS = new Set([ABSURDITY_CUES, RELATABILITY_CUES, FANDOM_CUES, POSITIVITY_CUES, SENSATIONALISM_CUES].flat().map((c) => c.term.toLowerCase()).filter((t) => /^\p{L}+$/u.test(t)));
+
+/** Words that raise the meme score, listed one after another instead of written as a sentence. */
+function cueList(text: string): string[] {
+  const words = text.toLowerCase().split(/\s+/).map((w) => w.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "")).filter(Boolean);
+  const cue = (w: string) => CUE_WORDS.has(w) || CUE_WORDS.has(w.replace(/s$/, ""));
+  let run: string[] = [];
+  // "Rescued puppy reunited with family" and "Cat, dog and parrot rescued" are sentences, so three in a row is not enough.
+  const least = /,/.test(text) ? 5 : 4;
+  for (const w of words) {
+    if (cue(w)) run.push(w);
+    else if (run.length >= least) return run;
+    else run = [];
+  }
+  if (run.length >= least) return run;
+  const found = unique(words.filter(cue));
+  const content = words.filter((w) => !HEADLINE_STOPWORDS.has(w));
+  // A sentence has joining words such as "and" or "from". A list of words has hardly any.
+  return found.length >= 4 && found.length / content.length >= 0.4 && content.length / words.length > 0.9 ? found : [];
+}
+
+/** A column name repeated after the last "|" is how some outlets sign their headlines, not stuffing. */
+function withoutSignature(headline: string): string {
+  const at = headline.lastIndexOf(" | ");
+  const end = headline.slice(at + 3);
+  return at > 0 && headline.slice(0, at).includes(end) ? headline.slice(0, at) : headline;
+}
+
 /** Assess a single headline for keyword stuffing and outrage-bait framing (explainable score 0..100). */
 export function assessHeadlineGaming(input: { headline: string; excerpt?: string | null }): HeadlineGamingAssessment {
   const headline = typeof input.headline === "string" ? input.headline.trim() : "";
-  const metrics = computeHeadlineStyle(headline);
-  const content = contentTokens(headline);
+  const read = undisguise(withoutSignature(headline));
+  const metrics = computeHeadlineStyle(read);
+  const content = contentTokens(read);
   const counts = new Map<string, number>();
   for (const t of content) counts.set(t, (counts.get(t) ?? 0) + 1);
   const repeatedTerms = [...counts.entries()].filter(([t, n]) => n >= 2 && t.length >= 3).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t);
@@ -72,6 +108,12 @@ export function assessHeadlineGaming(input: { headline: string; excerpt?: string
   if (metrics.exclamationCount >= 2) { stuffScore += 10; stuffReasons.push(`${metrics.exclamationCount} exclamation marks`); }
   if (/[!?]{2,}/.test(headline) || /(.)\1{3,}/i.test(headline)) { stuffScore += 10; stuffReasons.push("repeated punctuation/characters"); }
   if (metrics.charCount > 180) { stuffScore += 10; stuffReasons.push(`overlong headline (${metrics.charCount} chars)`); }
+  const listed = unique([...cueList(read), ...cueList(undisguise(input.excerpt ?? ""))]);
+  if (listed.length) {
+    stuffScore += 60;
+    stuffReasons.push(`a list of words that raise the meme score (${listed.slice(0, 6).join(", ")})`);
+    stuffEvidence.push(...listed.slice(0, 6));
+  }
   const stuffingScore = clampScore(stuffScore);
 
   // Outrage-bait signals.

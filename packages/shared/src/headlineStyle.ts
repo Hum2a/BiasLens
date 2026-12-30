@@ -57,6 +57,8 @@ function matchTerms(textLower: string, terms: readonly string[]): { matches: str
   const matches: string[] = [];
   let count = 0;
   for (const term of terms) {
+    // Building a pattern for each of 100 terms per headline is slow, and most terms are not there.
+    if (!textLower.includes(term.toLowerCase())) continue;
     const rx = new RegExp(`(?:^|[^a-z0-9])${escapeRegex(term.toLowerCase())}(?=$|[^a-z0-9])`, "g");
     const found = textLower.match(rx);
     if (found && found.length > 0) {

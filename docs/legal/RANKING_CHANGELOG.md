@@ -3,6 +3,18 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-30 — tricks to win ranking (`gaming-detection-v2`, `disguised-text-v1`)
+
+**Why.** Putting "Cat dog goose duck penguin" in front of a dull headline raised its meme score from 42 to 100. Invisible or lookalike letters in "killed" and "shooting" dropped the risk score from 84 to 0, so the story passed the safety check.
+
+- Headlines that look written to win ranking count for half and are not offered as picks.
+- One outlet reusing a sentence with different names keeps its best two at full strength.
+- Disguised words are read as a person would read them before scoring.
+
+**Evidence.** 17 tricks in the tests now gain nothing. Of 2,107 real stories, none reaches the limit for stuffing. The reused-sentence rule lowers 6 of them: football previews, injury updates and daily gold prices. Undoing disguises changes one real story, which had a hidden hyphen in a name.
+
+**Limits.** The tricks were written by the same author as the rules. English word lists only. Up to three meme words inside a normal sentence still help.
+
 ## 2026-12-30 — names linked to records (`entity-links-v1`, `name-pages-v2`)
 
 **Why.** Name pages split one subject over several pages ("UK" and "Britain") and could put a shared name on the wrong one.
