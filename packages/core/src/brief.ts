@@ -22,7 +22,7 @@ import {
   type StoryCluster,
 } from "@biaslens/shared";
 import { idFromHash } from "./hash";
-import { textScores } from "./liveScores";
+import { textScores } from "./scoring";
 import { explainStoryLabels } from "./labels";
 import { computeUkRelevance } from "./ukRelevance";
 import { computeLeanAxes } from "./leanAxes";

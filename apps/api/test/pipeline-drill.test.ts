@@ -121,7 +121,7 @@ describe("pipeline drill (PRJ-6068)", () => {
       },
     });
     for (const c of checks) expect(c.ok, `${c.stage}: ${c.detail}`).toBe(true);
-    expect(checks).toHaveLength(9);
+    expect(checks).toHaveLength(11);
     await cleanUpDrill(d1);
     expect(counts()).toEqual(start);
   });

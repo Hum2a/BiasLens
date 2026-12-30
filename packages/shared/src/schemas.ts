@@ -165,6 +165,8 @@ export const ScoreObjectSchema = z.object({
   rubricVersion: z.string(),
   computedAt: z.string().datetime(),
   inputsHash: z.string().min(8),
+  /** Set when scoring failed and these are the last known scores (PRJ-6080). */
+  stale: z.object({ reason: z.enum(["scorer_failed", "older_rubric"]), since: z.string().datetime() }).optional(),
   bias: BiasScoreSchema,
   virality: SubScoreSchema,
   memeability: SubScoreSchema,
@@ -1295,6 +1297,8 @@ export const RankedItemSchema = z.object({
     risk: z.number(),
     diversity: z.number(),
   }),
+  /** The scores are out of date: scoring failed, or an older rubric was used. Absent when they are current (PRJ-6080). */
+  staleScores: z.object({ reason: z.enum(["scorer_failed", "older_rubric"]), since: z.string().datetime() }).optional(),
   explanation: z.string(),
   contributions: z.array(z.object({
     factor: z.string(),

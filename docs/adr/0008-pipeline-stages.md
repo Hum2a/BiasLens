@@ -39,7 +39,8 @@ flowchart LR
 | Archive | Hash of the raw feed | Files are named by their hash | Logged. The run goes on |
 | Parse | Items with title and link | Same input, same output | Counts as a fetch failure of that feed |
 | Normalise | Story with a fixed id, clean link and short excerpt | The id comes from outlet and link | Only that item is left out and added to the failed list |
-| Dedupe, group, score | Stories, groups, versioned scores | Stored stories keep their id and group | These look at all stories together, so the run stops and nothing is published |
+| Dedupe, group | Stories in groups | Stored stories keep their id and group | These look at all stories together, so the run stops and nothing is published |
+| Score | Versioned scores | Same words, same scores | The story keeps its last scores and is flagged as out of date (ADR 0009) |
 | Check | Yes or no | It only reads | Too many stories without a headline, link or score: nothing is published and an alert is recorded |
 | Publish | A new edition | Unchanged rows are not written | The transaction is undone. Readers keep the previous edition, and the feeds are fetched in full next time |
 | Rank | One saved ranking per preset | A new one replaces the old | The first reader's request makes the ranking |

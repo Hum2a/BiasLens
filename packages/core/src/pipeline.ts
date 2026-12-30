@@ -13,6 +13,7 @@ import { canonicalizeUrl } from "./url";
 import { buildDedupeKeys, computeContentHash, dedupeStories, type DedupeGroup, type DedupeOptions } from "./dedupe";
 import { simhash64 } from "./text";
 import { clusterStories, type ClusterOptions } from "./cluster";
+import { RESCORES_PER_UPDATE, scoreStaleness, type Scorer } from "./scoreStage";
 import { idFromHash } from "./hash";
 import { detectLanguage } from "./language";
 import { geoTagFor } from "./geo";
@@ -243,6 +244,7 @@ export interface PipelineOptions {
    * gain a story are returned whole (PRJ-6079).
    */
   recent?: Story[];
+  scorer?: Scorer;
 }
 
 export interface PipelineResult {
@@ -252,6 +254,8 @@ export interface PipelineResult {
   normalizationRejected: number;
   /** Items whose code path threw. They are left out so one bad headline cannot stop the update for every outlet (PRJ-6068). */
   failed: PipelineFailure[];
+  /** Stories published with old or missing scores because scoring failed. */
+  scoresStale: number;
 }
 
 export interface PipelineFailure {
@@ -271,12 +275,14 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
   const recentById = new Map((opts.recent ?? []).map((s) => [s.id, s]));
   const recentByUrl = new Map((opts.recent ?? []).map((s) => [`${s.sourceId}\0${s.canonicalUrl}`, s]));
   const reused = new Set<string>();
+  // Stories whose scores are out of date are scored again, whether or not a feed repeats them.
+  const rescore = new Set((opts.recent ?? []).filter((s) => (s.lifecycle === "active" || s.lifecycle === "ingested") && scoreStaleness(s.scores)).slice(0, RESCORES_PER_UPDATE).map((s) => s.id));
   for (const it of items) {
     let s: Story | null;
     try {
       s = unchangedStory(it, recentByUrl, now);
-      if (s) reused.add(s.id);
-      else s = normalizeArticle(it, { now });
+      if (s && !rescore.has(s.id)) reused.add(s.id);
+      if (!s) s = normalizeArticle(it, { now });
     } catch (err) {
       failed.push({ feedId: it.feed.id, sourceId: it.feed.sourceId, url: String(it.item?.url ?? "").slice(0, 500), errorClass: (err as Error)?.name ?? "Error", errorMessage: String((err as Error)?.message ?? err).slice(0, 300) });
       continue;
@@ -289,6 +295,7 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
     if (!known) continue;
     s.id = known.id;
   }
+  for (const id of rescore) normalized.push({ ...recentById.get(id)!, duplicateOf: null });
   // De-duplicate identical IDs produced within the same batch (same URL from overlapping feeds/sources).
   const seenIds = new Set<string>();
   const unique = normalized.filter((s) => {
@@ -330,6 +337,8 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
     ownershipTypeBySource,
     sourceNameBySource,
     assigned,
+    scorer: opts.scorer,
+    previousScores: new Map((opts.recent ?? []).flatMap((s) => (s.scores ? [[s.id, s.scores] as const] : []))),
     changed: new Set(deduped.filter((s) => !reused.has(s.id) || (s.duplicateOf ?? null) !== (recentById.get(s.id)?.duplicateOf ?? null)).map((s) => s.id)),
     ...(opts.cluster ?? {}),
   });
@@ -391,5 +400,5 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
       .map((s) => ({ title: s.title, excerpt: s.excerpt, sourceId: s.sourceId, publishedAt: s.publishedAt ?? null }));
     cluster.angleNovelty = classifyAngleNovelty({ story: { title: rep.title, excerpt: rep.excerpt }, recentCoverage, now });
   }
-  return { stories, clusters, duplicateGroups: groups, normalizationRejected: rejected, failed };
+  return { stories, clusters, duplicateGroups: groups, normalizationRejected: rejected, failed, scoresStale: stories.filter((s) => s.scores?.stale).length };
 }

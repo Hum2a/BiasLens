@@ -1,6 +1,6 @@
 import { SOURCE_REGISTRY_SEED, createDeadLetterRecord, assessFeedLifecycle, DEFAULT_FEED_AUTO_DISABLE_FAILURES, type FeedItem, type Publisher, type SourceRegistry, type Story, type StoryCluster } from "@biaslens/shared";
 import { SafeFetcher, fetchFeed, resolveAdaptiveCadencePolicy, selectDueFeeds, type FeedFetchResult, type FeedSyncState, type HostResolver } from "@biaslens/ingestion";
-import { EVENT_MATCH, runPipeline } from "@biaslens/core";
+import { EVENT_MATCH, runPipeline, type Scorer } from "@biaslens/core";
 import type { Store } from "./store";
 import { archiveRawPayload, archiveRetentionDays, type RawArchiveBucket } from "./archive";
 
@@ -24,6 +24,8 @@ export interface IngestionRunSummary {
   rawItems: number;
   /** Items left out because processing them failed. */
   itemsFailed?: number;
+  /** Stories published with old or missing scores because scoring failed (PRJ-6080). */
+  scoresStale?: number;
   stories: number;
   clusters: number;
   errors: { feedId: string; errorClass?: string; errorMessage?: string }[];
@@ -44,6 +46,8 @@ export interface RunIngestionOptions {
   maxFeeds?: number;
   /** Restrict this run to specific feed ids (used by DLQ replay, PRJ-5604). */
   feedIds?: string[];
+  /** Replaces the word-list scorer. */
+  scorer?: Scorer;
   includeAutoDisabled?: boolean;
   respectRobots?: boolean;
   /** Called once per ingest cycle with clusters that did not exist before this run (PRJ-5906). */
@@ -178,8 +182,8 @@ export async function runIngestion(opts: RunIngestionOptions): Promise<Ingestion
   // New stories are matched against stored ones too, so a report that arrives hours later joins the right event (PRJ-6079).
   const recent = items.length ? await ext.listStoriesInRecentGroups?.(new Date(nowFn().getTime() - EVENT_MATCH.windowHours * 3600_000).toISOString()) : undefined;
   const pipeline = items.length
-    ? runPipeline(items, { recent, now: nowFn(), publishers: registry.publishers, feeds: registry.feeds })
-    : { stories: [], clusters: [], duplicateGroups: [], normalizationRejected: 0, failed: [] };
+    ? runPipeline(items, { recent, scorer: opts.scorer, now: nowFn(), publishers: registry.publishers, feeds: registry.feeds })
+    : { stories: [], clusters: [], duplicateGroups: [], normalizationRejected: 0, failed: [], scoresStale: 0 };
   // One record per feed and error, so a feed full of bad items cannot flood the queue.
   const failures = new Map(pipeline.failed.map((f) => [`${f.feedId}|${f.errorClass}|${f.errorMessage}`, f]));
   for (const f of failures.values()) {
@@ -221,6 +225,7 @@ export async function runIngestion(opts: RunIngestionOptions): Promise<Ingestion
     feedsSkipped: results.filter((r) => !["ok", "not_modified", "error"].includes(r.status)).length,
     rawItems: items.length,
     itemsFailed: pipeline.failed.length,
+    scoresStale: pipeline.scoresStale,
     stories: pipeline.stories.length,
     clusters: pipeline.clusters.length,
     errors: results.filter((r) => r.status === "error").map((r) => ({ feedId: r.feedId, errorClass: r.errorClass, errorMessage: r.errorMessage })),
