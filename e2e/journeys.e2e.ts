@@ -1,0 +1,139 @@
+import { readFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+
+/** The things a reader comes to do, in a real browser, on desktop and phone (PRJ-6154). */
+const cards = (page: Page) => page.locator("[data-river-card]");
+const comparable = (page: Page) => cards(page).filter({ has: page.getByRole("button", { name: /^Compare coverage/ }) }).first();
+const comparison = (page: Page) => page.locator(".cluster-panel");
+
+async function openComparison(page: Page) {
+  await page.goto("/");
+  await comparable(page).getByRole("button", { name: /^Compare coverage/ }).click();
+  await expect(comparison(page)).toBeVisible();
+}
+async function openShare(page: Page) {
+  await openComparison(page);
+  await comparison(page).getByText("Share this story").click();
+}
+
+test.beforeEach(async ({ context, browserName }) => {
+  if (browserName === "chromium") await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+});
+
+test("the river credits every story and links to the outlet", async ({ page }) => {
+  await page.goto("/");
+  await expect(cards(page).first()).toBeVisible();
+  for (const card of await cards(page).all()) {
+    await expect(card.locator(".card__source")).not.toBeEmpty();
+    await expect(card.locator(".card__headline a")).toHaveAttribute("href", /^https?:\/\//);
+    await expect(card.getByText("estimate, not a verdict")).toBeVisible();
+  }
+});
+
+test("compare how outlets worded one story", async ({ page }) => {
+  await openComparison(page);
+  const panel = comparison(page);
+  await expect(panel.getByRole("heading", { level: 2 })).toBeFocused();
+  expect(await panel.locator('[data-tour="headlines"] a').count()).toBeGreaterThan(1);
+  await expect(panel.getByRole("heading", { name: "Named by some, not by others" })).toBeVisible();
+  await panel.getByRole("button", { name: "Close coverage comparison" }).click();
+  await expect(panel).toBeHidden();
+});
+
+test("a shared link opens the same story", async ({ page }) => {
+  await openShare(page);
+  const headline = await comparison(page).getByRole("heading", { level: 2 }).innerText();
+  await comparison(page).getByRole("button", { name: "Copy link" }).click();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(link).toMatch(/\/story\/cl_/);
+  await page.goto(new URL(link).pathname);
+  await expect(comparison(page).getByRole("heading", { level: 2 })).toHaveText(headline);
+});
+
+test("the share picture downloads, and its text names the outlets counted", async ({ page }) => {
+  await openShare(page);
+  const download = page.waitForEvent("download");
+  await comparison(page).getByRole("button", { name: "Download picture" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/\.png$/);
+  expect(readFileSync(await file.path()).subarray(1, 4).toString()).toBe("PNG");
+  await comparison(page).getByRole("button", { name: "Copy picture text" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/\d+ outlets/);
+});
+
+test("see why a story ranks where it does", async ({ page }) => {
+  await page.goto("/");
+  const why = cards(page).first().locator("details.why");
+  await why.getByText("Why this order?").click();
+  await expect(why.locator(".why__row").first()).toBeVisible();
+  await expect(why.locator(".why__text")).not.toBeEmpty();
+});
+
+test("a picked meme caption is copied with its credit", async ({ page }) => {
+  await page.goto("/");
+  const card = cards(page).filter({ has: page.getByRole("button", { name: "Send to meme queue" }) }).first();
+  await card.getByRole("button", { name: "Send to meme queue" }).click();
+  await page.getByRole("button", { name: "Copy picked caption + credit" }).click();
+  const caption = await page.evaluate(() => navigator.clipboard.readText());
+  const credit = await page.locator("li", { hasText: "Attribution:" }).locator("code").innerText();
+  expect(credit.length).toBeGreaterThan(5);
+  expect(caption).toContain(credit);
+  await page.getByRole("button", { name: "Copy meme queue packet" }).click();
+  await expect(page.getByRole("button", { name: "Context packet copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(credit);
+});
+
+test("report a problem, then find the report on the Saved page", async ({ page }) => {
+  await page.goto("/");
+  const card = cards(page).first();
+  const headline = await card.locator(".card__headline").innerText();
+  await card.getByText("Report a problem").click();
+  await card.getByLabel("What is wrong?").selectOption({ index: 1 });
+  await card.getByRole("button", { name: "Send report" }).click();
+  await expect(card.getByText(/^Report sent/)).toBeVisible();
+  const saved = page.getByRole("button", { name: /^Saved( \d+)?$/ });
+  if (!(await saved.first().isVisible())) await page.getByRole("button", { name: "Menu" }).click();
+  await saved.filter({ visible: true }).first().click();
+  await expect(page.getByText(/^Waiting for review/)).toBeVisible();
+  await expect(page.locator("li", { hasText: headline }).first()).toBeVisible();
+});
+
+test("set up the feed, reload, and the choice is kept", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Set up my feed" }).first().click();
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("checkbox", { name: /I make memes/ }).uncheck();
+  await page.getByRole("button", { name: "Save and finish" }).click();
+  await expect(page.getByRole("button", { name: "Send to meme queue" })).toHaveCount(0);
+  await page.reload();
+  await expect(cards(page).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send to meme queue" })).toHaveCount(0);
+});
+
+test("a failed load says so and recovers on retry", async ({ page }) => {
+  await page.route("**/api/v1/feed*", (route) => route.fulfill({ status: 500, contentType: "application/json", body: '{"code":"INTERNAL","detail":"Test failure"}' }));
+  await page.goto("/");
+  const retry = page.getByRole("button", { name: "Try again" });
+  await expect(retry).toBeVisible();
+  await page.unroute("**/api/v1/feed*");
+  await retry.click();
+  await expect(cards(page).first()).toBeVisible();
+});
+
+test("the page does not jump while it loads", async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as any).shift = 0;
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries() as any[]) if (!e.hadRecentInput) (window as any).shift += e.value;
+    }).observe({ type: "layout-shift", buffered: true });
+  });
+  await page.route("**/api/v1/feed*", async (route) => {
+    await new Promise((r) => setTimeout(r, 400));
+    await route.continue();
+  });
+  await page.goto("/");
+  await expect(cards(page).first()).toBeVisible();
+  await page.waitForTimeout(600);
+  expect(await page.evaluate(() => (window as any).shift)).toBeLessThan(0.05);
+});

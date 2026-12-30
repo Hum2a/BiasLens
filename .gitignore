@@ -16,3 +16,6 @@ Thumbs.db
 
 # Local-only wrangler config for remote dev; never commit.
 apps/api/wrangler.local.toml
+
+test-results/
+playwright-report/

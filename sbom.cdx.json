@@ -982,6 +982,33 @@
     },
     {
       "type": "library",
+      "bom-ref": "@playwright/test@1.66.1",
+      "name": "@playwright/test",
+      "version": "1.66.1",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40playwright/test@1.66.1",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/microsoft/playwright"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "@rolldown/binding-android-arm-eabi@1.6.0",
       "name": "@rolldown/binding-android-arm-eabi",
       "version": "1.6.0",
@@ -3169,6 +3196,60 @@
     },
     {
       "type": "library",
+      "bom-ref": "playwright@1.66.1",
+      "name": "playwright",
+      "version": "1.66.1",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/playwright@1.66.1",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/microsoft/playwright"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "playwright-core@1.66.1",
+      "name": "playwright-core",
+      "version": "1.66.1",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/playwright-core@1.66.1",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/microsoft/playwright"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "postcss@8.5.35",
       "name": "postcss",
       "version": "8.5.35",
@@ -3898,9 +3979,9 @@
     },
     {
       "type": "library",
-      "bom-ref": "zod@3.24.1",
+      "bom-ref": "zod@4.6.7",
       "name": "zod",
-      "version": "3.24.1",
+      "version": "4.6.7",
       "scope": "required",
       "licenses": [
         {
@@ -3909,7 +3990,7 @@
           }
         }
       ],
-      "purl": "pkg:npm/zod@3.24.1",
+      "purl": "pkg:npm/zod@4.6.7",
       "externalReferences": [
         {
           "type": "vcs",
@@ -3950,7 +4031,7 @@
         "scheduler@0.23.2",
         "split2@4.2.0",
         "xtend@4.0.2",
-        "zod@3.24.1"
+        "zod@4.6.7"
       ]
     },
     {
@@ -4099,6 +4180,10 @@
     },
     {
       "ref": "@oxc-project/types@0.164.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "@playwright/test@1.66.1",
       "dependsOn": []
     },
     {
@@ -4434,6 +4519,14 @@
       "dependsOn": []
     },
     {
+      "ref": "playwright@1.66.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "playwright-core@1.66.1",
+      "dependsOn": []
+    },
+    {
       "ref": "postcss@8.5.35",
       "dependsOn": []
     },
@@ -4542,7 +4635,7 @@
       "dependsOn": []
     },
     {
-      "ref": "zod@3.24.1",
+      "ref": "zod@4.6.7",
       "dependsOn": []
     }
   ]

@@ -127,7 +127,7 @@ export const SubscriptionDigestEventSchema = z.object({
         weekEnd: z.string(),
         summary: z.string(),
         empty: z.boolean(),
-        digest: z.record(z.unknown()),
+        digest: z.record(z.string(), z.unknown()),
       })
       .optional(),
   }),

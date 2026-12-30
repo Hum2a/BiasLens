@@ -64,11 +64,13 @@
     "rotate:api-keys": "tsx scripts/rotate-api-keys.ts",
     "rotate:cloudflare-deploy-token": "node scripts/rotate-cloudflare-deploy-token.mjs",
     "rotate:neon-connection": "node scripts/rotate-neon-connection.mjs",
+    "test:e2e": "playwright test",
     "db:wipe": "tsx scripts/db-wipe.ts",
     "check:d1-budget": "node scripts/check-d1-budget.mjs",
     "rotate:cloudflare-analytics-token": "node scripts/rotate-cloudflare-analytics-token.mjs"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "22.20.8",
     "@vitest/coverage-v8": "5.1.2",
     "ajv": "8.21.0",
