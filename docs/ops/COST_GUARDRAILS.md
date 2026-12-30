@@ -45,13 +45,13 @@
 
 Loading every story and cluster costs about 10,000 D1 rows, so it must not happen on each request.
 
-1. **Responses.** Anonymous `GET` responses marked `public` are reused for their `max-age`, up to 60 seconds, within each Cloudflare data centre. These requests do not touch D1. The `X-BiasLens-Cache: hit` header shows it.
+1. **Responses.** Anonymous `GET` responses marked `public` are reused for their `max-age`, up to 60 seconds, within each Cloudflare data centre. For up to 60 seconds after that (`stale-while-revalidate`), readers still get the copy at once while a new one is fetched. Reused answers do not touch D1. The `X-BiasLens-Cache: hit` header shows it.
 2. **Rows.** Other requests read one version stamp. If it has not changed, they use rows held in Worker memory, or the copy shared by the data centre.
 3. **D1 unavailable.** Pages opened there in the last day are answered with the last good copy, marked `X-BiasLens-Cache: last-edition` and `no-store`. Pages without a copy still fail.
 
 Requests with an `Authorization` header or a cookie skip the response cache. Code: `apps/api/src/edge-cache.ts`, `apps/api/src/read-cache.ts`.
 
-A removed story can stay visible for up to 60 seconds. During a D1 outage the last copy can still show a story removed in the previous 24 hours.
+A removed story can stay visible for up to 2 minutes. During a D1 outage the last copy can still show a story removed in the previous 24 hours.
 
 ## Scale triggers (ask Humza before any spend)
 

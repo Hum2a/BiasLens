@@ -269,6 +269,8 @@ export class D1Store implements Store {
   rawDb?: D1Like;
   /** Story and cluster rows kept between requests; unset means always read D1 (PRJ-6142). */
   readCache?: ReadCache;
+  /** The version stamp for this request, so three lists cost one lookup. Cleared by our own writes. */
+  private readVersion?: Promise<string>;
   /** Cluster/article links already stored, so re-ingestion does not re-issue INSERT OR IGNORE writes (free-tier write budget). */
   private skipExistingLinks?: Set<string>;
   /** Per-run counters for the ingestion report (stories/clusters sent to D1 vs skipped as unchanged). */
@@ -283,8 +285,9 @@ export class D1Store implements Store {
     if (!this.readCache) return load();
     let version: string;
     try {
-      version = String((await this.getRuntimeSetting(READ_VERSION_KEY)) ?? "0");
+      version = await (this.readVersion ??= this.getRuntimeSetting(READ_VERSION_KEY).then((v) => String(v ?? "0")));
     } catch {
+      this.readVersion = undefined;
       return load();
     }
     return this.readCache.rows(key, version, load);
@@ -301,6 +304,7 @@ export class D1Store implements Store {
       failed = false;
       return result;
     } finally {
+      this.readVersion = undefined;
       if (failed || changed()) await this.saveRuntimeSetting(READ_VERSION_KEY, crypto.randomUUID(), "system", new Date().toISOString());
     }
   }
