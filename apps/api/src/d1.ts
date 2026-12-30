@@ -1647,6 +1647,21 @@ export class D1Store implements Store {
       .run();
   }
 
+  async listStoryVersions(storyIds: string[]) {
+    if (!storyIds.length) return [];
+    try {
+      const { results } = await this.db
+        .prepare(`SELECT story_id, replaced_at, title, excerpt FROM story_versions WHERE story_id IN (SELECT value FROM json_each(?)) ORDER BY replaced_at, story_id`)
+        .bind(JSON.stringify(storyIds))
+        .all<{ story_id: string; replaced_at: string; title: string; excerpt: string | null }>();
+      return results.map((r) => ({ storyId: r.story_id, replacedAt: r.replaced_at, title: r.title, excerpt: r.excerpt }));
+    } catch (err) {
+      // A page must not fail because the table is newer than the database.
+      if (/no such table/i.test(String((err as Error)?.message ?? err))) return [];
+      throw err;
+    }
+  }
+
   async saveCorrection(rec: CorrectionRecord) {
     await this.db
       .prepare(

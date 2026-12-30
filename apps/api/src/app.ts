@@ -13,7 +13,7 @@ import { addLedgerUsage, evaluateGate, gateStatus, meterD1, type D1Meter } from 
 import type { D1Like } from "./d1";
 import { MCP_SERVER_INFO, MCP_TOOLS, handleMcpRequest } from "./mcp";
 import { buildOpenApi } from "./openapi";
-import { renderSitemap, renderComparePage, renderSourcePage } from "./source-page";
+import { briefingMarkdown, renderBriefing, renderSitemap, renderComparePage, renderSourcePage } from "./source-page";
 import { TokenBucketLimiter } from "./rate-limit";
 import type { Store } from "./store";
 import type { RawArchiveBucket } from "./archive";
@@ -397,6 +397,22 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/security.txt", (c) => c.text(`Contact: mailto:${legalContact}\nPreferred-Languages: en\nCanonical: https://biaslens.humza.website/.well-known/security.txt\nPolicy: https://github.com/Hum2a/BiasLens/blob/master/SECURITY.md\n`, 200, { "Content-Type": "text/plain; charset=utf-8" }));
   app.get("/.well-known/security.txt", (c) => c.redirect("/security.txt", 301));
   /** Indexable outlet profile pages and the sitemap that lists them (PRJ-5975). */
+  app.get("/briefing/:id", async (c) => {
+    try {
+      const page = renderBriefing(await service.clusterBriefing(c.req.param("id")));
+      c.header("Cache-Control", "public, max-age=60, stale-while-revalidate=120");
+      return c.html(page);
+    } catch (e) {
+      if (!(e instanceof ApiError) || (e.status !== 404 && e.status !== 410)) throw e;
+      return c.html('<!doctype html><html lang="en"><title>Story not found | BiasLens</title><h1>Story not found</h1><p>It may have been removed. <a href="/">Go to BiasLens</a></p></html>', e.status);
+    }
+  });
+  app.get("/api/v1/clusters/:id/briefing.md", async (c) => {
+    const text = briefingMarkdown(await service.clusterBriefing(c.req.param("id")));
+    return c.body(text, 200, { "Content-Type": "text/markdown; charset=utf-8", "Content-Disposition": `attachment; filename="biaslens-briefing.md"`, "Cache-Control": "public, max-age=60" });
+  });
+  app.get("/api/v1/clusters/:id/omissions", async (c) => sendCached(c, await service.clusterOmissions(c.req.param("id")), { maxAge: 60, swr: 120 }));
+  app.get("/api/v1/stories/:id/versions", async (c) => sendCached(c, await service.storyVersions(c.req.param("id")), { maxAge: 60, swr: 120 }));
   app.get("/sources/compare", async (c) => {
     const { a, b } = c.req.query();
     if (!a || !b) return c.html(renderComparePage(service.sourceNames(), null, { a, b }));

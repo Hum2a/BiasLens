@@ -229,7 +229,7 @@ describe("Updates feed pagination and corrections (PRJ-5704)", () => {
 
 describe("Historical context linking (PRJ-5705)", () => {
   it("links clusters via shared entities/event cues with labels/confidence and excludable weak links", () => {
-    expect(HISTORICAL_LINKS_VERSION).toBe("historical-links-v1");
+    expect(HISTORICAL_LINKS_VERSION).toBe("historical-links-v2");
     expect(extractEntities("Example River Authority and Minister Jane Smith meet")).toEqual(expect.arrayContaining(["example river authority", "minister jane smith"]));
     const target = { clusterId: "cl_target", headline: "Example River Authority inquiry hears evidence from minister", excerpt: "Hearing focuses on Example River Authority.", eventDate: "2026-03-12", topics: ["politics"], entities: ["Example River Authority"] };
     const candidates = [
@@ -409,9 +409,9 @@ describe("Timeline, updates and history API/MCP integration (PRJ-5700..5705)", (
     expect(relCall.json.result.structuredContent).toMatchObject({ version: HISTORICAL_LINKS_VERSION, clusterId: cluster.id });
 
     const doc = readFileSync(path.join(root, "docs/ops/TIMELINE_UPDATES.md"), "utf8");
-    for (const term of ["PRJ-5700", "PRJ-5701", "PRJ-5702", "PRJ-5704", "PRJ-5705", "timeline-events-v1", "material-change-v1", "what-changed-v1", "updates-feed-v1", "historical-links-v1", "cluster-snapshot-v1", "GET /api/v1/clusters/:id/timeline", "GET /api/v1/clusters/:id/what-changed", "GET /api/v1/clusters/:id/related", "GET /api/v1/updates", "POST /api/v1/admin/clusters/:id/versions", "get_story_timeline", "get_what_changed", "get_updates", "get_related_stories", "0034_cluster_timeline_updates", "noMaterialChange", "nextCursor", "Limitations"]) expect(doc).toContain(term);
+    for (const term of ["PRJ-5700", "PRJ-5701", "PRJ-5702", "PRJ-5704", "PRJ-5705", "timeline-events-v1", "material-change-v1", "what-changed-v1", "updates-feed-v1", "historical-links-v2", "cluster-snapshot-v1", "GET /api/v1/clusters/:id/timeline", "GET /api/v1/clusters/:id/what-changed", "GET /api/v1/clusters/:id/related", "GET /api/v1/updates", "POST /api/v1/admin/clusters/:id/versions", "get_story_timeline", "get_what_changed", "get_updates", "get_related_stories", "0034_cluster_timeline_updates", "noMaterialChange", "nextCursor", "Limitations"]) expect(doc).toContain(term);
     const changelog = readFileSync(path.join(root, "CHANGELOG.md"), "utf8");
-    for (const term of ["PRJ-5700", "PRJ-5701", "PRJ-5702", "PRJ-5704", "PRJ-5705", "timeline-events-v1", "material-change-v1", "what-changed-v1", "updates-feed-v1", "historical-links-v1", "TIMELINE_UPDATES.md"]) expect(changelog).toContain(term);
+    for (const term of ["PRJ-5700", "PRJ-5701", "PRJ-5702", "PRJ-5704", "PRJ-5705", "timeline-events-v1", "material-change-v1", "what-changed-v1", "updates-feed-v1", "historical-links-v2", "TIMELINE_UPDATES.md"]) expect(changelog).toContain(term);
     const versioning = readFileSync(path.join(root, "docs/api/VERSIONING.md"), "utf8");
     expect(versioning).toContain("0034_cluster_timeline_updates");
   });

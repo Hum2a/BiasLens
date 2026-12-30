@@ -88,6 +88,48 @@ export function renderComparePage(names: { id: string; name: string }[], c: Sour
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)} | BiasLens</title><meta name="description" content="Two news outlets side by side: owner, estimated lean, topics, headline style and how each covered the same events.">${c ? `<link rel="canonical" href="${escapeHtml(SITE_ORIGIN + c.page)}">` : '<meta name="robots" content="noindex">'}${STYLE}</head><body><nav><a href="/">BiasLens</a> · <a href="/#sources">All outlets</a></nav><main><h1>${escapeHtml(title)}</h1>${problem ? `<p role="alert"><strong>${escapeHtml(problem)}</strong></p>` : ""}<form action="/sources/compare">${pick("a", "First outlet")}${pick("b", "Second outlet")}<button>Compare</button></form>${body}</main></body></html>`;
 }
 
+export type Briefing = Awaited<ReturnType<BiasLensService["clusterBriefing"]>>;
+
+const utc = (iso: string) => `${iso.slice(0, 16).replace("T", " ")} UTC`;
+const METHOD = "Wording is an automatic estimate of how a headline leans, from -100 (left) to +100 (right). It is not a verdict on the outlet or the facts. BiasLens keeps headlines, links and short summaries, not full articles.";
+
+/** A plain page made for paper or "Save as PDF" (PRJ-5957). */
+export function renderBriefing(b: Briefing): string {
+  const rows = b.rows.map((r) => `<tr><td>${escapeHtml(r.outlet)}</td><td>${escapeHtml(r.headline)}<br><a href="${escapeHtml(r.url)}">${escapeHtml(r.url)}</a></td><td>${r.publishedAt ? escapeHtml(utc(r.publishedAt)) : `Not given. Seen ${escapeHtml(utc(r.seenAt))}`}</td><td>${r.wording === null ? "Not scored" : escapeHtml(signed(r.wording))}</td></tr>`).join("");
+  const changes = b.changes.map((c) => `<li>${escapeHtml(utc(c.at))}, ${escapeHtml(c.sourceName)}: ${c.was ? `"${escapeHtml(c.was)}" became "${escapeHtml(c.headline)}"` : escapeHtml(c.headline)}${c.reasons.length ? `. ${escapeHtml(c.reasons.join(". "))}` : ""}</li>`).join("");
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Briefing: ${escapeHtml(b.headline)} | BiasLens</title><style>body{font-family:system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem;line-height:1.5;color:#111;background:#fff;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%;table-layout:fixed}th,td{text-align:left;vertical-align:top;padding:.5rem .5rem .5rem 0;border-bottom:1px solid #999}th:nth-child(1){width:18%}th:nth-child(3){width:19%}th:nth-child(4){width:12%}td a{font-size:.85em}a{color:#0b4f8a}thead{display:table-header-group}tr,li{break-inside:avoid}@page{margin:16mm}@media screen and (max-width:600px){thead{position:absolute;clip-path:inset(50%)}table,tbody,tr,td{display:block}tr{border-bottom:1px solid #999;padding:.5rem 0}td{border:0;padding:.1rem 0}td:nth-child(4)::before{content:"Wording: "}}@media print{body{margin:0;padding:0;max-width:none;font-size:10pt}nav{display:none}}</style></head><body><nav><a href="/?cluster=${encodeURIComponent(b.clusterId)}">Back to the story</a> · <a href="/api/v1/clusters/${encodeURIComponent(b.clusterId)}/briefing.md" download>Download as Markdown</a> · To save a PDF, print this page and choose "Save as PDF".</nav><main><h1>${escapeHtml(b.headline)}</h1><p>${b.rows.length} ${b.rows.length === 1 ? "report" : "reports"} from ${b.outletCount} ${b.outletCount === 1 ? "outlet" : "outlets"}, oldest first.${b.wording.middle === null ? "" : ` Middle wording estimate ${escapeHtml(signed(b.wording.middle))}, spread ${b.wording.spread}.`} Made ${escapeHtml(utc(b.generatedAt))}.</p><table><thead><tr><th scope="col">Outlet</th><th scope="col">Headline and link</th><th scope="col">Published</th><th scope="col">Wording</th></tr></thead><tbody>${rows}</tbody></table><h2>Headline changes and corrections</h2>${changes ? `<ul>${changes}</ul>` : "<p>None recorded.</p>"}<h2>How to read this</h2><p>${METHOD} Method: ${SITE_ORIGIN}/#methodology</p><p>Source: BiasLens, ${SITE_ORIGIN}/?cluster=${escapeHtml(b.clusterId)}</p></main></body></html>`;
+}
+
+/** Headlines are other people's text, so anything Markdown or HTML would act on is escaped. */
+const md = (t: string) => t.replace(/\s+/g, " ").replace(/[\\`*_{}[\]<>|#]/g, "\\$&");
+
+export function briefingMarkdown(b: Briefing): string {
+  const lines = [
+    `# ${md(b.headline)}`,
+    "",
+    `${b.rows.length} ${b.rows.length === 1 ? "report" : "reports"} from ${b.outletCount} ${b.outletCount === 1 ? "outlet" : "outlets"}, oldest first.${b.wording.middle === null ? "" : ` Middle wording estimate ${signed(b.wording.middle)}, spread ${b.wording.spread}.`} Made ${utc(b.generatedAt)}.`,
+    "",
+    "## Coverage",
+    "",
+    "| Outlet | Headline | Published | Wording |",
+    "| --- | --- | --- | --- |",
+    ...b.rows.map((r) => `| ${md(r.outlet)} | [${md(r.headline)}](<${encodeURI(decodeURI(r.url)).replace(/[<>|]/g, "")}>) | ${r.publishedAt ? utc(r.publishedAt) : `Not given. Seen ${utc(r.seenAt)}`} | ${r.wording === null ? "Not scored" : signed(r.wording)} |`),
+    "",
+    "## Headline changes and corrections",
+    "",
+    ...(b.changes.length ? b.changes.map((c) => `- ${utc(c.at)}, ${md(c.sourceName)}: ${c.was ? `"${md(c.was)}" became "${md(c.headline)}"` : md(c.headline)}`) : ["None recorded."]),
+    "",
+    "## How to read this",
+    "",
+    METHOD,
+    "",
+    `Method: <${SITE_ORIGIN}/#methodology>`,
+    "",
+    `Source: BiasLens, <${SITE_ORIGIN}/?cluster=${b.clusterId}>`,
+  ];
+  return `${lines.join("\n")}\n`;
+}
+
 export function renderSitemap(sourceIds: string[]): string {
   const urls = ["/", "/accessibility", "/sources/compare", ...sourceIds.map((id) => `/sources/${encodeURIComponent(id)}`)];
   return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${escapeHtml(SITE_ORIGIN + u)}</loc></url>`).join("")}</urlset>`;

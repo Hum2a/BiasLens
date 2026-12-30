@@ -4,6 +4,7 @@ import { Icon, IconGallery, type IconName } from "./icons";
 import { usePanelFocus } from "./panelFocus";
 import { MyReports, ReportStory } from "./reports";
 import { SourceControls } from "./sourcePrefs";
+import { StoryHistory } from "./storyHistory";
 import { useSwipe } from "./swipe";
 import { AttributionBadge, AttributionLegend } from "./badges";
 import { CollectionsPanel, MemeQueueBoard } from "./queue";
@@ -325,9 +326,9 @@ export function ClusterCompare({ item, onClose }: { item: FeedItem; onClose: () 
   const [blind, setBlind] = useState(false);
   const heading = usePanelFocus(item.clusterId);
   const rows = [
-    { sourceName: item.sourceName, headline: item.headline, url: item.url, bias: item.scores.bias, confidence: item.scores.biasConfidence, publishedAt: item.publishedAt, representative: true },
-    ...item.otherHeadlines.map((h) => ({ sourceName: h.sourceName, headline: h.headline, url: h.url, bias: h.bias ?? 0, confidence: null as number | null, publishedAt: h.publishedAt, representative: false })),
-  ].sort((a, b) => a.bias - b.bias);
+    { sourceName: item.sourceName, headline: item.headline, url: item.url, bias: item.scores.bias as number | null, confidence: item.scores.biasConfidence as number | null, publishedAt: item.publishedAt, representative: true },
+    ...item.otherHeadlines.map((h) => ({ sourceName: h.sourceName, headline: h.headline, url: h.url, bias: h.bias ?? null, confidence: null as number | null, publishedAt: h.publishedAt, representative: false })),
+  ].sort((a, b) => (a.bias ?? 0) - (b.bias ?? 0));
   const spread = item.bias.spread;
   const disagreement = spread >= 45 ? "High framing disagreement" : spread >= 20 ? "Moderate framing disagreement" : "Broadly similar framing";
   return (
@@ -341,6 +342,9 @@ export function ClusterCompare({ item, onClose }: { item: FeedItem; onClose: () 
           <button type="button" className="btn btn--ghost" onClick={() => setBlind((b) => !b)} aria-pressed={blind}>
             {blind ? "Reveal outlets & leans" : "Blind comparison mode"}
           </button>
+          <a className="btn btn--ghost" href={`/briefing/${encodeURIComponent(item.clusterId)}`}>
+            Print or save
+          </a>
           <button type="button" className="btn btn--ghost" onClick={onClose} aria-label="Close coverage comparison">
             Close
           </button>
@@ -353,7 +357,7 @@ export function ClusterCompare({ item, onClose }: { item: FeedItem; onClose: () 
       <Spectrum bias={item.bias.median} spread={spread} confidence={item.scores.biasConfidence} ariaLabel={`Framing spectrum for this cluster: median lean estimate ${item.bias.median}, spread ${spread} out of 100 across ${rows.length} outlets.`} />
       <p className="sr-only" id="cluster-sr-table">
         Framing data for {rows.length} outlets.{" "}
-        {rows.map((h, i) => `${blind ? maskOutletName(i) : h.sourceName}: ${h.headline}${blind ? ", lean estimate hidden in blind mode" : `, lean estimate ${h.bias > 0 ? `+${h.bias}` : h.bias} (${biasPlainLabel(h.bias)})`}.`).join(" ")}
+        {rows.map((h, i) => `${blind ? maskOutletName(i) : h.sourceName}: ${h.headline}${blind ? ", lean estimate hidden in blind mode" : h.bias === null ? ", not scored" : `, lean estimate ${h.bias > 0 ? `+${h.bias}` : h.bias} (${biasPlainLabel(h.bias)})`}.`).join(" ")}
       </p>
       <div className="compare-wrap">
         <table className="compare">
@@ -385,6 +389,8 @@ export function ClusterCompare({ item, onClose }: { item: FeedItem; onClose: () 
                       <span aria-hidden="true">? ? ?</span>
                       <span className="sr-only">Lean estimate hidden in blind mode</span>
                     </span>
+                  ) : h.bias === null ? (
+                    "Not scored"
                   ) : (
                     <>
                       <span className="lean-pill">{h.bias > 0 ? `+${h.bias}` : h.bias}</span> <small>{biasPlainLabel(h.bias)}</small>
@@ -398,9 +404,9 @@ export function ClusterCompare({ item, onClose }: { item: FeedItem; onClose: () 
         </table>
       </div>
       <p className="panel__note">
-        Lean estimates are directional framing estimates with confidence, not verdicts on truth. Spread shows how far apart the outlets' framing is. <strong>What's missing?</strong>{" "}
-        Check the source links — BiasLens never stores full article text.
+        Lean estimates are directional framing estimates with confidence, not verdicts on truth. Spread shows how far apart the outlets' framing is.
       </p>
+      {blind ? <p className="panel__note">The timeline and related stories name outlets, so they are hidden in blind mode.</p> : <StoryHistory clusterId={item.clusterId} />}
     </section>
   );
 }

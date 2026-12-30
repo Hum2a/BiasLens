@@ -2987,3 +2987,71 @@ body {
 .directory__list li {
   overflow-wrap: anywhere;
 }
+
+/* Story history below the side-by-side headlines (PRJ-5950, PRJ-5949, PRJ-5953) */
+.story-history {
+  display: grid;
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+}
+.story-history section {
+  min-height: 7rem;
+}
+.story-history h3 {
+  margin: 0 0 0.5rem;
+}
+.story-history small {
+  display: block;
+  color: var(--ink-soft);
+}
+.timeline__scrub {
+  display: grid;
+  gap: 0.25rem;
+}
+.timeline__scrub input {
+  width: 100%;
+  min-height: 44px;
+  accent-color: var(--accent);
+}
+.timeline,
+.omissions,
+.related {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.timeline__item {
+  display: grid;
+  gap: 0.15rem;
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--line-strong);
+}
+.timeline__item--headline_edit {
+  border-left: 3px dashed var(--warn);
+}
+.timeline__item--correction,
+.timeline__item--retraction {
+  border-left: 6px double var(--danger);
+}
+.timeline__item.is-later {
+  opacity: 0.55;
+}
+.timeline__meta {
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+}
+.omissions .is-unsure {
+  padding-left: 0.75rem;
+  border-left: 3px dashed var(--line-strong);
+}
+.related li {
+  display: grid;
+  justify-items: start;
+  gap: 0.15rem;
+}
+.related .tag {
+  margin-left: 0;
+}
