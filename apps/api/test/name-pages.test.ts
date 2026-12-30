@@ -29,6 +29,16 @@ describe("name pages (PRJ-5987)", () => {
     expect(body.days.reduce((n: number, d: any) => n + d.reports, 0)).toBe(3);
   });
 
+  it("says which outlets' headlines put the name in a good or bad light, and why (PRJ-5682)", async () => {
+    const { store, picked, get } = await setup();
+    const titles = ["Mayor slams Ruth Quillfeather over budget", "Ruth Quillfeather wins top science prize", "Ruth Quillfeather speaks in Zanzibar"];
+    await store.upsertStoriesAndClusters(picked.map((s, i) => ({ ...s, title: titles[i]!, excerpt: null })), []);
+    const { tone } = (await get("/ruth-quillfeather")).body;
+    expect(tone).toMatchObject({ version: "name-tone-v1", headlines: 3, good: 1, bad: 1, neither: 1 });
+    expect(tone.bySource.find((s: any) => s.sourceId === picked[0]!.sourceId)).toMatchObject({ bad: 1, good: 0 });
+    expect(tone.evidence.map((e: any) => [e.light, e.because]).sort()).toEqual([["bad", "slams"], ["good", "wins"]]);
+  });
+
   it("drops the page of someone who asked to have none, everywhere it was linked", async () => {
     const { get } = await setup({ HIDDEN_NAMES: "Someone Else, Ruth Quillfeather" });
     expect((await get("/ruth-quillfeather")).status).toBe(404);

@@ -24,6 +24,7 @@ export interface Evidence {
   grouping: { rule: string; confidence: number; note: string; keptApart?: (Line & { clusterId: string; rule: keyof typeof APART; ours: string[]; theirs: string[] })[]; items: (Line & { match: number; closest: Line | null; sharedNames: string[]; sharedWords: string[] })[] };
   scores: { rule: string; computedAt: string; items: { name: string; score: number; confidence: number; signals: { type: string; term: string | null; value: number | null; evidence: string | null }[] }[] } | null;
   variety?: { score: number | null; level: keyof typeof VARIETY; outlets: number; separateOrigins: number; parts: { wording: number }; different: (Line & { onlyHere: string[] })[]; settled: { statement: string; source: string; url: string } | null; note: string };
+  headlineSupport?: { status: string; issues: { element: string; start: number; end: number; summarySays: string }[]; note: string };
   consensus?: Consensus;
   flags: { label: string; reason?: string; summary?: string }[];
   history: { at: string; by: "person" | "rule" | "model"; what: string; reason: string | null; state: string }[];
@@ -45,6 +46,16 @@ const Out = ({ to }: { to: Line }) => (
     {to.headline}
   </a>
 );
+
+/** The headline with the parts that go too far marked. */
+const marked = (text: string, parts: { start: number; end: number }[]) =>
+  parts.map((p, i) => (
+    <span key={p.start}>
+      {text.slice(i ? parts[i - 1]!.end : 0, p.start)}
+      <mark>{text.slice(p.start, p.end)}</mark>
+      {i === parts.length - 1 && text.slice(p.end)}
+    </span>
+  ));
 
 export function EvidenceBody({ data }: { data: Evidence }) {
   const several = data.grouping.items.length > 1;
@@ -73,6 +84,23 @@ export function EvidenceBody({ data }: { data: Evidence }) {
         </>
       ) : (
         <p>Only one report so far, so nothing was grouped.</p>
+      )}
+
+      {data.headline && !!data.headlineSupport?.issues.length && (
+        <>
+          <h3>Headline says more than the summary</h3>
+          <p>
+            {data.headline.sourceName}: {marked(data.headline.headline, data.headlineSupport.issues)}
+          </p>
+          <ul className="evidence__list">
+            {data.headlineSupport.issues.map((i) => (
+              <li key={i.start}>
+                The headline says “{i.element}”. The outlet’s summary says: “{i.summarySays}”
+              </li>
+            ))}
+          </ul>
+          <p className="panel__meta">{data.headlineSupport.note}</p>
+        </>
       )}
 
       {!!data.consensus?.disputed.length && (

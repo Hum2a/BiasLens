@@ -123,7 +123,7 @@ Clusters carry `summaryAsOf`, `summaryVersion` (`summary-v1`), `summaryMaterialH
 
 ## Explainable misinformation labels (PRJ-5678)
 
-Story dossiers, feed items and MemeBriefs include `labels[]` (`labelVersion: "labels-v1"`): each label (`health_misinformation`, `election_misinformation`, `prompt_injection_screened`, `legal_uncertainty`, `single_source_unverified`, `non_english_framing_skipped`, `language_low_confidence`, `emotional_charge_capped`, `developing_story`) has an explanation, severity, `citedSignals[]` and `links[]`. Labels are generated only from signals that actually fired (`risk.flags`, `virality/memeability/bias.sensationalism` signals, cluster `statusSignals`); every cited signal can be matched against the story's evidence, and stories with no fired signals produce no labels.
+Story dossiers, feed items and MemeBriefs include `labels[]` (`labelVersion: "labels-v2"`): each label (`headline_goes_further`, `health_misinformation`, `election_misinformation`, `prompt_injection_screened`, `legal_uncertainty`, `single_source_unverified`, `non_english_framing_skipped`, `language_low_confidence`, `emotional_charge_capped`, `developing_story`) has an explanation, severity, `citedSignals[]` and `links[]`. Labels are generated only from signals that actually fired (`risk.flags`, `virality/memeability/bias.sensationalism` signals, cluster `statusSignals`); every cited signal can be matched against the story's evidence, and stories with no fired signals produce no labels.
 
 ## Preset A/B comparison (PRJ-5809)
 

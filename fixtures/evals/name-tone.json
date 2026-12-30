@@ -1,0 +1,603 @@
+{
+ "version": "name-tone-gold-v1",
+ "labelledBy": "claude",
+ "labelledAt": "2026-12-30",
+ "question": "Does this headline put this name in a good light (1), a bad light (-1) or neither (0)? Doing harm, being blamed or criticised, failing or losing is bad. Winning, helping or being praised is good. Being a victim or unlucky, or speaking, is neither.",
+ "note": "Real headlines. Both sets were labelled before any rule was written. The rules were written with the tuning set only.",
+ "items": [
+  {
+   "set": "tuning",
+   "title": "Rio Ferdinand urges Man Utd not to make ‘stupid’ Marcus Rashford transfer decision",
+   "name": "Rio Ferdinand",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "Rio Ferdinand urges Man Utd not to make ‘stupid’ Marcus Rashford transfer decision",
+   "name": "Marcus Rashford",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "Gianluigi Donnarumma ‘in talks over Man City exit’ as Enzo Maresca brutally drops struggling keeper",
+   "name": "Gianluigi Donnarumma",
+   "light": -1
+  },
+  {
+   "set": "tuning",
+   "title": "Gianluigi Donnarumma ‘in talks over Man City exit’ as Enzo Maresca brutally drops struggling keeper",
+   "name": "Enzo Maresca",
+   "light": -1
+  },
+  {
+   "set": "tuning",
+   "title": "Jacinda Ardern chose Sydney over Melbourne because it’s closer to New Zealand and has great beaches",
+   "name": "Jacinda Ardern",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "Won’t be cowed by BJP, RSS threats over Vande Mataram: Shivraj Tangadagi",
+   "name": "BJP",
+   "light": -1
+  },
+  {
+   "set": "tuning",
+   "title": "Won’t be cowed by BJP, RSS threats over Vande Mataram: Shivraj Tangadagi",
+   "name": "RSS",
+   "light": -1
+  },
+  {
+   "set": "tuning",
+   "title": "Won’t be cowed by BJP, RSS threats over Vande Mataram: Shivraj Tangadagi",
+   "name": "Shivraj Tangadagi",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "FTSE 100 edges higher to extend winning streak",
+   "name": "FTSE",
+   "light": 1
+  },
+  {
+   "set": "tuning",
+   "title": "Mauricio Pochettino addresses Manchester United transfer enquiry with striker ‘open’ to deal",
+   "name": "Mauricio Pochettino",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "Andy Burnham says UK has not seen ‘evidence to justify’ US strikes in Cuba",
+   "name": "Andy Burnham",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "Andy Burnham says UK has not seen ‘evidence to justify’ US strikes in Cuba",
+   "name": "US",
+   "light": -1
+  },
+  {
+   "set": "tuning",
+   "title": "‘The only certainty’: Arsenal handed new Kai Havertz handball verdict after goal review",
+   "name": "Kai Havertz",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "Frank Gardner: Cuba strike 'hasn't come out of nowhere'",
+   "name": "Frank Gardner",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "IAF & Army intensify rescue & relief ops in avalanche-hit Ladakh, airlift 6 critically injured people",
+   "name": "IAF",
+   "light": 1
+  },
+  {
+   "set": "tuning",
+   "title": "Dhaka refused her entry, so extradition request becomes a joke: Sheikh Hasina’s son",
+   "name": "Sheikh Hasina",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "'If we make personal remarks, he may not like it': RLD hits back after Azam Khan targets Shami",
+   "name": "RLD",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "'If we make personal remarks, he may not like it': RLD hits back after Azam Khan targets Shami",
+   "name": "Azam Khan",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "Pranav Venkatesh stuns chess legend Magnus Carlsen to win World Rapid Championship",
+   "name": "Pranav Venkatesh",
+   "light": 1
+  },
+  {
+   "set": "tuning",
+   "title": "Pranav Venkatesh stuns chess legend Magnus Carlsen to win World Rapid Championship",
+   "name": "Magnus Carlsen",
+   "light": -1
+  },
+  {
+   "set": "tuning",
+   "title": "Spurs boss Roberto De Zerbi defends Omar Marmoush comments",
+   "name": "Roberto De Zerbi",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "Spurs boss Roberto De Zerbi defends Omar Marmoush comments",
+   "name": "Omar Marmoush",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "Rajya Sabha clears Bill on protecting GI products against imitation",
+   "name": "Rajya Sabha",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "Taipei alarmed after Trump describes Taiwan as part of China",
+   "name": "Taipei",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "Taipei alarmed after Trump describes Taiwan as part of China",
+   "name": "Trump",
+   "light": -1
+  },
+  {
+   "set": "tuning",
+   "title": "Down but not out: Naveen Patnaik eyes 2029 comeback, targets BJP’s ‘double-engine’ government",
+   "name": "Naveen Patnaik",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "Down but not out: Naveen Patnaik eyes 2029 comeback, targets BJP’s ‘double-engine’ government",
+   "name": "BJP",
+   "light": -1
+  },
+  {
+   "set": "tuning",
+   "title": "Chhattisgarh ‘just the beginning’, says Rahul Gandhi; accuses Modi government of attacking Adivasi rights",
+   "name": "Rahul Gandhi",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "Chhattisgarh ‘just the beginning’, says Rahul Gandhi; accuses Modi government of attacking Adivasi rights",
+   "name": "Modi",
+   "light": -1
+  },
+  {
+   "set": "tuning",
+   "title": "‘Just give him a chance’: Andy Burnham’s constituents on his first months in office",
+   "name": "Andy Burnham",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "'Bhai jaldi bolein, Gorakhpur jana tha': Ravi Kishan's 'sirsashan' jibe at Rahul's 'Adivasi' speech",
+   "name": "Ravi Kishan",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "'Bhai jaldi bolein, Gorakhpur jana tha': Ravi Kishan's 'sirsashan' jibe at Rahul's 'Adivasi' speech",
+   "name": "Rahul",
+   "light": -1
+  },
+  {
+   "set": "tuning",
+   "title": "Man City drop Gianluigi Donnarumma for Everton clash",
+   "name": "Man City",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "Man City drop Gianluigi Donnarumma for Everton clash",
+   "name": "Everton",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "MacBook Neo and Oura Ring 5: standout gadgets of 2026, as tested by our consumer tech editor",
+   "name": "MacBook Neo",
+   "light": 1
+  },
+  {
+   "set": "tuning",
+   "title": "MacBook Neo and Oura Ring 5: standout gadgets of 2026, as tested by our consumer tech editor",
+   "name": "Oura Ring",
+   "light": 1
+  },
+  {
+   "set": "tuning",
+   "title": "OpenAI founder Sam Altman is spending millions ‘prepping for doomsday’",
+   "name": "Sam Altman",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "Bunting crushes former champion Van Barneveld at World Darts Championship",
+   "name": "Van Barneveld",
+   "light": -1
+  },
+  {
+   "set": "tuning",
+   "title": "Bunting crushes former champion Van Barneveld at World Darts Championship",
+   "name": "Bunting",
+   "light": 1
+  },
+  {
+   "set": "tuning",
+   "title": "Alvaro Arbeloa issues Fulham rallying cry as pressure mounts before Arsenal clash",
+   "name": "Alvaro Arbeloa",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "‘Adivasi vs Vanvasi’ divide work of Dimaagi Naxals: Nadda slams Congress",
+   "name": "Nadda",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "‘Adivasi vs Vanvasi’ divide work of Dimaagi Naxals: Nadda slams Congress",
+   "name": "Congress",
+   "light": -1
+  },
+  {
+   "set": "tuning",
+   "title": "Liverpool injury woes persist as Andoni Iraola issues ‘impossible’ four-man update",
+   "name": "Andoni Iraola",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "Parliament passes Railways (Amendment) Bill, Minister Ashwini Vaishnaw rejects privatisation concern",
+   "name": "Ashwini Vaishnaw",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "David Raya feels Premier League is harder after latest hit to Arsenal’s title defence",
+   "name": "David Raya",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "Steve Smith says he is unsure whether this is his last MCG Test",
+   "name": "Steve Smith",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "Beau Greaves buzz inspiring new players, clubs say",
+   "name": "Beau Greaves",
+   "light": 1
+  },
+  {
+   "set": "tuning",
+   "title": "Tribeca Loyal wins line honours in the Sydney-Hobart yacht race in Australia",
+   "name": "Tribeca Loyal",
+   "light": 1
+  },
+  {
+   "set": "tuning",
+   "title": "Wes Streeting issues warning against the use of nuclear satellites",
+   "name": "Wes Streeting",
+   "light": 0
+  },
+  {
+   "set": "tuning",
+   "title": "Andy Burnham delivers Christmas message to the country – video",
+   "name": "Andy Burnham",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "Mikel Arteta has new Arsenal priority as repeat problem threatens to undermine title defence",
+   "name": "Mikel Arteta",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "V.M. Sudheeran slams Keralam UDF govt over ADGP’s reinstatement; Rajmohan Unnithan backs CM Satheesan",
+   "name": "UDF",
+   "light": -1
+  },
+  {
+   "set": "unseen",
+   "title": "V.M. Sudheeran slams Keralam UDF govt over ADGP’s reinstatement; Rajmohan Unnithan backs CM Satheesan",
+   "name": "Sudheeran",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "V.M. Sudheeran slams Keralam UDF govt over ADGP’s reinstatement; Rajmohan Unnithan backs CM Satheesan",
+   "name": "Satheesan",
+   "light": 1
+  },
+  {
+   "set": "unseen",
+   "title": "RTI reply reveals appointment of Jhon Arockiasamy, Vishnu Reddy as Tamil Nadu CM’s Special Advisers",
+   "name": "Jhon Arockiasamy",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "Kannur University earmarks ₹77.41 crore for academic excellence, infrastructure, research, and student welfare",
+   "name": "Kannur University",
+   "light": 1
+  },
+  {
+   "set": "unseen",
+   "title": "Chiefs bounce back against 49ers as Jags beat Cowboys - NFL week 16",
+   "name": "Chiefs",
+   "light": 1
+  },
+  {
+   "set": "unseen",
+   "title": "Chiefs bounce back against 49ers as Jags beat Cowboys - NFL week 16",
+   "name": "Jags",
+   "light": 1
+  },
+  {
+   "set": "unseen",
+   "title": "Chiefs bounce back against 49ers as Jags beat Cowboys - NFL week 16",
+   "name": "Cowboys",
+   "light": -1
+  },
+  {
+   "set": "unseen",
+   "title": "A.P. Information Commission imposes ₹75,000 penalty on officials in four RTI cases",
+   "name": "Information Commission",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "Tributes paid as wife of Mexican soccer star Julián Quiñones dies suddenly",
+   "name": "Julián Quiñones",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "Google Gemini AI code stolen by hackers in Christmas attack",
+   "name": "Google",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "Leigh-Anne Pinnock says damning final words were ‘cut’ from Celebrity Traitors",
+   "name": "Leigh-Anne Pinnock",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "Finland's president tells BBC how Putin apologised for downed Russian missile",
+   "name": "Putin",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "Finland's president tells BBC how Putin apologised for downed Russian missile",
+   "name": "BBC",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "Ian Wright slams three ‘not great’ Arsenal stars after Crystal Palace draw",
+   "name": "Ian Wright",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "Ian Wright slams three ‘not great’ Arsenal stars after Crystal Palace draw",
+   "name": "Arsenal",
+   "light": -1
+  },
+  {
+   "set": "unseen",
+   "title": "Matthew Rhys gives his New York Christmas a Welsh twist with Dylan Thomas",
+   "name": "Matthew Rhys",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "Katy Perry and Justin Trudea share glimpse of Christmas together",
+   "name": "Katy Perry",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "No queue in Uttar Pradesh for fertilisers, says JP Nadda in Rajya Sabha",
+   "name": "JP Nadda",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "Mohammed Shami was in the back row. PM Modi greeted him first at UP rally",
+   "name": "Mohammed Shami",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "Mohammed Shami was in the back row. PM Modi greeted him first at UP rally",
+   "name": "Modi",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "Sheikh Hasina Bangladesh Return News Live: At least 10 killed in Bangladesh unrest as Hasina’s return attempt fails",
+   "name": "Sheikh Hasina",
+   "light": -1
+  },
+  {
+   "set": "unseen",
+   "title": "'We remain committed': MEA as Danish court refuses Kim Davy extradition in 1995 Purulia arms case",
+   "name": "Kim Davy",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "'We remain committed': MEA as Danish court refuses Kim Davy extradition in 1995 Purulia arms case",
+   "name": "MEA",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "Tribeca Loyal takes out Sydney Hobart win, as it happened",
+   "name": "Tribeca Loyal",
+   "light": 1
+  },
+  {
+   "set": "unseen",
+   "title": "Al Jazeera visits a cafe overlooking the battle for Hormuz",
+   "name": "Al Jazeera",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "Evening news wrap: J&K avalanche toll rises to 19; Kharge targets BJP, RSS over Adivasi-Vanvasi row & more",
+   "name": "BJP",
+   "light": -1
+  },
+  {
+   "set": "unseen",
+   "title": "Evening news wrap: J&K avalanche toll rises to 19; Kharge targets BJP, RSS over Adivasi-Vanvasi row & more",
+   "name": "Kharge",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "Trump invokes the Monroe Doctrine to justify attacking Cuba. Here's its history",
+   "name": "Trump",
+   "light": -1
+  },
+  {
+   "set": "unseen",
+   "title": "Packing a punch: DRDO’s long-range Pinaka hits target at 120km range at Chandipur test range",
+   "name": "DRDO",
+   "light": 1
+  },
+  {
+   "set": "unseen",
+   "title": "Parliament Winter Session highlights: How can you ‘drink and govern’? Raghav Chadha attacks Punjab CM",
+   "name": "Raghav Chadha",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "Parliament Winter Session highlights: How can you ‘drink and govern’? Raghav Chadha attacks Punjab CM",
+   "name": "Punjab CM",
+   "light": -1
+  },
+  {
+   "set": "unseen",
+   "title": "Singapore charges Megaspeed for alleged transfers of Nvidia AI chips",
+   "name": "Megaspeed",
+   "light": -1
+  },
+  {
+   "set": "unseen",
+   "title": "Singapore charges Megaspeed for alleged transfers of Nvidia AI chips",
+   "name": "Nvidia",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "What’s driving Marco Rubio, mastermind behind US strike on Cuba?",
+   "name": "Marco Rubio",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "'The girl from Tahiti': how Jeffrey Epstein's network reached the Pacific",
+   "name": "Jeffrey Epstein",
+   "light": -1
+  },
+  {
+   "set": "unseen",
+   "title": "Yemen’s Houthis claim attacks on Saudi energy sites, warn Red Sea ports",
+   "name": "Houthis",
+   "light": -1
+  },
+  {
+   "set": "unseen",
+   "title": "CPM delegation meets Cuban envoy, MA Baby calls for global support for Cuba",
+   "name": "MA Baby",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "Fishery Lane claims shock 33-1 Welsh Grand National win",
+   "name": "Fishery Lane",
+   "light": 1
+  },
+  {
+   "set": "unseen",
+   "title": "Aled Jones 'never thought' childhood hit would still be part of Christmas",
+   "name": "Aled Jones",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "The 'fabulous group of women' behind Hobart's Sexual Assault Support Service",
+   "name": "Sexual Assault Support Service",
+   "light": 1
+  },
+  {
+   "set": "unseen",
+   "title": "Why has Sudan’s army accused Ethiopia of supporting rebel RSF?",
+   "name": "Ethiopia",
+   "light": -1
+  },
+  {
+   "set": "unseen",
+   "title": "AFL tributes flow for 'most loved' Hawks player Jarman Impey",
+   "name": "Jarman Impey",
+   "light": 1
+  },
+  {
+   "set": "unseen",
+   "title": "'No problem if denied ticket': Raja Warring says he will abide by Rahul Gandhi's decision",
+   "name": "Raja Warring",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "'No problem if denied ticket': Raja Warring says he will abide by Rahul Gandhi's decision",
+   "name": "Rahul Gandhi",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "What roles did Marco Rubio and Pete Hegseth play in US strikes on Cuba?",
+   "name": "Marco Rubio",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "What roles did Marco Rubio and Pete Hegseth play in US strikes on Cuba?",
+   "name": "Pete Hegseth",
+   "light": 0
+  },
+  {
+   "set": "unseen",
+   "title": "Man in coma after alleged one-punch assault by former West Coast Eagle",
+   "name": "West Coast Eagle",
+   "light": -1
+  }
+ ]
+}

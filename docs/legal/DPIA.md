@@ -25,7 +25,7 @@ Reading preferences stay in the reader's own browser. We never build a profile o
 - **Basis:** legitimate interests. Names of public figures and alleged crimes are sensitive, so **a lawyer should confirm the condition we rely on for them**.
 - **Kept small:** headline, link and up to 280 characters. No full articles, pictures or social media.
 - **People are told** through the [privacy notice](PRIVACY_NOTICE.md). Telling each person named in the news would be out of proportion.
-- **Rights:** see the [request process](DSAR_FLOW.md). A story can be taken down, and a name page removed.
+- **Rights:** see the [request process](DSAR_FLOW.md). A story can be taken down, and a name page removed. A name page also says how headlines put the name, in a good or bad light. It quotes the headline each time and says it is not a view of the person.
 
 ## Risks
 

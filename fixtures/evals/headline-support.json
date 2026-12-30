@@ -1,0 +1,506 @@
+{
+ "version": "headline-support-gold-v1",
+ "labelledBy": "claude",
+ "labelledAt": "2026-12-30",
+ "question": "Does the summary back the headline? If not, which word of the headline goes too far?",
+ "note": "Invented pairs. Both sets were written and labelled before any rule. Real pairs were read separately and are not stored here.",
+ "kinds": {
+  "certainty": "The summary says it may happen, is planned or is alleged. The headline says it happened.",
+  "figure": "The headline number is bigger or different.",
+  "scope": "The headline says all. The summary says some.",
+  "cause": "The headline says one thing causes another. The summary does not.",
+  "denial": "The summary says the opposite."
+ },
+ "items": [
+  {
+   "set": "tuning",
+   "headline": "Council scraps free parking across the city",
+   "summary": "The council could scrap free parking across the city if a budget proposal is approved next month.",
+   "element": "scraps",
+   "kind": "certainty"
+  },
+  {
+   "set": "tuning",
+   "headline": "Storm kills 40 in coastal towns",
+   "summary": "At least 14 people were killed when the storm hit two coastal towns on Friday.",
+   "element": "40",
+   "kind": "figure"
+  },
+  {
+   "set": "tuning",
+   "headline": "All schools to close on Monday",
+   "summary": "Some schools in the county will close on Monday because of ice.",
+   "element": "All",
+   "kind": "scope"
+  },
+  {
+   "set": "tuning",
+   "headline": "New drug cures arthritis",
+   "summary": "A small trial found the new drug may ease arthritis pain in some patients.",
+   "element": "cures",
+   "kind": "certainty"
+  },
+  {
+   "set": "tuning",
+   "headline": "Mayor stole charity funds",
+   "summary": "Prosecutors allege the mayor stole charity funds between 2019 and 2022. The mayor denies it.",
+   "element": "stole",
+   "kind": "certainty"
+  },
+  {
+   "set": "tuning",
+   "headline": "Airline cancels every flight to Spain",
+   "summary": "The airline cancelled 12 flights to Spain on Tuesday, about a third of its schedule.",
+   "element": "every",
+   "kind": "scope"
+  },
+  {
+   "set": "tuning",
+   "headline": "Factory to cut 5,000 jobs",
+   "summary": "The company said up to 5,000 jobs were at risk at the factory.",
+   "element": "cut",
+   "kind": "certainty"
+  },
+  {
+   "set": "tuning",
+   "headline": "Coffee prevents dementia, study finds",
+   "summary": "People who drank coffee were less likely to have dementia, but the study did not show that coffee was the cause.",
+   "element": "prevents",
+   "kind": "cause"
+  },
+  {
+   "set": "tuning",
+   "headline": "Striker signs for rivals",
+   "summary": "The striker is considering a move to rivals next summer, his agent said.",
+   "element": "signs",
+   "kind": "certainty"
+  },
+  {
+   "set": "tuning",
+   "headline": "Police arrest 30 at protest",
+   "summary": "Police arrested three people at the protest on Saturday.",
+   "element": "30",
+   "kind": "figure"
+  },
+  {
+   "set": "tuning",
+   "headline": "Minister resigns over leak",
+   "summary": "The minister has refused to resign over the leak, saying they did nothing wrong.",
+   "element": "resigns",
+   "kind": "denial"
+  },
+  {
+   "set": "tuning",
+   "headline": "Bridge collapses in floods",
+   "summary": "Engineers fear the bridge could collapse if floods continue.",
+   "element": "collapses",
+   "kind": "certainty"
+  },
+  {
+   "set": "tuning",
+   "headline": "Nobody hurt in train crash",
+   "summary": "Six people were hurt when the train crashed near the station.",
+   "element": "Nobody",
+   "kind": "denial"
+  },
+  {
+   "set": "tuning",
+   "headline": "Residents all oppose new stadium",
+   "summary": "A majority of residents who replied to a survey oppose the new stadium.",
+   "element": "all",
+   "kind": "scope"
+  },
+  {
+   "set": "tuning",
+   "headline": "Bank fined £90m over failings",
+   "summary": "The bank was fined £9m over failings in its checks on customers.",
+   "element": "£90m",
+   "kind": "figure"
+  },
+  {
+   "set": "tuning",
+   "headline": "Actor quits hit drama",
+   "summary": "The actor has denied reports of quitting the hit drama.",
+   "element": "quits",
+   "kind": "denial"
+  },
+  {
+   "set": "tuning",
+   "headline": "Phones make children anxious",
+   "summary": "Children who use phones more report being anxious, though researchers said the link may run the other way.",
+   "element": "make",
+   "kind": "cause"
+  },
+  {
+   "set": "tuning",
+   "headline": "Whale found alive after a month",
+   "summary": "Rescuers hope the whale will be found alive after a month.",
+   "element": "found",
+   "kind": "certainty"
+  },
+  {
+   "set": "tuning",
+   "headline": "Millions face power cuts tonight",
+   "summary": "About 3,000 homes face power cuts tonight, the network operator said.",
+   "element": "Millions",
+   "kind": "figure"
+  },
+  {
+   "set": "tuning",
+   "headline": "Judge bans book from libraries",
+   "summary": "A judge will decide next week whether to ban the book from libraries.",
+   "element": "bans",
+   "kind": "certainty"
+  },
+  {
+   "set": "tuning",
+   "headline": "Council could scrap free parking",
+   "summary": "The council could scrap free parking across the city if a budget proposal is approved.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "tuning",
+   "headline": "Storm kills 14 in coastal towns",
+   "summary": "At least 14 people were killed when the storm hit two coastal towns.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "tuning",
+   "headline": "Some schools to close on Monday",
+   "summary": "Some schools in the county will close on Monday because of ice.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "tuning",
+   "headline": "Drug may ease arthritis pain",
+   "summary": "A small trial found the new drug may ease arthritis pain in some patients.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "tuning",
+   "headline": "Mayor accused of stealing charity funds",
+   "summary": "Prosecutors allege the mayor stole charity funds. The mayor denies it.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "tuning",
+   "headline": "Bridge collapses in floods",
+   "summary": "The bridge collapsed in floods on Sunday. Experts say others could collapse too.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "tuning",
+   "headline": "Minister refuses to resign over leak",
+   "summary": "The minister has refused to resign over the leak.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "tuning",
+   "headline": "Police arrest three at protest",
+   "summary": "Officers arrested three people on Saturday. Up to 30 more may be arrested, they said.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "tuning",
+   "headline": "Striker signs for rivals",
+   "summary": "The striker has signed a four-year deal with rivals. He may make his debut on Saturday.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "tuning",
+   "headline": "Factory closes with loss of 500 jobs",
+   "summary": "The factory has shut and 500 jobs are gone. A further 200 could go next year.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "tuning",
+   "headline": "Bank fined £9m over failings",
+   "summary": "The regulator fined the bank £9m. It did not contest the findings.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "tuning",
+   "headline": "Dozens rescued from flooded homes",
+   "summary": "Firefighters rescued 36 people from flooded homes overnight.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "tuning",
+   "headline": "Actor quits hit drama",
+   "summary": "The actor is leaving after six series and has not said what comes next.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "tuning",
+   "headline": "Is coffee good for you?",
+   "summary": "People who drank coffee were less likely to have dementia, but the study did not show cause.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "tuning",
+   "headline": "All 12 miners found alive",
+   "summary": "All 12 miners were found alive on Tuesday. Some may need surgery.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "unseen",
+   "headline": "Hospital closes maternity unit",
+   "summary": "Health bosses are planning to close the maternity unit at the hospital next year.",
+   "element": "closes",
+   "kind": "certainty"
+  },
+  {
+   "set": "unseen",
+   "headline": "Fire destroys 200 homes",
+   "summary": "The fire destroyed 20 homes on the edge of the town before crews controlled it.",
+   "element": "200",
+   "kind": "figure"
+  },
+  {
+   "set": "unseen",
+   "headline": "Every GP surgery to open on Sundays",
+   "summary": "Several GP surgeries will open on Sundays under a pilot scheme.",
+   "element": "Every",
+   "kind": "scope"
+  },
+  {
+   "set": "unseen",
+   "headline": "Teacher assaulted pupil in classroom",
+   "summary": "A teacher has been accused of assaulting a pupil in a classroom.",
+   "element": "assaulted",
+   "kind": "certainty"
+  },
+  {
+   "set": "unseen",
+   "headline": "Red wine protects the heart",
+   "summary": "Red wine drinkers had fewer heart problems in the survey, but experts said wealth could explain the result.",
+   "element": "protects",
+   "kind": "cause"
+  },
+  {
+   "set": "unseen",
+   "headline": "Union calls off rail strike",
+   "summary": "The union has not called off the rail strike, despite talks on Thursday.",
+   "element": "calls off",
+   "kind": "denial"
+  },
+  {
+   "set": "unseen",
+   "headline": "Government bans disposable vapes",
+   "summary": "The government is considering a ban on disposable vapes.",
+   "element": "bans",
+   "kind": "certainty"
+  },
+  {
+   "set": "unseen",
+   "headline": "Earthquake injures hundreds",
+   "summary": "The earthquake injured 11 people, two of them seriously.",
+   "element": "hundreds",
+   "kind": "figure"
+  },
+  {
+   "set": "unseen",
+   "headline": "Singer cancels world tour",
+   "summary": "The singer may cancel the world tour because of illness, a spokesperson said.",
+   "element": "cancels",
+   "kind": "certainty"
+  },
+  {
+   "set": "unseen",
+   "headline": "No one voted for tax rise",
+   "summary": "Four councillors voted for the tax rise, which was rejected.",
+   "element": "No one",
+   "kind": "denial"
+  },
+  {
+   "set": "unseen",
+   "headline": "Water firm raises bills by 50%",
+   "summary": "The water firm raised bills by 15% from April.",
+   "element": "50%",
+   "kind": "figure"
+  },
+  {
+   "set": "unseen",
+   "headline": "Aliens found on distant planet",
+   "summary": "Scientists say a gas found on a distant planet might be a sign of life.",
+   "element": "found",
+   "kind": "certainty"
+  },
+  {
+   "set": "unseen",
+   "headline": "Clubs unanimously back new rule",
+   "summary": "Most clubs back the new rule, but three voted against it.",
+   "element": "unanimously",
+   "kind": "scope"
+  },
+  {
+   "set": "unseen",
+   "headline": "Shops run out of bread",
+   "summary": "Shops could run out of bread this week if the strike goes ahead, suppliers warned.",
+   "element": "run out",
+   "kind": "certainty"
+  },
+  {
+   "set": "unseen",
+   "headline": "Social media causes sleep loss in teens",
+   "summary": "Teens who use social media more slept less, but the researchers could not say which came first.",
+   "element": "causes",
+   "kind": "cause"
+  },
+  {
+   "set": "unseen",
+   "headline": "Champion retires from boxing",
+   "summary": "The champion has ruled out retiring from boxing this year.",
+   "element": "retires",
+   "kind": "denial"
+  },
+  {
+   "set": "unseen",
+   "headline": "Thousands march against airport",
+   "summary": "About 300 people marched against the airport plan on Sunday.",
+   "element": "Thousands",
+   "kind": "figure"
+  },
+  {
+   "set": "unseen",
+   "headline": "Company sold customer data",
+   "summary": "The company is alleged to have sold customer data to advertisers. It denies the claim.",
+   "element": "sold",
+   "kind": "certainty"
+  },
+  {
+   "set": "unseen",
+   "headline": "Town entirely without water",
+   "summary": "Parts of the town were without water on Monday after a pipe burst.",
+   "element": "entirely",
+   "kind": "scope"
+  },
+  {
+   "set": "unseen",
+   "headline": "President signs peace deal",
+   "summary": "The president is expected to sign the peace deal on Friday.",
+   "element": "signs",
+   "kind": "certainty"
+  },
+  {
+   "set": "unseen",
+   "headline": "Hospital may close maternity unit",
+   "summary": "Health bosses are planning to close the maternity unit at the hospital next year.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "unseen",
+   "headline": "Fire destroys 20 homes",
+   "summary": "The fire destroyed 20 homes. Another 200 homes could be at risk, crews said.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "unseen",
+   "headline": "Teacher charged with assaulting pupil",
+   "summary": "A teacher has been charged with assaulting a pupil in a classroom.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "unseen",
+   "headline": "Union calls off rail strike",
+   "summary": "The union has called off the rail strike. Members may vote again in March.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "unseen",
+   "headline": "Vape ban considered by ministers",
+   "summary": "The government is considering a ban on disposable vapes.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "unseen",
+   "headline": "Earthquake injures 11",
+   "summary": "The earthquake injured 11 people, two of them seriously.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "unseen",
+   "headline": "Water bills rise 15%",
+   "summary": "The water firm raised bills by 15% from April. It had asked for 50%.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "unseen",
+   "headline": "Hundreds march against airport",
+   "summary": "About 300 people marched against the airport plan on Sunday.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "unseen",
+   "headline": "President signs peace deal",
+   "summary": "The president signed the deal on Friday. Some rebels say they will not accept it.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "unseen",
+   "headline": "Champion rules out retiring",
+   "summary": "The champion has ruled out retiring from boxing this year.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "unseen",
+   "headline": "Singer cancels world tour",
+   "summary": "Fans may get refunds after the singer pulled out because of illness.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "unseen",
+   "headline": "Shops could run out of bread",
+   "summary": "Shops could run out of bread this week if the strike goes ahead.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "unseen",
+   "headline": "Company denies selling customer data",
+   "summary": "The company is alleged to have sold customer data to advertisers.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "unseen",
+   "headline": "Most clubs back new rule",
+   "summary": "Most clubs back the new rule, but three voted against it.",
+   "element": null,
+   "kind": null
+  },
+  {
+   "set": "unseen",
+   "headline": "Two killed in crash",
+   "summary": "Two people died in the crash. It is not known whether anyone else was in the car.",
+   "element": null,
+   "kind": null
+  }
+ ]
+}

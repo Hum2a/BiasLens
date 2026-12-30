@@ -50,6 +50,23 @@ test("the evidence panel shows both sides of a disputed count (PRJ-5645)", async
   await expect(panel.getByRole("heading", { name: "What outlets agree on" })).toBeVisible();
 });
 
+test("the evidence panel marks the word a summary does not back (PRJ-5675)", async ({ page }) => {
+  await page.route("**/api/v1/clusters/*/evidence*", async (route) => {
+    const real = await (await route.fetch()).json();
+    const headline = "Council scraps free parking";
+    await route.fulfill({ json: { ...real, headline: { ...real.headline, headline }, headlineSupport: { status: "goes_further", issues: [{ kind: "certainty", element: "scraps", start: 8, end: 14, summarySays: "The council could scrap free parking." }], note: "Compared by rule." } } });
+  });
+  await page.goto("/");
+  const card = page.locator("[data-river-card]").first();
+  await card.locator(".why > summary").click();
+  await card.getByRole("button", { name: "How this was decided" }).click();
+  const panel = page.getByRole("dialog", { name: "How this was decided" });
+  await expect(panel.getByRole("heading", { name: "Headline says more than the summary" })).toBeVisible();
+  await expect(panel.locator("mark")).toHaveText("scraps");
+  await expect(panel.getByText("The council could scrap free parking.")).toBeVisible();
+  if (process.env.SHOT) await panel.screenshot({ path: process.env.SHOT });
+});
+
 test("insights shows headline contrasts, or says there are none", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("[data-river-card]").first()).toBeVisible();

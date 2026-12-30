@@ -33,7 +33,13 @@ export const VIEWS: Record<string, (page: Page) => Promise<void>> = {
     const day = { day: "2026-12-28", reports: 3, outlets: 2 };
     const group = { clusterId: "c1", page: "/?cluster=c1", headline: "Ruth Jones wins seat", url: "https://example.com/a", sourceName: "BBC News", reports: 3, outlets: 2, newestAt: "2026-12-28T10:00:00.000Z", lean };
     await page.route("**/api/v1/names/ruth-jones", (r) =>
-      r.fulfill({ json: { status: "found", slug: "ruth-jones", name: "Ruth Jones", alsoWritten: ["Jones"], entity: { status: "linked", description: "British actress", url: "https://www.wikidata.org/wiki/Q1" }, mixed: false, reports: 3, outlets: 2, lean, days: [day], groupTotal: 1, groups: [group], related: [{ slug: "wales", name: "Wales", together: 2 }], notThese: [{ slug: "david-jones", name: "David Jones", reports: 4 }], note: "Names are found by rule." } }),
+      r.fulfill({ json: { status: "found", slug: "ruth-jones", name: "Ruth Jones", alsoWritten: ["Jones"], entity: { status: "linked", description: "British actress", url: "https://www.wikidata.org/wiki/Q1" }, mixed: false, reports: 3, outlets: 2, lean, days: [day], tone: {
+        headlines: 3, good: 1, bad: 1, neither: 1,
+        bySource: [{ sourceId: "a", sourceName: "Outlet A", headlines: 2, good: 1, bad: 0, neither: 1 }, { sourceId: "b", sourceName: "Outlet B", headlines: 1, good: 0, bad: 1, neither: 0 }],
+        evidence: [{ light: "bad", because: "slams", headline: "Mayor slams Ruth Jones over budget", url: "https://example.org/1", sourceName: "Outlet B", at: "2026-12-28T09:00:00Z" }, { light: "good", because: "wins", headline: "Ruth Jones wins science prize", url: "https://example.org/2", sourceName: "Outlet A", at: "2026-12-28T08:00:00Z" }],
+        note: "How headlines put this name, not what anyone thinks of it. Read by rule from headlines alone, so some are missed. English only.",
+      },
+      groupTotal: 1, groups: [group], related: [{ slug: "wales", name: "Wales", together: 2 }], notThese: [{ slug: "david-jones", name: "David Jones", reports: 4 }], note: "Names are found by rule." } }),
     );
     await page.goto("/#name=ruth-jones");
     await page.reload();

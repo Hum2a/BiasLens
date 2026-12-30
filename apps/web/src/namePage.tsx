@@ -45,6 +45,17 @@ interface Lean {
   spread: number;
   basis: "words" | "outlet" | "none";
 }
+interface ToneCount {
+  headlines: number;
+  good: number;
+  bad: number;
+  neither: number;
+}
+interface Tone extends ToneCount {
+  bySource: (ToneCount & { sourceId: string; sourceName: string })[];
+  evidence: { light: "good" | "bad"; because: string; headline: string; url: string; sourceName: string; at: string }[];
+  note: string;
+}
 interface Brief {
   slug: string;
   name: string;
@@ -64,6 +75,7 @@ export type NameCoverage =
       outlets: number;
       lean: Lean;
       days: { day: string; reports: number; outlets: number }[];
+      tone?: Tone;
       groupTotal: number;
       groups: { clusterId: string; page: string; headline: string; url: string; sourceName: string; reports: number; outlets: number; newestAt: string; lean: Lean }[];
       related: { slug: string; name: string; together: number }[];
@@ -78,6 +90,46 @@ const NameLink = ({ n, detail }: { n: { slug: string; name: string }; detail: st
     <a href={`#name=${encodeURIComponent(n.slug)}`}>{n.name}</a> <span className="panel__meta">{detail}</span>
   </li>
 );
+
+/** How headlines put the name. Nothing is shown when no headline leans either way. */
+function NameToneView({ name, tone }: { name: string; tone: Tone }) {
+  if (!tone.evidence.length) return null;
+  const outlets = tone.bySource.filter((s) => s.good + s.bad > 0);
+  return (
+    <>
+      <h3>How headlines describe {name}</h3>
+      <p>
+        Of {plural(tone.headlines, "headline")} with the name: {tone.good} in a good light, {tone.bad} in a bad light, {tone.neither} neither.
+      </p>
+      <ul className="name-links">
+        {outlets.map((s) => (
+          <li key={s.sourceId}>
+            {s.sourceName}{" "}
+            <span className="panel__meta">
+              {s.good} good, {s.bad} bad, {s.neither} neither
+            </span>
+          </li>
+        ))}
+      </ul>
+      <details>
+        <summary>The headlines and the words that decided it</summary>
+        <ul className="name-stories">
+          {tone.evidence.map((e) => (
+            <li key={e.url}>
+              <a href={e.url} target="_blank" rel="noopener noreferrer">
+                {e.headline}
+              </a>
+              <p className="panel__meta">
+                {e.sourceName}. {e.light === "good" ? "Good" : "Bad"} light: “{e.because}”.
+              </p>
+            </li>
+          ))}
+        </ul>
+      </details>
+      <p className="panel__meta">{tone.note}</p>
+    </>
+  );
+}
 
 export function NameBody({ data, followed, onFollow }: { data: NameCoverage; followed: boolean; onFollow: (n: FollowedName) => void }) {
   if (data.status === "choose")
@@ -124,6 +176,7 @@ export function NameBody({ data, followed, onFollow }: { data: NameCoverage; fol
       <h3>Spread of coverage</h3>
       <Spectrum bias={data.lean.median} spread={data.lean.spread} found={data.lean.basis !== "none"} ariaLabel={`Lean of the coverage of ${data.name}. ${leanText(data.lean)}`} />
       <p className="panel__meta">{leanText(data.lean)}</p>
+      {data.tone && <NameToneView name={data.name} tone={data.tone} />}
       <h3>Reports by day</h3>
       <ol className="name-days">
         {data.days.map((d) => (
