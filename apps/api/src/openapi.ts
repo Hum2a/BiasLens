@@ -54,6 +54,14 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           responses: { "200": { description: "Dossier", content: json({ type: "object" }) }, "404": errResp, "410": errResp },
         },
       },
+      "/api/v1/sources/{sourceId}/profile": {
+        get: {
+          tags: ["Agents"],
+          summary: "Outlet profile: ownership, lean estimates over time, corrections, topics and headlines (source_profile)",
+          parameters: [{ name: "sourceId", in: "path", required: true, schema: { type: "string" } }],
+          responses: { "200": { description: "Profile with a source and date for each fact; unrecorded values are null", content: json({ type: "object" }) }, "404": errResp },
+        },
+      },
       "/api/v1/activity": {
         get: {
           tags: ["Agents"],
