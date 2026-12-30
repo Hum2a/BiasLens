@@ -93,5 +93,6 @@ D1 migrations run automatically from `migrations/*.sql` during `deploy.yml` (`wr
 | `0040_content_reports` | New table `content_reports` | `/api/v1`, MemeBrief 1.0 | Additive table for anonymous reader reports, decisions and appeals; old Worker ignores it. |
 | `0045_review_decisions` | New table `review_decisions` | `/api/v1`, MemeBrief 1.0 | Additive record of what reviewers decided about automatic calls (`review-inbox-v1`); old Worker ignores it. |
 | `0044_ranking_snapshots` | New tables `ranking_snapshots`, `ranking_snapshot_parts` | `/api/v1`, MemeBrief 1.0 | Additive saved rankings (`ranking-snapshot-v2`), rebuilt if missing; old Worker ignores them. |
+| `0046_live_window` | New index `idx_articles_source` | `/api/v1`, MemeBrief 1.0 | Additive index for reading one outlet's stories; old Worker ignores it. |
 
 **Pending/upcoming migrations:** record each new migration here in the same PR (CI enforces `docs/api/VERSIONING.md` changes alongside `migrations/*.sql`).

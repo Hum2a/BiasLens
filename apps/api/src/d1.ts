@@ -50,7 +50,7 @@ import type {
 import type { ReadCache } from "./read-cache";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
-import type { ActivityStoryRow, AuditEventRecord, EditionRecord, HandoffRecord, IdempotencyRecord, RankingStore, Store } from "./store";
+import type { ActivityStoryRow, AuditEventRecord, EditionRecord, HandoffRecord, IdempotencyRecord, RankingStore, Store, StoryFilter } from "./store";
 import { cutText, packText, unpackText, type RankingSnapshot } from "./ranking-snapshot";
 
 export interface D1Stmt {
@@ -269,6 +269,21 @@ const READ_MODEL_SQL = {
   links: `SELECT cluster_id, article_id FROM cluster_articles ORDER BY added_at`,
 };
 
+/** Days of stories the site keeps in memory (docs/ops/LIVE_WINDOW.md). Older ones are read by id, group or outlet. */
+export const LIVE_WINDOW_DAYS = 3;
+
+// Counted back from the newest story, so the site keeps showing the last news it has if updates stop.
+// "+lifecycle" stops SQLite using the lifecycle index, which would read every story.
+const LIVE = `last_seen_at >= strftime('%Y-%m-%dT%H:%M:%fZ', min((SELECT max(last_seen_at) FROM story_clusters), ?1), ?2)`;
+const LIVE_CLUSTERS = `SELECT id FROM story_clusters WHERE ${LIVE}`;
+const LIVE_SQL: typeof READ_MODEL_SQL = {
+  stories: `SELECT * FROM articles WHERE id IN (SELECT article_id FROM cluster_articles WHERE cluster_id IN (${LIVE_CLUSTERS})) AND +lifecycle IN ('active','ingested')`,
+  clusters: `SELECT * FROM story_clusters WHERE ${LIVE}`,
+  links: `SELECT cluster_id, article_id FROM cluster_articles WHERE cluster_id IN (${LIVE_CLUSTERS}) ORDER BY added_at`,
+};
+/** Ids per lookup. D1 allows 100 values in a query, so ids travel as one JSON list. */
+const IDS = `(SELECT value FROM json_each(?1))`;
+
 /** Editions that can be undone: about two days at three updates a day. */
 const EDITIONS_KEPT = 6;
 
@@ -297,6 +312,8 @@ export class D1Store implements Store {
   rawDb?: D1Like;
   /** Story and cluster rows kept between requests; unset means always read D1 (PRJ-6142). */
   readCache?: ReadCache;
+  /** Set for the site and the ranking step. Unset, lists hold every kept story. */
+  liveDays?: number;
   /** The version stamp for this request, so three lists cost one lookup. Cleared by our own writes. */
   private readVersion?: Promise<string>;
   /** The three lists for this request, so asking for two at once loads them once. Cleared with the stamp. */
@@ -316,10 +333,12 @@ export class D1Store implements Store {
    * update that lands in between cannot mix old clusters with new stories (PRJ-6082).
    */
   private async readModelRows<T>(name: keyof typeof READ_MODEL_SQL): Promise<readonly T[]> {
-    if (!this.readCache || !this.db.batch) return (await this.db.prepare(READ_MODEL_SQL[name]).all<any>()).results;
+    const list = (n: keyof typeof READ_MODEL_SQL) =>
+      this.liveDays ? this.db.prepare(LIVE_SQL[n]).bind(new Date().toISOString(), `-${this.liveDays} days`) : this.db.prepare(READ_MODEL_SQL[n]);
+    if (!this.readCache || !this.db.batch) return (await list(name).all<any>()).results as T[];
     const names = Object.keys(READ_MODEL_SQL) as (keyof typeof READ_MODEL_SQL)[];
     const load = async () => {
-      const res = (await this.db.batch!(names.map((n) => this.db.prepare(READ_MODEL_SQL[n])))) as { results: unknown[] }[];
+      const res = (await this.db.batch!(names.map(list))) as { results: unknown[] }[];
       return Object.fromEntries(names.map((n, i) => [n, res[i].results])) as Record<keyof typeof READ_MODEL_SQL, unknown[]>;
     };
     let version: string;
@@ -730,7 +749,17 @@ export class D1Store implements Store {
     return r ? rowToStory(r) : undefined;
   }
 
-  async listStories() {
+  async storageBytes(): Promise<number | null> {
+    const res = (await this.db.prepare(`SELECT 1`).all<any>()) as { meta?: { size_after?: number } };
+    return res.meta?.size_after ?? null;
+  }
+
+  async listStories(filter: StoryFilter = {}) {
+    const read = async (columns: string, where: string, ...values: unknown[]) =>
+      (await this.db.prepare(`SELECT ${columns} FROM articles WHERE ${where} AND +lifecycle IN ('active','ingested')`).bind(...values).all<any>()).results.map(rowToStory);
+    if (filter.ids) return filter.ids.length ? read("*", `id IN ${IDS}`, JSON.stringify([...new Set(filter.ids)])) : [];
+    if (filter.sourceId) return read("*", "source_id = ?", filter.sourceId);
+    if (filter.outline) return read("id, source_id, feed_id, title, url, canonical_url, published_at, fetched_at, cluster_id, duplicate_of, lifecycle, language, content_hash, simhash, '{}' AS rights_json", "1 = 1");
     const rows = await this.readModelRows<any>("stories");
     return rows.map(rowToStory);
   }
@@ -809,10 +838,22 @@ export class D1Store implements Store {
     return r ? this.getCluster(r.id) : undefined;
   }
 
-  async listClusters() {
+  async listClusters(filter: Omit<StoryFilter, "sourceId"> = {}) {
+    if (filter.ids || filter.outline) {
+      const ids = filter.ids ? [JSON.stringify([...new Set(filter.ids)])] : [];
+      const rows = async (sql: string) => (await this.db.prepare(sql).bind(...ids).all<any>()).results;
+      const [clusters, links] = await Promise.all([
+        rows(filter.ids ? `SELECT * FROM story_clusters WHERE id IN ${IDS}` : `SELECT id, representative_headline, representative_article_id, first_seen_at, last_seen_at, lifecycle, confidence, summary, '{}' AS bias_json FROM story_clusters`),
+        rows(`SELECT cluster_id, article_id FROM cluster_articles${filter.ids ? ` WHERE cluster_id IN ${IDS}` : ""} ORDER BY added_at`),
+      ]);
+      return this.withMembers(clusters, links);
+    }
     // Bulk-load cluster members in 2 queries total (avoids N+1 reads on the hot feed path, PRJ-6102).
     const results = await this.readModelRows<any>("clusters");
-    const links = await this.readModelRows<{ cluster_id: string; article_id: string }>("links");
+    return this.withMembers(results, await this.readModelRows<{ cluster_id: string; article_id: string }>("links"));
+  }
+
+  private withMembers(results: readonly any[], links: readonly { cluster_id: string; article_id: string }[]): StoryCluster[] {
     const byCluster = new Map<string, string[]>();
     for (const l of links) {
       const arr = byCluster.get(l.cluster_id) ?? [];

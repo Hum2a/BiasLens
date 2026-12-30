@@ -892,7 +892,8 @@ export class BiasLensService {
   }
 
   private async buildWeeklyDigest(raw: { weekStart?: string } = {}): Promise<WeeklyAgentDigest> {
-    const [claims, feedback, stories] = await Promise.all([this.store.listAllClaims(), this.store.listFeedback(), this.store.listStories()]);
+    const [claims, feedback] = await Promise.all([this.store.listAllClaims(), this.store.listFeedback()]);
+    const stories = await this.store.listStories({ ids: feedback.map((f) => f.storyId) });
     return buildWeeklyAgentDigest({
       claims,
       feedback,
@@ -1590,6 +1591,7 @@ export class BiasLensService {
       total,
       limit,
       sort: sortMode,
+      ...(this.store.liveDays ? { searchedDays: this.store.liveDays } : {}),
       nextCursor: nextOffset < total ? this.encodeCursor(nextOffset) : null,
       query: { text: parsedQuery.text, ...(parsedQuery.sourceId ? { sourceId: parsedQuery.sourceId } : {}), ...(parsedQuery.since ? { since: parsedQuery.since } : {}), ...(parsedQuery.until ? { until: parsedQuery.until } : {}), ...(parsedQuery.spectrum ? { spectrum: parsedQuery.spectrum } : {}), ...(parsedQuery.minBias !== undefined ? { minBias: parsedQuery.minBias } : {}), ...(parsedQuery.maxBias !== undefined ? { maxBias: parsedQuery.maxBias } : {}) },
       ...(activeQuarantines.length
@@ -3539,7 +3541,7 @@ export class BiasLensService {
     const admin = this.requireAdmin(auth);
     const cluster = await this.store.getCluster(clusterId);
     if (!cluster) throw new ApiError(404, "NOT_FOUND", `Cluster ${clusterId} not found`);
-    const stories = await this.store.listStories();
+    const stories = await this.store.listStories({ ids: cluster.articleIds });
     const byId = new Map(stories.map((s) => [s.id, s]));
     const members = cluster.articleIds.map((id) => byId.get(id)).filter((s): s is Story => Boolean(s));
     const now = this.now();
@@ -3874,7 +3876,7 @@ export class BiasLensService {
     const merges = await this.store.listClusterMerges();
     const activeSame = merges.find((m) => m.status === "active" && m.pairKey === pairKey);
     if (activeSame) throw new ApiError(409, "ALREADY_MERGED", `Clusters ${pairKey} already have an active merge ${activeSame.mergeId}`, { extra: { mergeId: activeSame.mergeId } });
-    const stories = await this.store.listStories();
+    const stories = await this.store.listStories({ ids: from.articleIds });
     const byId = new Map(stories.map((s) => [s.id, s]));
     const movedStoryIds = from.articleIds.filter((id) => byId.has(id));
     const priorStoryClusterIds: Record<string, string | null> = {};
@@ -4259,7 +4261,8 @@ export class BiasLensService {
     if (!cluster) throw new ApiError(404, "NOT_FOUND", `Cluster ${clusterId} not found`);
     const outside = storyIds.filter((id) => !cluster.articleIds.includes(id));
     if (outside.length) throw new ApiError(400, "VALIDATION_ERROR", `Not in this group: ${outside.join(", ")}`);
-    const stories = await this.store.listStories();
+    // The live list finds duplicates of these stories; the lookup finds members that are older than it.
+    const stories = [...new Map([...(await this.store.listStories()), ...(await this.store.listStories({ ids: cluster.articleIds }))].map((x) => [x.id, x])).values()];
     const present = new Set(stories.map((s) => s.id));
     if (!cluster.articleIds.some((id) => present.has(id) && !storyIds.includes(id))) throw new ApiError(400, "VALIDATION_ERROR", "At least one story must stay in the group");
     const nowIso = this.now().toISOString();
@@ -4283,7 +4286,7 @@ export class BiasLensService {
     if (!record) throw new ApiError(404, "NOT_FOUND", `Merge ${mergeId} not found`);
     if (record.status !== "active") throw new ApiError(409, "NOT_ACTIVE", `Merge ${mergeId} is already ${record.status}`);
     const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-    const stories = await this.store.listStories();
+    const stories = await this.store.listStories({ ids: record.movedStoryIds });
     const byId = new Map(stories.map((s) => [s.id, s]));
     const restoredStories: Story[] = [];
     for (const id of record.movedStoryIds) {
@@ -4350,8 +4353,9 @@ export class BiasLensService {
       const n = Number(v);
       return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.floor(n))) : def;
     };
-    const windowHours = num(raw.windowHours, 24, 1, 168);
-    const baselineHours = num(raw.baselineHours, 24, 1, 168);
+    const held = (this.store.liveDays ?? 14) * 24;
+    const windowHours = num(raw.windowHours, 24, 1, Math.min(168, held - 1));
+    const baselineHours = num(raw.baselineHours, 24, 1, Math.min(168, held - windowHours));
     const limit = num(raw.limit, 10, 1, 50);
     const now = this.now();
     const [clusters, stories] = await Promise.all([this.store.listClusters(), this.store.listStories()]);
@@ -6010,7 +6014,7 @@ export class BiasLensService {
     if (Number.isFinite(expiryMs) && expiryMs <= now.getTime() && existing.enabled && fields.enabled !== true) {
       candidate = { ...candidate, enabled: false };
     }
-    const stories = await this.store.listStories();
+    const stories = await this.store.listStories({ sourceId: existing.sourceId });
     const retentionReview = computeSourceRetentionReview({ before: existing, after: candidate, stories, now });
     const next: SourceRegistry = { ...current, feeds: current.feeds.map((f) => (f.id === id ? candidate : f)) };
     const changedFields = Object.keys(fields).sort();
@@ -6042,7 +6046,7 @@ export class BiasLensService {
     const existing = current.feeds.find((f) => f.id === id);
     if (!existing) throw new ApiError(404, "NOT_FOUND", `Feed ${id} not found`);
     const now = this.now();
-    const stories = await this.store.listStories();
+    const stories = await this.store.listStories({ sourceId: existing.sourceId });
     const retentionReview = computeSourceRetentionReview({ before: existing, after: undefined, stories, now });
     const next: SourceRegistry = { ...current, feeds: current.feeds.filter((f) => f.id !== id) };
     return this.commitRegistryChange({
@@ -6715,7 +6719,7 @@ export class BiasLensService {
   /** Public: descriptive style fingerprint (caps/questions/loaded language/clickbait) for one source's stored headlines. */
   async sourceStyle(sourceId: string) {
     const pub = this.registry.publishers.find((p) => p.id === sourceId);
-    const stories = await this.store.listStories();
+    const stories = await this.store.listStories({ sourceId });
     const sourceStories = stories.filter((s) => s.sourceId === sourceId);
     if (!pub && sourceStories.length === 0) throw new ApiError(404, "NOT_FOUND", `Unknown source ${sourceId}`);
     const fingerprint = fingerprintSourceStyle(sourceId, sourceStories.map((s) => s.title));
@@ -6819,7 +6823,7 @@ export class BiasLensService {
     if (windowRaw !== undefined && (!Number.isFinite(windowRaw) || windowRaw < 0 || windowRaw > 1440)) throw new ApiError(400, "VALIDATION_ERROR", "maxWindowHours must be between 0 and 1440");
     const includeSingletons = raw.includeSingletons === true || raw.includeSingletons === "true" || raw.includeSingletons === "1";
     const now = this.now();
-    const stories = (await this.store.listStories()).filter((s) => !sourceId || s.sourceId === sourceId);
+    const stories = await this.store.listStories(sourceId ? { sourceId } : undefined);
     const report = groupHeadlineVariants(
       stories.map((s) => ({
         id: s.id,
@@ -7122,7 +7126,7 @@ export class BiasLensService {
   async sourceProfile(sourceId: string) {
     const pub = this.registry.publishers.find((p) => p.id === sourceId);
     if (!pub) throw new ApiError(404, "NOT_FOUND", `Unknown source ${sourceId}`);
-    const [allStories, corrections, quarantines] = await Promise.all([this.store.listStories(), this.store.listCorrections({ sourceId, limit: 200 }), this.store.listSourceQuarantines(true)]);
+    const [allStories, corrections, quarantines] = await Promise.all([this.store.listStories({ sourceId }), this.store.listCorrections({ sourceId, limit: 200 }), this.store.listSourceQuarantines(true)]);
     const underReview = quarantines.some((q) => q.sourceId === sourceId);
     const stories = underReview
       ? []
@@ -7920,13 +7924,13 @@ export class BiasLensService {
   async outletHistory(sourceId: string) {
     const pub = this.registry.publishers.find((p) => p.id === sourceId) ?? this.registry.publishers.find((p) => p.id === this.registry.feeds.find((f) => f.id === sourceId)?.sourceId);
     const sid = pub?.id ?? sourceId;
-    const [appealsAll, corrections, clusters, events] = await Promise.all([
+    const [appealsAll, corrections, events] = await Promise.all([
       this.store.listOutletAppeals(),
       this.store.listCorrections({ sourceId: sid, limit: 100 }),
-      this.store.listClusters(),
       this.store.listAuditEvents(500),
     ]);
     const appeals = appealsAll.filter((a) => a.sourceId === sid).map((a) => ({ ...this.appealPublicView(a), sla: appealSlaState(a, this.now()) }));
+    const clusters = await this.store.listClusters({ ids: events.filter((e) => e.action.startsWith("label.override_")).map((e) => e.targetId) });
     const clusterSourceIds = new Map(clusters.map((c) => [c.id, c.sourceIds]));
     const labelHistory = events
       .filter((e) => ["moderation.decision", "label.override_created", "label.override_revoked", "outlet.appeal_decided"].includes(e.action))
@@ -7990,13 +7994,12 @@ export class BiasLensService {
     const claims = claimsAll.filter((c) => c.agent === agent && c.createdAt >= sinceIso);
     if (!claims.length && !fingerprints.length) return [];
     const used = [...claims, ...fingerprints];
-    // A Worker request may make 50 queries, so look up a few stories one by one and load the full lists for more.
+    // These can be older than the live lists.
     const storyIds = [...new Set(used.map((u) => u.storyId).filter((id): id is string => Boolean(id)))];
-    const few = storyIds.length <= 10;
-    const stories = few ? (await Promise.all(storyIds.map((id) => this.store.getStory(id)))).filter((s): s is Story => Boolean(s)) : await this.store.listStories();
+    const stories = await this.store.listStories({ ids: storyIds });
     const storyById = new Map(stories.map((s) => [s.id, s]));
     const clusterIds = [...new Set(used.map((u) => u.clusterId ?? (u.storyId ? storyById.get(u.storyId)?.clusterId : null)).filter((id): id is string => Boolean(id)))];
-    const clusters = few && clusterIds.length <= 10 ? (await Promise.all(clusterIds.map((id) => this.store.getCluster(id)))).filter((c): c is StoryCluster => Boolean(c)) : await this.store.listClusters();
+    const clusters = await this.store.listClusters({ ids: clusterIds });
     const clusterById = new Map(clusters.map((c) => [c.id, c]));
     const sliceFor = (storyId: string | null | undefined, clusterId: string | null | undefined) => {
       const story = storyId ? storyById.get(storyId) : undefined;
@@ -8034,7 +8037,7 @@ export class BiasLensService {
     const mcpCallsToday = apiCallsToday.filter((e) => e.meta?.path === "/api/v1/mcp");
     const handoffCreatesToday = todayEvents.filter((e) => e.action === "handoff.create");
     const encoder = new TextEncoder();
-    const d1StorageBytes = encoder.encode(JSON.stringify({ stories, clusters, claims, feedback })).length;
+    const d1StorageBytes = (await this.store.storageBytes?.()) ?? encoder.encode(JSON.stringify({ stories, clusters, claims, feedback })).length;
     const r2StorageBytes = archives.reduce((sum, a) => sum + (Number(a.bytes) || 0), 0);
     const paidSpendUsd = Math.round(costEvents.reduce((sum, e) => sum + (Number(e.usd) || 0), 0) * 1_000_000) / 1_000_000;
     const workersRequests = apiCallsToday.length + handoffCreatesToday.length + mcpCallsToday.length;
@@ -8149,8 +8152,8 @@ export class BiasLensService {
     this.requireAdmin(auth);
     const now = this.now();
     const [stories, clusters, rawArchive, states] = await Promise.all([
-      this.store.listStories(),
-      this.store.listClusters(),
+      this.store.listStories({ outline: true }),
+      this.store.listClusters({ outline: true }),
       this.store.listRawArchive ? this.store.listRawArchive() : Promise.resolve([]),
       this.store.getFeedStates ? this.store.getFeedStates() : Promise.resolve({}),
     ]);

@@ -121,12 +121,29 @@ export interface RankingStore {
   runs(limit: number): Promise<RankingRun[]>;
 }
 
+/**
+ * Without a filter, a list holds the live window: the last few days, which is all the feed, ranking and search need.
+ * Loading everything kept for 30 days would not fit in a Worker's memory (docs/ops/LIVE_WINDOW.md).
+ */
+export interface StoryFilter {
+  /** These stories, of any age. */
+  ids?: string[];
+  /** Every kept story from one outlet. */
+  sourceId?: string;
+  /** Every kept story and group, but only their ids, links, dates and lifecycle. The rest of each record is blank. */
+  outline?: boolean;
+}
+
 export interface Store {
+  /** Days of stories the unfiltered lists cover. Unset means everything kept. */
+  liveDays?: number;
+  /** Size of the whole database, where the store can tell. */
+  storageBytes?(): Promise<number | null>;
   getStory(id: string): Promise<Story | undefined>;
-  listStories(): Promise<Story[]>;
+  listStories(filter?: StoryFilter): Promise<Story[]>;
   deleteStory(id: string): Promise<void>;
   getCluster(id: string): Promise<StoryCluster | undefined>;
-  listClusters(): Promise<StoryCluster[]>;
+  listClusters(filter?: Omit<StoryFilter, "sourceId">): Promise<StoryCluster[]>;
   /** Most recent cluster still listing a story; used when the story's own clusterId has no cluster row. */
   findClusterForStory(storyId: string): Promise<StoryCluster | undefined>;
   replaceDataset(stories: Story[], clusters: StoryCluster[]): Promise<void>;
@@ -485,8 +502,9 @@ export class MemoryStore implements Store {
     this.stories.delete(id);
   }
 
-  async listStories() {
-    return [...this.stories.values()].map((s) => ({ ...s }));
+  async listStories(filter: StoryFilter = {}) {
+    const ids = filter.ids && new Set(filter.ids);
+    return [...this.stories.values()].filter((s) => (!ids || ids.has(s.id)) && (!filter.sourceId || s.sourceId === filter.sourceId)).map((s) => ({ ...s }));
   }
 
   async getCluster(id: string) {
@@ -494,8 +512,9 @@ export class MemoryStore implements Store {
     return c ? { ...c } : undefined;
   }
 
-  async listClusters() {
-    return [...this.clusters.values()].map((c) => ({ ...c }));
+  async listClusters(filter: Omit<StoryFilter, "sourceId"> = {}) {
+    const ids = filter.ids && new Set(filter.ids);
+    return [...this.clusters.values()].filter((c) => !ids || ids.has(c.id)).map((c) => ({ ...c }));
   }
 
   async findClusterForStory(storyId: string) {

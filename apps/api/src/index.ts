@@ -1,7 +1,7 @@
 import { SOURCE_REGISTRY_SEED, type SourceRegistry } from "@biaslens/shared";
 import { createApp } from "./app";
 import { SourceRegistryCache } from "./source-registry";
-import { D1Store, type D1Like } from "./d1";
+import { D1Store, LIVE_WINDOW_DAYS, type D1Like } from "./d1";
 import { BiasLensService, loadKillSwitches } from "./service";
 import { MemoryStore } from "./store";
 import type { RawArchiveBucket } from "./archive";
@@ -50,6 +50,7 @@ async function handleRequest(request: Request, env: WorkerEnv, ctx: unknown): Pr
   if (store instanceof D1Store && m.rawDb) {
     store.rawDb = m.rawDb;
     store.readCache = readCacheFor(m.rawDb);
+    store.liveDays = LIVE_WINDOW_DAYS;
   }
   const archiveBucket = env.RAW ? (env.RAW as RawArchiveBucket) : undefined;
   const app = createApp({ store, registry, registryResolved: Boolean(m.env.DB), onRegistryChange: (r) => registryCache.set(r), env: env as Record<string, string | undefined>, archiveBucket, resolveHost: defaultResolveHost, workerEnv: m.env, meter: m.meter, rawDb: m.rawDb });
@@ -83,6 +84,7 @@ export default {
     const result = await runBudgetedIngestion({ env: m.env, trigger: "cron", registry, resolveHost: defaultResolveHost, publishRankings: async (db) => {
       const store = new D1Store(db, registry);
       store.readCache = readCacheFor(m.rawDb!);
+      store.liveDays = LIVE_WINDOW_DAYS;
       return new BiasLensService({ store, registry, registryResolved: true, env: env as unknown as Record<string, string | undefined> }).publishRankings();
     } });
     console.log(JSON.stringify({ event: "scheduled_ingestion", status: result.status, d1RowsWritten: result.d1RowsWritten, d1RowsRead: result.d1RowsRead, neonActiveMs: result.neonActiveMs }));

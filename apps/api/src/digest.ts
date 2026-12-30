@@ -36,7 +36,8 @@ export async function runWeeklyDigest(opts: RunWeeklyDigestOptions): Promise<Run
   const weekStartDate = opts.weekStart
     ? mondayUtc(new Date(opts.weekStart))
     : new Date(currentMonday.getTime() - 7 * 86_400_000);
-  const [claims, feedback, stories] = await Promise.all([opts.store.listAllClaims(), opts.store.listFeedback(), opts.store.listStories()]);
+  const [claims, feedback] = await Promise.all([opts.store.listAllClaims(), opts.store.listFeedback()]);
+  const stories = await opts.store.listStories({ ids: feedback.map((f) => f.storyId) });
   const digest = buildWeeklyAgentDigest({
     claims,
     feedback,
