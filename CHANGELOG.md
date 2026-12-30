@@ -11,6 +11,10 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- WCAG 2.2 AA self-audit with every point and its result (`docs/ops/WCAG_AUDIT.md`), and browser tests for focus, 320px screens, wider text spacing, high-contrast mode and charts without colour (PRJ-6228).
+- **Fixed:** the River pulse chart told left from right by colour alone. Left now has stripes and right has dots (PRJ-6228).
+- **Fixed:** the Spectrum distribution chart gave the lead outlet the whole group's average lean, and invented one for outlets where none was found. Those are now named in words instead (PRJ-6228).
+- **Fixed:** cut-off text at 320px, a dropdown wider than the screen, missing lines in high-contrast mode, and one page title for every view (PRJ-6228).
 - What outlets agree on and where they differ (`consensus-v1`): different counts of people killed, injured, missing or arrested are shown side by side with who gave each, and denied claims with who denies them. In the evidence panel, `get_evidence` and full story answers (PRJ-5645).
 - **Fixed:** the summary check let through sentences cut so that they changed the meaning ("Minister resigns as aide arrested" as "Minister arrested"). `grounded-summary-v2` only allows whole clauses to be left out, and is tested on 88 labelled summaries (PRJ-5648).
 - A costed plan for adding a scoring model, in ADR 0009 (PRJ-6144).

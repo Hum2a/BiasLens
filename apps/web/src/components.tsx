@@ -18,6 +18,7 @@ import {
   biasSpectrumAria,
   biasToPercent,
   describeLean,
+  headlineLang,
   formatClock,
   formatRelativeTime,
   lifecycleLabel,
@@ -234,7 +235,7 @@ export function RiverCard({
         <span className="card__topic">{item.topics.slice(0, 2).join(" · ")}</span>
         {spread && <span className="badge badge--coverage">{item.otherHeadlines.length + 1} outlets</span>}
       </div>
-      <h2 className="card__headline" dir="auto" id={`headline-${item.storyId}`}>
+      <h2 className="card__headline" dir="auto" lang={headlineLang(item.language)} id={`headline-${item.storyId}`}>
         <a href={item.url} target="_blank" rel="noopener noreferrer">
           <HighlightedText text={item.headline} terms={item.match?.terms} />
         </a>
@@ -385,8 +386,8 @@ export function ClusterCompare({ item, onClose, tour = false, offerTour = false,
   const [blind, setBlind] = useState(false);
   const heading = usePanelFocus(item.clusterId);
   const rows = [
-    { sourceName: item.sourceName, headline: item.headline, url: item.url, bias: (item.storyScores?.bias ?? item.scores.bias) as number | null, leanBasis: item.storyScores?.leanBasis, publishedAt: item.publishedAt, representative: true },
-    ...item.otherHeadlines.map((h) => ({ sourceName: h.sourceName, headline: h.headline, url: h.url, bias: h.bias ?? null, leanBasis: h.leanBasis, publishedAt: h.publishedAt, representative: false })),
+    { sourceName: item.sourceName, headline: item.headline, language: item.language, url: item.url, bias: (item.storyScores?.bias ?? item.scores.bias) as number | null, leanBasis: item.storyScores?.leanBasis, publishedAt: item.publishedAt, representative: true },
+    ...item.otherHeadlines.map((h) => ({ sourceName: h.sourceName, headline: h.headline, language: h.language, url: h.url, bias: h.bias ?? null, leanBasis: h.leanBasis, publishedAt: h.publishedAt, representative: false })),
   ].sort((a, b) => (a.bias ?? 0) - (b.bias ?? 0));
   const spread = item.bias.spread;
   const basis = item.scores.leanBasis;
@@ -460,7 +461,7 @@ export function ClusterCompare({ item, onClose, tour = false, offerTour = false,
                   {!blind && <SourceControls name={h.sourceName} />}
                 </th>
                 <td data-label="Headline">
-                  <a href={h.url} target="_blank" rel="noopener noreferrer">
+                  <a href={h.url} lang={headlineLang(h.language)} target="_blank" rel="noopener noreferrer">
                     {h.headline}
                   </a>
                   {!blind && h.representative && <span className="tag">representative</span>}

@@ -3346,6 +3346,7 @@ export class BiasLensService {
         correctionBadge: clusterCorrections.some((c) => c.type === "retraction") ? "retracted" : clusterCorrections.length > 0 ? "corrected" : null,
         statusSince: cluster.statusSince ?? null,
         statusSignals: cluster.statusSignals ?? null,
+        language: story?.language ?? null,
         languageLowConfidence: story?.languageLowConfidence ?? false,
         emotions: story?.scores?.emotions ?? null,
         summary: cluster.summaryStale ? null : cluster.summary,
@@ -3394,7 +3395,7 @@ export class BiasLensService {
         bias: cluster.bias,
         otherHeadlines: members
           .filter((m) => m.id !== item.storyId)
-          .map((m) => ({ storyId: m.id, sourceId: m.sourceId, sourceName: this.sourceName(m.sourceId), headline: m.title, url: m.canonicalUrl || m.url, publishedAt: m.publishedAt ?? null, bias: m.scores?.bias.score ?? null, leanBasis: leanBasis([m]) })),
+          .map((m) => ({ storyId: m.id, sourceId: m.sourceId, sourceName: this.sourceName(m.sourceId), headline: m.title, language: m.language, url: m.canonicalUrl || m.url, publishedAt: m.publishedAt ?? null, bias: m.scores?.bias.score ?? null, leanBasis: leanBasis([m]) })),
         storyScores: story?.scores
           ? {
               biasSignals: story.scores.bias.signals,

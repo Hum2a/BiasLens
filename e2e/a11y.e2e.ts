@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { PHONE_ONLY, VIEWS } from "./views";
 
 /**
  * axe on the main views, in a real browser so contrast is measured too (PRJ-6157).
@@ -11,79 +12,6 @@ const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.mi
 
 /** Checks the page as it settles, not halfway through a fade. */
 test.use({ contextOptions: { reducedMotion: "reduce" } });
-
-const open = async (page: Page, name: string) => {
-  const target = page.locator("#site-nav, .thumb-bar").getByRole("button", { name, exact: true }).filter({ visible: true });
-  if (!(await target.count())) await page.getByRole("button", { name: "Menu", exact: true }).click();
-  await target.first().click();
-};
-/** Reached from the bar at the bottom of a phone screen. */
-const PHONE_ONLY = ["clusters", "meme queue"];
-const VIEWS: Record<string, (page: Page) => Promise<void>> = {
-  feed: async () => {},
-  "feed controls": async (page) => {
-    const filters = page.getByRole("button", { name: /^Filters/ }).filter({ visible: true });
-    if (await filters.count()) await filters.first().click();
-  },
-  comparison: (page) => page.getByRole("button", { name: /^Compare coverage/ }).first().click(),
-  "meme brief": async (page) => {
-    await page.getByRole("button", { name: "Send to meme queue" }).first().click();
-    await expect(page.getByRole("button", { name: "Copy attribution" })).toBeVisible();
-  },
-  setup: (page) => page.getByRole("button", { name: "Set up my feed" }).first().click(),
-  saved: (page) => open(page, "Saved"),
-  outlets: (page) => open(page, "Outlets"),
-  methodology: (page) => open(page, "Methodology"),
-  insights: (page) => open(page, "Insights"),
-  activity: (page) => open(page, "Activity"),
-  clusters: (page) => open(page, "Clusters"),
-  "meme queue": (page) => open(page, "Meme queue"),
-  "name page": async (page) => {
-    // The sample stories name nobody three times, so the answer is fixed here.
-    const lean = { median: -12, spread: 20, basis: "words" };
-    const day = { day: "2026-12-28", reports: 3, outlets: 2 };
-    const group = { clusterId: "c1", page: "/?cluster=c1", headline: "Ruth Jones wins seat", url: "https://example.com/a", sourceName: "BBC News", reports: 3, outlets: 2, newestAt: "2026-12-28T10:00:00.000Z", lean };
-    await page.route("**/api/v1/names/ruth-jones", (r) =>
-      r.fulfill({ json: { status: "found", slug: "ruth-jones", name: "Ruth Jones", alsoWritten: ["Jones"], entity: { status: "linked", description: "British actress", url: "https://www.wikidata.org/wiki/Q1" }, mixed: false, reports: 3, outlets: 2, lean, days: [day], groupTotal: 1, groups: [group], related: [{ slug: "wales", name: "Wales", together: 2 }], notThese: [{ slug: "david-jones", name: "David Jones", reports: 4 }], note: "Names are found by rule." } }),
-    );
-    await page.goto("/#name=ruth-jones");
-    await page.reload();
-    await expect(page.getByRole("heading", { name: "Reports by day" })).toBeVisible();
-  },
-  "review code": async (page) => {
-    await page.route("**/api/v1/admin/**", (r) => r.fulfill(r.request().url().endsWith("/enrol") ? { status: 201, json: { secret: "ABCD2345", uri: "otpauth://totp/BiasLens:me" } } : { status: 401, json: { code: "SECOND_STEP_REQUIRED", detail: "This key must be set up with an authenticator app first" } }));
-    await page.goto("/#review");
-    await page.reload();
-    await page.getByLabel(/^Reviewer key/).fill("test");
-    await page.getByRole("button", { name: "Open inbox" }).click();
-    await expect(page.getByLabel(/^Six-digit code/)).toBeVisible();
-  },
-  "task form": async (page) => {
-    await page.route("**/api/v1/tasks/mine", (r) => r.fulfill({ json: { agent: "meme-bot", agents: ["meme-bot"], toDo: [], given: [] } }));
-    const card = page.locator("[data-river-card]").first();
-    await card.getByText("Give to an agent", { exact: true }).click();
-    await card.getByLabel("Your BiasLens key").fill("test");
-    await card.getByRole("button", { name: "Use this key" }).click();
-    await expect(card.getByRole("button", { name: "Give task" })).toBeVisible();
-  },
-  tasks: async (page) => {
-    // The test server has no keys, so the answer is fixed here.
-    const at = "2026-12-28T10:00:00.000Z";
-    const task = { taskId: "t1", storyId: "s1", clusterId: "c1", kind: "meme_draft", priority: "high", instructions: "Keep it short", assigner: "meme-bot", assignee: null, status: "open", note: "", resultUrl: null, seen: false, revision: 1, createdAt: at, updatedAt: at, headline: "Village elects cat as honorary mayor", url: "https://example.com/a" };
-    await page.route("**/api/v1/tasks/mine", (r) => r.fulfill({ json: { agent: "meme-bot", agents: ["meme-bot", "research-bot"], toDo: [task], given: [task, { ...task, taskId: "t2", status: "done", assignee: "research-bot", note: "Drafted", resultUrl: "https://example.com/b" }] } }));
-    const card = page.locator("[data-river-card]").first();
-    await card.getByText("Give to an agent", { exact: true }).click();
-    await card.getByLabel("Your BiasLens key").fill("test");
-    await card.getByRole("button", { name: "Use this key" }).click();
-    await expect(card.getByRole("button", { name: "Give task" })).toBeVisible();
-    await open(page, "Activity");
-    await expect(page.getByRole("button", { name: /^Mark as seen/ })).toBeVisible();
-  },
-  gallery: async (page) => {
-    await page.goto("/#gallery");
-    await page.reload();
-  },
-};
 
 for (const scheme of ["dark", "light"] as const)
   for (const [view, go] of Object.entries(VIEWS))
@@ -107,3 +35,31 @@ for (const scheme of ["dark", "light"] as const)
       const allowed = EXCEPTIONS.filter((e) => e.view === view && e.expires >= today).map((e) => e.rule);
       expect(found.filter((v: { rule: string }) => !allowed.includes(v.rule))).toEqual([]);
     });
+
+/** Pages made by the server, or plain files, outside the app. */
+test("server-made pages pass too, at 320px, in both themes", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "one narrow size is enough");
+  const { items } = await (await page.request.get("/api/v1/stories?limit=1")).json();
+  const found: unknown[] = [];
+  await page.setViewportSize({ width: 320, height: 700 });
+  for (const path of ["/accessibility.html", "/bot", "/status", "/sources/bbc-news", `/story/${items[0].story.id}`, `/briefing/${items[0].cluster.id}`])
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+      const res = await page.goto(path);
+      expect(res!.status(), path).toBe(200);
+      expect(await page.title(), path).not.toBe("");
+      // axe takes a page with no background of its own to be white, even in dark mode.
+      await page.evaluate(() => {
+        document.documentElement.style.background = "Canvas";
+        for (const bar of document.querySelectorAll<HTMLElement>(".thumb-bar, .site-header")) bar.style.position = "static";
+      });
+      await page.evaluate(axe);
+      const bad = await page.evaluate(async () => {
+        const r = await (window as any).axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] });
+        const wide = document.documentElement.scrollWidth > innerWidth + 1 ? [`${document.documentElement.scrollWidth}px wide`] : [];
+        return [...r.violations.map((v: any) => `${v.id}: ${v.nodes[0].target.join(" ")}`), ...wide];
+      });
+      if (bad.length) found.push({ path, colorScheme, bad });
+    }
+  expect(found).toEqual([]);
+});

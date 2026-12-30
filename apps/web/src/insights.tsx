@@ -10,6 +10,7 @@ import {
   languageHeatmap,
   opportunityPoints,
   riverPulse,
+  outletsWithoutLean,
   spectrumDots,
   topicScatter,
   vizCaption,
@@ -163,10 +164,11 @@ export function Insights({ items, generatedAt, onQueue, onBack }: { items: FeedI
   const [selectedCell, setSelectedCell] = useState<{ source: string; cell: HeatCell } | null>(null);
 
   const byId = useMemo(() => new Map(items.map((i) => [i.clusterId, i])), [items]);
-  const clustersWithSpread = useMemo(() => items.filter((i) => (i.otherHeadlines?.length ?? 0) > 0 || i.memberCount > 1), [items]);
+  const clustersWithSpread = useMemo(() => items.filter((i) => ((i.otherHeadlines?.length ?? 0) > 0 || i.memberCount > 1) && spectrumDots(i).length > 0), [items]);
   const chosenClusterId = selectedCluster && byId.has(selectedCluster) ? selectedCluster : (clustersWithSpread[0]?.clusterId ?? items[0]?.clusterId ?? "");
   const chosen = byId.get(chosenClusterId);
   const dots = useMemo(() => (chosen ? spectrumDots(chosen) : []), [chosen]);
+  const noLean = useMemo(() => (chosen ? outletsWithoutLean(chosen) : []), [chosen]);
   const iqr = useMemo(() => iqrSummary(dots.map((d) => d.bias)), [dots]);
   const pulse = useMemo(() => riverPulse(items, Date.parse(at) || Date.now()), [items, at]);
   const pulseHasData = pulse.some((b) => b.total > 0);
@@ -214,13 +216,24 @@ export function Insights({ items, generatedAt, onQueue, onBack }: { items: FeedI
             const meanY = base - (mean / max) * top;
             return (
               <>
+                {/* Stripes and dots, so the lean can be told without colour. */}
+                <defs>
+                  <pattern id="pulse-left" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                    <rect width="7" height="7" fill={VIZ_COLORS.left} />
+                    <rect width="2.5" height="7" fill={VIZ_COLORS.paper} />
+                  </pattern>
+                  <pattern id="pulse-right" width="7" height="7" patternUnits="userSpaceOnUse">
+                    <rect width="7" height="7" fill={VIZ_COLORS.right} />
+                    <circle cx="3.5" cy="3.5" r="1.8" fill={VIZ_COLORS.ink} />
+                  </pattern>
+                </defs>
                 <line x1="40" y1={base} x2={W - 20} y2={base} stroke={VIZ_COLORS.line} strokeWidth="1" />
                 <line x1="40" y1={meanY} x2={W - 20} y2={meanY} stroke={VIZ_COLORS.faint} strokeWidth="1" strokeDasharray="4 4" />
                 <text x={W - 20} y={meanY - 4} textAnchor="end" fontSize="10" fill={VIZ_COLORS.faint}>
                   mean {mean.toFixed(1)}/h
                 </text>
                 <text x="40" y="18" fontSize="11" fill={VIZ_COLORS.ink}>
-                  Stacked by lean estimate: blue = left, grey = centre or no lean found, amber = right. ▲ = breaking spike.
+                  Blue stripes = left, plain grey = centre or no lean found, amber dots = right. ▲ = breaking spike.
                 </text>
                 {pulse.map((b, i) => {
                   const x = 50 + i * slot;
@@ -233,9 +246,9 @@ export function Insights({ items, generatedAt, onQueue, onBack }: { items: FeedI
                   return (
                     <g key={b.startIso}>
                       <title>{`${b.hourLabel}: ${b.total} stories (left ${b.left}, centre ${b.centre}, right ${b.right}${b.breaking ? `, breaking ${b.breaking}` : ""})`}</title>
-                      {hl > 0 && <rect x={x} y={yBase} width={barW} height={hl} fill={VIZ_COLORS.left} rx="1" />}
+                      {hl > 0 && <rect x={x} y={yBase} width={barW} height={hl} fill="url(#pulse-left)" stroke={VIZ_COLORS.left} rx="1" />}
                       {hc > 0 && <rect x={x} y={yBase + hl} width={barW} height={hc} fill={VIZ_COLORS.mid} rx="1" />}
-                      {hr > 0 && <rect x={x} y={yBase + hl + hc} width={barW} height={hr} fill={VIZ_COLORS.right} rx="1" />}
+                      {hr > 0 && <rect x={x} y={yBase + hl + hc} width={barW} height={hr} fill="url(#pulse-right)" stroke={VIZ_COLORS.right} rx="1" />}
                       {b.spike && (
                         <text x={x + barW / 2} y={Math.max(30, yBase - 4)} textAnchor="middle" fontSize="10" fill={VIZ_COLORS.caution}>
                           ▲
@@ -255,7 +268,7 @@ export function Insights({ items, generatedAt, onQueue, onBack }: { items: FeedI
         </svg>
       </ChartCard>
 
-      <ChartCard meta={meta("spectrum")} caption={spectrumCaption} svgRef={spectrumRef} filename="biaslens-spectrum-distribution.png" isEmpty={!chosen || dots.length === 0} table={{ head: ["Outlet", "Lean estimate"], rows: dots.map((d) => [d.sourceName, signed(d.bias)]) }}>
+      <ChartCard meta={meta("spectrum")} caption={spectrumCaption} svgRef={spectrumRef} filename="biaslens-spectrum-distribution.png" isEmpty={!chosen || dots.length === 0} table={{ head: ["Outlet", "Lean estimate"], rows: [...dots.map((d) => [d.sourceName, signed(d.bias)]), ...noLean.map((n) => [n, "None found"])] }}>
         <div className="viz-controls">
           <label className="field">
             <span>Cluster</span>
@@ -268,6 +281,7 @@ export function Insights({ items, generatedAt, onQueue, onBack }: { items: FeedI
             </select>
           </label>
         </div>
+        {noLean.length > 0 && <p className="panel__meta">No lean found, so not shown: {noLean.join(", ")}.</p>}
         <svg ref={spectrumRef} viewBox={`0 0 ${W} 250`} width="100%" height="250" role="group" aria-label={`Spectrum distribution for ${chosen?.headline ?? "selected cluster"}: outlet dots, median, IQR and confidence shading`}>
           <title>Spectrum distribution per outlet</title>
           {(() => {
@@ -275,7 +289,8 @@ export function Insights({ items, generatedAt, onQueue, onBack }: { items: FeedI
             const iqrW = iqr ? xBias(iqr.q3) - xBias(iqr.q1) : 0;
             const conf = chosen ? Math.max(0.2, Math.min(1, chosen.scores.biasConfidence)) : 0.5;
             const confW = 180 * conf;
-            const medX = chosen ? xBias(chosen.bias.median) : xBias(0);
+            const mid = iqr?.median ?? 0;
+            const medX = xBias(mid);
             return (
               <>
                 <defs>
@@ -305,11 +320,11 @@ export function Insights({ items, generatedAt, onQueue, onBack }: { items: FeedI
                 <text x={xBias(50)} y={axisY + 34} textAnchor="middle" fontSize="10" fill={VIZ_COLORS.right}>
                   Right-leaning estimate
                 </text>
-                {chosen && (
+                {dots.length > 1 && (
                   <>
                     <line x1={medX} y1={64} x2={medX} y2={184} stroke={VIZ_COLORS.ink} strokeWidth="2" />
                     <text x={medX} y={56} textAnchor="middle" fontSize="10" fill={VIZ_COLORS.ink}>
-                      median {chosen.bias.median > 0 ? `+${chosen.bias.median}` : chosen.bias.median}
+                      median {signed(mid)}
                     </text>
                   </>
                 )}

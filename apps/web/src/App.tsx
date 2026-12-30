@@ -114,6 +114,8 @@ function linkedStory(): string | null {
   }
 }
 
+const VIEW_TITLES: Record<string, string> = { clusters: "Clusters", queue: "Meme queue", methodology: "Methodology", sources: "Outlets", saved: "Saved", insights: "Insights", activity: "Activity", review: "Reviewer inbox", gallery: "Component gallery", name: "Coverage of a name" };
+
 export default function App() {
   const [view, setView] = useState<"river" | "clusters" | "queue" | "methodology" | "sources" | "saved" | "insights" | "activity" | "review" | "gallery" | "name">(() => (nameFromHash(window.location.hash) ? "name" : window.location.hash.startsWith("#sources") ? "sources" : window.location.hash === "#review" ? "review" : window.location.hash === "#gallery" ? "gallery" : "river"));
   const [nameSlug, setNameSlug] = useState(() => nameFromHash(window.location.hash));
@@ -133,6 +135,10 @@ export default function App() {
   // Leaving the page by the menu also leaves its address, so the same name can be opened again.
   useEffect(() => {
     if (view !== "name" && nameFromHash(window.location.hash)) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+  }, [view]);
+  // So browser tabs, history and screen readers can tell the views apart.
+  useEffect(() => {
+    document.title = VIEW_TITLES[view] ? `${VIEW_TITLES[view]} | BiasLens` : "BiasLens — same story, different framing";
   }, [view]);
   /** On phones the menu and the filters start folded away, so headlines come first (PRJ-6014). */
   const [menuOpen, setMenuOpen] = useState(false);

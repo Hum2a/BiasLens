@@ -22,6 +22,8 @@ export interface FeedItem {
   clusterId: string;
   storyId: string;
   headline: string;
+  /** Missing in copies saved by an older version. */
+  language?: string | null;
   sourceName: string;
   url: string;
   publishedAt: string | null;
@@ -58,7 +60,7 @@ export interface FeedItem {
   labels?: ExplainedLabel[];
   confidence: number;
   bias: { median: number; min: number; max: number; spread: number; bySource: Record<string, number> };
-  otherHeadlines: { storyId: string; sourceId: string; sourceName: string; headline: string; url: string; publishedAt: string | null; bias: number | null; leanBasis?: LeanBasis }[];
+  otherHeadlines: { language?: string; storyId: string; sourceId: string; sourceName: string; headline: string; url: string; publishedAt: string | null; bias: number | null; leanBasis?: LeanBasis }[];
   storyScores: {
     bias?: number;
     leanBasis?: LeanBasis;
@@ -1046,6 +1048,11 @@ const RTL_LANGS = new Set(["ar", "he", "fa", "ur", "ps", "yi", "dv", "ku", "ckb"
 export function localeDirection(locale: string | undefined | null): "rtl" | "ltr" {
   const base = (locale ?? "en").toLowerCase().split("-")[0];
   return RTL_LANGS.has(base) ? "rtl" : "ltr";
+}
+
+/** The `lang` of a headline, so a screen reader says it in the right voice. The page itself is in English. */
+export function headlineLang(language: string | undefined | null): string | undefined {
+  return language && /^[a-z]{2,3}(-|$)/i.test(language) && !/^(en|und)(-|$)/i.test(language) ? language : undefined;
 }
 
 /** Keyboard river navigation step (PRJ-5941): wraps at ends, clamps when list is empty. */

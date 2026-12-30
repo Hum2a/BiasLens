@@ -14,6 +14,7 @@ export const VIZ_COLORS = {
   ink: "var(--ink)",
   faint: "var(--ink-faint)",
   line: "var(--line)",
+  paper: "var(--paper)",
 } as const;
 
 export const OPPORTUNITY_THRESHOLDS = { minSpread: 25, minMeme: 60 } as const;
@@ -68,13 +69,22 @@ export interface SpectrumDot {
 
 const DOTS = [-0.3, 0.05, 0.32, -0.16, 0.2, -0.36, 0.14];
 
+/** Outlets with nothing pointing left or right. They get no dot: a dot at 0, or at the group's average, would claim a lean we did not find. */
+export function outletsWithoutLean(item: FeedItem): string[] {
+  const placed = new Set(spectrumDots(item).map((d) => d.sourceName));
+  return [...new Set([item.sourceName, ...(item.otherHeadlines ?? []).map((h) => h.sourceName)])].filter((n) => !placed.has(n));
+}
+
 /** Per-cluster strip plot points: one dot per outlet, with deterministic beeswarm y offsets (PRJ-6022). */
 export function spectrumDots(item: FeedItem): SpectrumDot[] {
   const bySource = new Map<string, { sourceId: string; sourceName: string; bias: number; url: string }>();
-  bySource.set("rep", { sourceId: "rep", sourceName: item.sourceName, bias: item.scores.bias, url: item.url });
+  // The story's own score. `scores.bias` is the average of the whole group.
+  const own = item.storyScores?.bias ?? item.scores.bias;
+  if (item.storyScores?.leanBasis !== "none") bySource.set("rep", { sourceId: "rep", sourceName: item.sourceName, bias: own, url: item.url });
   for (const h of item.otherHeadlines ?? []) {
     const key = h.sourceId || h.sourceName;
-    if (!bySource.has(key)) bySource.set(key, { sourceId: h.sourceId, sourceName: h.sourceName, bias: typeof h.bias === "number" ? h.bias : item.scores.bias, url: h.url });
+    if (h.sourceName === item.sourceName || typeof h.bias !== "number" || h.leanBasis === "none") continue;
+    if (!bySource.has(key)) bySource.set(key, { sourceId: h.sourceId, sourceName: h.sourceName, bias: h.bias, url: h.url });
   }
   const sorted = [...bySource.values()].sort((a, b) => a.bias - b.bias || a.sourceName.localeCompare(b.sourceName));
   return sorted.map((d, i) => ({
@@ -296,7 +306,7 @@ export interface ChartCardMeta {
 
 export const CHART_META: ChartCardMeta[] = [
   { id: "pulse", title: "River pulse", question: "When did stories land in the last 24h, and how balanced were they?", emptyMessage: "No dated stories in the last 24 hours — the pulse fills in as feeds ingest." },
-  { id: "spectrum", title: "Spectrum distribution", question: "How do outlets split across the lean estimate for one cluster?", emptyMessage: "Pick a cluster with coverage to see its dots." },
+  { id: "spectrum", title: "Spectrum distribution", question: "How do outlets split across the lean estimate for one cluster?", emptyMessage: "No story here has an outlet with a lean estimate." },
   { id: "scatter", title: "Coverage vs spectrum by topic", question: "Which topics get high-volume one-sided coverage?", emptyMessage: "No topic data yet — ingest stories to plot topics." },
   { id: "heatmap", title: "Loaded-language heatmap", question: "Where does loaded language concentrate by source and topic?", emptyMessage: "Not enough stories to estimate loaded-language rates." },
   { id: "opportunity", title: "Memeability vs spectrum spread", question: "Which high-spread, low-risk clusters are meme opportunities?", emptyMessage: "No stories in the current river to plot." },

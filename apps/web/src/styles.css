@@ -1392,6 +1392,9 @@ select {
 .field--grow {
   flex: 1 1 14rem;
 }
+.field select {
+  max-width: 100%;
+}
 .field input[type="search"],
 .field select,
 .field textarea,
@@ -3318,21 +3321,34 @@ body {
   font-size: 0.82rem;
   color: var(--ink-soft);
 }
-/* One line of fixed height while closed, so nothing below it moves when the details arrive. */
+/* The same height while waiting, so nothing below it moves when the details arrive. Wraps rather than being cut off. */
 .status-strip--waiting,
 .status-strip > summary {
-  height: 24px;
+  min-height: 24px;
   line-height: 24px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .status-strip > summary {
   cursor: pointer;
 }
-.status-strip[open] > summary {
-  height: auto;
-  white-space: normal;
+/* High-contrast mode removes background colours, so state and scales need lines. */
+@media (forced-colors: active) {
+  .is-active,
+  .btn[aria-pressed="true"] {
+    border: 3px solid Highlight;
+    text-decoration: underline;
+  }
+  .btn--primary {
+    border-width: 2px;
+  }
+  .spectrum__track {
+    border: 1px solid CanvasText;
+  }
+  .spectrum__tick {
+    background: CanvasText;
+  }
+  .status-strip__dot {
+    border: 2px solid CanvasText;
+  }
 }
 .status-strip ul {
   list-style: none;
