@@ -5,6 +5,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 ## [Unreleased]
 
 ### Added
+- Nightly backup of the production database to private R2, test-restored before it is stored. Removed an unused search index that made exports impossible. See `docs/ops/BACKUP_DR.md`.
 - Story updates are published all at once, so a run that fails part-way changes nothing. Admins can undo recent updates with `GET /api/v1/admin/editions` and `POST /api/v1/admin/editions/{id}/rollback`.
 - Staging and preview environments with their own databases and made-up stories. See `docs/ops/ENVIRONMENTS.md`.
 - Phone layout: the menu and filters fold away so headlines come first, the bottom bar opens River, Clusters, Meme queue, Saved and Search, and stories can be swiped right to save or left to send to the meme queue. Sending a story to the meme queue now also saves it, so it appears on the meme queue board.

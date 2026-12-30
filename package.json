@@ -18,6 +18,7 @@
     "test:coverage": "npm --workspace @biaslens/api run test:coverage && node scripts/check-coverage.mjs apps/api/coverage/coverage-summary.json",
     "check:quarantine": "node scripts/check-flaky-quarantine.mjs",
     "report:quarantine": "node scripts/check-flaky-quarantine.mjs --report",
+    "backup:verify": "tsx scripts/verify-backup.ts",
     "dr:drill": "tsx scripts/dr-drill.ts",
     "gameday:source-outage": "tsx scripts/game-day-source-outage.ts",
     "breach:drill": "tsx scripts/breach-drill.ts",
