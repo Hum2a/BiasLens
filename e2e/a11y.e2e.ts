@@ -50,6 +50,14 @@ const VIEWS: Record<string, (page: Page) => Promise<void>> = {
     await page.reload();
     await expect(page.getByRole("heading", { name: "Reports by day" })).toBeVisible();
   },
+  "review code": async (page) => {
+    await page.route("**/api/v1/admin/**", (r) => r.fulfill(r.request().url().endsWith("/enrol") ? { status: 201, json: { secret: "ABCD2345", uri: "otpauth://totp/BiasLens:me" } } : { status: 401, json: { code: "SECOND_STEP_REQUIRED", detail: "This key must be set up with an authenticator app first" } }));
+    await page.goto("/#review");
+    await page.reload();
+    await page.getByLabel(/^Reviewer key/).fill("test");
+    await page.getByRole("button", { name: "Open inbox" }).click();
+    await expect(page.getByLabel(/^Six-digit code/)).toBeVisible();
+  },
   "task form": async (page) => {
     await page.route("**/api/v1/tasks/mine", (r) => r.fulfill({ json: { agent: "meme-bot", agents: ["meme-bot"], toDo: [], given: [] } }));
     const card = page.locator("[data-river-card]").first();

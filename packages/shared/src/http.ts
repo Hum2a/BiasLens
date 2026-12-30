@@ -36,7 +36,7 @@ export function corsHeaders(origin: string | null, allowedOriginsCsv: string | u
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-    "Access-Control-Allow-Headers": "Authorization, Content-Type, Idempotency-Key, X-Request-Id",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type, Idempotency-Key, X-Request-Id, X-BiasLens-Session",
     "Access-Control-Max-Age": "600",
     Vary: "Origin",
   };

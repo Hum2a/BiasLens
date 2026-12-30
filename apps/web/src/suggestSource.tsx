@@ -144,12 +144,11 @@ export function SuggestSource() {
 type AdminItem = SourceSuggestionView & Pick<SourceSuggestionRecord, "notes">;
 
 /** The reviewer's side, shown in the review inbox. */
-export function SuggestionReview({ apiKey }: { apiKey: string }) {
+export function SuggestionReview({ signedIn: auth }: { signedIn: Record<string, string> }) {
   const [items, setItems] = useState<AdminItem[] | null>(null);
   const [message, setMessage] = useState("");
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [comments, setComments] = useState<Record<string, string>>({});
-  const auth = { Authorization: `Bearer ${apiKey.trim()}` };
   const load = async () => {
     try {
       setItems((await getJson<{ items: AdminItem[] }>("/api/v1/admin/source-suggestions", { headers: auth })).items);

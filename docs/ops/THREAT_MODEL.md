@@ -35,13 +35,13 @@ We hold no reader accounts, passwords or payment details.
 | **Tampering** | One agent changing another's claim | Ownership is checked on claims, handoffs, feedback and subscriptions |
 | | A feed carrying script or instructions | Text is escaped, the content security policy allows only our own scripts, and `fixtures/evals/injection.json` tests hostile headlines |
 | | A build action changed by its author | Actions are pinned to exact commits; packages are pinned by the lockfile |
-| **Repudiation** | An admin denying a change | Every call made with a key is recorded with the agent and request id. Calls without a key are sampled in the database and complete in the Worker log |
+| **Repudiation** | An admin denying a change | The database refuses to change an audit record. Every call made with a key is recorded with the agent and request id. Calls without a key are sampled in the database and complete in the Worker log |
 | **Information disclosure** | Reading private agent details or errors | Owner and contact are never shown to others. Errors carry a code and request id only |
 | | Shared caches keeping a private reply | Replies to calls with a key are `no-store` |
 | **Denial of service** | Flooding the API | Limits per agent or address, a 1 MB body limit, saved copies of common replies, and a daily budget gate |
 | | Using up the write budget without a key | Anonymous records are limited to a sample (`anonymous-writes.test.ts`) |
 | | A huge or slow feed | 2 MB and 10-second limits, retries and a circuit breaker (`http.ts`) |
-| **Elevation of privilege** | An agent calling an admin route | Admin routes need the `admin` scope |
+| **Elevation of privilege** | An agent calling an admin route | Admin routes need the `admin` scope; reviewers can have the smaller `moderate` scope |
 | | Making our server fetch a private address | HTTPS and address checks before each fetch and each redirect |
 
 ## Abuse cases
@@ -73,7 +73,7 @@ We hold no reader accounts, passwords or payment details.
 
 ### A stolen agent or admin key
 
-- An admin can revoke or rotate a key at once, even when the budget is used up. Kill switches stop agent writes. **Left over:** an admin key works on its own, with no second factor.
+- An admin can revoke or rotate a key at once, even when the budget is used up. Kill switches stop agent writes. A key set up with an authenticator app is useless without a code. **Left over:** a key that is not set up works on its own until `ADMIN_MFA` is `required`.
 
 ### A leaked shared-queue link
 
@@ -85,7 +85,7 @@ We hold no reader accounts, passwords or payment details.
 | --- | --- | --- | --- |
 | 1 | Stronger protection for the branch that deploys, and secret scanning | Humza | PRJ-6256 |
 | 2 | Limits are kept by each Worker instance, not at Cloudflare's edge | Humza | PRJ-6257 |
-| 3 | Second factor and separate roles for admins | Humza | PRJ-6201 |
+| 3 | Set up an authenticator app on each admin key, then require it | Humza | PRJ-6201 |
 | 4 | Repeat offenders and ban evasion | Claude | PRJ-6184 |
 | 5 | The same story pushed by many linked outlets | Claude | PRJ-5673 |
 

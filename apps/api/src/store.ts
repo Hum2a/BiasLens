@@ -53,6 +53,7 @@ export interface AuditEventRecord {
   requestId?: string | null;
 }
 import type { FeedFetchResult, FeedSyncState } from "@biaslens/ingestion";
+import type { AdminMfaRecord } from "./admin-mfa";
 import type { ApiKeyRecord } from "./auth";
 import type { RankingRun, RankingSnapshot } from "./ranking-snapshot";
 import type { IngestionRunSummary } from "./ingest";
@@ -330,6 +331,12 @@ export interface Store {
   findApiKeyByPrefix(prefix: string): Promise<ApiKeyRecord | undefined>;
   saveApiKey(rec: ApiKeyRecord): Promise<void>;
   listApiKeys(): Promise<ApiKeyRecord[]>;
+  getAdminMfa(keyId: string): Promise<AdminMfaRecord | undefined>;
+  listAdminMfa(): Promise<AdminMfaRecord[]>;
+  saveAdminMfa(rec: AdminMfaRecord): Promise<void>;
+  /** Marks a code as used and confirms the setup. False when that code was already used. */
+  useAdminMfaStep(keyId: string, step: number, atIso: string): Promise<boolean>;
+  deleteAdminMfa(keyId: string): Promise<boolean>;
   /** Per-key daily usage ledger (PRJ-6058). */
   recordKeyUsage?(keyId: string, agent: string, atIso: string, isWrite: boolean): Promise<void>;
   listKeyUsage?(opts?: { keyId?: string; agent?: string; fromDay?: string; toDay?: string; limit?: number }): Promise<ApiKeyUsageRecord[]>;
@@ -1210,6 +1217,32 @@ export class MemoryStore implements Store {
 
   async listApiKeys() {
     return [...this.apiKeys.values()].map((k) => ({ ...k }));
+  }
+
+  private adminMfa = new Map<string, AdminMfaRecord>();
+
+  async getAdminMfa(keyId: string) {
+    const r = this.adminMfa.get(keyId);
+    return r ? { ...r } : undefined;
+  }
+
+  async listAdminMfa() {
+    return [...this.adminMfa.values()].map((r) => ({ ...r }));
+  }
+
+  async saveAdminMfa(rec: AdminMfaRecord) {
+    this.adminMfa.set(rec.keyId, { ...rec });
+  }
+
+  async useAdminMfaStep(keyId: string, step: number, atIso: string) {
+    const r = this.adminMfa.get(keyId);
+    if (!r || r.lastStep >= step) return false;
+    this.adminMfa.set(keyId, { ...r, lastStep: step, confirmedAt: r.confirmedAt ?? atIso });
+    return true;
+  }
+
+  async deleteAdminMfa(keyId: string) {
+    return this.adminMfa.delete(keyId);
   }
 
   async recordKeyUsage(keyId: string, agent: string, atIso: string, isWrite: boolean): Promise<void> {
