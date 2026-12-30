@@ -982,6 +982,33 @@
     },
     {
       "type": "library",
+      "bom-ref": "@playwright/test@1.66.1",
+      "name": "@playwright/test",
+      "version": "1.66.1",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40playwright/test@1.66.1",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/microsoft/playwright"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "@rolldown/binding-android-arm-eabi@1.6.0",
       "name": "@rolldown/binding-android-arm-eabi",
       "version": "1.6.0",
@@ -3169,6 +3196,60 @@
     },
     {
       "type": "library",
+      "bom-ref": "playwright@1.66.1",
+      "name": "playwright",
+      "version": "1.66.1",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/playwright@1.66.1",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/microsoft/playwright"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "playwright-core@1.66.1",
+      "name": "playwright-core",
+      "version": "1.66.1",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/playwright-core@1.66.1",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/microsoft/playwright"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "postcss@8.5.35",
       "name": "postcss",
       "version": "8.5.35",
@@ -4102,6 +4183,10 @@
       "dependsOn": []
     },
     {
+      "ref": "@playwright/test@1.66.1",
+      "dependsOn": []
+    },
+    {
       "ref": "@rolldown/binding-android-arm-eabi@1.6.0",
       "dependsOn": []
     },
@@ -4431,6 +4516,14 @@
     },
     {
       "ref": "picomatch@4.0.7",
+      "dependsOn": []
+    },
+    {
+      "ref": "playwright@1.66.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "playwright-core@1.66.1",
       "dependsOn": []
     },
     {
