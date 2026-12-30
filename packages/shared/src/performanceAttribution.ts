@@ -5,7 +5,8 @@
  */
 import { hashText64 } from "./memeDedupe";
 import type { PostPerformanceRecord } from "./postPerformance";
-import { MEMEABILITY_VERSION, MEMEABILITY_WEIGHTS } from "./rubrics";
+import { MEMEABILITY_VERSION, MEMEABILITY_WEIGHTS, PRESETS, PRESET_VERSION, type RankingFactor } from "./rubrics";
+import type { PresetName } from "./schemas";
 
 export const PERFORMANCE_ATTRIBUTION_VERSION = "performance-attribution-v1";
 export const SUBSCALES = Object.keys(MEMEABILITY_WEIGHTS) as Subscale[];
@@ -41,8 +42,8 @@ export interface StoredPerformance {
   storyId: string | null;
   formatId: string | null;
   metrics: { reach: number | null; likes: number; comments: number; shares: number; saves: number; follows: number };
-  /** Null when the story is not known, or is no longer stored. */
-  scores: { subscales: SubscaleValues; memeability: number | null; version: string } | null;
+  /** Null when the story is not known, or is no longer stored. `factors` are the ranking inputs as they were when the meme was posted. */
+  scores: { subscales: SubscaleValues; memeability: number | null; version: string; factors?: Partial<Record<RankingFactor, number>> } | null;
   savedAt: string;
 }
 
@@ -59,6 +60,8 @@ export const toStoredPerformance = (r: PostPerformanceRecord, scores: StoredPerf
   savedAt,
 });
 
+type Verdict = "helps" | "hurts" | "unclear" | "no_spread";
+
 export interface AttributionReport {
   version: typeof PERFORMANCE_ATTRIBUTION_VERSION;
   weightsVersion: string;
@@ -66,7 +69,7 @@ export interface AttributionReport {
   formats: { formatId: string; posts: number; resultPer1000: number }[];
   capped: number;
   /** Change in result, in spreads, when the subscale is one spread higher and the format is the same. */
-  effects: { subscale: Subscale; effect: number | null; low: number | null; high: number | null; verdict: "helps" | "hurts" | "unclear" | "no_spread" }[];
+  effects: { subscale: Subscale; effect: number | null; low: number | null; high: number | null; verdict: Verdict }[];
   /** How well each set of weights orders posts it was not fitted on, from -1 to 1. */
   heldOut: { current: number | null; suggested: number | null };
   suggestion: { weights: SubscaleValues; changes: { subscale: Subscale; from: number; to: number }[] } | null;
@@ -106,8 +109,8 @@ function withinFormat(rows: Row[]): Row[] {
 }
 
 /** Ridge regression within formats, on columns scaled to one spread. A column with no spread gets null. */
-function fit(groups: Row[][]): (number | null)[] {
-  const w = SUBSCALES.length;
+function fit(groups: Row[][], w: number): (number | null)[] {
+  const all = Array.from({ length: w }, (_, i) => i);
   // Sums of products around each format's own average. The last column is the result.
   const C = Array.from({ length: w + 1 }, () => new Array<number>(w + 1).fill(0));
   for (const g of groups) {
@@ -122,8 +125,8 @@ function fit(groups: Row[][]): (number | null)[] {
     for (let a = 0; a <= w; a++) for (let b = a; b <= w; b++) C[a]![b]! -= (total[a]! * total[b]!) / g.length;
   }
   const size = C.map((row, i) => Math.sqrt(Math.max(0, row[i]!)));
-  const live = SUBSCALES.map((_, i) => i).filter((i) => size[i]! > 1e-4);
-  const out: (number | null)[] = SUBSCALES.map((_, i) => (size[i]! > 1e-4 ? 0 : null));
+  const live = all.filter((i) => size[i]! > 1e-4);
+  const out: (number | null)[] = all.map((i) => (size[i]! > 1e-4 ? 0 : null));
   if (size[w]! < 1e-6 || !live.length) return out;
   const between = (a: number, b: number) => (a <= b ? C[a]![b]! : C[b]![a]!) / (size[a]! * size[b]!);
   // The small penalty keeps two subscales that move together from taking wild opposite values.
@@ -159,9 +162,8 @@ function order(a: number[], b: number[]): number | null {
 }
 
 /** Moves only the subscales whose effect is clear, by at most `maxStep`, and keeps the total at 1. */
-function nudge(effects: { effect: number | null; clear: boolean }[]): number[] {
+function nudge(effects: { effect: number | null; clear: boolean }[], base: number[]): number[] {
   const step = ATTRIBUTION_RULES.maxStep;
-  const base = SUBSCALES.map((s) => MEMEABILITY_WEIGHTS[s] as number);
   const moved = base.map((w, i) => (effects[i]!.clear ? w * (1 + Math.max(-step, Math.min(step, effects[i]!.effect!))) : w));
   const total = moved.reduce((a, b) => a + b, 0);
   return moved.map((w) => w / total);
@@ -170,12 +172,13 @@ function nudge(effects: { effect: number | null; clear: boolean }[]): number[] {
 function measure(rows: Row[], seed: number) {
   const random = sequence(seed);
   const byFormat = [...new Set(rows.map((r) => r.format))].map((f) => rows.filter((r) => r.format === f));
-  const effects = fit(byFormat);
-  const draws = Array.from({ length: ATTRIBUTION_RULES.resamples }, () => fit(byFormat.map((g) => g.map(() => g[Math.floor(random() * g.length)]!))));
+  const w = rows[0]!.x.length;
+  const effects = fit(byFormat, w);
+  const draws = Array.from({ length: ATTRIBUTION_RULES.resamples }, () => fit(byFormat.map((g) => g.map(() => g[Math.floor(random() * g.length)]!)), w));
   return effects.map((effect, i) => {
     const v = draws.map((d) => d[i]).filter((x): x is number => x !== null && x !== undefined).sort((a, b) => a - b);
     if (effect === null || !v.length) return { effect: null, low: null, high: null, clear: false };
-    // Five subscales are tested at once, so each needs a 99% range to keep the whole report near 95%.
+    // Several are tested at once, so each needs a 99% range to keep the whole report near 95%.
     const cut = Math.floor(v.length * 0.005);
     const low = v[cut]!;
     const high = v[v.length - 1 - cut]!;
@@ -183,7 +186,8 @@ function measure(rows: Row[], seed: number) {
   });
 }
 
-export function buildAttributionReport(stored: readonly StoredPerformance[], now: Date): AttributionReport {
+/** The shared work: which of `names` went with better results, and what their weights would become. */
+function analyse<K extends string>(stored: readonly StoredPerformance[], now: Date, names: K[], base: number[], valuesOf: (s: StoredPerformance) => number[] | null, thing: string) {
   const R = ATTRIBUTION_RULES;
   const posts = { stored: 0, used: 0, tooNew: 0, noReach: 0, noScores: 0, noFormat: 0, onlyOneInFormat: 0 };
   const byPost = new Map<string, StoredPerformance[]>();
@@ -196,7 +200,7 @@ export function buildAttributionReport(stored: readonly StoredPerformance[], now
     const pick = inTime.sort((a, b) => Math.abs(age(a) - R.targetHours) - Math.abs(age(b) - R.targetHours) || a.recordId.localeCompare(b.recordId))[0];
     if (!pick) posts.tooNew++;
     else if (!pick.metrics.reach) posts.noReach++;
-    else if (!pick.scores) posts.noScores++;
+    else if (!valuesOf(pick)) posts.noScores++;
     else if (!pick.formatId) posts.noFormat++;
     else settled.push(pick);
   }
@@ -211,7 +215,7 @@ export function buildAttributionReport(stored: readonly StoredPerformance[], now
   const all: Row[] = settled.map((s, i) => {
     const y = limit > 0 ? Math.max(middle - limit, Math.min(middle + limit, raw[i]!)) : raw[i]!;
     if (y !== raw[i]) capped++;
-    return { key: s.postKey, format: s.formatId!, x: SUBSCALES.map((k) => s.scores!.subscales[k]), y };
+    return { key: s.postKey, format: s.formatId!, x: valuesOf(s)!, y };
   });
   const size = (f: string) => all.filter((r) => r.format === f).length;
   const rows = all.filter((r) => size(r.format) > 1);
@@ -224,16 +228,15 @@ export function buildAttributionReport(stored: readonly StoredPerformance[], now
   if (bigFormats < R.minFormats) blockers.push(`Needs ${R.minFormats} formats with ${R.minPostsPerFormat} or more posts, has ${bigFormats}.`);
 
   const seed = (parseInt(hashText64(rows.map((r) => `${r.key}:${r.y.toFixed(6)}`).join("|")).slice(0, 7), 16) % 2147483646) + 1;
-  const found = rows.length >= 10 ? measure(rows, seed) : SUBSCALES.map(() => ({ effect: null, low: null, high: null, clear: false }));
+  const found = rows.length >= 10 ? measure(rows, seed) : names.map(() => ({ effect: null, low: null, high: null, clear: false }));
+  const within = withinFormat(rows);
+  const score = (w: number[], x: number[]) => x.reduce((t, v, i) => t + v * w[i]!, 0);
   const heldOut: AttributionReport["heldOut"] = { current: null, suggested: null };
-  let suggestion: AttributionReport["suggestion"] = null;
+  let suggestion: { weights: Record<K, number>; changes: { name: K; from: number; to: number }[] } | null = null;
   if (!blockers.length) {
-    if (!found.some((f) => f.clear)) blockers.push("No subscale has a clear effect.");
+    if (!found.some((f) => f.clear)) blockers.push(`No ${thing} has a clear effect.`);
     else {
       // Each fold is ordered with weights worked out from the other folds only.
-      const within = withinFormat(rows);
-      const base = SUBSCALES.map((s) => MEMEABILITY_WEIGHTS[s] as number);
-      const score = (w: number[], x: number[]) => x.reduce((t, v, i) => t + v * w[i]!, 0);
       const shuffled = rows.map((_, i) => i);
       const random = sequence(seed + 1);
       for (let i = shuffled.length - 1; i > 0; i--) {
@@ -245,7 +248,7 @@ export function buildAttributionReport(stored: readonly StoredPerformance[], now
       const truth: number[] = [];
       for (let f = 0; f < R.folds; f++) {
         const out = new Set(shuffled.filter((_, i) => i % R.folds === f));
-        const weights = nudge(measure(rows.filter((_, i) => !out.has(i)), seed + 2 + f));
+        const weights = nudge(measure(rows.filter((_, i) => !out.has(i)), seed + 2 + f), base);
         for (const i of out) {
           truth.push(within[i]!.y);
           current.push(score(base, within[i]!.x));
@@ -254,30 +257,79 @@ export function buildAttributionReport(stored: readonly StoredPerformance[], now
       }
       heldOut.current = round(order(current, truth) ?? 0);
       heldOut.suggested = round(order(suggested, truth) ?? 0);
-      const weights = nudge(found).map((w) => round(w));
+      const weights = nudge(found, base).map((w) => round(w));
       // Rounding can leave the total a thousandth out. The largest weight takes the difference.
       weights[weights.indexOf(Math.max(...weights))]! += round(1 - weights.reduce((a, b) => a + b, 0));
       if (heldOut.suggested <= heldOut.current) blockers.push("New weights do not order unseen posts better than the current ones.");
-      else suggestion = { weights: Object.fromEntries(SUBSCALES.map((s, i) => [s, round(weights[i]!)])) as SubscaleValues, changes: SUBSCALES.map((s, i) => ({ subscale: s, from: MEMEABILITY_WEIGHTS[s] as number, to: round(weights[i]!) })).filter((c) => c.from !== c.to) };
+      else suggestion = { weights: Object.fromEntries(names.map((s, i) => [s, round(weights[i]!)])) as Record<K, number>, changes: names.map((name, i) => ({ name, from: base[i]!, to: round(weights[i]!) })).filter((c) => c.from !== c.to) };
     }
   }
 
   return {
-    version: PERFORMANCE_ATTRIBUTION_VERSION,
-    weightsVersion: MEMEABILITY_VERSION,
     posts,
     formats: [...new Set(all.map((r) => r.format))]
       .map((f) => ({ formatId: f, posts: size(f), resultPer1000: round(Math.exp(mean(all.filter((r) => r.format === f).map((r) => r.y))) - 1, 1) }))
       .sort((a, b) => b.posts - a.posts || a.formatId.localeCompare(b.formatId)),
     capped,
-    effects: SUBSCALES.map((subscale, i) => {
+    effects: names.map((name, i) => {
       const f = found[i]!;
-      return { subscale, effect: f.effect === null ? null : round(f.effect), low: f.low === null ? null : round(f.low), high: f.high === null ? null : round(f.high), verdict: f.effect === null ? "no_spread" : !f.clear ? "unclear" : f.effect > 0 ? "helps" : "hurts" };
+      return { name, effect: f.effect === null ? null : round(f.effect), low: f.low === null ? null : round(f.low), high: f.high === null ? null : round(f.high), verdict: (f.effect === null ? "no_spread" : !f.clear ? "unclear" : f.effect > 0 ? "helps" : "hurts") as Verdict };
     }),
     heldOut,
     suggestion,
     blockers,
-    note: "Shows what went with better results, not what caused them. Only stories someone chose to make memes from are here. Changes no score.",
+    /** How well a set of weights orders these posts, comparing only posts in the same format. */
+    ordering: (w: number[]) => (rows.length >= 10 ? order(within.map((r) => score(w, r.x)), within.map((r) => r.y)) : null),
+  };
+}
+
+const REPORT_NOTE = "Shows what went with better results, not what caused them. Only stories someone chose to make memes from are here. Changes no score.";
+
+export function buildAttributionReport(stored: readonly StoredPerformance[], now: Date): AttributionReport {
+  const { ordering: _, effects, suggestion, ...rest } = analyse(stored, now, SUBSCALES, SUBSCALES.map((s) => MEMEABILITY_WEIGHTS[s] as number), (s) => (s.scores ? SUBSCALES.map((k) => s.scores!.subscales[k]) : null), "subscale");
+  return {
+    version: PERFORMANCE_ATTRIBUTION_VERSION,
+    weightsVersion: MEMEABILITY_VERSION,
+    ...rest,
+    effects: effects.map(({ name, ...e }) => ({ subscale: name, ...e })),
+    suggestion: suggestion && { weights: suggestion.weights, changes: suggestion.changes.map(({ name, ...c }) => ({ subscale: name, ...c })) },
+    note: REPORT_NOTE,
+  };
+}
+
+export const PRESET_REPLAY_VERSION = "preset-replay-v1";
+
+export interface PresetReplayReport extends Omit<AttributionReport, "version" | "effects" | "suggestion"> {
+  version: typeof PRESET_REPLAY_VERSION;
+  preset: PresetName;
+  /** How well the preset's order matches how the posts did, from -1 to 1. 0 is no better than chance. */
+  ordering: number | null;
+  /** lift: how much worse the order gets without this weight. Below zero, the order is better without it. */
+  weights: { factor: RankingFactor; weight: number; lift: number | null; effect: number | null; low: number | null; high: number | null; verdict: Verdict }[];
+  suggestion: { weights: Partial<Record<RankingFactor, number>>; changes: { factor: RankingFactor; from: number; to: number }[] } | null;
+}
+
+/** Replays a preset over posted memes: would each of its weights have put the better ones first (PRJ-5900)? */
+export function buildPresetReplay(stored: readonly StoredPerformance[], preset: PresetName, now: Date): PresetReplayReport {
+  const names = (Object.entries(PRESETS[preset].weights) as [RankingFactor, number][]).filter(([, w]) => w > 0).map(([k]) => k);
+  const base = names.map((k) => PRESETS[preset].weights[k]!);
+  const { ordering, effects, suggestion, ...rest } = analyse(stored, now, names, base, (s) => {
+    const f = s.scores?.factors;
+    return f && names.every((k) => typeof f[k] === "number") ? names.map((k) => f[k]!) : null;
+  }, "weight");
+  const full = ordering(base);
+  return {
+    version: PRESET_REPLAY_VERSION,
+    preset,
+    weightsVersion: `${PRESET_VERSION}:${preset}`,
+    ...rest,
+    ordering: full === null ? null : round(full),
+    weights: effects.map(({ name, ...e }, i) => {
+      const without = ordering(base.map((w, j) => (j === i ? 0 : w)));
+      return { factor: name, weight: base[i]!, lift: full === null ? null : round(full - (without ?? 0)), ...e };
+    }),
+    suggestion: suggestion && { weights: suggestion.weights, changes: suggestion.changes.map(({ name, ...c }) => ({ factor: name, ...c })) },
+    note: `${REPORT_NOTE} Safety limits and the risk penalty are left out of the replay.`,
   };
 }
 
@@ -287,12 +339,13 @@ export interface WeightProposal {
   status: (typeof WEIGHT_PROPOSAL_STATES)[number];
   createdAt: string;
   createdBy: string;
-  report: AttributionReport & { suggestion: NonNullable<AttributionReport["suggestion"]> };
+  report: (AttributionReport & { suggestion: NonNullable<AttributionReport["suggestion"]> }) | (PresetReplayReport & { suggestion: NonNullable<PresetReplayReport["suggestion"]> });
   decision: { by: string; at: string; reason: string } | null;
 }
 
 /** Null when the evidence is too thin. The same evidence always gives the same id, so it cannot be proposed twice. */
-export function buildWeightProposal(report: AttributionReport, by: string, at: string): WeightProposal | null {
+export function buildWeightProposal(report: AttributionReport | PresetReplayReport, by: string, at: string): WeightProposal | null {
   if (!report.suggestion) return null;
-  return { proposalId: `wp_${hashText64(JSON.stringify([report.weightsVersion, report.posts, report.effects, report.suggestion])).slice(0, 16)}`, status: "proposed", createdAt: at, createdBy: by, report: { ...report, suggestion: report.suggestion }, decision: null };
+  const found = "effects" in report ? report.effects : report.weights;
+  return { proposalId: `wp_${hashText64(JSON.stringify([report.weightsVersion, report.posts, found, report.suggestion])).slice(0, 16)}`, status: "proposed", createdAt: at, createdBy: by, report: { ...report, suggestion: report.suggestion } as WeightProposal["report"], decision: null };
 }

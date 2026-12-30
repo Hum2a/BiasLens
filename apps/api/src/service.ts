@@ -368,6 +368,7 @@ import {
   parsePostPerformanceCsv,
   buildPostPerformanceSummary,
   buildAttributionReport,
+  buildPresetReplay,
   MEME_SPIKE_VERSION,
   findMemeSpikes,
   shouldRaise,
@@ -565,7 +566,8 @@ import { ADMIN_MFA_VERSION, PRIVILEGED_SCOPES, makeAdminSession, matchTotp, newM
 import { ALL_SCOPES, loadApiKeysFromEnv, makeApiKeyRecord, requireAdminScope, requireAuth, requireScope, requireWriter, type AuthContext } from "./auth";
 import type { RankResult } from "@biaslens/core";
 import type { ScoreSignal } from "@biaslens/shared";
-import { leanBasis, memeSubscales, wordingDrift, wordingScore } from "@biaslens/core";
+import { factorValues, leanBasis, memeSubscales, wordingDrift, wordingScore } from "@biaslens/core";
+import type { PresetName } from "@biaslens/shared";
 import { buildRankingSnapshot, RANKING_SNAPSHOT_ITEMS, RANKING_SNAPSHOT_MAX_AGE_MINUTES, RANKING_SNAPSHOT_VERSION, type RankingRun, type RankingSnapshot } from "./ranking-snapshot";
 import type { HandoffRecord, Store } from "./store";
 import { ModelRolloutRequestSchema, SOURCE_REGISTRY_SEED, TOPIC_DEFINITIONS } from "@biaslens/shared";
@@ -6335,11 +6337,19 @@ export class BiasLensService {
     const stories = new Map((await this.store.getStories([...new Set(records.flatMap((r) => r.joins.storyId ?? []))])).map((s) => [s.id, s]));
     const clusters = new Map<string, StoryCluster | undefined>();
     for (const id of new Set([...stories.values()].flatMap((s) => s.clusterId ?? []))) clusters.set(id, await this.store.getCluster(id));
+    const members = new Map((await this.store.getStories([...new Set([...clusters.values()].flatMap((c) => c?.articleIds.slice(0, 50) ?? []))])).map((s) => [s.id, s]));
+    /** The ranking inputs when the meme was posted, not now: freshness has fallen since (PRJ-5900). */
+    const factorsAt = (story: Story, cluster: StoryCluster | undefined, postedAt: string) => {
+      const own = cluster?.articleIds.flatMap((id) => (members.get(id)?.clusterId === cluster.id ? [members.get(id)!] : [])) ?? [];
+      const then = cluster && refreshCluster(cluster, own, { now: new Date(postedAt), trustTierBySource: this.maps.trustTierBySource });
+      const rep = then?.members.find((m) => m.id === story.id);
+      return then && rep ? { factors: factorValues(then.cluster, rep, this.maps.trustTierBySource) } : {};
+    };
     const rows: StoredPerformance[] = records.map((r) => {
       const story = r.joins.storyId ? stories.get(r.joins.storyId) : undefined;
       const cluster = story?.clusterId ? clusters.get(story.clusterId) : undefined;
       const formatId = resolveFormatId(r.joins.formatId);
-      return toStoredPerformance({ ...r, joins: { ...r.joins, formatId } }, story ? memeSubscales(story, cluster) : null, now.toISOString());
+      return toStoredPerformance({ ...r, joins: { ...r.joins, formatId } }, story ? { ...memeSubscales(story, cluster), ...factorsAt(story, cluster, r.postedAt) } : null, now.toISOString());
     });
     const added = await this.store.addPerformance(rows);
     await this.store.addAuditEvent({ ts: now.toISOString(), actor: by, actorProfile: null, action: "performance.imported", targetType: "performance", targetId: "import", requestId: requestId ?? null, meta: { sent: rows.length, added } });
@@ -6353,10 +6363,17 @@ export class BiasLensService {
   }
 
   /** Which subscales went with better results, and the weights that would follow (PRJ-5830, PRJ-5831). */
-  async performanceReport(auth: AuthContext | null) {
+  async performanceReport(auth: AuthContext | null, raw: Record<string, unknown> = {}) {
     this.requireAdmin(auth);
-    const report = buildAttributionReport(await this.store.listPerformance(PERFORMANCE_REPORT_ROWS), this.now());
-    return { ...report, currentWeights: MEMEABILITY_WEIGHTS };
+    const report = await this.weightReport(raw.preset);
+    return { ...report, currentWeights: "preset" in report ? PRESETS[report.preset].weights : MEMEABILITY_WEIGHTS };
+  }
+
+  /** The memeability report, or a replay of one ranking preset when it is named (PRJ-5900). */
+  private async weightReport(preset: unknown) {
+    if (preset !== undefined && !(typeof preset === "string" && Object.hasOwn(PRESETS, preset))) throw new ApiError(400, "VALIDATION_ERROR", `preset must be one of ${Object.keys(PRESETS).join(", ")}`);
+    const stored = await this.store.listPerformance(PERFORMANCE_REPORT_ROWS);
+    return preset === undefined ? buildAttributionReport(stored, this.now()) : buildPresetReplay(stored, preset as PresetName, this.now());
   }
 
   async listWeightProposals(auth: AuthContext | null) {
@@ -6365,11 +6382,11 @@ export class BiasLensService {
   }
 
   /** Puts the report's weights forward for a decision. Refused while the evidence is too thin (PRJ-5832). */
-  async proposeWeights(auth: AuthContext | null, requestId?: string | null) {
+  async proposeWeights(auth: AuthContext | null, requestId?: string | null, raw: unknown = {}) {
     const admin = this.requireAdmin(auth);
     this.assertWritesEnabled();
     const at = this.now().toISOString();
-    const report = buildAttributionReport(await this.store.listPerformance(PERFORMANCE_REPORT_ROWS), this.now());
+    const report = await this.weightReport((raw as { preset?: unknown } | null)?.preset);
     const proposal = buildWeightProposal(report, admin.agent, at);
     if (!proposal) throw new ApiError(409, "NOT_ENOUGH_EVIDENCE", report.blockers.join(" "));
     if (!(await this.store.addWeightProposal(proposal))) throw new ApiError(409, "ALREADY_PROPOSED", "The same results already led to this proposal");
@@ -6386,7 +6403,7 @@ export class BiasLensService {
     if (reason.length < 10 || reason.length > 1000) throw new ApiError(400, "VALIDATION_ERROR", "reason must be 10 to 1000 characters");
     const rec = await this.store.getWeightProposal(proposalId);
     if (!rec) throw new ApiError(404, "NOT_FOUND", "Proposal not found");
-    if (body.outcome === "approved" && rec.report.weightsVersion !== MEMEABILITY_VERSION) throw new ApiError(409, "OUT_OF_DATE", "The weights have changed since this was proposed");
+    if (body.outcome === "approved" && rec.report.weightsVersion !== ("preset" in rec.report ? `${PRESET_VERSION}:${rec.report.preset}` : MEMEABILITY_VERSION)) throw new ApiError(409, "OUT_OF_DATE", "The weights have changed since this was proposed");
     const at = this.now().toISOString();
     const decided: WeightProposal = { ...rec, status: body.outcome, decision: { by: admin.agent, at, reason } };
     if (!(await this.store.decideWeightProposal(decided))) throw new ApiError(409, "ALREADY_DECIDED", "This proposal has already been decided");
