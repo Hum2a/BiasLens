@@ -22,6 +22,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 - Register of visual effects. CI rejects any that are unlisted, too big or ignore reduced motion, and each can be switched off on the live site.
 
 ### Fixed
+- Repeat visits to public pages are answered from Cloudflare's cache for up to a minute, without reading the database. If the database is unavailable, the last good copy is shown (`X-BiasLens-Cache`).
 - Comparison and brief panels now take focus when they open, and return it when they close. Before, they opened off screen.
 - The `j` and `k` keys move real focus, so screen readers announce each story. "Skip to headlines" now reaches the headlines.
 - Button labels match their visible text, faint text has enough contrast, and the page always declares its language as English.
