@@ -30,7 +30,7 @@ export interface IngestionEnv extends Record<string, unknown> {
 
 export interface BudgetedRunResult {
   searchIndex?: SearchIndexSync;
-  status: "ok" | "skipped_budget" | "error" | "disabled";
+  status: "ok" | "skipped_budget" | "skipped_running" | "error" | "disabled";
   runId?: string;
   reasons?: string[];
   summary?: IngestionRunSummary;
@@ -180,7 +180,16 @@ export async function runBudgetedIngestion(opts: {
     .bind(new Date(startedAt.getTime() - 20 * 60_000).toISOString())
     .all<{ run_id: string }>();
   for (const r of cutOff.results) await recordAlert(db, "ingestion_run_killed", { runId: r.run_id });
-  await db.prepare(`INSERT INTO usage_runs (run_id, started_at, trigger, status) VALUES (?,?,?,'running')`).bind(runId, startedAt.toISOString(), opts.trigger).run();
+  // Two updates at once would each group the same new stories, so only one may run. D1 runs statements one at a time, which makes this check safe (PRJ-6047).
+  const mine = await db
+    .prepare(`INSERT INTO usage_runs (run_id, started_at, trigger, status) SELECT ?,?,?,'running' WHERE NOT EXISTS (SELECT 1 FROM usage_runs WHERE status = 'running') RETURNING run_id`)
+    .bind(runId, startedAt.toISOString(), opts.trigger)
+    .all<{ run_id: string }>();
+  if (!mine.results.length) {
+    await addLedgerUsage(db, day, { skippedRuns: 1, d1RowsRead: meter.rowsRead, d1RowsWritten: meter.rowsWritten });
+    console.log(JSON.stringify({ event: "ingestion_skipped_running", runId, trigger: opts.trigger }));
+    return { status: "skipped_running", runId, reasons: ["Another update is running"], d1RowsRead: meter.rowsRead, d1RowsWritten: meter.rowsWritten, neonActiveMs: 0 };
+  }
 
   const registry = opts.registry ?? SOURCE_REGISTRY_SEED;
   const conn = env.HYPERDRIVE?.connectionString ?? env.NEON_DATABASE_URL;

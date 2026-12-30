@@ -25,6 +25,7 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
             { name: "q", in: "query", schema: { type: "string" } },
             { name: "topic", in: "query", schema: { type: "string" } },
             { name: "sourceId", in: "query", schema: { type: "string" } },
+            { name: "limit", in: "query", description: "How many events to return", schema: { type: "integer", minimum: 1, maximum: 60, default: 60 } },
           ],
           responses: { "200": { description: "Ranked feed", content: json({ type: "object" }) } },
         },

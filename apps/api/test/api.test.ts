@@ -85,6 +85,8 @@ describe("API reader + search", () => {
   it("returns a ranked feed with other headlines, explanations and risk exclusions", async () => {
     const { req } = await setup();
     const feed = await req("GET", "/api/v1/feed?preset=meme-hunt");
+    const two = await req("GET", "/api/v1/feed?preset=meme-hunt&limit=2");
+    expect(two.json.items.map((i: any) => i.clusterId)).toEqual(feed.json.items.slice(0, 2).map((i: any) => i.clusterId));
     expect(feed.status).toBe(200);
     expect(feed.json.preset).toBe("meme-hunt");
     expect(feed.json.items.length).toBeGreaterThan(3);

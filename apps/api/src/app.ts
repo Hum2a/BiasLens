@@ -872,7 +872,7 @@ export function createApp(opts: CreateAppOptions) {
       maxFeeds: typeof body.maxFeeds === "number" ? body.maxFeeds : undefined,
       now: () => service.now(),
     });
-    return c.json({ ok: result.status === "ok", ...result }, result.status === "skipped_budget" ? 503 : 200);
+    return c.json({ ok: result.status === "ok", ...result }, result.status === "skipped_budget" ? 503 : result.status === "skipped_running" ? 409 : 200);
   });
 
   /** Public, D1-only free-tier gate state (never touches Neon). */

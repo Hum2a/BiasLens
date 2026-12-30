@@ -13,5 +13,10 @@
 | ADR-0009 | 2026-12-30 | How stories are scored, and what happens when scoring fails | Accepted | PRJ-6080 |
 | ADR-0010 | 2026-12-30 | Use an embedding model to group stories | Proposed, needs Humza's approval | PRJ-5628 |
 | ADR-0011 | 2026-12-30 | Search recent stories in memory and older ones with FTS5 in a separate D1 database | Accepted | PRJ-6046, 6091 |
+| ADR-0012 | 2026-12-30 | Run near each reader and read from the nearest copy of the database | Accepted | PRJ-6049 |
+| ADR-0013 | 2026-12-30 | Edge cache for replies, D1 for saved rankings; no KV or Redis | Accepted | PRJ-6043 |
+| ADR-0014 | 2026-12-30 | No vector database for now | Accepted | PRJ-6044 |
+| ADR-0015 | 2026-12-30 | No Durable Objects for now; list of races and what stops them | Accepted | PRJ-6047 |
+| ADR-0016 | 2026-12-30 | Stay on Cloudflare; 12-month cost against four alternatives | Accepted | PRJ-6104 |
 
 Future ADRs use `docs/adr/NNNN-slug.md`. Supersede, never delete. Humza-only decisions (domain, spend, legal contacts, public launch) are listed in [docs/product/OPEN_DECISIONS.md](../product/OPEN_DECISIONS.md).

@@ -1,5 +1,7 @@
 # Cloudflare cost model vs free-tier quotas (v1)
 
+> **Out of date.** Written before launch, with 16 feeds updated every 10 minutes. The site now updates three times a day. For current prices and costs see [ADR 0016](../adr/0016-hosting-cost.md). For the limits in force see [COST_GUARDRAILS.md](COST_GUARDRAILS.md).
+
 - **Ticket:** PRJ-6098 (with PRJ-6099, 6100, 6101, 6103, 6105)
 - **Status:** 2026-12-28; verify live Cloudflare limits in dashboard (limits change). Assumptions: 16 enabled feeds, 10-min cron, ~350 raw items/run worst case, ~3k stored articles/day max, 30-day raw archive, 180-day articles, 365-day clusters/scores, 50 MCP calls/day/agent at v1.
 
