@@ -1,0 +1,491 @@
+{
+  "version": "claim-stance-eval-v1",
+  "note": "Invented headline pairs. `cases` were labelled before the rules were written, by the same author (Claude). stance is what the outlet running `mention` does with `claim`: supports (states it as fact), refutes (says it is not so), reports (passes on what someone else says, naming who denies it in deniedBy), none (not the same claim). The rules were then adjusted on `cases`. `unseen` was written after the rules were finished and scored once.",
+  "cases": [
+    {
+      "claim": "Council approved the harbour tunnel plan",
+      "mention": "Harbour tunnel plan approved by council",
+      "stance": "supports"
+    },
+    {
+      "claim": "Council approved the harbour tunnel plan",
+      "mention": "The council has approved the harbour tunnel plan",
+      "stance": "supports"
+    },
+    {
+      "claim": "Council approved the harbour tunnel plan",
+      "mention": "Council has not approved the harbour tunnel plan",
+      "stance": "refutes"
+    },
+    {
+      "claim": "Council approved the harbour tunnel plan",
+      "mention": "Council did not approve harbour tunnel plan",
+      "stance": "refutes"
+    },
+    {
+      "claim": "Council approved the harbour tunnel plan",
+      "mention": "Council denies approving the harbour tunnel plan",
+      "stance": "reports",
+      "deniedBy": "Council"
+    },
+    {
+      "claim": "Council approved the harbour tunnel plan",
+      "mention": "Council denies it approved the harbour tunnel plan",
+      "stance": "reports",
+      "deniedBy": "Council"
+    },
+    {
+      "claim": "Council approved the harbour tunnel plan",
+      "mention": "Mayor denies claims council approved the harbour tunnel plan",
+      "stance": "reports",
+      "deniedBy": "Mayor"
+    },
+    {
+      "claim": "Council approved the harbour tunnel plan",
+      "mention": "No evidence that council approved the harbour tunnel plan",
+      "stance": "refutes"
+    },
+    {
+      "claim": "Council approved the harbour tunnel plan",
+      "mention": "False claim that council approved the harbour tunnel plan",
+      "stance": "refutes"
+    },
+    {
+      "claim": "Council approved the harbour tunnel plan",
+      "mention": "Council approved the harbour tunnel plan, says opposition leader",
+      "stance": "reports"
+    },
+    {
+      "claim": "Council approved the harbour tunnel plan",
+      "mention": "Council reportedly approved the harbour tunnel plan",
+      "stance": "reports"
+    },
+    {
+      "claim": "Council approved the harbour tunnel plan",
+      "mention": "Campaigners claim council approved the harbour tunnel plan",
+      "stance": "reports"
+    },
+    {
+      "claim": "Council approved the harbour tunnel plan",
+      "mention": "Council rejected the harbour tunnel plan",
+      "stance": "none"
+    },
+    {
+      "claim": "Council approved the harbour tunnel plan",
+      "mention": "Council approved the harbour bridge plan",
+      "stance": "none"
+    },
+    {
+      "claim": "Council approved the harbour tunnel plan",
+      "mention": "Residents protest against the harbour tunnel plan",
+      "stance": "none"
+    },
+    {
+      "claim": "Minister took bribes from tunnel firm",
+      "mention": "Minister denies taking bribes from tunnel firm",
+      "stance": "reports",
+      "deniedBy": "Minister"
+    },
+    {
+      "claim": "Minister took bribes from tunnel firm",
+      "mention": "Minister has taken bribes from tunnel firm",
+      "stance": "supports"
+    },
+    {
+      "claim": "Minister took bribes from tunnel firm",
+      "mention": "Minister accused of taking bribes from tunnel firm",
+      "stance": "reports"
+    },
+    {
+      "claim": "Minister took bribes from tunnel firm",
+      "mention": "Minister did not take bribes from tunnel firm, inquiry finds",
+      "stance": "reports",
+      "deniedBy": "inquiry"
+    },
+    {
+      "claim": "Minister took bribes from tunnel firm",
+      "mention": "Minister never took bribes from tunnel firm",
+      "stance": "refutes"
+    },
+    {
+      "claim": "Minister took bribes from tunnel firm",
+      "mention": "Minister rejects claims he took bribes from tunnel firm",
+      "stance": "reports",
+      "deniedBy": "Minister"
+    },
+    {
+      "claim": "Minister took bribes from tunnel firm",
+      "mention": "Inquiry finds no evidence that minister took bribes from tunnel firm",
+      "stance": "reports",
+      "deniedBy": "Inquiry"
+    },
+    {
+      "claim": "Minister took bribes from tunnel firm",
+      "mention": "Tunnel firm denies minister took bribes",
+      "stance": "reports",
+      "deniedBy": "Tunnel firm"
+    },
+    {
+      "claim": "Minister took bribes from tunnel firm",
+      "mention": "Minister resigns over tunnel firm contract",
+      "stance": "none"
+    },
+    {
+      "claim": "Iran launched missiles at Israel",
+      "mention": "Iran denies that it launched missiles at Israel",
+      "stance": "reports",
+      "deniedBy": "Iran"
+    },
+    {
+      "claim": "Iran launched missiles at Israel",
+      "mention": "Iran has launched missiles at Israel",
+      "stance": "supports"
+    },
+    {
+      "claim": "Iran launched missiles at Israel",
+      "mention": "Iran launches missiles at Israel",
+      "stance": "supports"
+    },
+    {
+      "claim": "Iran launched missiles at Israel",
+      "mention": "Israel says Iran launched missiles at Israel",
+      "stance": "reports"
+    },
+    {
+      "claim": "Iran launched missiles at Israel",
+      "mention": "Iran did not launch missiles at Israel, officials say",
+      "stance": "reports",
+      "deniedBy": "officials"
+    },
+    {
+      "claim": "Iran launched missiles at Israel",
+      "mention": "Iran denies launching missiles at Israel",
+      "stance": "reports",
+      "deniedBy": "Iran"
+    },
+    {
+      "claim": "Iran launched missiles at Israel",
+      "mention": "Reports that Iran launched missiles at Israel are false",
+      "stance": "refutes"
+    },
+    {
+      "claim": "Iran launched missiles at Israel",
+      "mention": "Israel launched missiles at Iran",
+      "stance": "none"
+    },
+    {
+      "claim": "Iran launched missiles at Israel",
+      "mention": "Iran may launch missiles at Israel",
+      "stance": "none"
+    },
+    {
+      "claim": "Three people died in Leeds factory fire",
+      "mention": "Leeds factory fire kills three people",
+      "stance": "supports"
+    },
+    {
+      "claim": "Three people died in Leeds factory fire",
+      "mention": "Three people have died in a factory fire in Leeds",
+      "stance": "supports"
+    },
+    {
+      "claim": "Three people died in Leeds factory fire",
+      "mention": "Three people died in Leeds factory fire, police confirm",
+      "stance": "reports"
+    },
+    {
+      "claim": "Three people died in Leeds factory fire",
+      "mention": "Nobody died in Leeds factory fire",
+      "stance": "none"
+    },
+    {
+      "claim": "Three people died in Leeds factory fire",
+      "mention": "Nine people died in Leeds factory fire",
+      "stance": "none"
+    },
+    {
+      "claim": "Three people died in Leeds factory fire",
+      "mention": "Police deny three people died in Leeds factory fire",
+      "stance": "reports",
+      "deniedBy": "Police"
+    },
+    {
+      "claim": "Three people died in Leeds factory fire",
+      "mention": "Rumours that three people died in Leeds factory fire are untrue",
+      "stance": "refutes"
+    },
+    {
+      "claim": "Three people died in Leeds factory fire",
+      "mention": "Three people injured in Leeds factory fire",
+      "stance": "none"
+    },
+    {
+      "claim": "Treasury will raise fuel tax in April",
+      "mention": "Treasury to raise fuel tax in April",
+      "stance": "supports"
+    },
+    {
+      "claim": "Treasury will raise fuel tax in April",
+      "mention": "Treasury will not raise fuel tax in April",
+      "stance": "refutes"
+    },
+    {
+      "claim": "Treasury will raise fuel tax in April",
+      "mention": "Treasury denies it will raise fuel tax in April",
+      "stance": "reports",
+      "deniedBy": "Treasury"
+    },
+    {
+      "claim": "Treasury will raise fuel tax in April",
+      "mention": "Treasury expected to raise fuel tax in April",
+      "stance": "supports"
+    },
+    {
+      "claim": "Treasury will raise fuel tax in April",
+      "mention": "Treasury will cut fuel tax in April",
+      "stance": "none"
+    },
+    {
+      "claim": "Treasury will raise fuel tax in April",
+      "mention": "Drivers warn Treasury will raise fuel tax in April",
+      "stance": "reports"
+    },
+    {
+      "claim": "Singer Mara Voss cancelled her Dublin concert",
+      "mention": "Mara Voss cancels Dublin concert",
+      "stance": "supports"
+    },
+    {
+      "claim": "Singer Mara Voss cancelled her Dublin concert",
+      "mention": "Mara Voss has not cancelled her Dublin concert",
+      "stance": "refutes"
+    },
+    {
+      "claim": "Singer Mara Voss cancelled her Dublin concert",
+      "mention": "Singer Mara Voss denies cancelling her Dublin concert",
+      "stance": "reports",
+      "deniedBy": "Mara Voss"
+    },
+    {
+      "claim": "Singer Mara Voss cancelled her Dublin concert",
+      "mention": "Mara Voss dismisses reports she cancelled her Dublin concert",
+      "stance": "reports",
+      "deniedBy": "Mara Voss"
+    },
+    {
+      "claim": "Singer Mara Voss cancelled her Dublin concert",
+      "mention": "Mara Voss cancelled her Dublin concert, promoter says",
+      "stance": "reports"
+    },
+    {
+      "claim": "Singer Mara Voss cancelled her Dublin concert",
+      "mention": "Mara Voss plays Dublin concert",
+      "stance": "none"
+    },
+    {
+      "claim": "Engineers ignored warnings about Welby dam",
+      "mention": "Engineers did not ignore warnings about Welby dam",
+      "stance": "refutes"
+    },
+    {
+      "claim": "Engineers ignored warnings about Welby dam",
+      "mention": "Engineers deny ignoring warnings about Welby dam",
+      "stance": "reports",
+      "deniedBy": "Engineers"
+    },
+    {
+      "claim": "Engineers ignored warnings about Welby dam",
+      "mention": "Warnings about Welby dam were ignored by engineers",
+      "stance": "supports"
+    },
+    {
+      "claim": "Engineers ignored warnings about Welby dam",
+      "mention": "Engineers ignored warnings about Welby dam, report finds",
+      "stance": "reports"
+    },
+    {
+      "claim": "Hackers stole patient records from Arden hospital",
+      "mention": "Hospital denies hackers stole patient records from Arden",
+      "stance": "reports",
+      "deniedBy": "Hospital"
+    },
+    {
+      "claim": "Hackers stole patient records from Arden hospital",
+      "mention": "No evidence hackers stole patient records from Arden hospital",
+      "stance": "refutes"
+    },
+    {
+      "claim": "Hackers stole patient records from Arden hospital",
+      "mention": "Hackers steal patient records from Arden hospital",
+      "stance": "supports"
+    },
+    {
+      "claim": "Hackers stole patient records from Arden hospital",
+      "mention": "Hackers allegedly stole patient records from Arden hospital",
+      "stance": "reports"
+    },
+    {
+      "claim": "Hackers stole patient records from Arden hospital",
+      "mention": "Patient records stolen from Arden hospital",
+      "stance": "supports"
+    }
+  ],
+  "unseen": [
+    {
+      "claim": "Rail union suspended strikes in Wales",
+      "mention": "Rail union has suspended strikes in Wales",
+      "stance": "supports"
+    },
+    {
+      "claim": "Rail union suspended strikes in Wales",
+      "mention": "Rail union denies suspending strikes in Wales",
+      "stance": "reports",
+      "deniedBy": "Rail union"
+    },
+    {
+      "claim": "Rail union suspended strikes in Wales",
+      "mention": "Rail union has not suspended strikes in Wales",
+      "stance": "refutes"
+    },
+    {
+      "claim": "Rail union suspended strikes in Wales",
+      "mention": "Ministers say rail union suspended strikes in Wales",
+      "stance": "reports"
+    },
+    {
+      "claim": "Rail union suspended strikes in Wales",
+      "mention": "Rail union announces new strikes in Wales",
+      "stance": "none"
+    },
+    {
+      "claim": "Arden Bank sacked 200 staff in Glasgow",
+      "mention": "Arden Bank sacks 200 staff in Glasgow",
+      "stance": "supports"
+    },
+    {
+      "claim": "Arden Bank sacked 200 staff in Glasgow",
+      "mention": "Arden Bank denied claims it sacked 200 staff in Glasgow",
+      "stance": "reports",
+      "deniedBy": "Arden Bank"
+    },
+    {
+      "claim": "Arden Bank sacked 200 staff in Glasgow",
+      "mention": "Claims that Arden Bank sacked 200 staff in Glasgow are false",
+      "stance": "refutes"
+    },
+    {
+      "claim": "Arden Bank sacked 200 staff in Glasgow",
+      "mention": "Arden Bank sacked 200 staff in Glasgow, union claims",
+      "stance": "reports"
+    },
+    {
+      "claim": "Arden Bank sacked 200 staff in Glasgow",
+      "mention": "Arden Bank hires 200 staff in Glasgow",
+      "stance": "none"
+    },
+    {
+      "claim": "King visited flood victims in Norby",
+      "mention": "King visits flood victims in Norby",
+      "stance": "supports"
+    },
+    {
+      "claim": "King visited flood victims in Norby",
+      "mention": "King did not visit flood victims in Norby",
+      "stance": "refutes"
+    },
+    {
+      "claim": "King visited flood victims in Norby",
+      "mention": "Palace denies king visited flood victims in Norby",
+      "stance": "reports",
+      "deniedBy": "Palace"
+    },
+    {
+      "claim": "King visited flood victims in Norby",
+      "mention": "Flood victims in Norby visited by King",
+      "stance": "supports"
+    },
+    {
+      "claim": "King visited flood victims in Norby",
+      "mention": "King cancels visit to flood victims in Norby",
+      "stance": "none"
+    },
+    {
+      "claim": "Regulator banned the sleep drug Zenora",
+      "mention": "Sleep drug Zenora banned by regulator",
+      "stance": "supports"
+    },
+    {
+      "claim": "Regulator banned the sleep drug Zenora",
+      "mention": "Regulator denies it banned the sleep drug Zenora",
+      "stance": "reports",
+      "deniedBy": "Regulator"
+    },
+    {
+      "claim": "Regulator banned the sleep drug Zenora",
+      "mention": "There is no evidence that regulator banned the sleep drug Zenora",
+      "stance": "refutes"
+    },
+    {
+      "claim": "Regulator banned the sleep drug Zenora",
+      "mention": "Regulator allegedly banned the sleep drug Zenora",
+      "stance": "reports"
+    },
+    {
+      "claim": "Regulator banned the sleep drug Zenora",
+      "mention": "Regulator approved the sleep drug Zenora",
+      "stance": "none"
+    },
+    {
+      "claim": "Welby Town sold striker Leo Marsh to Porto",
+      "mention": "Welby Town have sold striker Leo Marsh to Porto",
+      "stance": "supports"
+    },
+    {
+      "claim": "Welby Town sold striker Leo Marsh to Porto",
+      "mention": "Welby Town reject reports they sold striker Leo Marsh to Porto",
+      "stance": "reports",
+      "deniedBy": "Welby Town"
+    },
+    {
+      "claim": "Welby Town sold striker Leo Marsh to Porto",
+      "mention": "Welby Town never sold striker Leo Marsh to Porto",
+      "stance": "refutes"
+    },
+    {
+      "claim": "Welby Town sold striker Leo Marsh to Porto",
+      "mention": "Welby Town sold striker Leo Marsh to Porto, agent confirms",
+      "stance": "reports"
+    },
+    {
+      "claim": "Welby Town sold striker Leo Marsh to Porto",
+      "mention": "Porto sold striker Leo Marsh to Welby Town",
+      "stance": "none"
+    },
+    {
+      "claim": "Senate rejected the border funding bill",
+      "mention": "Senate rejects the border funding bill",
+      "stance": "supports"
+    },
+    {
+      "claim": "Senate rejected the border funding bill",
+      "mention": "Border funding bill rejected by Senate",
+      "stance": "supports"
+    },
+    {
+      "claim": "Senate rejected the border funding bill",
+      "mention": "Senate did not reject the border funding bill, clerk says",
+      "stance": "reports",
+      "deniedBy": "clerk"
+    },
+    {
+      "claim": "Senate rejected the border funding bill",
+      "mention": "Fact check: false claim that Senate rejected the border funding bill",
+      "stance": "refutes"
+    },
+    {
+      "claim": "Senate rejected the border funding bill",
+      "mention": "Senate passed the border funding bill",
+      "stance": "none"
+    }
+  ]
+}

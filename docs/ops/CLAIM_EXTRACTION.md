@@ -30,7 +30,7 @@ The fixture was written alongside the rules, so it guards against regressions an
 
 **The tickets ask for an "agreed" accuracy level, and none has been set.**
 
-## One claim, many outlets (`claim-dedup-v1`, PRJ-5654)
+## One claim, many outlets (`claim-dedup-v2`, PRJ-5654)
 
 `packages/core/src/claimDedup.ts` lists each claim in a story's coverage once, with its first source and every mention.
 
@@ -40,6 +40,26 @@ The fixture was written alongside the rules, so it guards against regressions an
 - **`soleSpeaker`** is set when every mention credits the same person. The outlets then agree on who said it, not that it is true.
 
 Tried on 2,107 live stories from 30 Dec 2026: 51 of about 3,000 claims were made more than once, 13 of them by two or more outlets, and 3 of those 13 were shared copy. All 36 joins with different wording were read by hand and were right. Many repeats are missed, because outlets word the same fact differently. Matching on meaning would need the model in ADR 0010, which is not approved.
+
+## Who supports or denies a claim (`claim-stance-v1`, PRJ-5656)
+
+Counting mentions alone can make a dispute look like agreement. Each outlet is now counted once per claim:
+
+| Stance | Meaning |
+| --- | --- |
+| `supports` | States it as fact |
+| `refutes` | Says it is not so: "has not approved", "no evidence that", "false claim that" |
+| `reports` | Passes on what someone else says, for or against: "police say", "allegedly", "minister denies" |
+| `unclear` | States it and also says it is not so |
+
+- `disputed` is true when an outlet refutes the claim or names someone who denies it. `denials` gives the text and who denies it.
+- A person's denial is not the outlet's. "Minister denies taking bribes" counts as `reports`, with `deniedBy: "Minister"`.
+- `independentSupport` counts outlets stating it as fact, after joining those with shared copy, owner or wording.
+- Nothing is stored. Stances are worked out on request, so a new version applies to old stories at once. They do not affect ranking.
+
+**Accuracy:** 27 of 30 on headline pairs written after the rules were finished and scored once, and 59 of 62 on the pairs used to adjust them (`fixtures/evals/claim-stance.json`). Claude wrote and labelled all of them, and they are invented. The bar set in the test is 85%. No pair was wrongly called a denial. Twice a different claim was joined as support.
+
+**On live stories:** in 1,775 groups from 30 Dec 2026, no claim was disputed, so no real dispute has been seen yet. Two more repeats were joined than before, both right. The time taken did not change.
 
 ## Known limits
 

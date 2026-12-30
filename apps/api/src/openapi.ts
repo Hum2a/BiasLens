@@ -222,7 +222,7 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           tags: ["Agents"],
           summary: "Atomic claims with attribution (story_claims)",
           parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
-          responses: { "200": { description: "Claims, each a verbatim span with modality, speaker and confidence. `canonical.claims` lists each one once, with its first source and independent outlets", content: json({ type: "object" }) }, "404": errResp, "410": errResp },
+          responses: { "200": { description: "Claims, each a verbatim span with modality, speaker and confidence. `canonical.claims` lists each one once, with its first source, independent outlets, and how many outlets state, deny or only report it", content: json({ type: "object" }) }, "404": errResp, "410": errResp },
         },
       },
       "/api/v1/stories/{id}/misinformation-risk": {

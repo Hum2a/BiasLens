@@ -478,10 +478,15 @@ describe("Evidence pack for MCP agents (PRJ-5668)", () => {
     // Each claim once, with copies set aside as duplicates counted back in (PRJ-5654).
     await store.upsertStoriesAndClusters([{ ...story, id: "st_copy", sourceId: "sky-news", duplicateOf: story.id }], []);
     const again = await req("GET", `/api/v1/stories/${story.id}/claims`);
-    expect(again.json.canonical).toMatchObject({ version: "claim-dedup-v1", storiesChecked: 2 });
+    expect(again.json.canonical).toMatchObject({ version: "claim-dedup-v2", storiesChecked: 2 });
     expect(again.json.canonical.claims[0]).toMatchObject({ mentionCount: 2, outletCount: 2, independentMentions: 1 });
     const bundle = await req("GET", "/api/v1/clusters/cl_claims_api/bundle");
     expect(bundle.json.repeatedClaims.items[0]).toMatchObject({ outletCount: 2, independentMentions: 1 });
     expect(bundle.json.repeatedClaims.items[0].mentions).toBeUndefined();
+    // An outlet that says it is not so is counted against the claim, not as another mention (PRJ-5656).
+    await store.upsertStoriesAndClusters([{ ...story, id: "st_denial", sourceId: "npr", title: "The council has not approved a rent freeze in May", excerpt: null, duplicateOf: story.id }], []);
+    const disputed = await req("GET", "/api/v1/clusters/cl_claims_api/bundle");
+    expect(disputed.json.repeatedClaims.items[0]).toMatchObject({ text: "The council approved a rent freeze in May", disputed: true, outletCount: 2, stances: { supports: 2, refutes: 1, reports: 0, unclear: 0 }, independentSupport: 1, deniedIn: ["NPR"] });
+    expect(disputed.json.repeatedClaims.items[0].denials).toBeUndefined();
   });
 });
