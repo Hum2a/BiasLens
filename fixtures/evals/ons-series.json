@@ -1,0 +1,881 @@
+{
+ "source": "Office for National Statistics, Open Government Licence v3.0. Last values of each series, read 2026-12-30.",
+ "files": {
+  "economy/inflationandpriceindices/timeseries/d7g7/mm23": {
+   "description": {
+    "title": "CPI ANNUAL RATE 00: ALL ITEMS 2015=100",
+    "releaseDate": "2026-12-16T00:00:00.000Z",
+    "nextRelease": "20 January 2027"
+   },
+   "months": [
+    {
+     "date": "2025 OCT",
+     "label": "2025 OCT",
+     "value": "3.6",
+     "updateDate": "2025-11-19T00:00:00.000Z"
+    },
+    {
+     "date": "2025 NOV",
+     "label": "2025 NOV",
+     "value": "3.2",
+     "updateDate": "2025-12-17T00:00:00.000Z"
+    },
+    {
+     "date": "2025 DEC",
+     "label": "2025 DEC",
+     "value": "3.4",
+     "updateDate": "2026-01-21T00:00:00.000Z"
+    },
+    {
+     "date": "2026 JAN",
+     "label": "2026 JAN",
+     "value": "3.0",
+     "updateDate": "2026-02-18T00:00:00.000Z"
+    },
+    {
+     "date": "2026 FEB",
+     "label": "2026 FEB",
+     "value": "3.0",
+     "updateDate": "2026-03-20T00:00:00.000Z"
+    },
+    {
+     "date": "2026 MAR",
+     "label": "2026 MAR",
+     "value": "3.3",
+     "updateDate": "2026-04-21T23:00:00.000Z"
+    },
+    {
+     "date": "2026 APR",
+     "label": "2026 APR",
+     "value": "2.8",
+     "updateDate": "2026-05-19T23:00:00.000Z"
+    },
+    {
+     "date": "2026 MAY",
+     "label": "2026 MAY",
+     "value": "2.8",
+     "updateDate": "2026-06-16T23:00:00.000Z"
+    },
+    {
+     "date": "2026 JUN",
+     "label": "2026 JUN",
+     "value": "2.6",
+     "updateDate": "2026-07-21T23:00:00.000Z"
+    },
+    {
+     "date": "2026 JUL",
+     "label": "2026 JUL",
+     "value": "2.9",
+     "updateDate": "2026-08-18T23:00:00.000Z"
+    },
+    {
+     "date": "2026 AUG",
+     "label": "2026 AUG",
+     "value": "3.1",
+     "updateDate": "2026-09-15T23:00:00.000Z"
+    },
+    {
+     "date": "2026 SEP",
+     "label": "2026 SEP",
+     "value": "3.5",
+     "updateDate": "2026-10-20T23:00:00.000Z"
+    },
+    {
+     "date": "2026 OCT",
+     "label": "2026 OCT",
+     "value": "3.6",
+     "updateDate": "2026-11-18T00:00:00.000Z"
+    },
+    {
+     "date": "2026 NOV",
+     "label": "2026 NOV",
+     "value": "3.6",
+     "updateDate": "2026-12-16T00:00:00.000Z"
+    }
+   ],
+   "quarters": [
+    {
+     "date": "2024 Q4",
+     "label": "2024 Q4",
+     "value": "2.5",
+     "updateDate": "2025-01-15T00:00:00.000Z"
+    },
+    {
+     "date": "2025 Q1",
+     "label": "2025 Q1",
+     "value": "2.8",
+     "updateDate": "2025-04-15T23:00:00.000Z"
+    },
+    {
+     "date": "2025 Q2",
+     "label": "2025 Q2",
+     "value": "3.5",
+     "updateDate": "2025-07-15T23:00:00.000Z"
+    },
+    {
+     "date": "2025 Q3",
+     "label": "2025 Q3",
+     "value": "3.8",
+     "updateDate": "2025-10-21T23:00:00.000Z"
+    },
+    {
+     "date": "2025 Q4",
+     "label": "2025 Q4",
+     "value": "3.4",
+     "updateDate": "2026-01-21T00:00:00.000Z"
+    },
+    {
+     "date": "2026 Q1",
+     "label": "2026 Q1",
+     "value": "3.1",
+     "updateDate": "2026-04-21T23:00:00.000Z"
+    },
+    {
+     "date": "2026 Q2",
+     "label": "2026 Q2",
+     "value": "2.8",
+     "updateDate": "2026-07-21T23:00:00.000Z"
+    },
+    {
+     "date": "2026 Q3",
+     "label": "2026 Q3",
+     "value": "3.1",
+     "updateDate": "2026-10-20T23:00:00.000Z"
+    }
+   ]
+  },
+  "economy/inflationandpriceindices/timeseries/l55o/mm23": {
+   "description": {
+    "title": "CPIH ANNUAL RATE 00: ALL ITEMS 2015=100",
+    "releaseDate": "2026-12-16T00:00:00.000Z",
+    "nextRelease": "20 January 2027"
+   },
+   "months": [
+    {
+     "date": "2025 OCT",
+     "label": "2025 OCT",
+     "value": "3.8",
+     "updateDate": "2025-11-19T00:00:00.000Z"
+    },
+    {
+     "date": "2025 NOV",
+     "label": "2025 NOV",
+     "value": "3.5",
+     "updateDate": "2025-12-17T00:00:00.000Z"
+    },
+    {
+     "date": "2025 DEC",
+     "label": "2025 DEC",
+     "value": "3.6",
+     "updateDate": "2026-01-21T00:00:00.000Z"
+    },
+    {
+     "date": "2026 JAN",
+     "label": "2026 JAN",
+     "value": "3.2",
+     "updateDate": "2026-02-18T00:00:00.000Z"
+    },
+    {
+     "date": "2026 FEB",
+     "label": "2026 FEB",
+     "value": "3.2",
+     "updateDate": "2026-03-20T00:00:00.000Z"
+    },
+    {
+     "date": "2026 MAR",
+     "label": "2026 MAR",
+     "value": "3.4",
+     "updateDate": "2026-04-21T23:00:00.000Z"
+    },
+    {
+     "date": "2026 APR",
+     "label": "2026 APR",
+     "value": "3.0",
+     "updateDate": "2026-05-19T23:00:00.000Z"
+    },
+    {
+     "date": "2026 MAY",
+     "label": "2026 MAY",
+     "value": "3.0",
+     "updateDate": "2026-06-16T23:00:00.000Z"
+    },
+    {
+     "date": "2026 JUN",
+     "label": "2026 JUN",
+     "value": "2.8",
+     "updateDate": "2026-07-21T23:00:00.000Z"
+    },
+    {
+     "date": "2026 JUL",
+     "label": "2026 JUL",
+     "value": "3.1",
+     "updateDate": "2026-08-18T23:00:00.000Z"
+    },
+    {
+     "date": "2026 AUG",
+     "label": "2026 AUG",
+     "value": "3.3",
+     "updateDate": "2026-09-15T23:00:00.000Z"
+    },
+    {
+     "date": "2026 SEP",
+     "label": "2026 SEP",
+     "value": "3.6",
+     "updateDate": "2026-10-20T23:00:00.000Z"
+    },
+    {
+     "date": "2026 OCT",
+     "label": "2026 OCT",
+     "value": "3.7",
+     "updateDate": "2026-11-18T00:00:00.000Z"
+    },
+    {
+     "date": "2026 NOV",
+     "label": "2026 NOV",
+     "value": "3.6",
+     "updateDate": "2026-12-16T00:00:00.000Z"
+    }
+   ],
+   "quarters": [
+    {
+     "date": "2024 Q4",
+     "label": "2024 Q4",
+     "value": "3.4",
+     "updateDate": "2025-01-15T00:00:00.000Z"
+    },
+    {
+     "date": "2025 Q1",
+     "label": "2025 Q1",
+     "value": "3.6",
+     "updateDate": "2025-04-15T23:00:00.000Z"
+    },
+    {
+     "date": "2025 Q2",
+     "label": "2025 Q2",
+     "value": "4.1",
+     "updateDate": "2025-07-15T23:00:00.000Z"
+    },
+    {
+     "date": "2025 Q3",
+     "label": "2025 Q3",
+     "value": "4.1",
+     "updateDate": "2025-10-21T23:00:00.000Z"
+    },
+    {
+     "date": "2025 Q4",
+     "label": "2025 Q4",
+     "value": "3.6",
+     "updateDate": "2026-01-21T00:00:00.000Z"
+    },
+    {
+     "date": "2026 Q1",
+     "label": "2026 Q1",
+     "value": "3.3",
+     "updateDate": "2026-04-21T23:00:00.000Z"
+    },
+    {
+     "date": "2026 Q2",
+     "label": "2026 Q2",
+     "value": "2.9",
+     "updateDate": "2026-07-21T23:00:00.000Z"
+    },
+    {
+     "date": "2026 Q3",
+     "label": "2026 Q3",
+     "value": "3.3",
+     "updateDate": "2026-10-20T23:00:00.000Z"
+    }
+   ]
+  },
+  "economy/inflationandpriceindices/timeseries/czbh/mm23": {
+   "description": {
+    "title": "RPI All Items: Percentage change over 12 months: Jan 1987=100",
+    "releaseDate": "2026-12-16T00:00:00.000Z",
+    "nextRelease": "20 January 2027"
+   },
+   "months": [
+    {
+     "date": "2025 OCT",
+     "label": "2025 OCT",
+     "value": "4.3",
+     "updateDate": "2025-11-19T00:00:00.000Z"
+    },
+    {
+     "date": "2025 NOV",
+     "label": "2025 NOV",
+     "value": "3.8",
+     "updateDate": "2025-12-17T00:00:00.000Z"
+    },
+    {
+     "date": "2025 DEC",
+     "label": "2025 DEC",
+     "value": "4.2",
+     "updateDate": "2026-01-21T00:00:00.000Z"
+    },
+    {
+     "date": "2026 JAN",
+     "label": "2026 JAN",
+     "value": "3.8",
+     "updateDate": "2026-02-18T00:00:00.000Z"
+    },
+    {
+     "date": "2026 FEB",
+     "label": "2026 FEB",
+     "value": "3.6",
+     "updateDate": "2026-03-20T00:00:00.000Z"
+    },
+    {
+     "date": "2026 MAR",
+     "label": "2026 MAR",
+     "value": "4.1",
+     "updateDate": "2026-04-21T23:00:00.000Z"
+    },
+    {
+     "date": "2026 APR",
+     "label": "2026 APR",
+     "value": "3.0",
+     "updateDate": "2026-05-19T23:00:00.000Z"
+    },
+    {
+     "date": "2026 MAY",
+     "label": "2026 MAY",
+     "value": "3.1",
+     "updateDate": "2026-06-16T23:00:00.000Z"
+    },
+    {
+     "date": "2026 JUN",
+     "label": "2026 JUN",
+     "value": "3.0",
+     "updateDate": "2026-07-21T23:00:00.000Z"
+    },
+    {
+     "date": "2026 JUL",
+     "label": "2026 JUL",
+     "value": "3.2",
+     "updateDate": "2026-08-18T23:00:00.000Z"
+    },
+    {
+     "date": "2026 AUG",
+     "label": "2026 AUG",
+     "value": "3.4",
+     "updateDate": "2026-09-15T23:00:00.000Z"
+    },
+    {
+     "date": "2026 SEP",
+     "label": "2026 SEP",
+     "value": "3.9",
+     "updateDate": "2026-10-20T23:00:00.000Z"
+    },
+    {
+     "date": "2026 OCT",
+     "label": "2026 OCT",
+     "value": "4.2",
+     "updateDate": "2026-11-18T00:00:00.000Z"
+    },
+    {
+     "date": "2026 NOV",
+     "label": "2026 NOV",
+     "value": "4.5",
+     "updateDate": "2026-12-16T00:00:00.000Z"
+    }
+   ],
+   "quarters": [
+    {
+     "date": "2024 Q4",
+     "label": "2024 Q4",
+     "value": "3.5",
+     "updateDate": "2025-01-15T00:00:00.000Z"
+    },
+    {
+     "date": "2025 Q1",
+     "label": "2025 Q1",
+     "value": "3.4",
+     "updateDate": "2025-04-15T23:00:00.000Z"
+    },
+    {
+     "date": "2025 Q2",
+     "label": "2025 Q2",
+     "value": "4.4",
+     "updateDate": "2025-07-15T23:00:00.000Z"
+    },
+    {
+     "date": "2025 Q3",
+     "label": "2025 Q3",
+     "value": "4.6",
+     "updateDate": "2025-10-21T23:00:00.000Z"
+    },
+    {
+     "date": "2025 Q4",
+     "label": "2025 Q4",
+     "value": "4.1",
+     "updateDate": "2026-01-21T00:00:00.000Z"
+    },
+    {
+     "date": "2026 Q1",
+     "label": "2026 Q1",
+     "value": "3.8",
+     "updateDate": "2026-04-21T23:00:00.000Z"
+    },
+    {
+     "date": "2026 Q2",
+     "label": "2026 Q2",
+     "value": "3.0",
+     "updateDate": "2026-07-21T23:00:00.000Z"
+    },
+    {
+     "date": "2026 Q3",
+     "label": "2026 Q3",
+     "value": "3.5",
+     "updateDate": "2026-10-20T23:00:00.000Z"
+    }
+   ]
+  },
+  "employmentandlabourmarket/peoplenotinwork/unemployment/timeseries/mgsx/lms": {
+   "description": {
+    "title": "Unemployment rate (aged 16 and over, seasonally adjusted): %",
+    "releaseDate": "2026-12-15T00:00:00.000Z",
+    "nextRelease": "19 January 2027"
+   },
+   "months": [
+    {
+     "date": "2025 AUG",
+     "label": "2025 JUL-SEP",
+     "value": "5.0",
+     "updateDate": "2025-11-11T00:00:00.000Z"
+    },
+    {
+     "date": "2025 SEP",
+     "label": "2025 AUG-OCT",
+     "value": "5.1",
+     "updateDate": "2025-12-16T00:00:00.000Z"
+    },
+    {
+     "date": "2025 OCT",
+     "label": "2025 SEP-NOV",
+     "value": "5.1",
+     "updateDate": "2026-01-20T00:00:00.000Z"
+    },
+    {
+     "date": "2025 NOV",
+     "label": "2025 OCT-DEC",
+     "value": "5.2",
+     "updateDate": "2026-02-17T00:00:00.000Z"
+    },
+    {
+     "date": "2025 DEC",
+     "label": "2025 NOV-JAN",
+     "value": "5.2",
+     "updateDate": "2026-03-19T00:00:00.000Z"
+    },
+    {
+     "date": "2026 JAN",
+     "label": "2025 DEC-FEB",
+     "value": "4.9",
+     "updateDate": "2026-04-20T23:00:00.000Z"
+    },
+    {
+     "date": "2026 FEB",
+     "label": "2026 JAN-MAR",
+     "value": "5.0",
+     "updateDate": "2026-05-18T23:00:00.000Z"
+    },
+    {
+     "date": "2026 MAR",
+     "label": "2026 FEB-APR",
+     "value": "4.9",
+     "updateDate": "2026-06-17T23:00:00.000Z"
+    },
+    {
+     "date": "2026 APR",
+     "label": "2026 MAR-MAY",
+     "value": "4.9",
+     "updateDate": "2026-07-20T23:00:00.000Z"
+    },
+    {
+     "date": "2026 MAY",
+     "label": "2026 APR-JUN",
+     "value": "4.9",
+     "updateDate": "2026-08-17T23:00:00.000Z"
+    },
+    {
+     "date": "2026 JUN",
+     "label": "2026 MAY-JUL",
+     "value": "4.9",
+     "updateDate": "2026-09-14T23:00:00.000Z"
+    },
+    {
+     "date": "2026 JUL",
+     "label": "2026 JUN-AUG",
+     "value": "4.7",
+     "updateDate": "2026-10-19T23:00:00.000Z"
+    },
+    {
+     "date": "2026 AUG",
+     "label": "2026 JUL-SEP",
+     "value": "4.6",
+     "updateDate": "2026-11-17T00:00:00.000Z"
+    },
+    {
+     "date": "2026 SEP",
+     "label": "2026 AUG-OCT",
+     "value": "4.7",
+     "updateDate": "2026-12-15T00:00:00.000Z"
+    }
+   ],
+   "quarters": [
+    {
+     "date": "2024 Q4",
+     "label": "2024 Q4",
+     "value": "4.4",
+     "updateDate": "2025-02-18T00:00:00.000Z"
+    },
+    {
+     "date": "2025 Q1",
+     "label": "2025 Q1",
+     "value": "4.6",
+     "updateDate": "2026-07-20T23:00:00.000Z"
+    },
+    {
+     "date": "2025 Q2",
+     "label": "2025 Q2",
+     "value": "4.7",
+     "updateDate": "2025-08-11T23:00:00.000Z"
+    },
+    {
+     "date": "2025 Q3",
+     "label": "2025 Q3",
+     "value": "5.0",
+     "updateDate": "2025-11-11T00:00:00.000Z"
+    },
+    {
+     "date": "2025 Q4",
+     "label": "2025 Q4",
+     "value": "5.2",
+     "updateDate": "2026-02-17T00:00:00.000Z"
+    },
+    {
+     "date": "2026 Q1",
+     "label": "2026 Q1",
+     "value": "5.0",
+     "updateDate": "2026-05-18T23:00:00.000Z"
+    },
+    {
+     "date": "2026 Q2",
+     "label": "2026 Q2",
+     "value": "4.9",
+     "updateDate": "2026-08-17T23:00:00.000Z"
+    },
+    {
+     "date": "2026 Q3",
+     "label": "2026 Q3",
+     "value": "4.6",
+     "updateDate": "2026-11-17T00:00:00.000Z"
+    }
+   ]
+  },
+  "employmentandlabourmarket/peopleinwork/earningsandworkinghours/timeseries/kac3/lms": {
+   "description": {
+    "title": "AWE: Whole Economy Year on Year Three Month Average Growth (%): Seasonally Adjusted Total Pay Excluding Arrears",
+    "releaseDate": "2026-12-15T00:00:00.000Z",
+    "nextRelease": "19 January 2027"
+   },
+   "months": [
+    {
+     "date": "2025 SEP",
+     "label": "2025 SEP",
+     "value": "4.9",
+     "updateDate": "2025-12-16T00:00:00.000Z"
+    },
+    {
+     "date": "2025 OCT",
+     "label": "2025 OCT",
+     "value": "4.9",
+     "updateDate": "2026-11-17T00:00:00.000Z"
+    },
+    {
+     "date": "2025 NOV",
+     "label": "2025 NOV",
+     "value": "4.6",
+     "updateDate": "2026-02-17T00:00:00.000Z"
+    },
+    {
+     "date": "2025 DEC",
+     "label": "2025 DEC",
+     "value": "4.2",
+     "updateDate": "2026-02-17T00:00:00.000Z"
+    },
+    {
+     "date": "2026 JAN",
+     "label": "2026 JAN",
+     "value": "4.1",
+     "updateDate": "2026-04-20T23:00:00.000Z"
+    },
+    {
+     "date": "2026 FEB",
+     "label": "2026 FEB",
+     "value": "3.9",
+     "updateDate": "2026-05-18T23:00:00.000Z"
+    },
+    {
+     "date": "2026 MAR",
+     "label": "2026 MAR",
+     "value": "4.4",
+     "updateDate": "2026-06-17T23:00:00.000Z"
+    },
+    {
+     "date": "2026 APR",
+     "label": "2026 APR",
+     "value": "4.4",
+     "updateDate": "2026-06-17T23:00:00.000Z"
+    },
+    {
+     "date": "2026 MAY",
+     "label": "2026 MAY",
+     "value": "4.4",
+     "updateDate": "2026-08-17T23:00:00.000Z"
+    },
+    {
+     "date": "2026 JUN",
+     "label": "2026 JUN",
+     "value": "4.2",
+     "updateDate": "2026-09-14T23:00:00.000Z"
+    },
+    {
+     "date": "2026 JUL",
+     "label": "2026 JUL",
+     "value": "3.9",
+     "updateDate": "2026-09-14T23:00:00.000Z"
+    },
+    {
+     "date": "2026 AUG",
+     "label": "2026 AUG",
+     "value": "3.8",
+     "updateDate": "2026-11-17T00:00:00.000Z"
+    },
+    {
+     "date": "2026 SEP",
+     "label": "2026 SEP",
+     "value": "3.7",
+     "updateDate": "2026-12-15T00:00:00.000Z"
+    },
+    {
+     "date": "2026 OCT",
+     "label": "2026 OCT",
+     "value": "3.3",
+     "updateDate": "2026-12-15T00:00:00.000Z"
+    }
+   ],
+   "quarters": []
+  },
+  "employmentandlabourmarket/peopleinwork/earningsandworkinghours/timeseries/kai9/lms": {
+   "description": {
+    "title": "AWE: Whole Economy Year on Year Three Month Average Growth (%): Seasonally Adjusted Regular Pay Excluding Arrears",
+    "releaseDate": "2026-12-15T00:00:00.000Z",
+    "nextRelease": "19 January 2027"
+   },
+   "months": [
+    {
+     "date": "2025 SEP",
+     "label": "2025 SEP",
+     "value": "4.7",
+     "updateDate": "2025-12-16T00:00:00.000Z"
+    },
+    {
+     "date": "2025 OCT",
+     "label": "2025 OCT",
+     "value": "4.6",
+     "updateDate": "2025-12-16T00:00:00.000Z"
+    },
+    {
+     "date": "2025 NOV",
+     "label": "2025 NOV",
+     "value": "4.4",
+     "updateDate": "2026-02-17T00:00:00.000Z"
+    },
+    {
+     "date": "2025 DEC",
+     "label": "2025 DEC",
+     "value": "4.1",
+     "updateDate": "2026-03-19T00:00:00.000Z"
+    },
+    {
+     "date": "2026 JAN",
+     "label": "2026 JAN",
+     "value": "3.8",
+     "updateDate": "2026-03-19T00:00:00.000Z"
+    },
+    {
+     "date": "2026 FEB",
+     "label": "2026 FEB",
+     "value": "3.6",
+     "updateDate": "2026-04-20T23:00:00.000Z"
+    },
+    {
+     "date": "2026 MAR",
+     "label": "2026 MAR",
+     "value": "3.4",
+     "updateDate": "2026-05-18T23:00:00.000Z"
+    },
+    {
+     "date": "2026 APR",
+     "label": "2026 APR",
+     "value": "3.4",
+     "updateDate": "2026-06-17T23:00:00.000Z"
+    },
+    {
+     "date": "2026 MAY",
+     "label": "2026 MAY",
+     "value": "3.4",
+     "updateDate": "2026-07-20T23:00:00.000Z"
+    },
+    {
+     "date": "2026 JUN",
+     "label": "2026 JUN",
+     "value": "3.5",
+     "updateDate": "2026-08-17T23:00:00.000Z"
+    },
+    {
+     "date": "2026 JUL",
+     "label": "2026 JUL",
+     "value": "3.6",
+     "updateDate": "2026-10-19T23:00:00.000Z"
+    },
+    {
+     "date": "2026 AUG",
+     "label": "2026 AUG",
+     "value": "3.7",
+     "updateDate": "2026-10-19T23:00:00.000Z"
+    },
+    {
+     "date": "2026 SEP",
+     "label": "2026 SEP",
+     "value": "3.6",
+     "updateDate": "2026-12-15T00:00:00.000Z"
+    },
+    {
+     "date": "2026 OCT",
+     "label": "2026 OCT",
+     "value": "3.4",
+     "updateDate": "2026-12-15T00:00:00.000Z"
+    }
+   ],
+   "quarters": []
+  },
+  "economy/grossdomesticproductgdp/timeseries/ihyq/pn2": {
+   "description": {
+    "title": "Gross Domestic Product: Quarter on Quarter growth: CVM SA %",
+    "releaseDate": "2026-11-12T00:00:00.000Z",
+    "nextRelease": "22 December 2026"
+   },
+   "months": [],
+   "quarters": [
+    {
+     "date": "2024 Q4",
+     "label": "2024 Q4",
+     "value": "0.4",
+     "updateDate": "2026-05-13T23:00:00.000Z"
+    },
+    {
+     "date": "2025 Q1",
+     "label": "2025 Q1",
+     "value": "0.6",
+     "updateDate": "2026-05-13T23:00:00.000Z"
+    },
+    {
+     "date": "2025 Q2",
+     "label": "2025 Q2",
+     "value": "0.0",
+     "updateDate": "2026-11-12T00:00:00.000Z"
+    },
+    {
+     "date": "2025 Q3",
+     "label": "2025 Q3",
+     "value": "0.2",
+     "updateDate": "2026-11-12T00:00:00.000Z"
+    },
+    {
+     "date": "2025 Q4",
+     "label": "2025 Q4",
+     "value": "0.0",
+     "updateDate": "2026-11-12T00:00:00.000Z"
+    },
+    {
+     "date": "2026 Q1",
+     "label": "2026 Q1",
+     "value": "0.6",
+     "updateDate": "2026-05-13T23:00:00.000Z"
+    },
+    {
+     "date": "2026 Q2",
+     "label": "2026 Q2",
+     "value": "0.5",
+     "updateDate": "2026-11-12T00:00:00.000Z"
+    },
+    {
+     "date": "2026 Q3",
+     "label": "2026 Q3",
+     "value": "0.7",
+     "updateDate": "2026-11-12T00:00:00.000Z"
+    }
+   ]
+  },
+  "economy/grossdomesticproductgdp/timeseries/ihyq/qna": {
+   "description": {
+    "title": "Gross Domestic Product: Quarter on Quarter growth: CVM SA %",
+    "releaseDate": "2026-12-22T00:00:00.000Z",
+    "nextRelease": "12 February 2027"
+   },
+   "months": [],
+   "quarters": [
+    {
+     "date": "2024 Q4",
+     "label": "2024 Q4",
+     "value": "0.4",
+     "updateDate": "2026-06-29T23:00:00.000Z"
+    },
+    {
+     "date": "2025 Q1",
+     "label": "2025 Q1",
+     "value": "0.6",
+     "updateDate": "2026-06-29T23:00:00.000Z"
+    },
+    {
+     "date": "2025 Q2",
+     "label": "2025 Q2",
+     "value": "0.0",
+     "updateDate": "2026-09-29T23:00:00.000Z"
+    },
+    {
+     "date": "2025 Q3",
+     "label": "2025 Q3",
+     "value": "0.2",
+     "updateDate": "2026-09-29T23:00:00.000Z"
+    },
+    {
+     "date": "2025 Q4",
+     "label": "2025 Q4",
+     "value": "0.1",
+     "updateDate": "2026-12-22T00:00:00.000Z"
+    },
+    {
+     "date": "2026 Q1",
+     "label": "2026 Q1",
+     "value": "0.6",
+     "updateDate": "2026-06-29T23:00:00.000Z"
+    },
+    {
+     "date": "2026 Q2",
+     "label": "2026 Q2",
+     "value": "0.5",
+     "updateDate": "2026-09-29T23:00:00.000Z"
+    },
+    {
+     "date": "2026 Q3",
+     "label": "2026 Q3",
+     "value": "0.6",
+     "updateDate": "2026-12-22T00:00:00.000Z"
+    }
+   ]
+  }
+ }
+}

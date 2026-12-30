@@ -138,6 +138,18 @@ export const MCP_TOOLS: McpToolDef[] = [
     inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string", description: "Story or cluster id (st_... / cl_...)" } } },
   },
   {
+    name: "official_figures",
+    description: "Official UK inflation, unemployment, pay and GDP figures (ONS), and a check of a line against them: match, earlier_figure, mismatch or unverified. Unverified does not mean false (PRJ-5666).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        text: { type: "string", maxLength: 300, description: "A headline to check. It must say it is about the UK" },
+        at: { type: "string", description: "When it was published (ISO time). Default now" },
+      },
+    },
+  },
+  {
     name: "claim_graph",
     description: "The claims in a story and who supports, denies, checked or published each. Every link has a source and time. Lists orphans: claims nothing else backs up (PRJ-5659).",
     inputSchema: {
@@ -494,6 +506,9 @@ export async function handleMcpRequest(body: unknown, service: BiasLensService, 
         break;
       case "misinformation_risk":
         result = await service.misinformationRisk(asString(args.id));
+        break;
+      case "official_figures":
+        result = await service.officialFigures(args);
         break;
       case "claim_graph":
         result = await service.claimGraph(asString(args.id), args);

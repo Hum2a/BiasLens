@@ -6,7 +6,8 @@ import { BiasLensService, loadKillSwitches } from "./service";
 import { MemoryStore } from "./store";
 import type { RawArchiveBucket } from "./archive";
 import { runWeeklyDigest } from "./digest";
-import { createDohHostResolver } from "@biaslens/ingestion";
+import { SafeFetcher, createDohHostResolver } from "@biaslens/ingestion";
+import { refreshOfficialData } from "./official-data";
 import { runBudgetedIngestion, type IngestionEnv } from "./ingestion-runner";
 import { answerFromEdge, edgeStore, sharedRows } from "./edge-cache";
 import { TokenBucketLimiter } from "./rate-limit";
@@ -108,6 +109,12 @@ export default {
     } });
     console.log(JSON.stringify({ event: "scheduled_ingestion", status: result.status, d1RowsWritten: result.d1RowsWritten, d1RowsRead: result.d1RowsRead, neonActiveMs: result.neonActiveMs }));
     if (result.status !== "ok") return;
+    try {
+      const official = await refreshOfficialData({ store: new D1Store(m.env.DB!, registry), fetcher: new SafeFetcher({ timeoutMs: 12_000, retries: 1, perHostMinIntervalMs: 1500, resolveHost: defaultResolveHost }) });
+      if (official.read.length || official.failed.length) console.log(JSON.stringify({ event: "official_data", ...official }));
+    } catch (err) {
+      console.error(JSON.stringify({ event: "official_data_error", errorMessage: String((err as Error)?.message ?? err).slice(0, 500) }));
+    }
     if (env.WEEKLY_DIGEST_ENABLED !== "false") {
       try {
         const store = new D1Store(m.env.DB!, registry);

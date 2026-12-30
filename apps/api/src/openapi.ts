@@ -225,6 +225,17 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           responses: { "200": { description: "Claims, each a verbatim span with modality, speaker and confidence. `canonical.claims` lists each one once, with its first source, independent outlets, and how many outlets state, deny or only report it", content: json({ type: "object" }) }, "404": errResp, "410": errResp },
         },
       },
+      "/api/v1/official-figures": {
+        get: {
+          tags: ["Agents"],
+          summary: "Official UK statistics held, and a check of a line against them (official_figures)",
+          parameters: [
+            { name: "text", in: "query", schema: { type: "string", maxLength: 300 }, description: "A headline or sentence to check. It must say it is about the UK" },
+            { name: "at", in: "query", schema: { type: "string", format: "date-time" }, description: "When it was published. Now, if left out" },
+          ],
+          responses: { "200": { description: "Latest value of each series, and match, earlier_figure, mismatch or unverified for each statistic in the text", content: json({ type: "object" }) } },
+        },
+      },
       "/api/v1/stories/{id}/claim-graph": {
         get: {
           tags: ["Agents"],
