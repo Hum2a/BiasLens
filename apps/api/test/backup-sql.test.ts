@@ -22,6 +22,8 @@ describe("backup check (PRJ-6140)", () => {
     expect(check("").ok).toBe(false);
     expect(check(full.slice(0, -40)).problems.join()).toContain("does not load");
     expect(check(`${schema}\n${applied}\n${await data(new Date("2026-12-30T00:00:00.000Z"))}`).problems.join()).toContain("newest story is from");
+    const older = full.replace(/INSERT INTO d1_migrations VALUES \('0040[^;]+;/, "");
+    expect(checkBackupSql(older, { now: NOW, maxAgeHours: Infinity, restoring: true })).toMatchObject({ ok: true, migrationsToApply: ["0040_content_reports.sql"] });
     expect(check(full.replace(/INSERT INTO d1_migrations VALUES \('0040[^;]+;/, "")).problems).toEqual(["migrations not applied: 0040_content_reports.sql"]);
   });
 

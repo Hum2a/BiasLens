@@ -5,6 +5,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 ## [Unreleased]
 
 ### Added
+- Restore drill on real data, with timings and a rewritten recovery guide. `backup:verify -- --restoring` accepts backups from before the latest migration. See `docs/ops/RESTORE_DRILL_REPORT.md`.
 - Reports of the same event are now grouped across updates (`same-event-v2`), and one claim covers the whole event. Admins can list doubtful groups with `GET /api/v1/admin/clusters/doubtful` and separate stories with `POST /api/v1/admin/clusters/{clusterId}/split`. See `docs/ops/SAME_EVENT_REPORT.md`.
 - Nightly backup of the production database to private R2, test-restored before it is stored. Removed an unused search index that made exports impossible. See `docs/ops/BACKUP_DR.md`.
 - Story updates are published all at once, so a run that fails part-way changes nothing. Admins can undo recent updates with `GET /api/v1/admin/editions` and `POST /api/v1/admin/editions/{id}/rollback`.
