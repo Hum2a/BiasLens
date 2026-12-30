@@ -1,6 +1,7 @@
 import { SOURCE_REGISTRY_SEED, createDeadLetterRecord, assessFeedLifecycle, DEFAULT_FEED_AUTO_DISABLE_FAILURES, type FeedItem, type Publisher, type SourceRegistry, type Story, type StoryCluster } from "@biaslens/shared";
 import { SafeFetcher, fetchFeed, resolveAdaptiveCadencePolicy, selectDueFeeds, type FeedFetchResult, type FeedSyncState, type HostResolver } from "@biaslens/ingestion";
 import { EVENT_MATCH, runPipeline, type Scorer } from "@biaslens/core";
+import { tryCandidate, type RolloutCandidate } from "./model-rollout";
 import type { Store } from "./store";
 import { archiveRawPayload, archiveRetentionDays, type RawArchiveBucket } from "./archive";
 
@@ -34,6 +35,8 @@ export interface IngestionRunSummary {
   /** Feed alerts emitted this run (stale/auto-disabled, PRJ-5601). */
   alerts?: { feedId: string; code: string; severity: string; message: string }[];
   autoDisabledFeedIds?: string[];
+  /** Why a model on trial was stopped in this run (PRJ-5715). */
+  modelStopped?: string;
 }
 
 export interface RunIngestionOptions {
@@ -48,6 +51,8 @@ export interface RunIngestionOptions {
   feedIds?: string[];
   /** Replaces the word-list scorer. */
   scorer?: Scorer;
+  /** Replaces the versions that can be tried, for tests. */
+  topicCandidates?: RolloutCandidate[];
   includeAutoDisabled?: boolean;
   respectRobots?: boolean;
   /** Called once per ingest cycle with clusters that did not exist before this run (PRJ-5906). */
@@ -181,8 +186,9 @@ export async function runIngestion(opts: RunIngestionOptions): Promise<Ingestion
   // Disabled/not-due feeds are not polled; skipped keyless feeds counted from results.
   // New stories are matched against stored ones too, so a report that arrives hours later joins the right event (PRJ-6079).
   const recent = items.length ? await ext.listStoriesInRecentGroups?.(new Date(nowFn().getTime() - EVENT_MATCH.windowHours * 3600_000).toISOString()) : undefined;
+  const trial = items.length ? await tryCandidate({ store: opts.store, items, knownUrls: new Set((recent ?? []).map((s) => s.canonicalUrl)), runId: `run_${started.getTime().toString(36)}`, now: nowFn(), candidates: opts.topicCandidates }) : null;
   const pipeline = items.length
-    ? runPipeline(items, { recent, scorer: opts.scorer, now: nowFn(), publishers: registry.publishers, feeds: registry.feeds })
+    ? runPipeline(items, { recent, topicsFor: trial?.topicsFor, scorer: opts.scorer, now: nowFn(), publishers: registry.publishers, feeds: registry.feeds })
     : { stories: [], clusters: [], duplicateGroups: [], normalizationRejected: 0, failed: [], scoresStale: 0 };
   // One record per feed and error, so a feed full of bad items cannot flood the queue.
   const failures = new Map(pipeline.failed.map((f) => [`${f.feedId}|${f.errorClass}|${f.errorMessage}`, f]));
@@ -232,6 +238,7 @@ export async function runIngestion(opts: RunIngestionOptions): Promise<Ingestion
     dlqWritten,
     alerts,
     autoDisabledFeedIds,
+    ...(trial?.stopped ? { modelStopped: trial.stopped } : {}),
   };
   if (ext.saveIngestionRun) await ext.saveIngestionRun(summary);
   return summary;

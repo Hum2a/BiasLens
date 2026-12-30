@@ -20,7 +20,7 @@ import { detectLanguage } from "./language";
 import { geoTagFor } from "./geo";
 import { computeUkRelevance } from "./ukRelevance";
 import { sectionTopic } from "./outletSections";
-import { classifyTopicsDetailed } from "./topics";
+import { classifyTopicsDetailed, type TopicClassification } from "./topics";
 import { extractNamedEntities } from "./ner";
 import { computeSentimentDivergence } from "./sentiment";
 import { detectSatire } from "./satire";
@@ -42,7 +42,26 @@ export interface PipelineItem {
 
 export interface NormalizeOptions {
   now?: Date;
+  /** Topics from a version on trial, for the items it applies to (PRJ-5715). */
+  topicsFor?: (input: TopicInput) => TopicClassification | undefined;
 }
+
+/** What a topic classifier is given. */
+export interface TopicInput {
+  url: string;
+  title: string;
+  excerpt: string | null;
+  categories: string[];
+}
+
+export function topicInput({ item, feed }: PipelineItem): TopicInput | null {
+  const url = sanitizeUrl(item.url);
+  const title = sanitizeText(item.title, 500);
+  return url && title ? { url: canonicalizeUrl(url) ?? url, title, excerpt: cleanExcerpt(item, feed), categories: item.categories ?? [] } : null;
+}
+
+export const classifyTopicInput = (i: TopicInput, previous = false): TopicClassification =>
+  classifyTopicsDetailed(`${i.title} ${i.excerpt ?? ""}`, { max: 3, categories: i.categories, section: sectionTopic(i.url), previous });
 
 function parseTimestamp(raw: string | null | undefined, now: Date): { iso: string | null; clockSkew: boolean } {
   if (!raw) return { iso: null, clockSkew: false };
@@ -114,7 +133,8 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
     clockSkewSuspected,
   };
   // Multi-label topics with confidence/evidence (PRJ-5687); legacy topics = top 2 labels.
-  const topicClass = classifyTopicsDetailed(`${title} ${excerpt ?? ""}`, { max: 3, categories: item.categories ?? [], section: sectionTopic(canonicalUrl) });
+  const topicsOf: TopicInput = { url: canonicalUrl, title, excerpt, categories: item.categories ?? [] };
+  const topicClass = opts.topicsFor?.(topicsOf) ?? classifyTopicInput(topicsOf);
   const topics = topicClass.labels.slice(0, 2).map((l) => l.topic);
   // Named entities with spans/types/confidence (PRJ-5688) and headline/body sentiment divergence (PRJ-5680).
   const ner = extractNamedEntities(title, excerpt);
@@ -247,6 +267,7 @@ export interface PipelineOptions {
    */
   recent?: Story[];
   scorer?: Scorer;
+  topicsFor?: NormalizeOptions["topicsFor"];
 }
 
 export interface PipelineResult {
@@ -287,7 +308,7 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
     try {
       s = unchangedStory(it, recentByUrl, now);
       if (s && !rescore.has(s.id)) reused.add(s.id);
-      if (!s) s = normalizeArticle(it, { now });
+      if (!s) s = normalizeArticle(it, { now, topicsFor: opts.topicsFor });
     } catch (err) {
       failed.push({ feedId: it.feed.id, sourceId: it.feed.sourceId, url: String(it.item?.url ?? "").slice(0, 500), errorClass: (err as Error)?.name ?? "Error", errorMessage: String((err as Error)?.message ?? err).slice(0, 300) });
       continue;

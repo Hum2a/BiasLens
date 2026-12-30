@@ -66,4 +66,5 @@ export * from "./interestFilter";
 export * from "./guardianSections";
 export * from "./outletSections";
 export * from "./topicTerms";
+export * from "./topicsPrevious";
 export * from "./wordingDrift";

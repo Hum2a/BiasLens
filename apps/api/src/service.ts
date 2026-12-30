@@ -534,7 +534,9 @@ import type { ScoreSignal } from "@biaslens/shared";
 import { leanBasis, wordingDrift, wordingScore } from "@biaslens/core";
 import { buildRankingSnapshot, RANKING_SNAPSHOT_ITEMS, RANKING_SNAPSHOT_MAX_AGE_MINUTES, RANKING_SNAPSHOT_VERSION, type RankingRun, type RankingSnapshot } from "./ranking-snapshot";
 import type { HandoffRecord, Store } from "./store";
-import { SOURCE_REGISTRY_SEED, TOPIC_DEFINITIONS } from "@biaslens/shared";
+import { ModelRolloutRequestSchema, SOURCE_REGISTRY_SEED, TOPIC_DEFINITIONS } from "@biaslens/shared";
+import { TOPIC_CLASSIFIER_VERSION } from "@biaslens/core";
+import { MODEL_ROLLOUT_KEY, MODEL_ROLLOUT_VERSION, ROLLOUT_LIMITS, TOPIC_CANDIDATES, loadRollout, promotionBlock } from "./model-rollout";
 import { resolveActiveSourceRegistry } from "./source-registry";
 import { WebhookService, type FetchLike, type HostResolver } from "./webhooks";
 import { purgeExpiredRawArchive, restoreRawArchive, type RawArchiveBucket } from "./archive";
@@ -701,6 +703,40 @@ export class BiasLensService {
       }
     }
     return { ok: true, killSwitches: this.kill };
+  }
+
+  // ---------- Trying new model versions on live stories (PRJ-5715) ----------
+  async modelRollout(auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const state = await loadRollout(this.store);
+    return {
+      version: MODEL_ROLLOUT_VERSION,
+      task: "topics",
+      current: TOPIC_CLASSIFIER_VERSION,
+      candidates: TOPIC_CANDIDATES.map(({ id, description, usdPerStory }) => ({ id, description, usdPerStory })),
+      ...state,
+      next: { canary: promotionBlock(state, "canary"), full: promotionBlock(state, "full") },
+      limits: ROLLOUT_LIMITS,
+    };
+  }
+
+  async setModelRollout(raw: unknown, auth: AuthContext | null, requestId?: string | null) {
+    const admin = this.requireAdmin(auth);
+    const parsed = ModelRolloutRequestSchema.safeParse(raw ?? {});
+    if (!parsed.success) throw new ApiError(400, "VALIDATION_ERROR", parsed.error.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; "));
+    const { stage, reason } = parsed.data;
+    const before = await loadRollout(this.store);
+    const candidate = TOPIC_CANDIDATES.find((c) => c.id === (parsed.data.candidate ?? before.candidate));
+    if (!candidate) throw new ApiError(400, "VALIDATION_ERROR", `candidate: must be one of ${TOPIC_CANDIDATES.map((c) => c.id).join(", ")}`);
+    if (candidate.usdPerStory > 0 && stage !== "off") throw new ApiError(403, "SPEND_NOT_APPROVED", "This version costs money to run and has no approved budget");
+    const next = { ...before, candidate: candidate.id, stage, percent: parsed.data.percent ?? (stage === "canary" ? 10 : before.percent), since: this.now().toISOString(), by: admin.agent, reason };
+    if (stage === "canary" || stage === "full") {
+      const block = promotionBlock(next, stage);
+      if (block) throw new ApiError(409, "ROLLOUT_NOT_READY", block);
+    }
+    await this.store.saveRuntimeSetting(MODEL_ROLLOUT_KEY, next, admin.agent, next.since);
+    await this.store.addAuditEvent({ ts: next.since, actor: admin.agent, action: "model_rollout.changed", targetType: "model_rollout", targetId: candidate.id, requestId: requestId ?? undefined, meta: { from: before.stage, to: stage, percent: next.percent, reason } });
+    return this.modelRollout(auth);
   }
 
   // ---------- Saved rankings (PRJ-6081) ----------

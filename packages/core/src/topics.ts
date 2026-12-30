@@ -8,6 +8,7 @@ import {
 } from "@biaslens/shared";
 
 import { TOPIC_TERMS } from "./topicTerms";
+import { TOPIC_PREVIOUS_VERSION, previousWordLabels } from "./topicsPrevious";
 
 export const TOPIC_CLASSIFIER_VERSION = "topics-v3";
 
@@ -92,14 +93,14 @@ export function mapCategoriesToTopics(categories: string[]): CategoryTopicMappin
 
 export function classifyTopicsDetailed(
   text: string,
-  opts: { max?: number; minConfidence?: number; categories?: string[]; section?: { section: string; topic: string } | null } = {},
+  opts: { max?: number; minConfidence?: number; categories?: string[]; section?: { section: string; topic: string } | null; previous?: boolean } = {},
 ): TopicClassification {
   const max = opts.max ?? 3;
   const minConfidence = opts.minConfidence ?? 0.35;
   const hay = (text ?? "").replace(ADVERT, " ").toLowerCase();
-  let labels: TopicLabelScore[] = [];
+  let labels: TopicLabelScore[] = opts.previous ? previousWordLabels(hay) : [];
   const hintOnly = new Set<string>();
-  for (const { topic, strong, hint, not } of COMPILED) {
+  for (const { topic, strong, hint, not } of opts.previous ? [] : COMPILED) {
     const text = not ? hay.replace(not, " ") : hay;
     const strongTerms = found(text, strong);
     const hintTerms = found(text, hint).filter((h) => !strongTerms.some((s) => s.includes(h)));
@@ -115,7 +116,7 @@ export function classifyTopicsDetailed(
     if (strongTerms.length === 0) hintOnly.add(topic);
   }
   // One loose word is not a second topic when another topic is clear.
-  const clear = Math.max(0, ...labels.filter((l) => !hintOnly.has(l.topic)).map((l) => l.score));
+  const clear = opts.previous ? 0 : Math.max(0, ...labels.filter((l) => !hintOnly.has(l.topic)).map((l) => l.score));
   labels = labels.filter((l) => !hintOnly.has(l.topic) || l.score * 2 > clear);
   // Feed category/tag mapping (PRJ-5595): mapped aliases contribute canonical topic labels even when copy has no cues.
   const tags = mapCategoriesToTopics(opts.categories ?? []);
@@ -148,8 +149,8 @@ export function classifyTopicsDetailed(
     selected.push({ topic: "general", score: 0, confidence: 0.3, matchedTerms: [], subtopics: [] });
   }
   return {
-    version: TOPIC_CLASSIFIER_VERSION,
-    taxonomyVersion: TOPIC_TAXONOMY_VERSION,
+    version: opts.previous ? TOPIC_PREVIOUS_VERSION : TOPIC_CLASSIFIER_VERSION,
+    taxonomyVersion: opts.previous ? "taxonomy-v1" : TOPIC_TAXONOMY_VERSION,
     labels: selected,
     multiLabel: selected.filter((l) => l.topic !== "general").length >= 2,
   };

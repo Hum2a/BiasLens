@@ -27,7 +27,7 @@ Word lists and outlet estimates score every story, inside the update. No AI mode
 
 1. Humza approves a cost estimate.
 2. It beats the word lists on the labelled headlines (PRJ-5812).
-3. It runs in shadow first (PRJ-5715).
+3. It runs in shadow first (`docs/ops/MODEL_ROLLOUT.md`).
 
 A model answers over the network, so its results would be fetched before grouping and passed to the scorer.
 

@@ -132,6 +132,34 @@ describe("saved rankings (PRJ-6081)", () => {
     expect(feed.json.items.length).toBeGreaterThan(3);
   });
 
+  it("goes back to the earlier order when an update is undone, and never rewrites a saved ranking (PRJ-6056)", async () => {
+    const { db, req, service, store } = await setup();
+    await service.publishRankings();
+    const feed = async () => (await req("GET", "/api/v1/feed?preset=meme-hunt")).json;
+    const before = await feed();
+    const saved = () => db.prepare("SELECT s.*, p.body FROM ranking_snapshots s JOIN ranking_snapshot_parts p USING (snapshot_id) WHERE preset = 'meme-hunt'").all() as any[];
+    const first = saved()[0];
+
+    const top = (await store.getStory(before.items[0].storyId))!;
+    const cluster = (await store.getCluster(before.items[0].clusterId))!;
+    const dull = { ...top, title: "Changed by the update", lifecycle: "archived" as const };
+    await store.upsertStoriesAndClusters([dull], [{ ...cluster, lifecycle: "archived" }], { editionId: "ed_x", createdAt: "2026-12-28T13:00:00.000Z" });
+    const during = await feed();
+    expect(during.snapshot.id).not.toBe(before.snapshot.id);
+    expect(order(during.items)).not.toEqual(order(before.items));
+
+    await store.rollbackEditions(["ed_x"], "admin", "2026-12-28T13:05:00.000Z");
+    const after = await feed();
+    expect(order(after.items)).toEqual(order(before.items));
+
+    // Saving under an id that is taken fails and leaves the old one as it was.
+    const [now] = saved();
+    const copy = JSON.parse(await unpackText(now.body));
+    await expect(store.rankings.save([{ ...copy, items: [] }])).rejects.toThrow();
+    expect(saved()).toEqual([now]);
+    expect(first.snapshot_id).toBe(before.snapshot.id);
+  });
+
   it("ranks live for custom weights, filters and allowRisky", async () => {
     const { req } = await setup();
     expect((await req("GET", "/api/v1/feed?preset=balanced&maxRisk=30")).json.snapshot).toBeNull();
