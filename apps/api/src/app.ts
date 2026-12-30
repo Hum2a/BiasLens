@@ -227,15 +227,14 @@ export function createApp(opts: CreateAppOptions) {
 
   // Per-agent/IP token-bucket rate limits (PRJ-5861). Capacities are requests/minute; configurable via env for ops/tests.
   const limiter = opts.limiter ?? new TokenBucketLimiter();
-  function rateLimit(c: Context, auth: AuthContext | null, bucket: string, defaultPerMinute: number, count = 1) {
+  function rateLimit(c: Context, auth: AuthContext | null, bucket: string, defaultPerMinute: number) {
     if (env.RATE_LIMIT_DISABLED === "1") return;
     const envName = `RATE_LIMIT_${bucket.toUpperCase()}_PER_MIN`;
     const override = Number(env[envName] ?? "");
     const limit = Number.isFinite(override) && override > 0 ? override : defaultPerMinute;
     // Cloudflare sets cf-connecting-ip itself. A caller can put anything in x-forwarded-for, so it is only used elsewhere.
     const who = auth ? `agent:${auth.agent}` : `ip:${c.req.header("cf-connecting-ip") ?? c.req.header("x-forwarded-for") ?? "unknown"}`;
-    let decision = limiter.consume(bucket, who, { capacity: limit, refillPerSecond: limit / 60 });
-    for (let i = 1; i < count && decision.allowed; i++) decision = limiter.consume(bucket, who, { capacity: limit, refillPerSecond: limit / 60 });
+    const decision = limiter.consume(bucket, who, { capacity: limit, refillPerSecond: limit / 60 });
     if (!decision.allowed) {
       throw new ApiError(429, "RATE_LIMITED", `Rate limit exceeded for ${bucket} (${limit}/min)`, {
         hint: `Retry after ${decision.retryAfterSeconds}s`,
@@ -1249,7 +1248,7 @@ export function createApp(opts: CreateAppOptions) {
       if (err instanceof ApiError) throw new ApiError(400, "VALIDATION_ERROR", "Invalid JSON-RPC request");
       throw err;
     });
-    rateLimit(c, auth, "mcp", 240, Array.isArray(body) ? body.length : 1);
+    rateLimit(c, auth, "mcp", 240);
     const result = await handleMcpRequest(body, service, auth, c.req.header("idempotency-key") ?? null, rid(c));
     if (result.status === 202 && result.body === null) return c.body(null, 202);
     return new Response(JSON.stringify(result.body), { status: result.status, headers: { "Content-Type": "application/json" } });

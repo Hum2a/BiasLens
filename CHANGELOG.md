@@ -48,7 +48,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 - Register of visual effects. CI rejects any that are unlisted, too big or ignore reduced motion, and each can be switched off on the live site.
 
 ### Fixed
-- **Rate limits now work on the live site.** The Worker made a new counter for every request, so no limit ever applied. Callers are told apart by the address Cloudflare sees, not one they send. MCP calls are limited to 240 a minute, counting each call in a batch.
+- **Rate limits now work on the live site.** The Worker made a new counter for every request, so no limit ever applied. Callers are told apart by the address Cloudflare sees, not one they send. MCP calls are limited to 240 a minute.
 - One headline that cannot be processed no longer stops the update for every outlet. It is left out and listed with the failed feeds.
 - Updates no longer stop half-way at Cloudflare's CPU limit, as happened on 29 December at 20:00 UTC. They use half the CPU, the limit is higher, and a stopped update is recorded with an alert.
 - When an update fails, is stopped or hits the daily write limit, its feeds are fetched in full next time. Before, they answered "not modified" and the stories could be missed.
