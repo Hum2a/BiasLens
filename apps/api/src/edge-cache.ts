@@ -122,6 +122,9 @@ export async function answerFromEdge(
     console.error(JSON.stringify({ event: "served_last_edition", status: res.status }));
     return fromCopy(request, copy, "last-edition");
   }
-  if (lifetimes(res)) later(save(res.clone()).catch(() => undefined));
-  return res;
+  if (!lifetimes(res)) return res;
+  later(save(res.clone()).catch(() => undefined));
+  const headers = new Headers(res.headers);
+  headers.set(STATE, "miss");
+  return new Response(res.body, { status: res.status, headers });
 }

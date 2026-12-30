@@ -6,6 +6,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Faster replies:** the Worker now runs beside its database, so a request no longer crosses the Atlantic for every query. Replies that can be cached say `X-BiasLens-Cache: miss` when they were made fresh. (PRJ-6049, PRJ-6043)
 - **Scores for every story:** an article carried by two feeds of one outlet could be saved without scores. It is now scored, and stored ones are scored at the next update.
 - **Search older stories** (PRJ-6046, PRJ-6091): when nothing from the last 3 days matches, search looks through every story kept, up to 30 days. `older=true` always does. Related stories reach that far back too. `docs/adr/0011-search.md`
 - **Better search** (PRJ-6092): search matches whole words and the starts of words, so "rat" no longer finds "strategy". It ignores accents, and fixes one typing mistake when nothing matches. The API adds a language filter, `facets=true` counts, and pages that do not repeat stories when new ones arrive. `search-v2`
@@ -47,6 +48,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 - Register of visual effects. CI rejects any that are unlisted, too big or ignore reduced motion, and each can be switched off on the live site.
 
 ### Fixed
+- **Rate limits now work on the live site.** The Worker made a new counter for every request, so no limit ever applied. Callers are told apart by the address Cloudflare sees, not one they send. MCP calls are limited to 240 a minute.
 - One headline that cannot be processed no longer stops the update for every outlet. It is left out and listed with the failed feeds.
 - Updates no longer stop half-way at Cloudflare's CPU limit, as happened on 29 December at 20:00 UTC. They use half the CPU, the limit is higher, and a stopped update is recorded with an alert.
 - When an update fails, is stopped or hits the daily write limit, its feeds are fetched in full next time. Before, they answered "not modified" and the stories could be missed.

@@ -42,6 +42,8 @@ export interface CreateAppOptions {
   /** D1 usage meter shared with the Worker entry (free-tier ledger). */
   meter?: D1Meter;
   rawDb?: D1Like;
+  /** The Worker makes an app for every request, so it must pass one that outlives them. */
+  limiter?: TokenBucketLimiter;
 }
 
 /** ETag + Cache-Control responder for public GET reads (PRJ-5853). Supports If-None-Match -> 304. */
@@ -224,13 +226,14 @@ export function createApp(opts: CreateAppOptions) {
   const rid = (c: Context): string | null => ((c.get("requestId" as never) as unknown as string | undefined) ?? null);
 
   // Per-agent/IP token-bucket rate limits (PRJ-5861). Capacities are requests/minute; configurable via env for ops/tests.
-  const limiter = new TokenBucketLimiter();
+  const limiter = opts.limiter ?? new TokenBucketLimiter();
   function rateLimit(c: Context, auth: AuthContext | null, bucket: string, defaultPerMinute: number) {
     if (env.RATE_LIMIT_DISABLED === "1") return;
     const envName = `RATE_LIMIT_${bucket.toUpperCase()}_PER_MIN`;
     const override = Number(env[envName] ?? "");
     const limit = Number.isFinite(override) && override > 0 ? override : defaultPerMinute;
-    const who = auth?.agent ?? c.req.header("x-forwarded-for") ?? "anon";
+    // Cloudflare sets cf-connecting-ip itself. A caller can put anything in x-forwarded-for, so it is only used elsewhere.
+    const who = auth ? `agent:${auth.agent}` : `ip:${c.req.header("cf-connecting-ip") ?? c.req.header("x-forwarded-for") ?? "unknown"}`;
     const decision = limiter.consume(bucket, who, { capacity: limit, refillPerSecond: limit / 60 });
     if (!decision.allowed) {
       throw new ApiError(429, "RATE_LIMITED", `Rate limit exceeded for ${bucket} (${limit}/min)`, {
@@ -1245,6 +1248,7 @@ export function createApp(opts: CreateAppOptions) {
       if (err instanceof ApiError) throw new ApiError(400, "VALIDATION_ERROR", "Invalid JSON-RPC request");
       throw err;
     });
+    rateLimit(c, auth, "mcp", 240);
     const result = await handleMcpRequest(body, service, auth, c.req.header("idempotency-key") ?? null, rid(c));
     if (result.status === 202 && result.body === null) return c.body(null, 202);
     return new Response(JSON.stringify(result.body), { status: result.status, headers: { "Content-Type": "application/json" } });
