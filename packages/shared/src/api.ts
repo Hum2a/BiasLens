@@ -18,6 +18,8 @@ export const SearchQuerySchema = z.object({
   cursor: z.string().optional(),
   sort: z.enum(["relevance", "recency", "spread"]).optional(),
   language: z.string().regex(/^[a-z]{2}$/i).optional(),
+  /** Also searches stories older than the live window. Done anyway when nothing recent matches. */
+  older: z.enum(["true", "false"]).transform((v) => v === "true").or(z.boolean()).optional(),
   /** Adds counts of matching stories by topic, outlet and language. */
   facets: z.enum(["true", "false"]).transform((v) => v === "true").or(z.boolean()).optional(),
 });

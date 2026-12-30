@@ -137,6 +137,8 @@ export interface StoryFilter {
 export interface Store {
   /** Days of stories the unfiltered lists cover. Unset means everything kept. */
   liveDays?: number;
+  /** Groups of any age whose text matches: every word ("all") or some ("any"). Null when there is no index to ask. */
+  findClusterIds?(text: string, mode: "all" | "any"): Promise<string[] | null>;
   /** Size of the whole database, where the store can tell. */
   storageBytes?(): Promise<number | null>;
   getStory(id: string): Promise<Story | undefined>;

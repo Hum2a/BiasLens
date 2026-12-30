@@ -17,7 +17,7 @@
 | Tool | REST parity | Purpose | Key inputs | Key outputs |
 | --- | --- | --- | --- | --- |
 | `pick_for_meme` | `POST /api/v1/pick` | One-call best story + draft brief + claim | `{ preset?, filters?, allowRisky?, excludeStoryIds?, mode?, agentContext? }` | `{ story, cluster, brief, ranking, claimHint }` compact by default |
-| `search_stories` | `GET /api/v1/stories` | Find stories/clusters by text/filters | `{ q?, topic?, sourceId?, language?, preset?, since?, until?, sort?, facets?, limit?, cursor?, mode? }` | `{ items[], nextCursor, total, correctedQuery?, facets? }` |
+| `search_stories` | `GET /api/v1/stories` | Find stories/clusters by text/filters | `{ q?, topic?, sourceId?, language?, preset?, since?, until?, sort?, older?, facets?, limit?, cursor?, mode? }` | `{ items[], nextCursor, total, correctedQuery?, facets? }` |
 | `get_story` | `GET /api/v1/stories/:id` | Full dossier for a story or `cl_` cluster | `{ id, mode?, version? }` | story/cluster, sources, scores, evidence, provenance, claims summary |
 | `get_stories` | `POST /api/v1/stories/batch` | Bulk dossiers for up to 50 ids; per-id errors isolated | `{ ids[], mode? }` | `{ items: [{ id, ok, ...dossier | error }], requested, ok }` |
 | `rank_stories` | `POST /api/v1/rank` | Ranked list with explanations | `{ preset?, weights?, filters?, limit?, mode?, explain? }` | `{ preset, weights, items[] }` |

@@ -8,6 +8,7 @@ Ticket: PRJ-6048
 | Use it for | Everyday work | Trying a branch | Checking `master` or a release before production | Readers and agents |
 | Worker | Node server | `biaslens-preview` | `biaslens-staging` | `biaslens` |
 | D1 | None (in memory) | `biaslens-db-preview` | `biaslens-db-staging` | `biaslens-db` |
+| Search index | None | None | None | `biaslens-search` |
 | R2 archive | None | None | None | `biaslens-raw` |
 | Neon (Hyperdrive) | None | None | None | Yes |
 | Stories | Made-up samples | Made-up samples | Made-up samples | Real feeds |

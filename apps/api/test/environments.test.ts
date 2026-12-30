@@ -16,7 +16,7 @@ describe("staging and preview cannot reach production (PRJ-6048)", () => {
   const productionIds = [...production.matchAll(/^(?:database_id|id|bucket_name|database_name|name) = "([^"]+)"/gm)].map((m) => m[1]);
 
   it("knows production's resources", () => {
-    expect(productionIds).toHaveLength(5);
+    expect(productionIds).toHaveLength(7);
     expect([...toml.matchAll(/^\[env\.(\w+)\]$/gm)].map((m) => m[1])).toEqual(["staging", "preview"]);
   });
 

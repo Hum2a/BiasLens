@@ -9,5 +9,9 @@
 | ADR-0005 | 2026-12-28 | Humza decision batch: domain `biaslens.humza.website`, quiet agent-only launch, $0 spend, rotate legacy creds, retire legacy, legal contact `biaslens@humza.website`, volunteer reviewer post-MVP, UK-first, signed spectrum labels, keep BiasLens name | Accepted (Humza: "Yes to all, continue") | PRJ-5485, 6135, 5483, 6099, 6100, 5443, 5410, 5411, 5412, 5417 |
 | ADR-0006 | 2026-12-29 | Human/admin auth v1: anonymous public read; scoped hashed agent keys; dedicated admin-scoped API key for operator actions; admin UI deferred behind Cloudflare Access/OIDC SSO with MFA; staged keys separate; audit all admin actions | Accepted (recommended default) | PRJ-6109 |
 | ADR-0007 | 2026-12-29 | Third-party news providers: direct publisher sources (A) + open datasets such as GDELT (B) first; commercial APIs (C) disabled until written licence, validated attribution/cache/redistribution constraints and explicit paid approval; provider policy enforced by config | Accepted (recommended default) | PRJ-6073 |
+| ADR-0008 | 2026-12-30 | Pipeline stages, and what happens when one fails | Accepted | PRJ-6068 |
+| ADR-0009 | 2026-12-30 | How stories are scored, and what happens when scoring fails | Accepted | PRJ-6080 |
+| ADR-0010 | 2026-12-30 | Use an embedding model to group stories | Proposed, needs Humza's approval | PRJ-5628 |
+| ADR-0011 | 2026-12-30 | Search recent stories in memory and older ones with FTS5 in a separate D1 database | Accepted | PRJ-6046, 6091 |
 
 Future ADRs use `docs/adr/NNNN-slug.md`. Supersede, never delete. Humza-only decisions (domain, spend, legal contacts, public launch) are listed in [docs/product/OPEN_DECISIONS.md](../product/OPEN_DECISIONS.md).
