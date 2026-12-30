@@ -1,3 +1,4 @@
+import { withdrawnSourceIds, withoutWithdrawnSources } from "./withdrawn-sources";
 import { evaluateGate } from "./usage-gate";
 import {
   CLAIMS_VERSION,
@@ -526,6 +527,7 @@ export class BiasLensService {
   private nowFn: () => Date;
   private deepLinkBase: string;
   private maps: ReturnType<typeof buildSourceMaps>;
+  private withdrawn = new Set<string>();
   private registryHydrated: boolean;
   private onRegistryChange?: (registry: SourceRegistry) => void;
   kill: KillSwitches;
@@ -535,8 +537,8 @@ export class BiasLensService {
   private readonly resolveHost?: HostResolver;
 
   constructor(deps: ServiceDeps) {
-    this.store = deps.store;
     this.registry = deps.registry;
+    this.store = withoutWithdrawnSources(deps.store, () => this.withdrawn);
     this.env = deps.env ?? {};
     this.nowFn = deps.now ?? (() => new Date());
     this.ingestionFetcher = deps.ingestionFetcher;
@@ -544,6 +546,7 @@ export class BiasLensService {
     this.archiveBucket = deps.archiveBucket ?? ((this.env.RAW as unknown as RawArchiveBucket | undefined) || undefined);
     this.deepLinkBase = deps.deepLinkBase ?? this.env.MEME_EDITOR_URL ?? "https://meme.humza.website/editor";
     this.maps = buildSourceMaps(this.registry);
+    this.withdrawn = withdrawnSourceIds(this.registry);
     this.registryHydrated = deps.registryResolved ?? false;
     this.onRegistryChange = deps.onRegistryChange;
     this.webhooks = new WebhookService({
@@ -588,7 +591,7 @@ export class BiasLensService {
   // ---------- Saved rankings (PRJ-6081) ----------
   /** Everything a default ranking depends on besides the time. */
   private rankingStateKey(readVersion: string, hidden: { merged: string[]; quarantined: string[] }): string {
-    return idFromHash("rs", JSON.stringify([RANKING_SNAPSHOT_VERSION, PRESET_VERSION, readVersion, hidden.merged.sort(), hidden.quarantined.sort(), this.maps.sourceNameBySource, this.maps.trustTierBySource]), 24);
+    return idFromHash("rs", JSON.stringify([RANKING_SNAPSHOT_VERSION, PRESET_VERSION, readVersion, hidden.merged.sort(), hidden.quarantined.sort(), [...this.withdrawn].sort(), this.maps.sourceNameBySource, this.maps.trustTierBySource]), 24);
   }
 
   /** Ranks every preset and saves them together. Runs after each story update. */
@@ -741,6 +744,7 @@ export class BiasLensService {
   private setActiveRegistry(registry: SourceRegistry): void {
     this.registry = registry;
     this.maps = buildSourceMaps(registry);
+    this.withdrawn = withdrawnSourceIds(registry);
     this.webhooks.updateRegistry(registry);
   }
 

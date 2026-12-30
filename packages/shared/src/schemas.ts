@@ -15,6 +15,8 @@ export const LICENCE_STATUSES = [
   "licensed",
   "metadata_only",
   "licensed_wire",
+  /** The publisher's own terms rule out this use. Never enabled, and stories already stored are hidden (PRJ-6161). */
+  "terms_forbid",
   "unknown",
 ] as const;
 export type LicenceStatus = (typeof LICENCE_STATUSES)[number];
