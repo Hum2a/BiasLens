@@ -225,6 +225,11 @@ export function RiverCard({
         <span aria-hidden="true"> · </span>
         <span title="When BiasLens fetched the feed item">Fetched {formatClock(item.computedAt)}</span>
       </p>
+      {item.electionNotice && (
+        <p className="card__election" role="note">
+          {item.electionNotice.label}
+        </p>
+      )}
       <p className="card__summary">
         {item.summary ? (
           <HighlightedText text={item.summary} terms={item.match?.terms} />
@@ -680,6 +685,22 @@ function batchItemToFeedLike(it: any, id: string): FeedItem | null {
     rights: st.rights ?? null,
     attribution: st.attribution ?? st.sourceName ?? st.sourceId ?? "",
   } as unknown as FeedItem;
+}
+
+/** Load one story by cluster id, for a shared link. Returns null when it has gone or was removed (PRJ-5975). */
+export async function loadSharedStory(clusterId: string): Promise<FeedItem | null> {
+  const id = encodeURIComponent(clusterId);
+  const [batch, bundle] = await Promise.all([
+    fetch("/api/v1/stories/batch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [clusterId] }) }).then((r) => (r.ok ? r.json() : null)),
+    fetch(`/api/v1/clusters/${id}/bundle?limit=50`).then((r) => (r.ok ? r.json() : null)),
+  ]);
+  const item = batchItemToFeedLike(batch?.items?.[0], clusterId);
+  if (!item || !bundle) return null;
+  const others = (bundle.members?.items ?? []).filter((m: any) => m.id !== item.storyId);
+  return {
+    ...item,
+    otherHeadlines: others.map((m: any) => ({ storyId: m.id, sourceId: m.sourceId, sourceName: m.sourceName, headline: m.title, url: m.url, publishedAt: m.publishedAt, bias: m.bias?.score ?? null })),
+  };
 }
 
 function cls(v: unknown): number {

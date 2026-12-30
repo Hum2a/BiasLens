@@ -41,8 +41,9 @@ import {
   type DeletedSearchRecord,
   type SavedSearch,
   type TextSize,
+  pollWhileVisible
 } from "./lib";
-import { BriefDrawer, ClusterCompare, Methodology, Onboarding, RiverCard, SavedLibrary, SourceHealth } from "./components";
+import { BriefDrawer, ClusterCompare, Methodology, Onboarding, RiverCard, SavedLibrary, SourceHealth, loadSharedStory } from "./components";
 import { ActivityFeed } from "./activity";
 import { effectsOff } from "./effects";
 import { Insights } from "./insights";
@@ -116,6 +117,31 @@ export default function App() {
 
   const [compareItem, setCompareItem] = useState<FeedItem | null>(null);
   const [briefItem, setBriefItem] = useState<FeedItem | null>(null);
+  const [sharedMissing, setSharedMissing] = useState(false);
+  const sharedRef = useRef<HTMLDivElement | null>(null);
+  const scrollToShared = useRef(false);
+  useEffect(() => {
+    if (!compareItem || !scrollToShared.current) return;
+    scrollToShared.current = false;
+    sharedRef.current?.scrollIntoView({ block: "start" });
+  }, [compareItem]);
+  // Open the story a shared link points at (PRJ-5975).
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("cluster");
+    if (!id) return;
+    let cancelled = false;
+    loadSharedStory(id)
+      .catch(() => null)
+      .then((item) => {
+        if (cancelled) return;
+        if (!item) return setSharedMissing(true);
+        scrollToShared.current = true;
+        setCompareItem(item);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [focusedIndex, setFocusedIndex] = useState(0);
 
   const saveDataPreferred = typeof navigator !== "undefined" && (navigator as unknown as { connection?: { saveData?: boolean } }).connection?.saveData === true;
@@ -372,8 +398,7 @@ export default function App() {
         /* ignore transient poll errors; manual refresh still available */
       }
     };
-    const timer = setInterval(poll, 45_000);
-    return () => clearInterval(timer);
+    return pollWhileVisible(() => void poll(), 45_000);
   }, [query, livePaused]);
 
   useEffect(() => {
@@ -397,10 +422,10 @@ export default function App() {
         if (!cancelled && j?.publishers) setSources(j.publishers.map((p: { id: string; name: string }) => ({ id: p.id, name: p.name })));
       })
       .catch(() => {});
-    const timer = setInterval(loadHealth, 60_000);
+    const stop = pollWhileVisible(() => void loadHealth(), 60_000);
     return () => {
       cancelled = true;
-      clearInterval(timer);
+      stop();
     };
   }, []);
 
@@ -595,6 +620,7 @@ export default function App() {
   };
   const sourcePrefsApi = {
     prefs: sourcePrefs,
+    idByName: Object.fromEntries(sources.map((s) => [s.name, s.id])),
     onMute: muteSource,
     onFollow: (name: string) => {
       setMuteUndo(null);
@@ -728,6 +754,21 @@ export default function App() {
         </div>
       )}
       <main className="layout" id="river">
+        {feed?.election && !shareToken && (
+          <section className="banner banner--election" aria-labelledby="election-title">
+            <h2 id="election-title">{feed.election.name}: official voting information</h2>
+            <p>BiasLens is not an official source. Check how, when and where to vote here:</p>
+            <ul>
+              {feed.election.officialLinks.map((l) => (
+                <li key={l.url}>
+                  <a href={l.url} target="_blank" rel="noopener noreferrer">
+                    {l.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {shareToken ? (
           <SharedQueuePage token={shareToken} />
         ) : view === "methodology" ? (
@@ -1276,7 +1317,15 @@ export default function App() {
             </section>
 
             {briefItem && <BriefDrawer item={briefItem} onClose={() => setBriefItem(null)} />}
-            {compareItem && <ClusterCompare item={compareItem} onClose={() => setCompareItem(null)} />}
+            {sharedMissing && (
+              <div className="banner" role="status">
+                The shared story is no longer available.{" "}
+                <button type="button" className="btn btn--ghost" onClick={() => setSharedMissing(false)}>
+                  Dismiss
+                </button>
+              </div>
+            )}
+            <div ref={sharedRef} className="shared-anchor">{compareItem && <ClusterCompare item={compareItem} onClose={() => setCompareItem(null)} />}</div>
 
             {catchUp && (
               <div className="banner banner--update" role="status">

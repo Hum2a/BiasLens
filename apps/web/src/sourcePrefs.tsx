@@ -53,6 +53,8 @@ export function setTrust(prefs: SourcePrefs, name: string, value: SourceTrust | 
 
 export interface SourcePrefsApi {
   prefs: SourcePrefs;
+  /** Outlet id by name, for the link to its profile page. */
+  idByName: Record<string, string>;
   onMute: (name: string) => void;
   onFollow: (name: string) => void;
   onTrust: (name: string, value: SourceTrust | null) => void;
@@ -79,6 +81,11 @@ export function SourceControls({ name }: { name: string }) {
         <option value="more">I trust this more</option>
         <option value="less">I trust this less</option>
       </select>
+      {api.idByName[name] && (
+        <a href={`/sources/${encodeURIComponent(api.idByName[name])}`} aria-label={`About ${name}: ownership, lean and corrections`}>
+          About
+        </a>
+      )}
     </span>
   );
 }

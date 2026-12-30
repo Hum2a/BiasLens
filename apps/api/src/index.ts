@@ -8,6 +8,7 @@ import type { RawArchiveBucket } from "./archive";
 import { runWeeklyDigest } from "./digest";
 import { createDohHostResolver } from "@biaslens/ingestion";
 import { runBudgetedIngestion, type IngestionEnv } from "./ingestion-runner";
+import { ReadCache } from "./read-cache";
 import { meterD1, type D1Meter } from "./usage-gate";
 
 /** Default production DNS resolver (DoH JSON; free, Workers-compatible) for SSRF/DNS-rebinding guards (PRJ-5613). */
@@ -15,6 +16,14 @@ const defaultResolveHost = createDohHostResolver();
 
 /** Per-isolate copy of the active registry, so most requests need no revision lookup (PRJ-5487). */
 const registryCache = new SourceRegistryCache(SOURCE_REGISTRY_SEED);
+
+/** Story and cluster rows kept while this Worker instance lives, one set per database (PRJ-6142). */
+const readCaches = new WeakMap<D1Like, ReadCache>();
+function readCacheFor(db: D1Like): ReadCache {
+  let cache = readCaches.get(db);
+  if (!cache) readCaches.set(db, (cache = new ReadCache()));
+  return cache;
+}
 
 export interface WorkerEnv extends IngestionEnv {
   DB?: D1Like;
@@ -35,7 +44,10 @@ export default {
     const m = meterEnv(env);
     const registry = m.env.DB ? await registryCache.forReaders(new D1Store(m.env.DB)) : SOURCE_REGISTRY_SEED;
     const store = m.env.DB ? new D1Store(m.env.DB, registry) : new MemoryStore();
-    if (store instanceof D1Store) store.rawDb = m.rawDb;
+    if (store instanceof D1Store && m.rawDb) {
+      store.rawDb = m.rawDb;
+      store.readCache = readCacheFor(m.rawDb);
+    }
     const archiveBucket = env.RAW ? (env.RAW as RawArchiveBucket) : undefined;
     const app = createApp({ store, registry, registryResolved: Boolean(m.env.DB), onRegistryChange: (r) => registryCache.set(r), env: env as Record<string, string | undefined>, archiveBucket, resolveHost: defaultResolveHost, workerEnv: m.env, meter: m.meter, rawDb: m.rawDb });
     return app.fetch(request, env as never, ctx as never);

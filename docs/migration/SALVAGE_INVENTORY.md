@@ -52,6 +52,34 @@
 | (new) AP/Reuters/AFP/PA | paid wire | No licence | **Disabled metadata-only** | PRJ-5529–5531 |
 | (new) FT/Economist/Telegraph/Times/Bloomberg/WSJ | paywalled | Paywall | **Metadata-only max** | PRJ-5543–5545 |
 
+## Tests and licences for kept and ported parts (checked 2026-12-29)
+
+| Part | Licence | Tests |
+| --- | --- | --- |
+| Outlet bias seeds (`data/outlet-bias-seeds.json`, 33 outlets) | MIT, same repository | `packages/shared/test/outlet-bias-seeds.test.ts` |
+| Guardian adapter (rewritten) | No legacy code reused; Guardian Open Platform terms apply to the data | `packages/ingestion/test/ingestion.test.ts` |
+| GDELT adapter (rewritten) | No legacy code reused; GDELT fair use applies to the data | `packages/ingestion/test/ingestion.test.ts` |
+| Name, tagline concept, `LICENSE` | MIT | None needed |
+
+Dropped parts stay in the `legacy-2025-archive` tag for reference. A listing of that tag on 2026-12-29 found no file outside the tables above. Humza approved the salvage plan on 2026-12-28 (ADR 0005, which covers PRJ-5397).
+
+## Asset register (PRJ-6130, read-only, checked 2026-12-29)
+
+No setting was changed and no secret value was read or recorded. Humza owns every asset below.
+
+| Asset | What is known | Status | Unknown |
+| --- | --- | --- | --- |
+| Git history | Archive tag and branch pushed | Frozen | None |
+| Vercel project (`biaslens.vercel.app`) | Answers 503 `DEPLOYMENT_PAUSED`; still runs a check on each pull request, which fails | Paused, still connected to this repository | Who paused it, when, and which environment variables it holds |
+| Firestore (`biaslens-2782f`) | One collection, `Articles`. Newest article was about 2025-01-29 when the old site was last reachable | Not used by v1 | Document count, size, access rules, whether public reads are still open |
+| Firebase Auth, Storage, Analytics | The web config names a storage bucket and a measurement ID, but no legacy code uses these services | Unused by the code | Whether the console holds any users or files |
+| Batch jobs | No schedule in the repository; `server/main.py` was run by hand or from somewhere unrecorded | Not running from this repository | Any schedule set up elsewhere |
+| Environment variable names | `NEWSAPI_KEY`, `NYT_KEY`, `GUARDIAN_KEY`, `MEDIASTACK_KEY`, `CURRENTS_KEY` | Not used by v1 | Whether the keys still work |
+| Keys committed to the repository | Currents API key, Firebase web config, Django `SECRET_KEY` | Rotation approved on 2026-12-28 | Whether rotation has been done |
+| Traffic and users | No analytics in the code | Site offline | Past visitor numbers |
+
+The unknowns need access to the Vercel, Firebase and Currents consoles.
+
 ## Outlet bias seed table
 
 The legacy `news_source_bias` map (CNN, MSNBC, NBC News, NYT, WaPo, HuffPost, Guardian, Vox, BuzzFeed, Slate → Left; Fox, Breitbart, Daily Wire, Blaze, National Review, Washington Times, NewsMax, Spectator, NY Post, Washington Examiner → Right; Reuters, AP, BBC, The Hill, USA Today, Bloomberg, WSJ, Economist, CNBC, Axios, FT, NPR → Center) is copied to `data/outlet-bias-seeds.json` with:

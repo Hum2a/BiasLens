@@ -13,6 +13,7 @@ import { addLedgerUsage, evaluateGate, gateStatus, meterD1, type D1Meter } from 
 import type { D1Like } from "./d1";
 import { MCP_SERVER_INFO, MCP_TOOLS, handleMcpRequest } from "./mcp";
 import { buildOpenApi } from "./openapi";
+import { renderSitemap, renderSourcePage } from "./source-page";
 import { TokenBucketLimiter } from "./rate-limit";
 import type { Store } from "./store";
 import type { RawArchiveBucket } from "./archive";
@@ -125,8 +126,8 @@ export function createApp(opts: CreateAppOptions) {
     {
       const method = c.req.method.toUpperCase();
       const pathname = new URL(c.req.url).pathname;
-      // The kill switch must still work when the budget has run out.
-      if (opts.rawDb && pathname !== "/api/v1/admin/kill" && pathname.startsWith("/api/v1/") && !["GET", "HEAD", "OPTIONS"].includes(method)) {
+      // The kill switch and election mode must still work when the budget has run out.
+      if (opts.rawDb && pathname !== "/api/v1/admin/kill" && pathname !== "/api/v1/admin/election-mode" && pathname.startsWith("/api/v1/") && !["GET", "HEAD", "OPTIONS"].includes(method)) {
         let isWrite = true;
         if (pathname === "/api/v1/mcp") {
           isWrite = false;
@@ -358,6 +359,8 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/fact-check-sources/:id", async (c) => sendCached(c, service.factCheckSource(c.req.param("id")), { maxAge: 300, swr: 600 }));
   /** Normalised ClaimReview structured data (latest per review by default) (PRJ-5661). */
   app.get("/api/v1/claim-reviews", async (c) => sendCached(c, await service.claimReviews(c.req.query() as Record<string, unknown>), { maxAge: 30, swr: 60 }));
+  /** Outlet profile: ownership, lean estimates, corrections, topics and recent headlines (PRJ-5975). */
+  app.get("/api/v1/sources/:sourceId/profile", async (c) => sendCached(c, await service.sourceProfile(c.req.param("sourceId")), { maxAge: 300, swr: 600 }));
   /** Transparent versioned source reliability tier with criteria, provenance, review dates and appeal path (PRJ-5709). */
   app.get("/api/v1/sources/:sourceId/reliability", async (c) => sendCached(c, await service.sourceReliability(c.req.param("sourceId")), { maxAge: 300, swr: 600 }));
   /** Versioned cluster story bundle: representative headline, paginated members, sources, labels, claims, ranking features (PRJ-5641). */
@@ -382,6 +385,18 @@ export function createApp(opts: CreateAppOptions) {
   );
   app.get("/security.txt", (c) => c.text(`Contact: mailto:${legalContact}\nPreferred-Languages: en\nCanonical: https://biaslens.humza.website/.well-known/security.txt\nPolicy: https://github.com/Hum2a/BiasLens/blob/master/SECURITY.md\n`, 200, { "Content-Type": "text/plain; charset=utf-8" }));
   app.get("/.well-known/security.txt", (c) => c.redirect("/security.txt", 301));
+  /** Indexable outlet profile pages and the sitemap that lists them (PRJ-5975). */
+  app.get("/sources/:sourceId", async (c) => {
+    try {
+      const profile = await service.sourceProfile(c.req.param("sourceId"));
+      c.header("Cache-Control", "public, max-age=300, stale-while-revalidate=600");
+      return c.html(renderSourcePage(profile));
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 404) throw e;
+      return c.html('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Outlet not found | BiasLens</title></head><body style="font-family:system-ui;max-width:44rem;margin:3rem auto;padding:0 1rem"><h1>Outlet not found</h1><p>BiasLens does not track an outlet with that name.</p><p><a href="/">Back to BiasLens</a></p></body></html>', 404);
+    }
+  });
+  app.get("/sitemap.xml", (c) => c.text(renderSitemap(service.sourceIds()), 200, { "Content-Type": "application/xml; charset=utf-8" }));
   app.get("/robots.txt", (c) => c.text("User-agent: *\nAllow: /\nDisallow: /api/v1/admin/\nSitemap: https://biaslens.humza.website/sitemap.xml\n", 200, { "Content-Type": "text/plain; charset=utf-8" }));
 
   // ---------- Reader ----------
@@ -1059,6 +1074,12 @@ export function createApp(opts: CreateAppOptions) {
     return c.json(service.validateExperimentTemplate(body));
   });
 
+  /** Election mode: official voting links, labels, faster review and a pause on memes about voting (PRJ-6185). */
+  app.get("/api/v1/election-mode", async (c) => sendCached(c, await service.electionMode(), { maxAge: 60, swr: 60 }));
+  app.post("/api/v1/admin/election-mode", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.setElectionMode(await readJson(c), auth));
+  });
   app.post("/api/v1/admin/kill", async (c) => {
     const auth = await authOf(c);
     return c.json(await service.updateKillSwitches(await readJson(c), auth));
