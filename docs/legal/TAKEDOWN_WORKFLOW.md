@@ -46,3 +46,7 @@ Outlets can submit evidence about bias labels/ownership facts; review SLA 10 bus
 - Court order / law-enforcement request / credible threat: escalate to Humza immediately; preserve relevant logs (do not delete evidence).
 - Defamation involving living person: pause memes/briefs for that cluster pending review.
 - Status/transparency: quarterly counts of notices received/actioned/reversed published (fast-follow).
+
+## Cached copies
+
+Public pages are reused for up to 60 seconds, so check a removal after a minute. If the database is down at the time, an older copy of a page can still show the item, up to 24 hours old. The first successful visit after it recovers replaces that copy, so check again then.
