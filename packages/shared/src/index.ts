@@ -96,3 +96,4 @@ export * from "./cloudflareIaC";
 export * from "./agentActivity";
 export * from "./sourceRegistryAdmin";
 export * from "./claims";
+export * from "./contentReports";

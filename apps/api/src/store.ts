@@ -21,6 +21,7 @@ import type {
   IncidentUpdateRecord,
   ReputationReset,
   SourceQuarantineRecord,
+  ContentReportRecord,
   OutletAppealRecord,
   MemeFingerprintRecord,
   CaptionVersion,
@@ -173,6 +174,13 @@ export interface Store {
   saveSourceQuarantine(rec: SourceQuarantineRecord): Promise<void>;
   getSourceQuarantine(sourceId: string): Promise<SourceQuarantineRecord | undefined>;
   listSourceQuarantines(activeOnly?: boolean): Promise<SourceQuarantineRecord[]>;
+
+  // Reader reports (PRJ-6183)
+  saveContentReport(rec: ContentReportRecord): Promise<void>;
+  getContentReport(reportId: string): Promise<ContentReportRecord | undefined>;
+  listContentReports(since: string): Promise<ContentReportRecord[]>;
+  countContentReports(since: string): Promise<number>;
+  pruneContentReports(before: string): Promise<void>;
 
   // Outlet correction / label appeals (PRJ-6192)
   saveOutletAppeal(rec: OutletAppealRecord): Promise<void>;
@@ -361,6 +369,7 @@ export class MemoryStore implements Store {
   private incidentUpdates = new Map<string, IncidentUpdateRecord>();
   private reputationResets = new Map<string, ReputationReset>();
   private sourceQuarantines = new Map<string, SourceQuarantineRecord>();
+  private contentReports = new Map<string, ContentReportRecord>();
   private outletAppeals = new Map<string, OutletAppealRecord>();
   private memeFingerprints: MemeFingerprintRecord[] = [];
   private deadLetters = new Map<string, DeadLetterRecord>();
@@ -710,6 +719,27 @@ export class MemoryStore implements Store {
       .filter((q) => !activeOnly || q.releasedAt === null)
       .sort((a, b) => b.quarantinedAt.localeCompare(a.quarantinedAt) || a.sourceId.localeCompare(b.sourceId))
       .map((q) => ({ ...q }));
+  }
+
+  async saveContentReport(rec: ContentReportRecord): Promise<void> {
+    this.contentReports.set(rec.reportId, structuredClone(rec));
+  }
+
+  async getContentReport(reportId: string): Promise<ContentReportRecord | undefined> {
+    const r = this.contentReports.get(reportId);
+    return r ? structuredClone(r) : undefined;
+  }
+
+  async listContentReports(since: string): Promise<ContentReportRecord[]> {
+    return [...this.contentReports.values()].filter((r) => r.createdAt >= since).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map((r) => structuredClone(r));
+  }
+
+  async countContentReports(since: string): Promise<number> {
+    return [...this.contentReports.values()].filter((r) => r.createdAt >= since).length;
+  }
+
+  async pruneContentReports(before: string): Promise<void> {
+    for (const [id, r] of this.contentReports) if (r.createdAt < before) this.contentReports.delete(id);
   }
 
   async saveOutletAppeal(rec: OutletAppealRecord): Promise<void> {
