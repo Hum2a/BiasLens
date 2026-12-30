@@ -54,6 +54,7 @@ import { isSearchShortcut, type SearchHit } from "./search";
 import { asLoadError, Failure, getJson, type LoadError } from "./load";
 import { CompareSkeleton, RiverSkeleton } from "./skeletons";
 import { storyUrl } from "./shareCard";
+import { FeedSetupPanel, readSetup, SETUP_KEY, TOUR_KEY, type FeedSetup } from "./firstRun";
 import { SearchPalette } from "./searchPalette";
 import { AttributionLegend } from "./badges";
 import { Icon } from "./icons";
@@ -127,10 +128,16 @@ export default function App() {
     }
   });
 
-  const [preset, setPreset] = useState("balanced");
+  const [startSetup] = useState(() => readSetup(readStored(SETUP_KEY), TOPICS));
+  const [memes, setMemes] = useState(startSetup.memes);
+  /** What to go back to if setup is skipped. Null while setup is closed. */
+  const [beforeSetup, setBeforeSetup] = useState<{ setup: FeedSetup; prefs: SourcePrefs } | null>(null);
+  const [tour, setTour] = useState(false);
+  const [tourSeen, setTourSeen] = useState(() => readStored(TOUR_KEY) === "seen");
+  const [preset, setPreset] = useState(startSetup.preset);
   const [qInput, setQInput] = useState("");
   const [q, setQ] = useState("");
-  const [topic, setTopic] = useState("");
+  const [topic, setTopic] = useState(startSetup.topics.join(","));
   const [sourceId, setSourceId] = useState("");
   const [minMeme, setMinMeme] = useState(0);
   const [hideRisky, setHideRisky] = useState(false);
@@ -142,6 +149,7 @@ export default function App() {
   const activeBeat = findBeat(beatId);
 
   const [feed, setFeed] = useState<FeedResponse | null>(null);
+  const [feedQuery, setFeedQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<LoadError | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
@@ -258,7 +266,7 @@ export default function App() {
   const [savedOnly, setSavedOnly] = useState(false);
   const [sourcePrefs, setSourcePrefs] = useState<SourcePrefs>(() => readSourcePrefs(readStored));
   const mutedSources = sourcePrefs.muted;
-  const [followedOnly, setFollowedOnly] = useState(false);
+  const [followedOnly, setFollowedOnly] = useState(startSetup.followedOnly);
   const [muteUndo, setMuteUndo] = useState<{ message: string; before: SourcePrefs } | null>(null);
   const [shownMuted, setShownMuted] = useState<string[]>([]);
   const [shareCopiedId, setShareCopiedId] = useState<string | null>(null);
@@ -420,7 +428,7 @@ export default function App() {
       } else if (key === "o") {
         e.preventDefault();
         window.open(items[current].url, "_blank", "noopener,noreferrer");
-      } else if (key === "s") {
+      } else if (key === "s" && memes) {
         e.preventDefault();
         sendToMeme(items[current]);
       } else if (key === "m") {
@@ -431,7 +439,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [focusedIndex, shortcutsOn, sendToMeme, view]);
+  }, [focusedIndex, shortcutsOn, sendToMeme, memes, view]);
 
   useEffect(() => store("biaslens_shortcuts", shortcutsOn ? "on" : "off"), [shortcutsOn]);
 
@@ -469,6 +477,7 @@ export default function App() {
       .then((j) => {
         if (cancelled) return;
         setFeed(j);
+        setFeedQuery(query);
         setLoading(false);
         if (j.items.length > 0) store(FEED_COPY, JSON.stringify({ ...j, items: j.items.slice(0, COPY_ITEMS) }));
       })
@@ -664,6 +673,37 @@ export default function App() {
   orderedItemsRef.current = orderedItems;
   const bubble = useMemo(() => diversityWarning(orderedItems.filter((i) => !mutedSources.includes(i.sourceName))), [orderedItems, mutedSources]);
 
+  const currentSetup: FeedSetup = { topics: topic ? topic.split(",") : [], preset, memes, followedOnly };
+  const applySetup = (s: FeedSetup) => {
+    setTopic(s.topics.join(","));
+    setPreset(s.preset);
+    setMemes(s.memes);
+    setFollowedOnly(s.followedOnly);
+    setBeatId(null);
+    if (s.preset !== preset) setSliders(null);
+  };
+  const openSetup = () => {
+    setBeforeSetup({ setup: currentSetup, prefs: sourcePrefs });
+    window.scrollTo(0, 0);
+  };
+  const closeIntro = () => {
+    setBeforeSetup(null);
+    setShowOnboarding(false);
+    store(ONBOARD_KEY, "1");
+  };
+  /** The tour uses the story with the most outlets, so there is something to compare. */
+  const tourStory = orderedItems.reduce<FeedItem | null>((best, i) => (i.otherHeadlines.length > (best?.otherHeadlines.length ?? 0) ? i : best), null);
+  const startTour = tourStory
+    ? () => {
+        setView("river");
+        scrollToShared.current = true;
+        setCompareItem(tourStory);
+        setTour(true);
+        setTourSeen(true);
+        store(TOUR_KEY, "seen");
+      }
+    : null;
+
   const applyPending = () => {
     if (pendingFeed) {
       setFeed(pendingFeed);
@@ -747,7 +787,7 @@ export default function App() {
       key={item.clusterId}
       item={item}
       onCompare={setCompareItem}
-      onSendToMeme={sendToMeme}
+      onSendToMeme={memes ? sendToMeme : undefined}
       activeBrief={briefItem?.storyId === item.storyId}
       focused={focusedClusterId === item.clusterId}
       saved={savedIds.includes(item.clusterId)}
@@ -902,7 +942,7 @@ export default function App() {
         {shareToken ? (
           <SharedQueuePage token={shareToken} />
         ) : view === "methodology" ? (
-          <Methodology onBack={() => setView("river")} />
+          <Methodology onBack={() => setView("river")} onTour={startTour} />
         ) : view === "sources" ? (
           <>
             <SourceDirectory />
@@ -946,13 +986,26 @@ export default function App() {
           />
         ) : (
           <>
-            {showOnboarding && (
-              <Onboarding
-                onDismiss={() => {
-                  setShowOnboarding(false);
-                  store(ONBOARD_KEY, "1");
+            {beforeSetup ? (
+              <FeedSetupPanel
+                setup={currentSetup}
+                topics={TOPICS}
+                outlets={sources}
+                preview={orderedItems.filter((i) => !mutedSources.includes(i.sourceName)).slice(0, 3)}
+                loading={loading || feedQuery !== query}
+                onChange={applySetup}
+                onDone={() => {
+                  store(SETUP_KEY, JSON.stringify(currentSetup));
+                  closeIntro();
+                }}
+                onSkip={() => {
+                  applySetup(beforeSetup.setup);
+                  setSourcePrefs(beforeSetup.prefs);
+                  closeIntro();
                 }}
               />
+            ) : (
+              showOnboarding && <Onboarding onSetup={openSetup} onTour={startTour} onDismiss={closeIntro} />
             )}
             <section className={`controls ${filtersOpen ? "is-open" : ""}`} aria-label="Feed controls">
               <button type="button" className="btn btn--ghost filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
@@ -1084,6 +1137,7 @@ export default function App() {
                     }}
                   >
                     <option value="">All topics</option>
+                    {topic.includes(",") && <option value={topic}>{topic.split(",").join(", ")}</option>}
                     {TOPICS.map((t) => (
                       <option value={t} key={t}>
                         {t}
@@ -1354,6 +1408,9 @@ export default function App() {
                 <button type="button" className="btn btn--ghost" onClick={toggleLive} aria-pressed={livePaused}>
                   {livePaused ? "Resume live updates" : "Pause live updates"}
                 </button>
+                <button type="button" className="btn btn--ghost" onClick={openSetup}>
+                  Set up my feed
+                </button>
                 <button type="button" className="btn btn--ghost" aria-pressed={followedOnly} disabled={!followedOnly && sourcePrefs.followed.length === 0} onClick={() => setFollowedOnly((v) => !v)}>
                   Followed only ({sourcePrefs.followed.length})
                 </button>
@@ -1467,7 +1524,22 @@ export default function App() {
                 </button>
               </Failure>
             )}
-            <div ref={sharedRef} className="shared-anchor">{sharedLoading && <CompareSkeleton />}{compareItem && <ClusterCompare item={compareItem} onClose={() => setCompareItem(null)} />}</div>
+            <div ref={sharedRef} className="shared-anchor">{sharedLoading && <CompareSkeleton />}{compareItem && (
+                <ClusterCompare
+                  item={compareItem}
+                  onClose={() => {
+                    setTour(false);
+                    setCompareItem(null);
+                  }}
+                  tour={tour}
+                  offerTour={!tourSeen}
+                  onTour={(open) => {
+                    setTour(open);
+                    setTourSeen(true);
+                    store(TOUR_KEY, "seen");
+                  }}
+                />
+              )}</div>
 
             {catchUp && (
               <div className="banner banner--update" role="status">
@@ -1536,11 +1608,15 @@ export default function App() {
                     Showing <strong>{feed.items.length}</strong> ranked {feed.items.length === 1 ? "story" : "stories"} for <strong>{presetConfig.label}</strong> · updated {formatClock(feed.generatedAt)} ·{" "}
                     {feed.excludedCount} excluded by risk/policy · personalisation off
                   </p>
-                  <p className="swipe-hint">Swipe a story right to save it, or left to send it to the meme queue. The buttons do the same.</p>
+                  <p className="swipe-hint">{memes ? "Swipe a story right to save it, or left to send it to the meme queue. The buttons do the same." : "Swipe a story right to save it. The button does the same."}</p>
                   <p className="kbd-hint">
                     {shortcutsOn && (
                       <>
-                        Keyboard: <kbd>j</kbd>/<kbd>k</kbd> move · <kbd>o</kbd> open source · <kbd>s</kbd> send to meme queue · <kbd>m</kbd> compare coverage · <kbd>Esc</kbd> close panels{" "}
+                        Keyboard: <kbd>j</kbd>/<kbd>k</kbd> move · <kbd>o</kbd> open source · {memes && (
+                          <>
+                            <kbd>s</kbd> send to meme queue ·{" "}
+                          </>
+                        )}<kbd>m</kbd> compare coverage · <kbd>Esc</kbd> close panels{" "}
                       </>
                     )}
                     <button type="button" className="btn btn--ghost" onClick={() => setShortcutsOn(!shortcutsOn)}>

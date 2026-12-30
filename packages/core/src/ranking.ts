@@ -103,7 +103,7 @@ function getStory(stories: Map<string, Story> | Record<string, Story>, id: strin
 }
 
 export function matchesFilters(cluster: StoryCluster, members: Story[], f: SearchFilters = {}): boolean {
-  if (f.topic && !cluster.topics.map((t) => t.toLowerCase()).includes(f.topic.toLowerCase())) return false;
+  if (f.topic && !matchesTopic(cluster.topics, f.topic)) return false;
   if (f.sourceId) {
     const wanted = String(f.sourceId).split(",").map((s) => s.trim()).filter(Boolean);
     if (wanted.length > 0 && !wanted.some((id) => cluster.sourceIds.includes(id))) return false;
@@ -313,4 +313,10 @@ export function rankClusters(input: RankInput): RankResult {
   });
 
   return { preset, weights, items, excludedCount, presetVersion: PRESET_VERSION };
+}
+
+/** `wanted` is one topic or several separated by commas. A story matches if it has any of them (PRJ-6032). */
+export function matchesTopic(topics: readonly string[], wanted: string): boolean {
+  const list = wanted.toLowerCase().split(",").map((t) => t.trim()).filter(Boolean);
+  return list.length === 0 || topics.some((t) => list.includes(t.toLowerCase()));
 }

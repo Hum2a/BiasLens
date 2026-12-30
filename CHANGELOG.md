@@ -6,6 +6,9 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Set up my feed** (PRJ-6032): three steps for topics, outlets, story order and meme buttons, with the first stories of the resulting feed shown as you choose. It can be skipped at any step, and changed later under Filters and sorting. Kept in the browser.
+- **Comparison tour** (PRJ-6034): four short steps on a real story, offered once and replayable from the comparison or Methodology.
+- `topic` accepts several topics separated by commas, on the feed and in search.
 - **Share a story** (PRJ-5954): a picture with the headline, outlets, wording range and time to download, text for people who cannot see it, and a link at `/story/<cluster id>` whose preview names the story. The preview picture is the general BiasLens one.
 - **Failures you can act on** (PRJ-6031): every view says what went wrong, offers a retry and has a code to copy. If the headlines cannot be loaded, the last copy is shown with its time.
 - **Edits no longer overwrite each other** (PRJ-6031): the meme queue combines changes made in two tabs, and asks when both changed one card. A shared queue refuses an update to a card someone else changed (`expectedUpdatedAt`, `409 CARD_CHANGED`).
