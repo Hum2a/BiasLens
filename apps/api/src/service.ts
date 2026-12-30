@@ -534,7 +534,7 @@ import type { ScoreSignal } from "@biaslens/shared";
 import { leanBasis, wordingDrift, wordingScore } from "@biaslens/core";
 import { buildRankingSnapshot, RANKING_SNAPSHOT_ITEMS, RANKING_SNAPSHOT_MAX_AGE_MINUTES, RANKING_SNAPSHOT_VERSION, type RankingRun, type RankingSnapshot } from "./ranking-snapshot";
 import type { HandoffRecord, Store } from "./store";
-import { SOURCE_REGISTRY_SEED } from "@biaslens/shared";
+import { SOURCE_REGISTRY_SEED, TOPIC_DEFINITIONS } from "@biaslens/shared";
 import { resolveActiveSourceRegistry } from "./source-registry";
 import { WebhookService, type FetchLike, type HostResolver } from "./webhooks";
 import { purgeExpiredRawArchive, restoreRawArchive, type RawArchiveBucket } from "./archive";
@@ -1283,7 +1283,8 @@ export class BiasLensService {
             labels: brief.topicLabels.labels.slice(0, 2).map((l) => ({ topic: l.topic, score: l.score, confidence: l.confidence })),
           }
         : undefined,
-      topicCounts: brief.topicCounts?.slice(0, 2),
+      // With one count each they only repeat the labels above.
+      topicCounts: brief.topicCounts?.some((t) => t.count > 1) ? brief.topicCounts.slice(0, 2) : undefined,
       sentiment: brief.sentiment ? { ...brief.sentiment, caveat: "Body = feed excerpt (metadata-only)." } : undefined,
       // Bulky analytics/bundle-only fields stay available in full mode (dossier/feed/brief?mode=full).
       leanAxes: undefined,
@@ -5954,7 +5955,7 @@ export class BiasLensService {
         topicConfidences: Object.fromEntries((c.topics ?? []).map((t) => [t, 0.9])),
       };
     });
-    const report = mineDriftDiscovery({ clusters: clusterInputs, taxonomyEntities: [], taxonomyTopics: ["politics", "world", "business", "tech", "science", "sport", "culture", "health", "general"], minFrequency, minTopicConfidence, now: this.now() });
+    const report = mineDriftDiscovery({ clusters: clusterInputs, taxonomyEntities: [], taxonomyTopics: Object.keys(TOPIC_DEFINITIONS), minFrequency, minTopicConfidence, now: this.now() });
     return { ...report, version: DRIFT_DISCOVERY_VERSION, endpoint: "GET /api/v1/admin/drift" };
   }
 

@@ -237,6 +237,8 @@ export const TOPIC_HALF_LIVES_HOURS: Record<string, number> = {
   entertainment: 18,
   health: 18,
   weird: 18,
+  crime: 12,
+  emergencies: 12,
   evergreen: 48,
   default: 18,
 };
@@ -251,6 +253,8 @@ export const TOPIC_TAXONOMY: Record<string, string[]> = {
   sport: ["football", "soccer", "premier league", "cricket", "rugby", "tennis", "olympic", "world cup", "goal", "match", "coach", "manager", "boxing", "formula 1", "f1", "nba", "nfl"],
   culture: ["film", "movie", "music", "album", "actor", "actress", "singer", "book", "novel", "art", "theatre", "tv", "series", "netflix", "game", "gaming", "anime", "manga", "comic", "celebrity"],
   weird: ["cat", "dog", "mayor", "world record", "unusual", "bizarre", "strange", "odd", "accidentally", "mistakenly", "escaped", "zoo", "cheese", "giant", "tiny"],
+  crime: ["police", "murder", "arrested", "court", "jailed", "stabbing", "fraud", "crime"],
+  emergencies: ["storm", "flood", "earthquake", "crash", "avalanche", "bushfire", "wildfire", "blaze"],
 };
 
 export interface Cue {

@@ -16,6 +16,8 @@
 | `sport` | sport(s), football, cricket, rugby, tennis, olympics, formula 1/f1, athletics, golf |
 | `culture` | culture, arts, entertainment, music, film/movies, tv/television, books, celebrity, media, lifestyle |
 | `weird` | weird, offbeat, odd, quirky, viral, fun/funny, pets, animals |
+| `crime` | crime, courts, crime and justice, police |
+| `emergencies` | weather, disasters, natural disasters, emergencies, accidents |
 | `general` | general, news, local, world news, top stories |
 
 ## Behaviour

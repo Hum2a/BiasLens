@@ -79,7 +79,7 @@ export function computeCheckWorthiness(input: {
   const harmHits = HARM_CUES.filter((c) => hasTerm(hay, c));
   const potentialHarm = Math.min(100, flagHarm + harmHits.length * 10);
   // 3) Public interest: topic weights + institutional vocabulary
-  const topicWeights: Record<string, number> = { politics: 80, health: 85, business: 75, world: 75, tech: 65, science: 65, sport: 40, culture: 35, weird: 30, general: 45 };
+  const topicWeights: Record<string, number> = { politics: 80, health: 85, business: 75, world: 75, tech: 65, science: 65, sport: 40, culture: 35, weird: 30, crime: 75, emergencies: 75, general: 45 };
   const topicScore = Math.max(20, ...(input.topics ?? ["general"]).map((t) => topicWeights[t] ?? 45));
   const piHits = PUBLIC_INTEREST_CUES.filter((c) => hasTerm(hay, c));
   const publicInterest = Math.min(100, topicScore + piHits.length * 10);

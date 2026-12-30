@@ -20,7 +20,7 @@ score = clamp(round(100 * 0.5 ^ (h / H)), 0, 100)
 | Topic | H_event | H_article = max(24, 1.5×H_event) | H_meme = max(2, round(0.5×H_event)) |
 | --- | --- | --- | --- |
 | `breaking` | 6h | 24h | 3h |
-| `politics` / `world` / `business` / `sport` | 12h | 24h | 6h |
+| `politics` / `world` / `business` / `sport` / `crime` / `emergencies` | 12h | 24h | 6h |
 | `tech` / `technology` / `science` / `health` / `culture` / `entertainment` / `weird` / `default` | 18h | 27h | 9h |
 | `evergreen` | 48h | 72h | 24h |
 

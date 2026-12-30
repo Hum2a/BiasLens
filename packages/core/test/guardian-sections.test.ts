@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SOURCE_REGISTRY_SEED, TOPIC_DEFINITIONS } from "@biaslens/shared";
-import { GUARDIAN_SECTIONS, classifyTopicsDetailed, guardianSectionTopic, runPipeline } from "../src/index";
+import { GUARDIAN_SECTIONS, classifyTopicsDetailed, sectionTopic, runPipeline } from "../src/index";
 
 const { publishers, feeds } = SOURCE_REGISTRY_SEED;
 const topics = (path: string, title: string, categories: string[] = [], excerpt = "") => {
@@ -24,11 +24,11 @@ describe("Guardian sections (PRJ-5520)", () => {
   });
 
   it("ignores adverts and empty tags", () => {
-    expect(topics("australia-news/2026/dec/28/d", "Driver dies after car erupts in flames", ["Australia news"], "Get our breaking news email , free app or daily news podcast Two people died.")).toEqual(["world"]);
+    expect(topics("australia-news/2026/dec/28/d", "Driver dies after car erupts in flames", ["Australia news"], "Get our breaking news email , free app or daily news podcast Two people died.")).toEqual(["emergencies", "world"]);
     expect(classifyTopicsDetailed("New smartphone app released").labels[0]!.topic).toBe("tech");
   });
 
   it("leaves other sites and unknown sections alone", () => {
-    for (const u of ["https://www.bbc.co.uk/science/x", "https://eviltheguardian.com/science/x", "https://www.theguardian.com/uk-news/x", "https://www.theguardian.com/constructor/x", "nonsense"]) expect(guardianSectionTopic(u), u).toBeNull();
+    for (const u of ["https://www.bbc.co.uk/news/articles/x", "https://eviltheguardian.com/science/x", "https://www.theguardian.com/uk-news/x", "https://www.theguardian.com/constructor/x", "nonsense"]) expect(sectionTopic(u), u).toBeNull();
   });
 });

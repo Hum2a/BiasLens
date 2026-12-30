@@ -32,6 +32,8 @@ const TOPIC_NAMES: Record<string, { cy: string; fr: string; es: string }> = {
   sport: { cy: "Chwaraeon", fr: "Sport", es: "Deportes" },
   culture: { cy: "Diwylliant", fr: "Culture", es: "Cultura" },
   weird: { cy: "Rhyfedd", fr: "Insolite", es: "Curiosidades" },
+  crime: { cy: "Troseddu", fr: "Justice", es: "Sucesos" },
+  emergencies: { cy: "Argyfyngau", fr: "Catastrophes", es: "Emergencias" },
   general: { cy: "Cyffredinol", fr: "Général", es: "General" },
 };
 
@@ -46,6 +48,8 @@ const TOPIC_ALIASES: Record<string, string[]> = {
   sport: ["sports"],
   culture: ["entertainment", "arts", "showbiz", "lifestyle"],
   weird: ["offbeat", "odd", "quirky", "viral"],
+  crime: ["law and order", "justice"],
+  emergencies: ["disasters", "severe weather"],
   general: ["unclassified", "other"],
   "politics.elections": ["election"],
   "politics.local_government": ["councils"],

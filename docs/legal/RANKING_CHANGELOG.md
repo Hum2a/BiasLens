@@ -3,6 +3,18 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-30 — a topic for nearly every story (`topics-v3`, `taxonomy-v2`, `outlet-sections-v1`)
+
+**Why.** Half of live stories had no topic, so topic filters missed them. Most were crime, accidents, weather and sport.
+
+- Two new topics: crime and courts, and emergencies and weather. Both fade at the same speed as politics (12-hour half-life); as "general" they faded over 18 hours. In deciding which claims are worth checking they weigh the same as world news.
+- Words now count by how much they settle: "murder" or "Premier League" counts double, "match" or "party" once. One loose word no longer adds a second topic.
+- The section an outlet filed a story under leads for nine outlets, not only the Guardian. "World" and "US news" say where, so they no longer outrank a clear headline.
+
+**Evidence.** On 150 live stories labelled before the rules were run on them, the main topic was right for 82% (was 51%), and 5% had no topic (was 40%). Of all topics given, 73% were right (was 72%). The rules were tuned on 300 other stories, where they score 90%. The change about "World" sections came after that test, so 82% is the fair figure.
+
+**Limits.** One labeller, Claude, who also wrote the rules. Both sets are from the same week, so names in the news then help. The old version could not name the two new topics. Weakest: business and health. Words are English, with a few Welsh ones.
+
 ## 2026-12-30 — topics for Guardian stories (`topics-v2`, `guardian-sections-v1`)
 
 **Why.** "UK news" counted as world news. "Get our free app" in a summary made a car fire a technology story.

@@ -59,7 +59,8 @@ Thresholds are enforced in tests (`packages/core/test/evals.test.ts`, `packages/
 | Golden parser outputs | exact match + deterministic re-parse | `golden-fixtures.test.ts` |
 | UK relevance skew audit (`uk-relevance-v1`) | London/England-only share ≤ 0.40 on balanced corpus and London/England weights ≤ devolved weights | `keyphrases-geo-freshness-uk-translation.test.ts` |
 | NER mention-level F1 (`ner-eval.json`, `ner-v1`) | ≥ 0.80 with exact span verification | `ner-topics-sentiment-emotions.test.ts` |
-| Multi-label topic per-label F1 (`topic-eval.json`, `topics-v2`) | ≥ 0.75 each | `ner-topics-sentiment-emotions.test.ts` |
+| Multi-label topic per-label F1 (`topic-eval.json`, `topics-v3`) | ≥ 0.75 each | `ner-topics-sentiment-emotions.test.ts` |
+| Main topic of written headlines (`topic-headlines.json`, `topics-v3`) | ≥ 0.90 right | `topic-headlines.test.ts` |
 | Sentiment divergence (`sentiment-divergence.json`) | exact flagged/direction on all cases (threshold ≥ 0.875) | `ner-topics-sentiment-emotions.test.ts` |
 | Event/framing emotion precision & recall (`emotion-framing.json`) | ≥ 0.85 both detectors | `ner-topics-sentiment-emotions.test.ts` |
 | Lean axes calibration (`lean-calibration.json`) | topic/framing/trust MAE ≤ 20; neutral midpoint error ≤ 8 | `lean-bullets-evidence-variants.test.ts` |

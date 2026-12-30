@@ -13,19 +13,3 @@ export const GUARDIAN_SECTIONS: Record<string, string | null> = {
   media: "culture", lifeandstyle: "culture", fashion: "culture", food: "culture", travel: "culture",
   "uk-news": null, uk: null, society: null, education: null, commentisfree: null, news: null,
 };
-
-const HOST = /^(?:www\.|amp\.)?theguardian\.com$/;
-
-/** The topic for a Guardian link, or null for other sites and for sections that do not say. */
-export function guardianSectionTopic(url: string): { section: string; topic: string } | null {
-  let u: URL;
-  try {
-    u = new URL(url);
-  } catch {
-    return null;
-  }
-  if (!HOST.test(u.hostname.toLowerCase())) return null;
-  const section = u.pathname.split("/")[1] ?? "";
-  const topic = Object.hasOwn(GUARDIAN_SECTIONS, section) ? GUARDIAN_SECTIONS[section] : null;
-  return topic ? { section, topic } : null;
-}

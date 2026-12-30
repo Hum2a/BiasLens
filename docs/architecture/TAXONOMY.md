@@ -1,8 +1,8 @@
-# Topic taxonomy v1 (PRJ-5686)
+# Topic taxonomy v2 (PRJ-5686)
 
-- **Version:** `taxonomy-v1` (`TOPIC_TAXONOMY_VERSION` in `packages/shared/src/taxonomy.ts`; classifier version `topics-v2`).
-- **Scope:** two-level taxonomy covering UK and international news in English: top-level label → subtopic labels → anchor terms. Definitions/examples live in `TOPIC_DEFINITIONS`, subtopics in `TOPIC_SUBTOPICS`, per-label thresholds in `TOPIC_LABEL_THRESHOLDS` / `TOPIC_MIN_HITS`.
-- **Stability:** top-level labels are stable API/UI strings; additive subtopic terms do not bump the version, but adding/removing/renaming a top-level label or changing its threshold **requires a version bump** (`taxonomy-v2`), a migration note in `docs/api/VERSIONING.md`, and a backfill plan.
+- **Version:** `taxonomy-v2` (`TOPIC_TAXONOMY_VERSION` in `packages/shared/src/taxonomy.ts`; classifier version `topics-v3`).
+- **Scope:** two-level taxonomy covering UK and international news in English: top-level label → subtopic labels → anchor terms. Definitions/examples live in `TOPIC_DEFINITIONS`, subtopics in `TOPIC_SUBTOPICS`, the words that settle a topic in `packages/core/src/topicTerms.ts`, per-label thresholds in `TOPIC_LABEL_THRESHOLDS`.
+- **Stability:** top-level labels are stable API/UI strings; additive subtopic terms do not bump the version, but adding/removing/renaming a top-level label or changing its threshold **requires a version bump** (next `taxonomy-v3`), a migration note in `docs/api/VERSIONING.md`, and a backfill plan.
 
 ## Top-level labels (definitions + examples)
 
@@ -17,6 +17,8 @@
 | `sport` | Sport | Football, cricket, rugby, tennis, motorsport, Olympics and results/transfers. | "Premier League title race tightens"; "England win Test match at Lord's"; "Olympic medal hopes rise" | `football`, `cricket`, `rugby`, `tennis`, `motorsport`, `olympics` |
 | `culture` | Culture & entertainment | Film/TV, music, gaming, books, arts, celebrity and media. | "Film festival announces lineup"; "Band announces reunion tour"; "Gaming studio delays release" | `film_tv`, `music`, `gaming`, `books_arts`, `celebrity` |
 | `weird` | Weird & offbeat | Quirky, unusual, animal or accidental stories. | "Village elects cat as mayor"; "Giant pumpkin wins record"; "Escaped goat joins commuters" | `animals`, `records`, `mishaps` |
+| `crime` | Crime & courts | Police, arrests, charges, trials, sentences, inquests, fraud and court rulings. | "Man charged with murder after stabbing"; "Judge jails fraudster for six years" | `courts`, `police`, `fraud` |
+| `emergencies` | Emergencies & weather | Fires, crashes, storms, floods, earthquakes, rescues and severe weather. | "Homes evacuated as bushfire spreads"; "Two die in motorway crash" | `weather`, `fires`, `accidents`, `natural_disasters` |
 | `general` | General | Fallback when no top-level label meets its threshold (confidence 0.3). | — | `general` |
 
 ## Ids, other names and merges (`taxonomy-ids-v1`, PRJ-6061)
@@ -30,18 +32,20 @@ Every topic, subtopic, region and language has one id: `topic:sport`, `topic:spo
 
 ## Classification behaviour (multi-label, PRJ-5687)
 
-- Score per label = top-level term hits + 0.5 × subtopic term hits; a label is emitted when top-level hits ≥ `TOPIC_MIN_HITS[label]` and score ≥ `TOPIC_LABEL_THRESHOLDS[label]` (default 1).
-- Confidence = `round2(min(0.95, 0.40 + 0.15×topHits + 0.10×subHits + 0.05 if >2 hits))`, floored at 0.30 for `general`.
+- Each topic has words that settle it nearly every time ("murder", "Premier League") and loose words that need company ("match", "party"). Score = 2 × settling words + loose words + 0.25 × subtopics. A topic resting on loose words alone is dropped when another topic scores at least twice as high.
+- Confidence = `min(0.95, 0.30 + 0.12 × score)`, 0.30 for `general`.
 - Up to 3 labels per story (`topics` keeps the top 2 for backwards compatibility; `topicLabels` carries the full scored labels + matched terms + subtopics). Clusters aggregate member labels into `topics` (union) and `topicCounts [{ topic, count }]` (distinct members per label, sorted by count then label).
-- Provenance: `topicLabels.version = "topics-v2"`, `taxonomyVersion = "taxonomy-v1"`. Deterministic and idempotent — safe to re-run/backfill offline (`classifyTopicsDetailed`).
-- **Guardian stories** lead with the section they were filed under (`packages/core/src/guardianSections.ts`, `guardian-sections-v1`). UK news, society, education and opinion name no topic, so the headline and tags decide. An unknown section decides nothing; add it to the list.
+- Provenance: `topicLabels.version = "topics-v3"`, `taxonomyVersion = "taxonomy-v2"`. Deterministic and idempotent — safe to re-run/backfill offline (`classifyTopicsDetailed`).
+- **The outlet's own section** leads when the link names one (`packages/core/src/outletSections.ts`, `outlet-sections-v1`; the Guardian's list is in `guardianSections.ts`). Sections that say where ("World", "US news") add `world` but do not outrank a clear headline. UK news, society, education and opinion name no topic, so the headline and tags decide. An unknown section decides nothing; add it to the list.
 - Adverts the Guardian adds to summaries ("Get our free app") are ignored.
 - On failure/unknown text the classifier falls back to `general` (score 0, confidence 0.3) rather than blocking ingestion or ranking.
-- Accuracy gate: `fixtures/evals/topic-eval.json` labelled multi-label fixture; per-label F1 floor ≥ 0.75 enforced in tests.
+- Accuracy gate: `fixtures/evals/topic-eval.json` labelled multi-label fixture; per-label F1 floor ≥ 0.75 enforced in tests. `fixtures/evals/topic-headlines.json` checks the main topic (at least 9 in 10 right).
 
 ## Versioning and migration / backfill rules
 
-1. **Additive changes** (new subtopic, new anchor term, threshold tweak): allowed within `taxonomy-v1`; update `docs/legal/CALIBRATION_DATASET_CARD.md` thresholds if the labelled gate moves; re-run tests.
+**`taxonomy-v1` → `taxonomy-v2`:** `crime` and `emergencies` are new. No label was removed or renamed, so every old filter still works. Some stories that were `politics`, `world` or `general` are now one of the new two. Stored stories keep their old labels until the outlet edits them or an admin replays the archive.
+
+1. **Additive changes** (new subtopic, new anchor term, threshold tweak): allowed within the current version; update `docs/legal/CALIBRATION_DATASET_CARD.md` thresholds if the labelled gate moves; re-run tests.
 2. **Breaking changes** (add/remove/rename top-level label, change meaning, threshold bump affecting labels): bump `TOPIC_TAXONOMY_VERSION` and `TOPIC_CLASSIFIER_VERSION`, keep a mapping table old→new in this doc, add a migration note in `docs/api/VERSIONING.md`, and announce in `CHANGELOG.md`.
 3. **Backfill plan:** classification is deterministic over stored headline+excerpt metadata, so a backfill job can recompute `topics` / `topicLabels` for all `articles` rows without refetching feeds; write new `topic_labels_json` (`migration 0012`), bump cluster `topicCounts` in the same pass (or via next ingestion cycle), and keep old labels until the backfill completes. Rollback = rerun previous classifier version (labels are derived data, never destructive).
 4. **Exposure:** story dossier (`?mode=full` for full labels), feed items (`topicLabels`, `topicCounts`), MemeBrief (`topicLabels`, `topicCounts`, compact mode trims to top 2 labels), and cluster dossier full mode.

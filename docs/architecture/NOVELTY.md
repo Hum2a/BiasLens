@@ -4,7 +4,7 @@
 
 - **Inputs:** candidate headline/excerpt, recent corpus headlines/excerpts, `now`, topic(s), optional velocity, `publishedAt`/`updatedAt`.
 - **Raw corpus novelty:** tokenise content tokens (stopwords/new excluded), compute maximum Jaccard similarity against corpus documents; `rawCorpusNovelty = round(100 × (1 − maxSimilarity))`.
-- **Per-category half-life decay:** `halfLife` from `TOPIC_HALF_LIVES_HOURS` (breaking 6h, politics/world/business/sport 12h, tech/science/health/culture/weird 18h, evergreen 48h); `decayFactor = 0.5^(ageHours / halfLife)`.
+- **Per-category half-life decay:** `halfLife` from `TOPIC_HALF_LIVES_HOURS` (breaking 6h, politics/world/business/sport/crime/emergencies 12h, tech/science/health/culture/weird 18h, evergreen 48h); `decayFactor = 0.5^(ageHours / halfLife)`.
 - **Resurfacing rule:** when `updatedAt ≥ publishedAt + 6h`, the anchor resets to `updatedAt` (decay restarts) and `resurfaced: true`.
 - **Velocity:** `score = clamp(round(0.8 × rawCorpusNovelty × decayFactor + 0.2 × velocity), 0, 100)`.
 - **Bands:** `rehashed` when raw novelty < 25; `stale` when decayFactor < 0.35; else `novel` when score ≥ 55, otherwise `moderate`.
