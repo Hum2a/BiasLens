@@ -41,7 +41,8 @@
 1. **Authoring:** each fixture item is written/labelled against anchored rubric definitions (cue lexicons in `packages/shared/src/rubrics.ts`, emotion anchors in `packages/core/src/emotions.ts`, clustering labels in `golden-clusters.json`).
 2. **Double-labelling:** `bias-eval.json` records two rater passes (`raterA`, `raterB`); agreement is measured with Cohen's kappa in `packages/core/test/evals.test.ts`.
 3. **Adjudication:** disagreements are resolved by re-measuring against the anchored examples and revising anchors where agreement falls below threshold (re-measured on the same set, never silently deleting failing cases).
-4. **Drift checks:** `npm test` runs the eval suite on every push/PR; frozen goldens (`summary-snapshots.json`, `golden-parse.json`) fail on unintended changes and require an explicit fixture update reviewed in the PR. Scoring/rubric changes bump the relevant version (`scores-v1`, `presets-v1`, `emotions-v1`, etc.) and are recorded in `docs/legal/RANKING_CHANGELOG.md` / `CHANGELOG.md`.
+4. **What to label next:** `--pick` chooses close calls and unclear wording, plus a random third (`docs/ops/ACTIVE_LEARNING.md`).
+5. **Drift checks:** `npm test` runs the eval suite on every push/PR; frozen goldens (`summary-snapshots.json`, `golden-parse.json`) fail on unintended changes and require an explicit fixture update reviewed in the PR. Scoring/rubric changes bump the relevant version (`scores-v1`, `presets-v1`, `emotions-v1`, etc.) and are recorded in `docs/legal/RANKING_CHANGELOG.md` / `CHANGELOG.md`.
 
 ## Measured agreement and acceptance thresholds
 
