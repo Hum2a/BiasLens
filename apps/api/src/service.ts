@@ -520,6 +520,7 @@ import {
   settledPoint,
   storyAngles,
   eventFrame,
+  storyConsensus,
   GROUP_EVIDENCE_VERSION,
   HEADLINE_CONTRAST_VERSION,
   sensitiveTermsIn,
@@ -1846,6 +1847,7 @@ export class BiasLensService {
       outcomeCalibration: buildOutcomeCalibration(await this.store.listMemeOutcomes({ storyId: story.id, limit: 1000 }), story.id),
       ...(evidencePack ? { evidencePack } : {}),
       ...(mode === "full" && cluster.summary && !cluster.summaryStale ? { groundedSummary: groundSummary(cluster.summary, members, this.maps.sourceNameBySource) } : {}),
+      ...(mode === "full" ? { consensus: this.consensus(cluster, members) } : {}),
     };
   }
 
@@ -5474,6 +5476,7 @@ export class BiasLensService {
         note: "Worked out again now with the same rule that groups stories. Headlines and short summaries only.",
       },
       event: { ...eventFrame(story), note: "Read from the headline by rules. Can be wrong, most often about names." },
+      consensus: this.consensus(cluster, members),
       variety: this.variety(cluster, members, line),
       scores: s
         ? {
@@ -8303,6 +8306,12 @@ export class BiasLensService {
 
   private async clusterCoordination(members: Story[]): Promise<CoordinationReport> {
     return this.coordination(await this.withCopies(members));
+  }
+
+  /** What separate outlets agree on and where they differ (PRJ-5645). */
+  private consensus(cluster: StoryCluster, stories: Story[]) {
+    const scope = stories.slice(0, CANONICAL_CLAIM_STORIES);
+    return storyConsensus({ stories: scope, syndicationGroups: cluster.syndicationGroups ?? [], sourceNameBySource: Object.fromEntries(scope.map((s) => [s.sourceId, this.sourceName(s.sourceId)])) });
   }
 
   /** Each claim once, with how many independent outlets make it (PRJ-5654). */

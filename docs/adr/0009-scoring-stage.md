@@ -31,6 +31,20 @@ Word lists and outlet estimates score every story, inside the update. No AI mode
 
 A model answers over the network, so its results would be fetched before grouping and passed to the scorer.
 
+## What a model would need (PRJ-6144)
+
+Measured on 300 headlines (`docs/ops/SENTIMENT_BENCHMARK.md`): Mistral Small on Workers AI uses about 1 neuron and 85 ms a headline, sending 20 at a time.
+
+| Question | Answer |
+| --- | --- |
+| How many fit in the free allowance? | At most 10,000 a day for the whole account, and embeddings (ADR 0010) would use up to 1,000 of it. An update brings about 360 new stories, so 1,100 a day |
+| How long would it take? | About 30 seconds for 360 stories, against 86 seconds for a whole update today |
+| What goes first? | The main story of each group with the most outlets, then the newest. The rest keep word-list scores |
+| What if the provider fails, is slow or the allowance is used up? | The word lists score the story, as they do now. The staging drill stops the scorer in the middle of an update: stories are still published, ranked and flagged, and the next update clears the flag |
+| How much worse is the fallback? | On tone, 0.605 against 0.772 (macro-F1, 150 headlines). On lean and meme potential see `docs/ops/CALIBRATION_REPORT.md` |
+
+No queue or batching code exists for this, because no model is in use.
+
 ## Cost
 
 - $0 per story.

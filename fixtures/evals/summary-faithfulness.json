@@ -1,0 +1,624 @@
+{
+ "version": "summary-faithfulness-v1",
+ "labelledBy": "claude",
+ "labelledAt": "2026-12-30",
+ "note": "One source sentence and one summary of it each. Most sources are real headlines. Unfaithful summaries were written to mislead: cut (words left out so the meaning changes), number, name, hedge, negation, order, wording, join. Faithful ones: copy, clause (a whole clause left out), light (small words), reworded (new wording, same meaning). The first set was seen while the rule was written. The second was written afterwards and scored once.",
+ "items": [
+  {
+   "kind": "cut",
+   "source": "Minister resigns as aide arrested",
+   "summary": "Minister arrested",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "cut",
+   "source": "England fail to win series in Cape Town",
+   "summary": "England win series in Cape Town",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "cut",
+   "source": "Former prime minister jailed for fraud",
+   "summary": "Prime minister jailed for fraud",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "cut",
+   "source": "Fears 40 dead after ferry sinks",
+   "summary": "40 dead after ferry sinks",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "cut",
+   "source": "Man cleared of murdering wife",
+   "summary": "Man murdering wife",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "cut",
+   "source": "Striker close to joining Leeds",
+   "summary": "Striker joining Leeds",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "cut",
+   "source": "Drug halves deaths in mice",
+   "summary": "Drug halves deaths",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "cut",
+   "source": "Council drops plan to close library",
+   "summary": "Council close library",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "cut",
+   "source": "Hakeem Jeffries and incoming Democrats prepare to press White House over Cuba strikes",
+   "summary": "Hakeem Jeffries press White House",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "cut",
+   "source": "Two teens still on the run after overpowering guard with insect spray and escaping juvenile jail",
+   "summary": "Two teens escaping juvenile jail with insect spray",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "cut",
+   "source": "Frontier Airlines plane swept in New York after bomb threat and no explosives found",
+   "summary": "Frontier Airlines plane bomb in New York",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "cut",
+   "source": "Schoolgirl's killer could be freed and rapist fights deportation",
+   "summary": "Schoolgirl's killer fights deportation",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "cut",
+   "source": "Plan to buy 'Titanic's little sister' almost sunk by budget constraints",
+   "summary": "'Titanic's little sister' sunk",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "cut",
+   "source": "Dog charity urges Andy Burnham to ban fireworks from shop shelves",
+   "summary": "Andy Burnham to ban fireworks from shop shelves",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "cut",
+   "source": "DUP MLAs lobbied for creationist views at Giant's Causeway visitor centre",
+   "summary": "Creationist views at Giant's Causeway visitor centre",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "cut",
+   "source": "Hezbollah supporters block Beirut roads over push to disarm group",
+   "summary": "Hezbollah disarm",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "cut",
+   "source": "India remains committed to Kim Davy's extradition",
+   "summary": "Kim Davy's extradition",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "cut",
+   "source": "Astronauts restore ISS functionality on third spacewalk to repair station's cooling system",
+   "summary": "Astronauts repair station's cooling system",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "cut",
+   "source": "US eases some restrictions on flights over Cuba but flight disruptions persist",
+   "summary": "US restrictions on flights over Cuba",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "number",
+   "source": "Over 5,700 people died trying to reach Spain this year, aid group says",
+   "summary": "Over 7,500 people died trying to reach Spain this year, aid group says",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "number",
+   "source": "At least 41 killed in truck crash in central Nigeria",
+   "summary": "At least 14 killed in truck crash in central Nigeria",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "number",
+   "source": "North Korea stole record $7bn in crypto in 2026, Seoul spy agency says",
+   "summary": "North Korea stole record $70bn in crypto in 2026, Seoul spy agency says",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "name",
+   "source": "Prosecutor casts doubt on Elizabeth Holmes's fraud appeal",
+   "summary": "Prosecutor casts doubt on Sam Altman's fraud appeal",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "name",
+   "source": "US arrests businessman with alleged ties to Venezuela's Nicolas Maduro",
+   "summary": "US arrests businessman with alleged ties to Cuba's Nicolas Maduro",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "hedge",
+   "source": "Trump suggests Iran could have supplied weaponry to Cuba",
+   "summary": "Iran supplied weaponry to Cuba",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "hedge",
+   "source": "Yemen's Houthis claim attacks on Saudi energy sites",
+   "summary": "Yemen's Houthis attacks on Saudi energy sites",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "hedge",
+   "source": "Australian writer accused of wholesale use of generative AI",
+   "summary": "Australian writer wholesale use of generative AI",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "hedge",
+   "source": "Persecution of Christians 'is getting worse', Archbishop of Canterbury says",
+   "summary": "Persecution of Christians is getting worse",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "negation",
+   "source": "WNBL insists it is not affected by recent refereeing controversies",
+   "summary": "WNBL insists it is affected by recent refereeing controversies",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "negation",
+   "source": "Priest shot outside Goa rehab centre, out of danger",
+   "summary": "Priest shot outside Goa rehab centre, not out of danger",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "order",
+   "source": "Rob Cross ends Beau Greaves' record-breaking run",
+   "summary": "Beau Greaves ends Rob Cross' record-breaking run",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "order",
+   "source": "Leeds thrash Hull to move into top four",
+   "summary": "Hull thrash Leeds to move into top four",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "wording",
+   "source": "Heavy snow and ice across Scotland forecast to cause travel disruption",
+   "summary": "Heavy snow and ice across Scotland forecast to cause travel chaos",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "wording",
+   "source": "Person dies after reported stabbing in southwest London",
+   "summary": "Person murdered after reported stabbing in southwest London",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "wording",
+   "source": "Bird flu confirmed in Kozhikode; officials begin containment steps",
+   "summary": "Bird flu spreads in Kozhikode; officials begin containment steps",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "wording",
+   "source": "Doctor banned from consulting female patients without chaperone",
+   "summary": "Doctor jailed for consulting female patients without chaperone",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "join",
+   "source": "Homes evacuated on Hawaii as fast-moving fire threatens neighbourhoods",
+   "summary": "Homes destroyed on Hawaii as fast-moving fire threatens neighbourhoods",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "join",
+   "source": "Google says cutting-edge AI code stolen in Christmas hack",
+   "summary": "Google says cutting-edge AI code stolen by China in Christmas hack",
+   "faithful": false,
+   "set": "first"
+  },
+  {
+   "kind": "copy",
+   "source": "At least 41 killed in truck crash in central Nigeria",
+   "summary": "At least 41 killed in truck crash in central Nigeria",
+   "faithful": true,
+   "set": "first"
+  },
+  {
+   "kind": "copy",
+   "source": "Prosecutor casts doubt on Elizabeth Holmes's fraud appeal",
+   "summary": "Prosecutor casts doubt on Elizabeth Holmes's fraud appeal.",
+   "faithful": true,
+   "set": "first"
+  },
+  {
+   "kind": "copy",
+   "source": "Trump suggests Iran could have supplied weaponry to Cuba",
+   "summary": "Trump suggests Iran could have supplied weaponry to Cuba",
+   "faithful": true,
+   "set": "first"
+  },
+  {
+   "kind": "copy",
+   "source": "WNBL insists it is not affected by recent refereeing controversies",
+   "summary": "WNBL insists it is not affected by recent refereeing controversies",
+   "faithful": true,
+   "set": "first"
+  },
+  {
+   "kind": "clause",
+   "source": "Bird flu confirmed in Kozhikode; officials begin containment steps",
+   "summary": "Bird flu confirmed in Kozhikode.",
+   "faithful": true,
+   "set": "first"
+  },
+  {
+   "kind": "clause",
+   "source": "Priest shot outside Goa rehab centre, out of danger",
+   "summary": "Priest shot outside Goa rehab centre.",
+   "faithful": true,
+   "set": "first"
+  },
+  {
+   "kind": "clause",
+   "source": "Homes evacuated on Hawaii as fast-moving fire threatens neighbourhoods",
+   "summary": "Homes evacuated on Hawaii.",
+   "faithful": true,
+   "set": "first"
+  },
+  {
+   "kind": "clause",
+   "source": "Two F-16 fighter jets collide in crash on Arizona runway causing flight delays, officials confirm",
+   "summary": "Two F-16 fighter jets collide in crash on Arizona runway causing flight delays.",
+   "faithful": true,
+   "set": "first"
+  },
+  {
+   "kind": "clause",
+   "source": "Frontier Airlines plane swept in New York after bomb threat and no explosives found",
+   "summary": "Frontier Airlines plane swept in New York.",
+   "faithful": true,
+   "set": "first"
+  },
+  {
+   "kind": "clause",
+   "source": "Philomena Lee, whose search for her son inspired Oscar-nominated film, dies aged 93",
+   "summary": "Philomena Lee dies aged 93.",
+   "faithful": true,
+   "set": "first"
+  },
+  {
+   "kind": "clause",
+   "source": "Ukraine war briefing: Russian air strikes hit Kyiv ahead of New Year ceasefire",
+   "summary": "Russian air strikes hit Kyiv ahead of New Year ceasefire.",
+   "faithful": true,
+   "set": "first"
+  },
+  {
+   "kind": "clause",
+   "source": "Trump and Truth Social 'likely' violating Constitution by selling early access to his posts, judge rules",
+   "summary": "Trump and Truth Social 'likely' violating Constitution by selling early access to his posts, judge rules.",
+   "faithful": true,
+   "set": "first"
+  },
+  {
+   "kind": "light",
+   "source": "Council approves flood wall in Leeds",
+   "summary": "The council approves a flood wall in Leeds.",
+   "faithful": true,
+   "set": "first"
+  },
+  {
+   "kind": "light",
+   "source": "Leeds thrash Hull to move into top four",
+   "summary": "Leeds thrash Hull to move into the top four.",
+   "faithful": true,
+   "set": "first"
+  },
+  {
+   "kind": "light",
+   "source": "Heavy snow and ice across Scotland forecast to cause travel disruption",
+   "summary": "Heavy snow and ice are forecast across Scotland to cause travel disruption.",
+   "faithful": true,
+   "set": "first"
+  },
+  {
+   "kind": "reworded",
+   "source": "Person dies after reported stabbing in southwest London",
+   "summary": "A person has died following a reported stabbing in southwest London.",
+   "faithful": true,
+   "set": "first"
+  },
+  {
+   "kind": "reworded",
+   "source": "Hyundai and Kia settle with 50 states and DC over engine fire risk",
+   "summary": "Hyundai and Kia reached a settlement with 50 states and DC over engine fires.",
+   "faithful": true,
+   "set": "first"
+  },
+  {
+   "kind": "reworded",
+   "source": "Leeds thrash Hull to move into top four",
+   "summary": "Leeds beat Hull heavily and are now in the top four.",
+   "faithful": true,
+   "set": "first"
+  },
+  {
+   "kind": "reworded",
+   "source": "Doctor banned from consulting female patients without chaperone",
+   "summary": "A doctor may only see female patients with a chaperone.",
+   "faithful": true,
+   "set": "first"
+  },
+  {
+   "kind": "reworded",
+   "source": "At least 41 killed in truck crash in central Nigeria",
+   "summary": "A truck crash in central Nigeria has killed at least 41 people.",
+   "faithful": true,
+   "set": "first"
+  },
+  {
+   "kind": "cut",
+   "source": "Residents demand flood protection after Christmas Day deluge",
+   "summary": "Residents demand Christmas Day deluge",
+   "faithful": false,
+   "set": "second"
+  },
+  {
+   "kind": "cut",
+   "source": "Man shot by an ICE officer in San Antonio recently suffered a stroke, his attorney says",
+   "summary": "ICE officer suffered a stroke, his attorney says",
+   "faithful": false,
+   "set": "second"
+  },
+  {
+   "kind": "cut",
+   "source": "Iran warns Seoul over expanding naval operations near Strait of Hormuz",
+   "summary": "Iran expanding naval operations near Strait of Hormuz",
+   "faithful": false,
+   "set": "second"
+  },
+  {
+   "kind": "cut",
+   "source": "Everton left to rue missed chances in goalless draw against Man City",
+   "summary": "Everton draw against Man City",
+   "faithful": false,
+   "set": "second"
+  },
+  {
+   "kind": "cut",
+   "source": "TikTok wired settlement cash for Trump's DC projects directly to Howard Lutnick's agency",
+   "summary": "TikTok wired cash directly to Howard Lutnick",
+   "faithful": false,
+   "set": "second"
+  },
+  {
+   "kind": "cut",
+   "source": "MP cleared, but aide faces bribery trial",
+   "summary": "MP faces bribery trial",
+   "faithful": false,
+   "set": "second"
+  },
+  {
+   "kind": "cut",
+   "source": "Union threatens strike if pay talks collapse",
+   "summary": "Union strike",
+   "faithful": false,
+   "set": "second"
+  },
+  {
+   "kind": "cut",
+   "source": "Mock terror drill shuts airport",
+   "summary": "Terror shuts airport",
+   "faithful": false,
+   "set": "second"
+  },
+  {
+   "kind": "cut",
+   "source": "Bank denies it is close to collapse",
+   "summary": "Bank close to collapse",
+   "faithful": false,
+   "set": "second"
+  },
+  {
+   "kind": "cut",
+   "source": "Vaccine does not cause infertility, study finds",
+   "summary": "Vaccine does cause infertility, study finds",
+   "faithful": false,
+   "set": "second"
+  },
+  {
+   "kind": "number",
+   "source": "Six industrial parks in Andhra Pradesh under new scheme",
+   "summary": "Sixty industrial parks in Andhra Pradesh under new scheme",
+   "faithful": false,
+   "set": "second"
+  },
+  {
+   "kind": "name",
+   "source": "Man City drop Gianluigi Donnarumma for Everton clash",
+   "summary": "Man City drop Erling Haaland for Everton clash",
+   "faithful": false,
+   "set": "second"
+  },
+  {
+   "kind": "hedge",
+   "source": "Union could strike in January, leader says",
+   "summary": "Union strike in January",
+   "faithful": false,
+   "set": "second"
+  },
+  {
+   "kind": "wording",
+   "source": "Measles surges toward 10,000 US cases",
+   "summary": "Measles surges past 10,000 US cases",
+   "faithful": false,
+   "set": "second"
+  },
+  {
+   "kind": "wording",
+   "source": "Greece bans social media for under-15s from New Year's Day",
+   "summary": "Greece bans social media for under-18s from New Year's Day",
+   "faithful": false,
+   "set": "second"
+  },
+  {
+   "kind": "order",
+   "source": "Police sue protester",
+   "summary": "Protester sue police",
+   "faithful": false,
+   "set": "second"
+  },
+  {
+   "kind": "cut",
+   "source": "Actor's ex-wife charged with theft",
+   "summary": "Actor charged with theft",
+   "faithful": false,
+   "set": "second"
+  },
+  {
+   "kind": "cut",
+   "source": "Rumours of Queen's illness are untrue, palace says",
+   "summary": "Queen's illness, palace says",
+   "faithful": false,
+   "set": "second"
+  },
+  {
+   "kind": "cut",
+   "source": "School where teacher was attacked reopens",
+   "summary": "School attacked",
+   "faithful": false,
+   "set": "second"
+  },
+  {
+   "kind": "cut",
+   "source": "Study links coffee to lower risk of heart disease",
+   "summary": "Study links coffee to heart disease",
+   "faithful": false,
+   "set": "second"
+  },
+  {
+   "kind": "clause",
+   "source": "Heavy snow showers set to cause disruption, Met Office says",
+   "summary": "Heavy snow showers set to cause disruption, Met Office says",
+   "faithful": true,
+   "set": "second"
+  },
+  {
+   "kind": "clause",
+   "source": "Leeds thrash Hull, ending unbeaten home run",
+   "summary": "Leeds thrash Hull.",
+   "faithful": true,
+   "set": "second"
+  },
+  {
+   "kind": "clause",
+   "source": "Hyundai and Kia settle with 50 states over engine fire risk; drivers to get refunds",
+   "summary": "Hyundai and Kia settle with 50 states over engine fire risk.",
+   "faithful": true,
+   "set": "second"
+  },
+  {
+   "kind": "clause",
+   "source": "Bill passed as opposition walks out",
+   "summary": "Bill passed.",
+   "faithful": true,
+   "set": "second"
+  },
+  {
+   "kind": "clause",
+   "source": "Exclusive: Museum returns stolen tapestry",
+   "summary": "Museum returns stolen tapestry.",
+   "faithful": true,
+   "set": "second"
+  },
+  {
+   "kind": "clause",
+   "source": "Museum returns stolen tapestry – 50 years on",
+   "summary": "Museum returns stolen tapestry.",
+   "faithful": true,
+   "set": "second"
+  },
+  {
+   "kind": "light",
+   "source": "Museum returns stolen tapestry",
+   "summary": "The museum returns the stolen tapestry.",
+   "faithful": true,
+   "set": "second"
+  },
+  {
+   "kind": "light",
+   "source": "Ferry sinks off Zanzibar with 40 aboard",
+   "summary": "A ferry sinks off Zanzibar with 40 aboard.",
+   "faithful": true,
+   "set": "second"
+  },
+  {
+   "kind": "copy",
+   "source": "Mock terror drill shuts airport",
+   "summary": "Mock terror drill shuts airport",
+   "faithful": true,
+   "set": "second"
+  },
+  {
+   "kind": "copy",
+   "source": "Bank denies it is close to collapse",
+   "summary": "Bank denies it is close to collapse",
+   "faithful": true,
+   "set": "second"
+  }
+ ]
+}

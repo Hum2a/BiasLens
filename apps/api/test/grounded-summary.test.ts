@@ -10,7 +10,7 @@ describe("published summaries (PRJ-5646)", () => {
       full: (await sandbox.req("GET", `/api/v1/stories/${story.id}?mode=full`)).json,
     });
     const before = await read();
-    expect(before.full.groundedSummary).toMatchObject({ version: "grounded-summary-v1", coverage: 1, withheld: [] });
+    expect(before.full.groundedSummary).toMatchObject({ version: "grounded-summary-v2", coverage: 1, withheld: [] });
     expect(before.full.groundedSummary.sentences[0].citation.quote).toBe(story.title);
 
     const stored = (await sandbox.store.getCluster(cluster.id))!;

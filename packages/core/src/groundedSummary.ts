@@ -2,14 +2,14 @@
  * Citation-grounded summaries (PRJ-5646).
  *
  * Every sentence must trace to one sentence a member story published. A sentence that adds a number, a name or new
- * wording, flips a negation, reverses who did what, or drops "alleged"/"says" is withheld. Doubt means withhold.
+ * wording, flips a negation, reverses who did what, drops "alleged"/"says", or leaves out part of a clause is withheld. Doubt means withhold.
  */
 import type { Story } from "@biaslens/shared";
 import { extractNamedEntities } from "./ner";
 import { round2 } from "./hash";
 import { tokenize } from "./text";
 
-export const GROUNDED_SUMMARY_VERSION = "grounded-summary-v1";
+export const GROUNDED_SUMMARY_VERSION = "grounded-summary-v2";
 
 export interface SummaryCitation {
   storyId: string;
@@ -48,6 +48,21 @@ const HEDGES: RegExp[] = [
   /[‘“"]|(?:^|\s)'/,
   /\?/,
 ];
+
+/** Where one clause ends and the next begins. Only whole clauses may be left out: "Minister resigns as aide arrested" is not "Minister arrested". */
+const CLAUSE = /[,;:()]\s+|\s+[–—-]\s+|\s+(?=(?:after|as|amid|while|when|following|before|but)\s)/i;
+/** Words that change what the rest of a sentence means. A clause holding one cannot be dropped. */
+const CHANGES = /\b(?:fears?|fail(?:s|ed)?|false|fake|hoax|satire|parody|spoof|fiction(?:al)?|drill|simulat\w+|rumou?rs?|myth|mice|almost|nearly|clear(?:s|ed)|acquit\w+|if|unless|until)\b/i;
+
+/** True if the summary is made of whole clauses of the source, in order. */
+function wholeClauses(terms: string[], source: string): boolean {
+  let at = 0;
+  for (const clause of source.split(CLAUSE)) {
+    const words = tokenize(clause);
+    if (words.length && words.every((w, i) => terms[at + i] === w)) at += words.length;
+  }
+  return at === terms.length;
+}
 
 const numbers = (t: string) => (t.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => n.replace(/,/g, ""));
 const names = (t: string) => extractNamedEntities(t).entities.map((e) => e.name.toLowerCase());
@@ -95,6 +110,8 @@ function check(sentence: string, source: string): { reasons: string[]; overlap: 
   let at = -1;
   const inOrder = shared.every((t) => (at = sourceTerms.indexOf(t, at + 1)) >= 0);
   if (!inOrder) reasons.push("words are in a different order from the source");
+  else if (!added.length && !wholeClauses(terms, source)) reasons.push("leaves out part of a clause");
+  if (CHANGES.test(source) && !CHANGES.test(sentence)) reasons.push("leaves out a word that changes the meaning");
   return { reasons, overlap };
 }
 

@@ -18,6 +18,38 @@ test("the evidence panel opens, links out, and closes with Escape back to its bu
   await expect(button).toBeFocused();
 });
 
+test("the evidence panel shows both sides of a disputed count (PRJ-5645)", async ({ page }) => {
+  const voice = (sourceName: string, quote: string) => ({ storyId: sourceName, sourceId: sourceName, sourceName, publishedAt: null, quote });
+  await page.route("**/api/v1/clusters/*/evidence*", async (route) => {
+    const real = await (await route.fetch()).json();
+    await route.fulfill({
+      json: {
+        ...real,
+        consensus: {
+          version: "consensus-v1",
+          outlets: 2,
+          agreed: [{ statement: "1 person killed", outlets: [voice("BBC News", "One person killed"), voice("The Guardian", "one killed")] }],
+          disputed: [
+            { kind: "figure", about: "injured", latest: 6, values: [{ value: 5, qualifier: null, outlets: [voice("BBC News", "five injured")] }, { value: 6, qualifier: "at least", outlets: [voice("Al Jazeera", "at least six injured")] }] },
+            { kind: "claim", statement: "Council approved the tunnel", saysSo: [voice("BBC News", "")], saysNot: [{ ...voice("Sky News", ""), deniedBy: "the mayor" }] },
+          ],
+          note: "Worked out by rule.",
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  const card = page.locator("[data-river-card]").first();
+  await card.locator(".why > summary").click();
+  await card.getByRole("button", { name: "How this was decided" }).click();
+  const panel = page.getByRole("dialog", { name: "How this was decided" });
+  await expect(panel.getByRole("heading", { name: "Where outlets differ" })).toBeVisible();
+  await expect(panel.getByText("5, says BBC News.")).toBeVisible();
+  await expect(panel.getByText("at least 6, says Al Jazeera (most recent report).")).toBeVisible();
+  await expect(panel.getByText("Denied by the mayor, reports Sky News.")).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "What outlets agree on" })).toBeVisible();
+});
+
 test("insights shows headline contrasts, or says there are none", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("[data-river-card]").first()).toBeVisible();

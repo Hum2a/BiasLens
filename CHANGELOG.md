@@ -11,6 +11,9 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- What outlets agree on and where they differ (`consensus-v1`): different counts of people killed, injured, missing or arrested are shown side by side with who gave each, and denied claims with who denies them. In the evidence panel, `get_evidence` and full story answers (PRJ-5645).
+- **Fixed:** the summary check let through sentences cut so that they changed the meaning ("Minister resigns as aide arrested" as "Minister arrested"). `grounded-summary-v2` only allows whole clauses to be left out, and is tested on 88 labelled summaries (PRJ-5648).
+- A costed plan for adding a scoring model, in ADR 0009 (PRJ-6144).
 - Event frames (`event-frame-v1`): what happened, who, where and when, read from each headline by rules, with a confidence for each. In `GET /api/v1/clusters/:id/evidence` and the `get_evidence` MCP tool. Scored on 60 labelled headlines in `docs/ops/EVENT_FRAMES.md` (PRJ-5633).
 - **Fixed:** reports of the same strike ("US strikes Cuba: what we know") were split across several groups and mixed with countries' reactions. Grouping is now `same-event-v4` (PRJ-5633).
 
