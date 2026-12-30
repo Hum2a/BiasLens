@@ -1,0 +1,312 @@
+# Names worth linking to Wikidata. One per line:
+# name | type | words its Wikidata description must contain (/ for either) | other names | names it shares with something else | what to look for in the story when the name is shared | country
+# `npm run entities:build` looks up each ID and writes packages/shared/src/entityTable.ts. Wikidata data is CC0.
+
+# People
+Donald Trump | person | president/politician | President Trump; Donald J Trump; US president Donald Trump | | | US
+JD Vance | person | vice president/politician | Vance; J D Vance | | | US
+Marco Rubio | person | politician/secretary | | | | US
+Pete Hegseth | person | secretary/television/politician | | | | US
+Kamala Harris | person | vice president/politician | | | | US
+Joe Biden | person | president | | | | US
+Barack Obama | person | president | | | | US
+Elon Musk | person | business/entrepreneur | | | | US
+Mark Zuckerberg | person | business/entrepreneur/facebook | | | | US
+Jeff Bezos | person | business/entrepreneur/amazon | | | | US
+Sam Altman | person | business/entrepreneur/openai | | | | US
+Andy Burnham | person | british politician | | | | GB
+Keir Starmer | person | british politician/prime minister | Sir Keir Starmer; Keir | | | GB
+Ed Miliband | person | british politician | | | | GB
+Rachel Reeves | person | british politician | | | | GB
+Wes Streeting | person | labour politician | | | | GB
+Kemi Badenoch | person | british politician | | | | GB
+Nigel Farage | person | british politician | | | | GB
+Angela Rayner | person | british politician | | | | GB
+Yvette Cooper | person | british politician | | | | GB
+Shabana Mahmood | person | british politician | | | | GB
+David Lammy | person | british politician | | | | GB
+Ed Davey | person | british politician | | | | GB
+Zack Polanski | person | politician/green | | | | GB
+Robert Jenrick | person | british politician | | | | GB
+Rishi Sunak | person | british/prime minister | | | | GB
+Boris Johnson | person | prime minister/british politician | | | | GB
+Tony Blair | person | prime minister | | | | GB
+Sadiq Khan | person | mayor/british politician | | | | GB
+John Swinney | person | scottish/first minister | | | | GB
+Charles III | person | king of the united kingdom | King Charles; King Charles III; Prince Charles | Charles; The King | king; palace; royal; camilla; monarch | GB
+Queen Camilla | person | queen/king charles | Camilla | | | GB
+William, Prince of Wales | person | prince of wales/heir | Prince William | William; William's | prince; royal; kate; palace; wales | GB
+Catherine, Princess of Wales | person | princess/royal | Princess of Wales; Kate Middleton; Princess Kate | Kate; Catherine | princess; royal; william; palace | GB
+Prince Harry | person | duke of sussex/prince/royal family | Duke of Sussex | Harry | prince; royal; meghan; duke; sussex | GB
+Meghan Markle | person | sussex/member of the british | Meghan; Duchess of Sussex | | | US
+Andrew Mountbatten-Windsor | person | queen elizabeth | Prince Andrew | Andrew | prince; royal; epstein; windsor | GB
+Pope Leo XIV | person | pope/catholic | Pope Leo; Leo XIV | Leo | pope; vatican; catholic; pontiff | VA
+Vladimir Putin | person | president of the russian | | | | RU
+Volodymyr Zelensky | person | president of ukraine | Zelensky; Zelenskyy; Volodymyr Zelenskyy; Zelenskiy | | | UA
+Benjamin Netanyahu | person | prime minister/israel | Netanyahu; Bibi Netanyahu | | | IL
+Naftali Bennett | person | israeli/prime minister | | Bennett | israel; israeli; knesset; netanyahu | IL
+Gadi Eisenkot | person | israel | | | | IL
+Emmanuel Macron | person | president of france | Macron | | | FR
+Friedrich Merz | person | german/chancellor | Merz | | | DE
+Giorgia Meloni | person | ital | Meloni | | | IT
+Xi Jinping | person | chinese/president | Xi; President Xi | | | CN
+Kim Jong Un | person | north korea | Kim Jong-un | | | KP
+Recep Tayyip Erdoğan | person | president of turkey/turkish | Erdogan; Erdoğan; Recep Tayyip Erdogan | | | TR
+Alexander Stubb | person | finland/finnish | | | | FI
+Anthony Albanese | person | australia | Albanese | | | AU
+Mark Carney | person | canada/canadian/economist | | | | CA
+Miguel Díaz-Canel | person | cuba | Miguel Diaz-Canel | | | CU
+Narendra Modi | person | prime minister of india | PM Modi; Shri Modi | | | IN
+Rahul Gandhi | person | indian/india | | Rahul; Gandhi | congress; bjp; lok; sabha; opposition; parliament | IN
+Amit Shah | person | indian politician/home | | | | IN
+Rajnath Singh | person | indian politician/defence | | | | IN
+Nirmala Sitharaman | person | indian/finance | FM Nirmala Sitharaman; Minister Nirmala Sitharaman | | | IN
+Kiren Rijiju | person | janata | | | | IN
+Ashwini Vaishnaw | person | india | | | | IN
+Mallikarjun Kharge | person | indian national congress | Kharge | | | IN
+Akhilesh Yadav | person | uttar pradesh | | | | IN
+D. K. Shivakumar | person | indian politician/karnataka | Shivakumar; D.K. Shivakumar; DK Shivakumar | | | IN
+Revanth Reddy | person | telangana/indian politician | A Revanth Reddy; A. Revanth Reddy | | | IN
+N. Chandrababu Naidu | person | andhra/indian politician | Chandrababu Naidu; N Chandrababu Naidu | | | IN
+Omar Abdullah | person | indian politician/jammu | | | | IN
+Himanta Biswa Sarma | person | assam/indian politician | Himanta; Himanta Sarma | | | IN
+V. D. Satheesan | person | kerala/indian politician | V.D. Satheesan; VD Satheesan; Satheesan | | | IN
+Vijay | person | actor | C. Joseph Vijay; Joseph Vijay; Actor Vijay; CM Vijay; Chief Minister Vijay | Vijay | tamil; tvk; chennai; nadu; stalin; udhayanidhi; pongal; madurai; dmk | IN
+Sheikh Hasina | person | bangladesh | | | | BD
+Tarique Rahman | person | bangladesh | | | | BD
+Muhammad Yunus | person | bangladesh/economist | | | | BD
+Abbas Araghchi | person | iran | Araghchi | | | IR
+J. K. Rowling | person | author/writer/novelist | JK Rowling; J.K. Rowling | | | GB
+Clint Eastwood | person | actor | | | | US
+Brigitte Bardot | person | actress/french | | | | FR
+Taylor Swift | person | singer | | | | US
+Robbie Williams | person | singer | | | | GB
+Tony Robinson | person | actor/presenter | Sir Tony Robinson | | | GB
+AJ Odudu | person | presenter/television | | | | GB
+Kit Harington | person | actor | Harington | | | GB
+Jake Paul | person | youtuber/boxer/internet | | | | US
+Cristiano Ronaldo | person | footballer/football | | Ronaldo | al-nassr; portugal; saudi; 1000th; juventus | PT
+Marcus Rashford | person | footballer/football | | | | GB
+Mikel Arteta | person | football | | | | ES
+Mauricio Pochettino | person | football | | | | AR
+Roberto De Zerbi | person | football | De Zerbi | | | IT
+Thomas Frank | person | danish football/football manager/danish | | Frank | tottenham; spurs; brentford; manager | DK
+Andoni Iraola | person | football | | | | ES
+Enzo Maresca | person | football | | | | IT
+Xabi Alonso | person | football | Alonso | | | ES
+Virgil van Dijk | person | football | Van Dijk | | | NL
+Cody Gakpo | person | football | | | | NL
+Kai Havertz | person | football | | | | DE
+João Pedro | person | brazilian football/born 2001/footballer | Joao Pedro | | | BR
+Omar Marmoush | person | football | | | | EG
+Amad Diallo | person | football | Amad | | | CI
+Wesley Fofana | person | football | | | | FR
+Joe Gomez | person | football | | | | GB
+Morgan Rogers | person | football | | | | GB
+Paul Pogba | person | football | | | | FR
+Luke Littler | person | darts | | | | GB
+Beau Greaves | person | darts | | | | GB
+Stephen Bunting | person | darts | | | | GB
+Raymond van Barneveld | person | darts | Van Barneveld | | | NL
+Steve Smith | person | australian international cricket | | Steve Smith | cricket; ashes; wicket; batter; captain; innings; sydney; australia; australian; test; bat; sixers | AU
+Stephen Fleming | person | new zealand cricket/cricketer | | | | NZ
+Mohammed Shami | person | cricket | | | | IN
+Tom Blundell | person | cricket | | | | NZ
+David Bedingham | person | cricket | | | | ZA
+
+# Countries and regions
+United States | place | country | US; USA; United States of America; America; U.S. | | | US
+United Kingdom | place | country | UK; Britain; Great Britain; U.K. | | | GB
+Cuba | place | country | | | | CU
+India | place | country | | | | IN
+England | place | country/united kingdom | | | | GB
+Scotland | place | country/united kingdom | | | | GB
+Wales | place | country/united kingdom | | | | GB
+Northern Ireland | place | united kingdom/ireland | NI | | | GB
+Republic of Ireland | place | country/europe | | Ireland | dublin; taoiseach; irish; dáil; garda | IE
+Australia | place | country | | | | AU
+Bangladesh | place | country | | | | BD
+China | place | people's republic/east asia | | | | CN
+Iran | place | country | | | | IR
+Russia | place | country | | | | RU
+Ukraine | place | country | | | | UA
+South Africa | place | country | | SA | proteas; test; johannesburg; centurion; african; pretoria | ZA
+South Australia | place | state | | SA | adelaide; australia; australian; state; malinauskas | AU
+Finland | place | country | | | | FI
+Israel | place | country | | | | IL
+Gaza Strip | place | territory/region/palestin | Gaza | | | PS
+New Zealand | place | country | NZ | | | NZ
+Nigeria | place | sovereign state | | | | NG
+Singapore | place | country/city | | | | SG
+Mexico | place | country | | | | MX
+Serbia | place | country | | | | RS
+Brazil | place | country | | | | BR
+Sudan | place | country | | | | SD
+Pakistan | place | sovereign state | | | | PK
+Taiwan | place | country/state/east asia | | | | TW
+Canada | place | country | | | | CA
+Spain | place | country | | | | ES
+Japan | place | country | | | | JP
+Cameroon | place | sovereign state | | | | CM
+Lebanon | place | country | | | | LB
+Yemen | place | country | | | | YE
+Venezuela | place | country | | | | VE
+Ethiopia | place | country | | | | ET
+Maldives | place | sovereign state | | | | MV
+Mongolia | place | country | | | | MN
+France | place | country | | | | FR
+Germany | place | country | | | | DE
+Italy | place | country | | | | IT
+Turkey | place | country | Türkiye; Turkiye | | | TR
+Syria | place | country | | | | SY
+Iraq | place | sovereign state | | | | IQ
+Afghanistan | place | country | | | | AF
+Saudi Arabia | place | country | | | | SA
+Qatar | place | country | | | | QA
+North Korea | place | sovereign state | | | | KP
+South Korea | place | country | | | | KR
+Sri Lanka | place | country/island | | | | LK
+Nepal | place | country | | | | NP
+Chad | place | sovereign state | | | | TD
+Jordan | place | country | | Jordan | amman; king abdullah; jordanian; middle east; syria; israel | JO
+Georgia | place | country | | Georgia | tbilisi; georgian; caucasus; russia; saakashvili | GE
+Georgia (U.S. state) | place | state of the united | | Georgia | atlanta; republican; democrat; senate; savannah; county | US
+Europe | place | continent | | | | 
+Asia | place | continent | | | | 
+Caribbean | place | region/sea | | | | 
+California | place | state | | | | US
+Florida | place | state | | | | US
+Texas | place | state | | | | US
+Virginia | place | state | | | | US
+Hawaii | place | state | | | | US
+New South Wales | place | state | NSW | | | AU
+Queensland | place | state | | | | AU
+Victoria | place | state/australia | | Victoria | melbourne; australia; australian; bushfire; premier; allan; geelong | AU
+Karnataka | place | state | | | | IN
+Telangana | place | state | | | | IN
+Kerala | place | state | Keralam | | | IN
+Tamil Nadu | place | state | | | | IN
+Andhra Pradesh | place | state | | AP | naidu; pradesh; amaravati; telugu; vijayawada; tirupati; telangana; visakhapatnam | IN
+West Bengal | place | state | | Bengal | kolkata; mamata; suvendu; trinamool; tmc; bjp; india | IN
+Manipur | place | state | | | | IN
+Chhattisgarh | place | state | | | | IN
+Bihar | place | state | | | | IN
+Goa | place | state | | | | IN
+Assam | place | state | | | | IN
+Meghalaya | place | state | | | | IN
+Jharkhand | place | state | | | | IN
+Jammu and Kashmir | place | union territory | J&K; Jammu & Kashmir | | | IN
+Ladakh | place | territory/region | | | | IN
+Kashmir | place | disputed | | | | 
+Strait of Hormuz | place | strait | Hormuz | | | 
+
+# Cities
+London | place | capital/city | | | | GB
+Havana | place | capital/city | | | | CU
+Delhi | place | city/territory | | | | IN
+Bengaluru | place | city/capital | Bangalore | | | IN
+Hyderabad | place | telangana/india | | | | IN
+Dhaka | place | capital/city | | | | BD
+Belfast | place | capital/city | | | | GB
+Edinburgh | place | capital/city | | | | GB
+Glasgow | place | city | | | | GB
+Melbourne | place | capital/city | | | | AU
+Sydney | place | capital/city | | | | AU
+Canberra | place | capital | | | | AU
+Beijing | place | capital | | | | CN
+Kyiv | place | capital | Kiev | | | UA
+Moscow | place | capital | | | | RU
+Paris | place | capital | | Paris | france; french; macron; seine; louvre; olympic | FR
+New York City | place | city | | New York | mayor; manhattan; brooklyn; times square; mamdani; city | US
+Washington, D.C. | place | capital | Washington DC; Washington D.C. | Washington | trump; congress; senate; white house; capitol; us; cuba; pentagon | US
+Miami | place | city | | | | US
+Las Vegas | place | city | Vegas | | | US
+Dubai | place | city/emirate | | | | AE
+Srinagar | place | city | | | | IN
+Coimbatore | place | city | | | | IN
+Mysuru | place | city | Mysore | | | IN
+Vatican City | place | state/city | Vatican; The Vatican | | | VA
+Oxford | place | city | | | | GB
+Hollywood | place | neighborhood/neighbourhood/los angeles/district | | | | US
+Liverpool | place | city | | Liverpool | council; merseyside; residents; hospital; court; museum; mersey | GB
+Manchester | place | city | | | | GB
+Brighton | place | seaside/sussex/constituent/city | | Brighton | council; pier; residents; seafront; beach; court; sussex police | GB
+Sunderland | place | city/tyne | | Sunderland | council; wearside; residents; hospital; court; northumbria | GB
+Hull | place | city/yorkshire | Kingston upon Hull | Hull | council; residents; hospital; court; humber; humberside | GB
+Nottingham | place | city | | | | GB
+
+# Clubs and competitions
+Arsenal F.C. | org | football club | Gunners; Arsenal FC; The Gunners | Arsenal | @football | GB
+Chelsea F.C. | org | football club | Chelsea FC | Chelsea | @football | GB
+Liverpool F.C. | org | football club | Liverpool FC | Liverpool | @football | GB
+Tottenham Hotspur F.C. | org | football club | Tottenham Hotspur | Tottenham; Spurs | @football | GB
+San Antonio Spurs | org | basketball | | Spurs | nba; basketball; wembanyama; san antonio; lakers; knicks | US
+Manchester United F.C. | org | football club | Manchester United; Man United; Man Utd | | | GB
+Manchester City F.C. | org | football club | Manchester City; Man City | | | GB
+Crystal Palace F.C. | org | football club | Crystal Palace FC | Crystal Palace; Palace | @football | GB
+Everton F.C. | org | football club | Everton; Everton FC | | | GB
+Brighton & Hove Albion F.C. | org | football club | Brighton & Hove Albion | Brighton | @football | GB
+Sunderland A.F.C. | org | football club | Sunderland AFC | Sunderland | @football | GB
+Hull City A.F.C. | org | football club | Hull City | Hull | @football | GB
+Ipswich Town F.C. | org | football club | Ipswich Town | Ipswich | @football | GB
+Newcastle United F.C. | org | football club | Newcastle United | Newcastle | @football | GB
+Nottingham Forest F.C. | org | football club | Nottingham Forest | Forest | @football | GB
+Aston Villa F.C. | org | football club | Aston Villa | Villa | @football | GB
+Leeds United F.C. | org | football club | Leeds United | Leeds | @football | GB
+Fulham F.C. | org | football club | Fulham FC | Fulham | @football | GB
+Wrexham A.F.C. | org | football club | Wrexham AFC | Wrexham | @football | GB
+Celtic F.C. | org | football club | Celtic; Celtic FC | | | GB
+Atlético Madrid | org | football club/football | Atletico Madrid | | | ES
+Real Madrid CF | org | football club/football | Real Madrid | | | ES
+Premier League | event | football/english | English Premier League | | | GB
+UEFA Champions League | event | football | Champions League | | | 
+FIFA World Cup | event | football | | World Cup | fifa; football; pochettino; usmnt; socceroos; group stage | 
+Australian Football League | org | football/australian | AFL | | | AU
+
+# Organisations
+Bharatiya Janata Party | org | party | BJP | | | IN
+Indian National Congress | org | party | | Congress | rahul; gandhi; kharge; bjp; lok; sabha; india | IN
+United States Congress | org | legislature/united states | | Congress | senate; republican; democrat; trump; washington; capitol; us | US
+Samajwadi Party | org | party | | SP | akhilesh; yadav; uttar; bjp; lucknow | IN
+Communist Party of India (Marxist) | org | party | CPI(M); CPI(M; CPM | | | IN
+Rashtriya Swayamsevak Sangh | org | organisation/organization/hindu | RSS | | | IN
+Lok Sabha | org | house/parliament | | | | IN
+Rajya Sabha | org | house/parliament | | | | IN
+Labour Party (UK) | org | british/united kingdom/uk | Labour Party | Labour | burnham; starmer; tory; tories; mps; reform; badenoch; farage; minister | GB
+Conservative Party (UK) | org | british/united kingdom/uk | Conservative Party; Tories | | | GB
+Reform UK | org | party | | | | GB
+Sinn Féin | org | party | Sinn Fein | | | IE
+Hezbollah | org | lebanese/lebanon/shia | | | | LB
+Hamas | org | palestinian | | | | PS
+Houthi movement | org | yemen | Houthi; Houthis | | | YE
+Boko Haram | org | nigeria/jihadist/islamist | | | | NG
+European Union | org | union | EU | | | 
+United Nations | org | organization/organisation | UN; U.N. | | | 
+United Nations Security Council | org | united nations/un | UN Security Council; Security Council | | | 
+NATO | org | alliance/military | Nato | | | 
+World Health Organization | org | health | World Health Organisation | | | 
+BBC | org | broadcast | British Broadcasting Corporation | | | GB
+HBO | org | television | | | | US
+Associated Press | org | news | | AP | reporters; journalist; news agency; photographer; newsroom | US
+Google | org | company/technology/search | | | | US
+OpenAI | org | artificial | | | | US
+Nvidia | org | company/corporation/technology | | | | US
+Microsoft | org | company/corporation/technology | | | | US
+Apple Inc. | org | company/corporation/technology | | Apple | iphone; ipad; app; tech; siri; ios; cook | US
+Amazon | org | company/commerce | | Amazon | prime; bezos; warehouse; delivery; retailer; alexa; aws | US
+Amazon rainforest | place | rainforest/forest | | Amazon | rainforest; brazil; deforestation; indigenous; river | 
+Meta Platforms | org | company/corporation/technology/conglomerate | | Meta | facebook; instagram; whatsapp; zuckerberg | US
+Instagram | org | social/sharing | | | | US
+TikTok | org | video/service/social | | | | CN
+Xbox | org | brand/microsoft/console | | | | US
+PwC | org | professional/accounting/services | PricewaterhouseCoopers | | | GB
+Poundstretcher | org | retail/store/shop/discount/chain | | | | GB
+National Health Service | org | health | NHS | | | GB
+White House | place | residence/president/building | The White House | | | US
+Downing Street | place | street | | | | GB
+EastEnders | event | soap | | | | GB
+Emmerdale | event | soap | | | | GB
+Coronation Street | event | soap | Corrie | | | GB
+Harry Potter | event | fantasy | | | | GB
+Monroe Doctrine | event | policy/foreign | | | | US
+El Niño | event | climate/warm/phenomenon/ocean | El Nino | | | 

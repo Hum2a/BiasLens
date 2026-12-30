@@ -239,7 +239,7 @@ export const MCP_TOOLS: McpToolDef[] = [
   },
   {
     name: "get_name_coverage",
-    description: "Everything current headlines report about one person, place or organisation: story groups, lean spread, reports by day and names it appears with. Give a slug such as donald-trump, or q to find one (PRJ-5987).",
+    description: "Everything current headlines report about one person, place or organisation: story groups, lean spread, reports by day and names it appears with. Give a slug such as donald-trump, or q to find one. entity.id is a Wikidata ID, or bl:… for a name we could not place (PRJ-5987).",
     inputSchema: { type: "object", additionalProperties: false, properties: { slug: { type: "string", maxLength: 80 }, q: { type: "string", maxLength: 80 }, limit: { type: "integer", minimum: 1, maximum: 50 } } },
   },
   {

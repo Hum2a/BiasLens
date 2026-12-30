@@ -25,6 +25,12 @@ describe("name page (PRJ-5987)", () => {
     expect(show(found, true)).toMatch(/aria-pressed="true"[^>]*>Following Ruth Jones/);
   });
 
+  it("says who a linked name is, and nothing for one we could not place", () => {
+    const entity = { status: "linked" as const, description: "British politician", url: "https://www.wikidata.org/wiki/Q1" };
+    expect(show({ ...found, entity })).toContain("British politician.");
+    expect(show({ ...found, entity: { ...entity, status: "provisional", url: null } })).not.toContain("Wikidata");
+  });
+
   it("asks which one is meant", () => {
     expect(show({ status: "choose", slug: "jones", choices: [{ slug: "ruth-jones", name: "Ruth Jones", reports: 3 }] })).toContain("Which one do you mean?");
   });

@@ -403,6 +403,8 @@ import {
   PUBLIC_AUDIT_ACTIONS,
   agentProfiles,
   buildNameIndex,
+  ENTITY_LINKS_VERSION,
+  entitiesCalled,
   AGENT_TASKS_VERSION,
   CreateTaskSchema,
   UpdateTaskSchema,
@@ -5236,7 +5238,7 @@ export class BiasLensService {
     const visible = stories.filter((s) => !s.duplicateOf && (s.lifecycle === "active" || s.lifecycle === "ingested") && s.clusterId && shown.has(s.clusterId));
     const key = visible.map((s) => `${s.id} ${s.title} ${s.excerpt?.length ?? 0}`).join("\n");
     // Clusters and stories are always the fresh ones, so something hidden a moment ago never shows.
-    const index = this.nameCache?.key === key ? this.nameCache.index : buildNameIndex(visible);
+    const index = this.nameCache?.key === key ? this.nameCache.index : buildNameIndex(visible.map((s) => ({ id: s.id, title: s.title, excerpt: s.excerpt, country: this.registry.publishers.find((p) => p.id === s.sourceId)?.region })));
     return (this.nameCache = { key, index, stories: new Map(visible.map((s) => [s.id, s])), clusters: shown });
   }
 
@@ -5255,7 +5257,19 @@ export class BiasLensService {
     const items = [...index.entries.values()]
       .filter((e) => (!q || `-${e.slug}`.includes(`-${q}`)) && this.hasNamePage(e, stories))
       .sort((a, b) => b.storyIds.length - a.storyIds.length || a.slug.localeCompare(b.slug));
-    return { version: NAME_PAGES_VERSION, total: items.length, items: items.slice(0, limit).map((e) => ({ slug: e.slug, name: e.name, reports: e.storyIds.length })), endpoint: "GET /api/v1/names" };
+    return { version: NAME_PAGES_VERSION, total: items.length, items: items.slice(0, limit).map((e) => ({ slug: e.slug, name: e.name, reports: e.storyIds.length, entity: e.entity })), entityLinksVersion: ENTITY_LINKS_VERSION, endpoint: "GET /api/v1/names" };
+  }
+
+  /** The names in these stories and the record each is linked to (PRJ-5689). */
+  private async linkedNames(storyIds: string[]) {
+    const { index } = await this.nameIndex();
+    const mine = new Set(storyIds);
+    const items = [...index.entries.values()]
+      .map((e) => ({ slug: e.slug, name: e.name, stories: e.storyIds.filter((id) => mine.has(id)).length, entity: e.entity }))
+      .filter((e) => e.stories > 0)
+      .sort((a, b) => b.stories - a.stories || a.slug.localeCompare(b.slug))
+      .slice(0, 20);
+    return { version: ENTITY_LINKS_VERSION, items, note: "Linked by rule to Wikidata IDs (CC0). An ID starting with bl: is ours, for a name we could not place." };
   }
 
   /** Everything reported about one name: groups, spread of lean, reports by day and names it appears with (PRJ-5987). */
@@ -5267,6 +5281,15 @@ export class BiasLensService {
     const sharing = (index.byLastWord.get(word) ?? []).filter((s) => s !== slug).map((s) => index.entries.get(s)!);
     let sameWord = sharing.filter((e) => this.hasNamePage(e, stories)).sort((a, b) => b.storyIds.length - a.storyIds.length);
     let entry = index.entries.get(slug);
+    // "us" and "arsenal" open the record they are another name for. A name for several things asks which.
+    if (!entry || !this.hasNamePage(entry, stories)) {
+      const pages = entitiesCalled(slug.replace(/-/g, " ")).flatMap((e) => index.entries.get(nameSlug(e.name)) ?? []).filter((e) => this.hasNamePage(e, stories));
+      if (pages.length === 1) {
+        entry = pages[0]!;
+        slug = entry.slug;
+      } else if (pages.length > 1) return { version: NAME_PAGES_VERSION, slug, endpoint: "GET /api/v1/names/:slug", status: "choose" as const, choices: pages.map(brief) };
+      sameWord = sameWord.filter((e) => e.slug !== slug);
+    }
     // "Trump" opens Donald Trump when no other Trump has a page.
     if (!slug.includes("-") && sameWord.length === 1 && !entry) {
       entry = sameWord[0]!;
@@ -5300,6 +5323,9 @@ export class BiasLensService {
       status: "found" as const,
       name: entry.name,
       alsoWritten: entry.alsoWritten,
+      /** The record this name is linked to, how sure that is and by which rule. An ID starting with bl: means we have no record. */
+      entity: entry.entity,
+      entityLinksVersion: ENTITY_LINKS_VERSION,
       /** A surname several people share, not a place that also ends some longer names: the longer names are used at least half as often. */
       mixed: fuller.length > 1 && fuller.reduce((n, e) => n + e.storyIds.length, 0) * 2 >= own.length,
       reports: own.length,
@@ -5316,7 +5342,7 @@ export class BiasLensService {
         .slice(0, 8),
       /** Others whose name ends in the same word, so nobody is mistaken for someone else. */
       notThese: sameWord.map(brief).slice(0, 6),
-      note: "Names are found by rule in headlines and short summaries from the last few days. Different people with exactly the same name cannot be told apart.",
+      note: "Names are found by rule in headlines and short summaries from the last few days. Two people with exactly the same name may be counted as one.",
     };
   }
 
@@ -7795,6 +7821,7 @@ export class BiasLensService {
       valenceArousal,
       entitySalience,
       geoScope,
+      linkedNames: await this.linkedNames(allMembers.map((m) => m.id)),
       contractVersion: STORY_BUNDLE_CONTRACT_VERSION,
       bundleVersion: STORY_BUNDLE_VERSION,
       bundleId,

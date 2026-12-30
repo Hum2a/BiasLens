@@ -100,7 +100,7 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           tags: ["Stories"],
           summary: "Coverage of one name, or a list to choose from when several share it (get_name_coverage)",
           parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string", maxLength: 80 }, example: "donald-trump" }],
-          responses: { "200": { description: "Coverage, with status found or choose", content: json({ type: "object" }) }, "404": { description: "Too few reports for a page" } },
+          responses: { "200": { description: "Coverage, with status found or choose. entity holds the Wikidata ID, or our own bl: ID for a name we could not place", content: json({ type: "object" }) }, "404": { description: "Too few reports for a page" } },
         },
       },
       "/api/v1/tasks": {
