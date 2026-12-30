@@ -98,6 +98,30 @@ describe("telling reviewers", () => {
     expect(sent[1]!.raw).not.toMatch(/private words|poster/);
   });
 
+  it("alerts a reviewer as soon as a story is reported as harmful, once per story, without the reader's code or note (PRJ-6218)", async () => {
+    const t = await setup();
+    const urgent = () => t.calls.filter((c) => c.body.type === "report.urgent");
+    const report = (storyId: string, reason: string) => t.call("POST", "reports", null, { storyId, reason, note: "private words" });
+    await report(t.story.id, "wrong_facts");
+    expect(urgent()).toHaveLength(0);
+    const { report: made } = (await report(t.story.id, "harmful")).json;
+    expect(urgent()).toHaveLength(1);
+    expect(urgent()[0]!.body).toMatchObject({ agent: "mod-one", data: { storyId: t.story.id, reason: "It is harmful or unsafe", reportedAt: NOW.toISOString(), decideBy: "2026-12-29T12:30:00.000Z" } });
+    expect(urgent()[0]!.raw).not.toMatch(new RegExp(`private words|${made.reportId}`));
+    await report(t.story.id, "harmful");
+    expect(urgent()).toHaveLength(1);
+    const others = (await t.store.listStories({})).filter((s) => s.clusterId !== t.story.clusterId);
+    for (const s of others) await report(s.id, "harmful");
+    expect(urgent().length).toBe(Math.min(10, new Set([t.story.clusterId, ...others.map((s) => s.clusterId)]).size));
+  });
+
+  it("keeps the report when the reviewer's address is down (PRJ-6218)", async () => {
+    const t = await setup({ status: 500, background: true });
+    expect((await t.call("POST", "reports", null, { storyId: t.story.id, reason: "harmful" })).status).toBe(201);
+    await Promise.all(t.work);
+    expect(await t.store.listContentReports("2026-01-01T00:00:00.000Z")).toHaveLength(1);
+  });
+
   it("does not make the reader wait, or fail, when the reviewer's address is down", async () => {
     const t = await setup({ status: 500, background: true });
     for (let i = 0; i < 5; i++) expect((await t.post(i)).status).toBe(201);

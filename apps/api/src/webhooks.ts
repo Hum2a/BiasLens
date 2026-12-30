@@ -506,7 +506,7 @@ export class WebhookService {
   }
 
   /** Emit an event targeted at an agent (claim.expiring, meme.completed, post.published, ...). */
-  async emitAgentEvent(agent: string, type: "claim.expiring" | "meme.completed" | "post.published" | "task.updated" | "meme.spike", data: unknown): Promise<{ eventId: string; deliveries: WebhookDeliveryRecord[] }> {
+  async emitAgentEvent(agent: string, type: "claim.expiring" | "meme.completed" | "post.published" | "task.updated" | "meme.spike" | "report.urgent", data: unknown): Promise<{ eventId: string; deliveries: WebhookDeliveryRecord[] }> {
     const at = this.now();
     const { record } = await this.buildEvent(type, agent, null, data, at);
     await this.store.addEvent(record);

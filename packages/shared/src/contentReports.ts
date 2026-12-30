@@ -5,6 +5,9 @@ export const REPORT_APPEAL_TARGET_HOURS = 72;
 export const REPORT_APPEAL_WINDOW_DAYS = 30;
 export const REPORT_RETENTION_DAYS = 365;
 export const REPORT_DAILY_LIMIT = 200;
+/** Alerts to reviewers about harmful stories: one per story in this many hours, and this many in all. Anyone can send a report. */
+export const REPORT_ALERT_REPEAT_HOURS = 6;
+export const REPORT_ALERT_LIMIT = 10;
 
 export const REPORT_REASONS = {
   wrong_lean: "The lean score looks wrong",

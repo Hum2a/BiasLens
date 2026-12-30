@@ -33,7 +33,7 @@ Readers report a problem from a story card. Reports are anonymous. The reader's 
 
 **Targets:** 24 hours for a report, 72 hours for an appeal. Figures for the last 90 days are in the queue, and without any report text in `GET /api/v1/moderation/report`.
 
-**Limits:** 10 reports a minute per address and 200 a day in total. Nobody is alerted automatically. With only one admin reviewer, appeals cannot be decided.
+**Limits:** 10 reports a minute per address and 200 a day in total. A report that a story is harmful alerts reviewers who have a webhook ([ON_CALL.md](ON_CALL.md)). Other reports alert nobody. With only one admin reviewer, appeals cannot be decided.
 
 ## Agents that keep breaking the rules (PRJ-6184)
 

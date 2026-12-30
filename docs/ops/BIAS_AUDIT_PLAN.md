@@ -4,6 +4,7 @@
 - **Status:** active; first audit run recorded in `docs/ops/BIAS_AUDIT_REPORT.md`
 - **Owner:** operator/fairness reviewer (Humza or delegated reviewer); executed by `npm run audit:bias` (`scripts/bias-audit.ts`)
 - **Cadence:** monthly and after any scoring rubric, preset, cue-lexicon or weighting change (`BIAS_AUDIT_CADENCE`); report archived using `docs/ops/BIAS_AUDIT_REPORT_TEMPLATE.md`
+- **Outside review:** this audit is run by the project itself. The independent one is in `docs/ops/NEUTRALITY_AUDIT.md`
 - **Companion docs:** `docs/ops/FAIRNESS_REMEDIATION_PLAYBOOK.md` (reweight/recalibrate/block), `docs/ops/BIAS_AUDIT_REPORT.md` (first run)
 
 ## Scope and slices

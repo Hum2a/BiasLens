@@ -90,6 +90,7 @@ Actions / tickets filed: ...
 - **MOD-7.1 Personal data hygiene:** if personal data appears in a public reason/log, redact immediately and flag a privacy incident; follow `RUNBOOK_BREACH.md` clocks.
 - **MOD-7.2 Credential exposure:** revoke/rotate exposed admin/agent key immediately, audit actions, follow breach runbook. Never share admin keys in screenshots/chat/tickets.
 - **Legal/defamation escalation:** route to operator/legal contact `biaslens@humza.website`; preserve audit evidence.
+- **Who is on duty, and how fast:** [ON_CALL.md](ON_CALL.md).
 
 ## 10. Revision log
 
