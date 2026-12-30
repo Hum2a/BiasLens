@@ -30,7 +30,7 @@ const axe = m.default ?? window.axe;
 
 At 360px, `target-size` can be reported for a button that is partly under the fixed bottom bar at that scroll position. Scroll it to the middle and run again before treating it as a fault.
 
-This check is run by hand. CI does not run it.
+CI runs the same check on every view and on the server-made pages (`e2e/a11y.e2e.ts`), and checks what axe cannot in `e2e/wcag.e2e.ts`. The full list of WCAG points and results is in `WCAG_AUDIT.md`.
 
 ## Not done
 

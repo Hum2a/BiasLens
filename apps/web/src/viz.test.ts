@@ -10,6 +10,7 @@ import {
   opportunityPoints,
   quantile,
   riverPulse,
+  outletsWithoutLean,
   spectrumDots,
   topicScatter,
   vizCaption,
@@ -69,6 +70,13 @@ describe("insights data helpers (PRJ-6022..6027)", () => {
         { storyId: "st_c", sourceId: "telegraph", sourceName: "The Telegraph", headline: "T", url: "https://t.test", publishedAt: null, bias: 25 },
       ],
     });
+    // No lean found, or not scored: named in words, never placed on the line.
+    item.otherHeadlines.push(
+      { storyId: "st_d", sourceId: "npr", sourceName: "NPR", headline: "N", url: "https://n.test", publishedAt: null, bias: 0, leanBasis: "none" },
+      { storyId: "st_e", sourceId: "sky", sourceName: "Sky News", headline: "S", url: "https://s.test", publishedAt: null, bias: null },
+    );
+    expect(outletsWithoutLean(item)).toEqual(["NPR", "Sky News"]);
+    expect(spectrumDots({ ...item, storyScores: { ...item.storyScores!, bias: 0, leanBasis: "none" } }).map((d) => d.sourceName)).toEqual(["The Guardian", "The Telegraph"]);
     const dots = spectrumDots(item);
     expect(dots.map((d) => d.sourceName)).toEqual(["The Guardian", "BBC News", "The Telegraph"]);
     expect(dots.map((d) => d.bias)).toEqual([-35, -20, 25]);

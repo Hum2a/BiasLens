@@ -8,6 +8,8 @@ const proxy = {
   "/sources/": "http://localhost:8787",
   "/briefing/": "http://localhost:8787",
   "/story/": "http://localhost:8787",
+  "/bot": "http://localhost:8787",
+  "/status": "http://localhost:8787",
 };
 
 // The built site with the headers it has in production: `npm run build`, then `npx vite preview`.
