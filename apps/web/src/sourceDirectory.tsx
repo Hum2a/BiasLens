@@ -201,7 +201,7 @@ export function SourceDirectory() {
             <figure className="directory__map">
               <div className="directory__plot" style={{ height: `${(Math.max(...placed.map((p) => p.row)) + 1) * 2.25 + 0.5}rem` }}>
                 {placed.map(({ outlet, x, row }) => (
-                  <a key={outlet.id} href={`/sources/${encodeURIComponent(outlet.id)}`} title={`${outlet.name} ${signed(outlet.lean!)}`} aria-label={`${outlet.name}, estimated lean ${signed(outlet.lean!)}`} style={{ left: `clamp(1.1rem, ${x}%, calc(100% - 1.1rem))`, bottom: `${row * 2.25 + 0.25}rem` }}>
+                  <a key={outlet.id} href={`/sources/${encodeURIComponent(outlet.id)}`} title={`${outlet.name} ${signed(outlet.lean!)}`} aria-label={`${outlet.name.replace(/^The /, "").slice(0, 2).toUpperCase()}: ${outlet.name}, estimated lean ${signed(outlet.lean!)}`} style={{ left: `clamp(1.1rem, ${x}%, calc(100% - 1.1rem))`, bottom: `${row * 2.25 + 0.25}rem` }}>
                     {outlet.name.replace(/^The /, "").slice(0, 2).toUpperCase()}
                   </a>
                 ))}
@@ -229,7 +229,7 @@ export function SourceDirectory() {
                   <div className="health-card__meta">{o.verticals.join(", ")}</div>
                   <SourceControls name={o.name} />
                   {o.active && (
-                    <a href={`/sources/compare?a=${encodeURIComponent(o.id)}`} aria-label={`Compare ${o.name} with another outlet`}>
+                    <a className="source-link" href={`/sources/compare?a=${encodeURIComponent(o.id)}`} aria-label={`Compare ${o.name} with another outlet`}>
                       Compare
                     </a>
                   )}

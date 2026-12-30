@@ -1489,7 +1489,7 @@ input[type="range"]::-moz-range-thumb {
 .btn:hover:not(:disabled) {
   background: var(--accent-soft);
 }
-.btn[aria-pressed="true"] {
+.btn[aria-pressed="true"]:not(.btn--primary) {
   background: var(--accent-soft);
   border-color: var(--accent);
 }
@@ -1644,6 +1644,12 @@ select {
   margin-top: 0.5rem;
   font-size: 0.85rem;
   font-weight: 400;
+}
+.source-controls a,
+.source-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
 }
 .source-controls .btn[aria-pressed="true"] {
   background: var(--accent-soft);

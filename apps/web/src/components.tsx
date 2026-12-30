@@ -216,7 +216,7 @@ export function RiverCard({
         <span className="card__topic">{item.topics.slice(0, 2).join(" · ")}</span>
         {spread && <span className="badge badge--coverage">{item.otherHeadlines.length + 1} outlets</span>}
       </div>
-      <h2 className="card__headline" id={`headline-${item.storyId}`}>
+      <h2 className="card__headline" dir="auto" id={`headline-${item.storyId}`}>
         <a href={item.url} target="_blank" rel="noopener noreferrer">
           <HighlightedText text={item.headline} terms={item.match?.terms} />
         </a>

@@ -1,0 +1,44 @@
+name: Browser tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    # A fixed version: a new system image can change fonts and so every reference picture.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      VISUAL_COMPARE: "1"
+      UPDATE_PICTURES: ${{ contains(github.event.pull_request.labels.*.name, 'update-pictures') && '1' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Journeys, accessibility, page shift and pictures
+        run: npm run test:e2e
+      - name: Keep the report and pictures
+        if: ${{ !cancelled() && (failure() || env.UPDATE_PICTURES == '1') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-tests
+          path: |
+            playwright-report/
+            test-results/
+            e2e/snapshots/
+          retention-days: 7
+      - name: New pictures need a person to look at them
+        if: env.UPDATE_PICTURES == '1'
+        run: |
+          echo "New pictures are in the browser-tests artifact. Look at them, commit them, then remove the update-pictures label."
+          exit 1

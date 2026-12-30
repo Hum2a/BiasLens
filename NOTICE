@@ -31,7 +31,7 @@ BiasLens itself is licensed under the MIT License (see LICENSE).
 - xtend@4.0.2 — MIT — https://github.com/Raynos/xtend
 - zod@3.24.1 — MIT — https://github.com/colinhacks/zod
 
-## Development / build tooling (125)
+## Development / build tooling (128)
 - @babel/helper-string-parser@7.29.20 — MIT — https://github.com/babel/babel
 - @babel/helper-validator-identifier@7.29.20 — MIT — https://github.com/babel/babel
 - @babel/parser@7.29.21 — MIT — https://github.com/babel/babel
@@ -67,6 +67,7 @@ BiasLens itself is licensed under the MIT License (see LICENSE).
 - @jridgewell/sourcemap-codec@1.6.0 — MIT — https://github.com/jridgewell/sourcemaps
 - @jridgewell/trace-mapping@0.3.31 — MIT — https://github.com/jridgewell/sourcemaps
 - @oxc-project/types@0.164.0 — MIT — https://github.com/oxc-project/oxc
+- @playwright/test@1.66.1 — Apache-2.0 — https://github.com/microsoft/playwright
 - @rolldown/binding-android-arm-eabi@1.6.0 — MIT
 - @rolldown/binding-android-arm64@1.6.0 — MIT
 - @rolldown/binding-darwin-arm64@1.6.0 — MIT
@@ -139,6 +140,8 @@ BiasLens itself is licensed under the MIT License (see LICENSE).
 - obug@3.0.0 — MIT — https://github.com/sxzz/obug
 - picocolors@1.1.1 — ISC — alexeyraspopov/picocolors
 - picomatch@4.0.7 — MIT — micromatch/picomatch
+- playwright@1.66.1 — Apache-2.0 — https://github.com/microsoft/playwright
+- playwright-core@1.66.1 — Apache-2.0 — https://github.com/microsoft/playwright
 - postcss@8.5.35 — MIT — postcss/postcss
 - require-from-string@2.0.2 — MIT — floatdrop/require-from-string
 - rolldown@1.6.0 — MIT — https://github.com/rolldown/rolldown
