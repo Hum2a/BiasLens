@@ -2,13 +2,13 @@ import { createRequire } from "node:module";
 import { readFileSync, readdirSync } from "node:fs";
 import { SOURCE_REGISTRY_SEED } from "@biaslens/shared";
 import { describe, expect, it } from "vitest";
-import { D1Store } from "../src/d1";
+import { D1Store, LIVE_WINDOW_DAYS } from "../src/d1";
 import worker, { type WorkerEnv } from "../src/index";
 import { ReadCache, READ_CACHE_MAX_AGE_MS } from "../src/read-cache";
 import { createSandbox } from "../src/sandbox";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
-const FULL_TABLE = /FROM (articles WHERE lifecycle IN|story_clusters$|cluster_articles ORDER BY added_at$)/;
+const FULL_TABLE = /FROM (articles WHERE published_at >=|story_clusters WHERE last_seen_at >=|story_clusters c CROSS JOIN)/;
 
 async function setup() {
   const db = new DatabaseSync(":memory:");
@@ -45,6 +45,64 @@ async function setup() {
   };
   return { db, other, health, get, stories: await other.listStories(), clusters: await other.listClusters() };
 }
+
+describe("live window", () => {
+  it("lists recent stories only, and still reads older ones by id, group or outlet", async () => {
+    const { db, other, get, health, stories } = await setup();
+    const all = (await health()).counts;
+    const old = stories.find((s) => stories.filter((x) => x.clusterId === s.clusterId).length === 1)!;
+    const newest = String(db.prepare("SELECT max(last_seen_at) AS t FROM story_clusters").get()!.t);
+    const past = new Date(Date.parse(newest) - 4 * 86_400_000).toISOString();
+    db.prepare("UPDATE story_clusters SET last_seen_at = ? WHERE id = ?").run(past, old.clusterId!);
+    await other.setClusterLifecycle(stories.find((s) => s.id !== old.id)!.clusterId!, "settled"); // Makes the site reload.
+    const live = new D1Store((other as any).db, SOURCE_REGISTRY_SEED);
+    live.liveDays = LIVE_WINDOW_DAYS;
+
+    expect((await health()).counts.stories).toBe(all.stories - 1);
+    const [ids, clusterIds] = [(await live.listStories()).map((s) => s.id), (await live.listClusters()).map((c) => c.id)];
+    expect(ids).not.toContain(old.id);
+    expect(ids).toHaveLength(stories.length - 1);
+    expect(clusterIds).not.toContain(old.clusterId);
+    expect((await live.listStories({ ids: [old.id, "missing"] })).map((s) => s.id)).toEqual([old.id]);
+    expect((await live.listStories({ sourceId: old.sourceId })).map((s) => s.id)).toContain(old.id);
+    expect((await live.listClusters({ ids: [old.clusterId!] }))[0].articleIds).toEqual([old.id]);
+    expect((await live.listStories({ outline: true })).map((s) => s.id)).toContain(old.id);
+    expect((await live.listClusters({ outline: true })).find((c) => c.id === old.clusterId)?.articleIds).toEqual([old.id]);
+    // A group with a new report keeps its older ones.
+    const pair = (await live.listClusters()).find((c) => c.articleIds.length > 1)!;
+    db.prepare("UPDATE articles SET published_at = ? WHERE id = ?").run(past, pair.articleIds[1]);
+    expect((await live.listStories()).map((s) => s.id)).toContain(pair.articleIds[1]);
+    expect((await get(`/api/v1/stories/${old.id}`)).status).toBe(200);
+    expect(JSON.parse((await get("/api/v1/stories?q=zzz")).text).searchedDays).toBe(LIVE_WINDOW_DAYS);
+  });
+
+  it("keeps the last news it has when updates have stopped, and is not emptied by a story dated in the future", async () => {
+    const { db, other, stories } = await setup();
+    const live = new D1Store((other as any).db, SOURCE_REGISTRY_SEED);
+    live.liveDays = LIVE_WINDOW_DAYS;
+    const shift = (days: number) => { for (const c of db.prepare("SELECT id FROM story_clusters").all() as { id: string }[]) db.prepare("UPDATE story_clusters SET last_seen_at = ? WHERE id = ?").run(new Date(Date.now() + days * 86_400_000).toISOString(), c.id); };
+    shift(-40);
+    expect(await live.listStories()).toHaveLength(stories.length);
+    shift(-1);
+    db.prepare("UPDATE story_clusters SET last_seen_at = '2099-01-01T00:00:00.000Z' WHERE id = ?").run(stories[0].clusterId!);
+    expect(await live.listStories()).toHaveLength(stories.length);
+  });
+
+  it("does not read every story to find the recent ones", async () => {
+    const { db, other } = await setup();
+    const live = new D1Store((other as any).db, SOURCE_REGISTRY_SEED);
+    live.liveDays = LIVE_WINDOW_DAYS;
+    const seen: string[] = [];
+    const inner = (other as any).db;
+    (live as any).db = { prepare: (sql: string) => (seen.push(sql), inner.prepare(sql)) };
+    await live.listStories();
+    await live.listClusters();
+    for (const sql of seen) {
+      const plan = (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[]).map((r) => r.detail);
+      expect(plan.filter((d) => /^SCAN (articles|story_clusters|cluster_articles)/.test(d) || /idx_articles_lifecycle/.test(d)), plan.join("; ")).toEqual([]);
+    }
+  });
+});
 
 describe("read cache (PRJ-6142)", () => {
   it("loads the tables once, then answers later requests from memory", async () => {

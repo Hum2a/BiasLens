@@ -6,6 +6,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Live window** (PRJ-6102, PRJ-6142): the site loads the last 3 days of stories, not all 30, so it will not run out of memory as stories build up. Search and related stories cover those 3 days, and links to older stories still work. `docs/ops/LIVE_WINDOW.md`
 - **Calibration set** (PRJ-5812, PRJ-5813, PRJ-5814, PRJ-5815): 144 headlines labelled twice for lean, meme potential, sensationalism and risk, with a blind sheet for new raters. `docs/ops/CALIBRATION_REPORT.md`
 - **Risk** (`risk-v3`): deaths described with "die", harm to children, animal attacks and more injuries now raise the risk score. Before, "Three children die in house fire" scored 0
 - **Site look** (PRJ-6007): buttons, cards, badges, sliders, tabs, tooltips and dialogs share ink borders, hard shadows and monospaced labels, and controls are at least 40px tall. `/#gallery` shows each one in every state

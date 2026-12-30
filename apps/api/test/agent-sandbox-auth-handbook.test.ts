@@ -145,7 +145,9 @@ async function runCoreContract(server: {
   expect(link.status).toBe(200);
   expect(link.json.preload.caption).toBe("Contract final caption #news");
   expect(link.json.singlePurpose).toBe(true);
-  const tamperedToken = `${ho.json.handoffLink.token.slice(0, -2)}${ho.json.handoffLink.token.endsWith("aa") ? "bb" : "aa"}`;
+  // Not the last character: some of its bits are unused, so changing it can leave the signature the same.
+  const token: string = ho.json.handoffLink.token;
+  const tamperedToken = `${token.slice(0, -10)}${token.at(-10) === "a" ? "b" : "a"}${token.slice(-9)}`;
   const tampered = await req("GET", `/api/v1/handoffs/${ho.json.handoffId}/link?token=${encodeURIComponent(tamperedToken)}`);
   expect(tampered.status).toBe(401);
   expect(tampered.json.code).toBe("INVALID_LINK");

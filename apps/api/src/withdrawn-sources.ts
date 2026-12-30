@@ -25,16 +25,16 @@ export function withoutWithdrawnSources<T extends Store>(store: T, withdrawn: ()
       const s = await store.getStory(id);
       return s && visible([s.sourceId]) ? s : undefined;
     },
-    listStories: async () => {
-      const all = await store.listStories();
+    listStories: async (filter) => {
+      const all = await store.listStories(filter);
       return withdrawn().size === 0 ? all : all.filter((s) => visible([s.sourceId]));
     },
     getCluster: async (id) => {
       const c = await store.getCluster(id);
       return c && visible(c.sourceIds) ? c : undefined;
     },
-    listClusters: async () => {
-      const all = await store.listClusters();
+    listClusters: async (filter) => {
+      const all = await store.listClusters(filter);
       return withdrawn().size === 0 ? all : all.filter((c) => visible(c.sourceIds));
     },
     findClusterForStory: async (id) => {
