@@ -1,0 +1,195 @@
+/**
+ * Decides whether two stories report the same event (PRJ-6079, PRJ-5871).
+ * Settings were chosen on one hand-labelled window of real headlines and checked on another: see
+ * `fixtures/evals/same-event-gold.json` and `docs/ops/SAME_EVENT_REPORT.md` (`npm run eval:same-event`).
+ */
+import type { Story } from "@biaslens/shared";
+import { NEWS_WORD_COUNTS, NEWS_WORD_STORIES } from "./newsWords";
+import { extractEntitiesFromTexts, tokenize } from "./text";
+
+/** Recorded on every group. Bump it when a rule or a number below changes. */
+export const CLUSTERING_VERSION = "same-event-v2";
+
+export const EVENT_MATCH = {
+  /** The closest story in the group must be at least this similar... */
+  minBest: 0.31,
+  /** ...and the group as a whole this similar, so a chain of loosely linked stories cannot form. */
+  minAverage: 0.2,
+  /** The same two checks with rare words counting for more, which keeps separate events in one big story apart. */
+  minBestRare: 0.18,
+  minAverageRare: 0.08,
+  /** Two stories must share this many specific words. "Man", "court" and "murder" are not specific. */
+  minSharedSpecific: 2,
+  windowHours: 72,
+} as const;
+
+/** Common news words. Two stories that share only these are about the same kind of thing, not the same event. */
+const COMMON = new Set(
+  `man men woman women boy girl teen teenager person people child children family police officer court judge trial murder murdered
+  murdering murderer kill killed killing dead death die died dies body found arrest arrested charge charged accuse accused suspicion
+  suspect attack attacked injured hospital crash fire home house street city town country world year years day days week weekend month
+  night today tomorrow yesterday morning new christmas boxing eve january february march april may june july august september october
+  november december monday tuesday wednesday thursday friday saturday sunday first last best top next time times latest live update
+  updates news report reports watch everything know need explained reveals revealed says said warns warning why what how who when where
+  two three four five six seven ten one team club league premier cup match game season player players manager boss win wins goal star
+  fans tv channel start uk british britain england london india indian government minister prime president pm party leader mp state
+  election vote national international school student students work workers jobs money price prices cost sale deals sales open hours
+  high major big set make makes take takes back get gets left right appear appears case after amid over following former old plan plans
+  call calls issue issues hit hits help show shows life million thousands hundreds expert experts guide full list service services
+  opening close transfer injury confirmed predicted lineup weather snow snowfall rain condition critical critically serious seriously`.split(/\s+/),
+);
+const COMMON_WEIGHT = 0.5;
+const EXCERPT_WEIGHT = 0.5;
+/** With fewer stories than this, a word used once or twice would look common. */
+const MIN_CORPUS = 150;
+
+/** Drops possessives and simple plurals, so "chancellor's" and "chancellors" both match "chancellor". */
+function singular(word: string): string {
+  const w = word.replace(/['’](s)?$/, "");
+  if (w.length <= 4) return w;
+  if (w.endsWith("ies")) return `${w.slice(0, -3)}y`;
+  if (/(ss|us|is)$/.test(w)) return w;
+  if (/(ches|shes|xes|sses)$/.test(w)) return w.slice(0, -2);
+  return w.endsWith("s") ? w.slice(0, -1) : w;
+}
+
+let usual: Map<string, number> | null = null;
+function usualShare(): Map<string, number> {
+  if (usual) return usual;
+  usual = new Map();
+  for (const line of NEWS_WORD_COUNTS.trim().split("\n")) {
+    const [count, ...words] = line.split(" ");
+    for (const w of words) usual.set(w, Number(count) / NEWS_WORD_STORIES);
+  }
+  return usual;
+}
+
+export interface EventFeatures {
+  ms: number;
+  words: Set<string>;
+  titleWords: Set<string>;
+  specific: Set<string>;
+  entities: Set<string>;
+  weights: Map<string, number>;
+  norm: number;
+  titleWeights: Map<string, number>;
+  titleNorm: number;
+}
+
+/** Reads each story once. Comparing them afterwards only looks words up. */
+export function buildEventFeatures(stories: Pick<Story, "title" | "excerpt">[], timeOf: (index: number) => number): EventFeatures[] {
+  const features = stories.map((s, i): EventFeatures => {
+    const words = new Set(tokenize(`${s.title} ${s.excerpt ?? ""}`).map(singular));
+    return {
+      ms: timeOf(i),
+      words,
+      titleWords: new Set(tokenize(s.title).map(singular)),
+      specific: new Set([...words].filter((w) => w.length > 2 && !COMMON.has(w) && !/^\d+$/.test(w))),
+      entities: extractEntitiesFromTexts([s.title, s.excerpt ?? ""]),
+      weights: new Map(),
+      norm: 1,
+      titleWeights: new Map(),
+      titleNorm: 1,
+    };
+  });
+  const usedIn = new Map<string, number>();
+  for (const f of features) for (const w of f.words) usedIn.set(w, (usedIn.get(w) ?? 0) + 1);
+  const corpus = Math.max(MIN_CORPUS, features.length) + 1;
+  // A word is common if it is common now ("Cuba" in the week of the strikes) or common in news generally.
+  const share = (w: string) => Math.max(((usedIn.get(w) ?? 0) + 0.5) / corpus, usualShare().get(w) ?? 0);
+  const rarity = (w: string) => -Math.log(share(w)) * (COMMON.has(w) ? COMMON_WEIGHT : 1);
+  for (const f of features) {
+    for (const w of f.words) f.weights.set(w, rarity(w) * (f.titleWords.has(w) ? 1 : EXCERPT_WEIGHT));
+    for (const w of f.titleWords) f.titleWeights.set(w, rarity(w));
+    f.norm = length(f.weights);
+    f.titleNorm = length(f.titleWeights);
+  }
+  return features;
+}
+
+function length(v: Map<string, number>): number {
+  let sum = 0;
+  for (const x of v.values()) sum += x * x;
+  return Math.sqrt(sum) || 1;
+}
+
+function shared(a: Set<string>, b: Set<string>): number {
+  const [small, large] = a.size < b.size ? [a, b] : [b, a];
+  let n = 0;
+  for (const x of small) if (large.has(x)) n++;
+  return n;
+}
+
+function cosine(a: Map<string, number>, aNorm: number, b: Map<string, number>, bNorm: number): number {
+  const [small, large] = a.size < b.size ? [a, b] : [b, a];
+  let sum = 0;
+  for (const [w, x] of small) {
+    const y = large.get(w);
+    if (y !== undefined) sum += x * y;
+  }
+  return sum / (aNorm * bNorm);
+}
+
+/** Word overlap, shared names and closeness in time, 0 to 1. */
+export function plainSimilarity(a: EventFeatures, b: EventFeatures): number {
+  const common = shared(a.words, b.words);
+  if (!common) return 0;
+  const names = shared(a.entities, b.entities);
+  const allNames = a.entities.size + b.entities.size - names;
+  const hours = Math.abs(a.ms - b.ms) / 3600_000;
+  return (0.6 * common) / Math.min(a.words.size, b.words.size) + (allNames ? (0.25 * names) / allNames : 0) + 0.15 * Math.exp(-hours / 12);
+}
+
+/** Similarity with rare words counting for more, 0 to 1. */
+export function rareWordSimilarity(a: EventFeatures, b: EventFeatures): number {
+  return 0.3 * cosine(a.titleWeights, a.titleNorm, b.titleWeights, b.titleNorm) + 0.7 * cosine(a.weights, a.norm, b.weights, b.norm);
+}
+
+/** How well a story fits a group, or null if it does not belong. */
+export function fitToGroup(story: EventFeatures, group: EventFeatures[], minBest: number = EVENT_MATCH.minBest): number | null {
+  let best = 0;
+  let sum = 0;
+  let bestRare = 0;
+  let sumRare = 0;
+  for (const member of group) {
+    let plain = plainSimilarity(story, member);
+    if (plain >= 0.15 && shared(story.specific, member.specific) < EVENT_MATCH.minSharedSpecific) plain = 0.15;
+    const rare = rareWordSimilarity(story, member);
+    best = Math.max(best, plain);
+    bestRare = Math.max(bestRare, rare);
+    sum += plain;
+    sumRare += rare;
+  }
+  const average = sum / group.length;
+  const averageRare = sumRare / group.length;
+  if (best < minBest || average < EVENT_MATCH.minAverage || bestRare < EVENT_MATCH.minBestRare || averageRare < EVENT_MATCH.minAverageRare) return null;
+  return average + averageRare;
+}
+
+/** Finds groups worth comparing: those with a member that shares enough specific words. The rest can never match. */
+export class GroupIndex {
+  private readonly byWord = new Map<string, { group: number; member: number }[]>();
+  private nextMember = 0;
+
+  add(group: number, features: EventFeatures): void {
+    const entry = { group, member: this.nextMember++ };
+    for (const w of features.specific) {
+      const list = this.byWord.get(w);
+      if (list) list.push(entry);
+      else this.byWord.set(w, [entry]);
+    }
+  }
+
+  candidates(features: EventFeatures): number[] {
+    const counts = new Map<number, number>();
+    const groups = new Set<number>();
+    for (const w of features.specific) {
+      for (const { group, member } of this.byWord.get(w) ?? []) {
+        const n = (counts.get(member) ?? 0) + 1;
+        counts.set(member, n);
+        if (n >= EVENT_MATCH.minSharedSpecific) groups.add(group);
+      }
+    }
+    return [...groups].sort((a, b) => a - b);
+  }
+}

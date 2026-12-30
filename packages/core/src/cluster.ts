@@ -1,5 +1,5 @@
 import { inferOwnershipGroup, inferSourceRole, type ScoreObject, type Story, type StoryCluster, type ClusterLifecycle } from "@biaslens/shared";
-import { extractEntitiesFromTexts, jaccard, tokenize } from "./text";
+import { buildEventFeatures, CLUSTERING_VERSION, EVENT_MATCH, fitToGroup, GroupIndex, plainSimilarity, type EventFeatures } from "./eventMatch";
 import { idFromHash, clamp, round2, sha256Hex } from "./hash";
 import { scoreStory } from "./scoring";
 import { extractKeyphrases } from "./keyphrases";
@@ -55,19 +55,21 @@ export interface ClusterOptions {
   ownershipTypeBySource?: Record<string, string>;
   sourceNameBySource?: Record<string, string>;
   windowHours?: number;
+  /** Overrides how similar the closest story must be. */
   threshold?: number;
+  /** Story id to the group it already belongs to. */
+  assigned?: ReadonlyMap<string, string>;
+  /** Return only groups holding one of these stories. The rest are compared against but not rebuilt. */
+  changed?: ReadonlySet<string>;
 }
 
 interface WorkCluster {
+  /** Set when the group exists already. */
+  id: string | null;
   members: Story[];
-  tokens: Set<string>;
-  entities: Set<string>;
+  features: EventFeatures[];
   firstMs: number;
   lastMs: number;
-}
-
-export function articleTokens(s: { title: string; excerpt?: string | null }): Set<string> {
-  return new Set(tokenize(`${s.title} ${s.excerpt ?? ""}`));
 }
 
 export function articleTimeMs(s: Story): number {
@@ -75,23 +77,6 @@ export function articleTimeMs(s: Story): number {
   if (Number.isFinite(p)) return p;
   const f = s.fetchedAt ? Date.parse(s.fetchedAt) : NaN;
   return Number.isFinite(f) ? f : Date.now();
-}
-
-function overlapCoefficient(a: Set<string>, b: Set<string>): number {
-  if (a.size === 0 || b.size === 0) return 0;
-  let inter = 0;
-  for (const x of a) if (b.has(x)) inter++;
-  return inter / Math.min(a.size, b.size);
-}
-
-export function similarityBetweenArticles(a: Story, b: Story): number {
-  const tok = overlapCoefficient(articleTokens(a), articleTokens(b));
-  const entA = extractEntitiesFromTexts([a.title, a.excerpt ?? ""]);
-  const entB = extractEntitiesFromTexts([b.title, b.excerpt ?? ""]);
-  const ent = entA.size === 0 && entB.size === 0 ? 0 : jaccard(entA, entB);
-  const deltaH = Math.abs(articleTimeMs(a) - articleTimeMs(b)) / 3600_000;
-  const timeProx = Math.exp(-deltaH / 12);
-  return clamp(0.6 * tok + 0.25 * ent + 0.15 * timeProx, 0, 1);
 }
 
 export function electRepresentative(members: Story[], trustTierBySource?: Record<string, number>): Story {
@@ -186,60 +171,61 @@ export function deriveClusterStatus(
 }
 
 /**
- * Incremental-style online clustering within a time window (PRJ-5630, 5635).
- * Articles are processed in chronological order; each is assigned to the most similar existing
- * cluster above `threshold`, else starts a new cluster. Duplicates (`duplicateOf`) are excluded
- * from clustering and inherit their canonical's cluster.
+ * Groups stories that report the same event (PRJ-5630, PRJ-5635, PRJ-6079). Stories are taken in time order: each joins the
+ * best-fitting group, or starts its own. Duplicates (`duplicateOf`) are left out and take their original's group.
+ *
+ * A story listed in `opts.assigned` stays in the group it already has. That lets new stories join groups from earlier
+ * updates, and keeps an admin's merge or split in place.
  */
 export function clusterStories(inputStories: Story[], opts: ClusterOptions = {}): { stories: Story[]; clusters: StoryCluster[] } {
   const now = opts.now ?? new Date();
-  const windowMs = (opts.windowHours ?? 72) * 3600_000;
-  const threshold = opts.threshold ?? 0.36;
+  const windowMs = (opts.windowHours ?? EVENT_MATCH.windowHours) * 3600_000;
   const stories = inputStories.map((s) => ({ ...s }));
   const active = stories
     .filter((s) => !s.duplicateOf && (s.lifecycle === "active" || s.lifecycle === "ingested"))
     .sort((a, b) => articleTimeMs(a) - articleTimeMs(b) || a.id.localeCompare(b.id));
 
+  const features = buildEventFeatures(active, (i) => articleTimeMs(active[i]));
+  const featuresById = new Map(active.map((s, i) => [s.id, features[i]]));
   const work: WorkCluster[] = [];
+  const index = new GroupIndex();
   const storyClusterId = new Map<string, string>();
+  const place = (s: Story, f: EventFeatures, i: number) => {
+    const c = (work[i] ??= { id: null, members: [], features: [], firstMs: f.ms, lastMs: f.ms });
+    c.members.push(s);
+    c.features.push(f);
+    c.firstMs = Math.min(c.firstMs, f.ms);
+    c.lastMs = Math.max(c.lastMs, f.ms);
+    index.add(i, f);
+  };
 
-  for (const s of active) {
-    const t = articleTimeMs(s);
-    let best: { idx: number; sim: number } | null = null;
-    for (let i = 0; i < work.length; i++) {
-      const c = work[i];
-      // window check against cluster first/last seen (allow ± window)
-      if (t < c.firstMs - windowMs || t > c.lastMs + windowMs) continue;
-      let sim = 0;
-      for (const m of c.members) {
-        const pair = similarityBetweenArticles(s, m);
-        if (pair > sim) sim = pair;
-      }
-      if (sim >= threshold && (!best || sim > best.sim)) best = { idx: i, sim };
-    }
-    if (best) {
-      const c = work[best.idx];
-      c.members.push(s);
-      c.firstMs = Math.min(c.firstMs, t);
-      c.lastMs = Math.max(c.lastMs, t);
-      for (const tok of articleTokens(s)) c.tokens.add(tok);
-      for (const e of extractEntitiesFromTexts([s.title, s.excerpt ?? ""])) c.entities.add(e);
-    } else {
-      const tokens = articleTokens(s);
-      work.push({
-        members: [s],
-        tokens,
-        entities: extractEntitiesFromTexts([s.title, s.excerpt ?? ""]),
-        firstMs: t,
-        lastMs: t,
-      });
-    }
-  }
+  // Stories that already have a group go in first.
+  const groupOf = new Map<string, number>();
+  active.forEach((s, i) => {
+    const id = opts.assigned?.get(s.id);
+    if (!id) return;
+    if (!groupOf.has(id)) groupOf.set(id, work.length);
+    const g = groupOf.get(id)!;
+    place(s, features[i], g);
+    work[g].id = id;
+  });
 
-  // Iteratively assign cluster IDs (based on earliest member id).
+  active.forEach((s, i) => {
+    if (opts.assigned?.get(s.id)) return;
+    const f = features[i];
+    let best: { group: number; fit: number } | null = null;
+    for (const g of index.candidates(f)) {
+      const c = work[g];
+      if (f.ms < c.firstMs - windowMs || f.ms > c.lastMs + windowMs) continue;
+      const fit = fitToGroup(f, c.features, opts.threshold);
+      if (fit !== null && (!best || fit > best.fit)) best = { group: g, fit };
+    }
+    place(s, f, best ? best.group : work.length);
+  });
+
   for (const c of work) {
     c.members.sort((a, b) => articleTimeMs(a) - articleTimeMs(b) || a.id.localeCompare(b.id));
-    const clusterId = idFromHash("cl", c.members[0].id, 12);
+    const clusterId = c.id ?? idFromHash("cl", c.members[0].id, 12);
     for (const m of c.members) {
       m.clusterId = clusterId;
       storyClusterId.set(m.id, clusterId);
@@ -257,6 +243,7 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
   // Score each cluster with spread & distinct sources, then members with final spread.
   const clusters: StoryCluster[] = [];
   for (const c of work) {
+    if (opts.changed && !c.members.some((m) => opts.changed!.has(m.id))) continue;
     const distinctSourceIds = [...new Set(c.members.map((m) => m.sourceId))];
     const clusterId = c.members[0].clusterId!;
     const rep = electRepresentative(c.members, opts.trustTierBySource);
@@ -328,15 +315,26 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
         : clamp(Math.round(20 * Math.min(3, independentOwners) + 15 * Math.min(3, Math.max(0, independentOwners - 1)) + biasFinal.spread), 0, 100);
 
     // cluster cohesion/avg pair similarity for confidence
+    const memberFeatures = c.members.map((m) => featuresById.get(m.id)!);
+    const memberSums = c.members.map(() => 0);
     let pairSum = 0;
     let pairCount = 0;
     for (let i = 0; i < c.members.length; i++) {
       for (let j = i + 1; j < c.members.length; j++) {
-        pairSum += similarityBetweenArticles(c.members[i], c.members[j]);
+        const pair = plainSimilarity(memberFeatures[i], memberFeatures[j]);
+        memberSums[i] += pair;
+        memberSums[j] += pair;
+        pairSum += pair;
         pairCount++;
       }
     }
     const cohesion = pairCount ? pairSum / pairCount : 0.5;
+    const weakest = memberSums.indexOf(Math.min(...memberSums));
+    const grouping = {
+      version: CLUSTERING_VERSION,
+      cohesion: pairCount ? round2(cohesion) : null,
+      weakest: pairCount ? { storyId: c.members[weakest].id, fit: round2(memberSums[weakest] / (c.members.length - 1)) } : null,
+    };
     const confidence = round2(clamp(0.35 + 0.12 * (c.members.length - 1) + (distinctSourceIds.length > 1 ? 0.15 : 0) + cohesion * 0.2, 0.3, 0.95));
 
     const sourceNames = distinctSourceIds.map((id) => opts.sourceNameBySource?.[id] ?? opts.sourceNameBySource?.[c.members.find((m) => m.sourceId === id)!.sourceId] ?? id);
@@ -393,6 +391,7 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
       statusSince: derived.statusSince,
       statusSignals: derived.statusSignals,
       confidence,
+      grouping,
       summary,
       summaryAsOf,
       summaryVersion: SUMMARY_VERSION,

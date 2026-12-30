@@ -266,7 +266,9 @@ describe("Abuse guardrails: claim hoarding and feedback spam soft-throttle (PRJ-
   });
 
   it("soft-throttles a simulated hoarder, leaves a legitimate batch agent unaffected, and exposes flags to admin", async () => {
-    const { store, req, keys, stories } = await setup();
+    const { store, req, keys, stories: all } = await setup();
+    // One story per event: a claim covers every report of its event (PRJ-5871).
+    const stories = all.filter((s, i) => all.findIndex((x) => x.clusterId === s.clusterId) === i);
     expect(stories.length).toBeGreaterThanOrEqual(8);
     // Hoarder: claims 6 stories then releases them all without posting -> 0% conversion.
     for (let i = 0; i < 6; i++) {

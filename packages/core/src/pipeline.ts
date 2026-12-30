@@ -221,6 +221,11 @@ export interface PipelineOptions {
   feeds?: Feed[];
   dedupe?: DedupeOptions;
   cluster?: Partial<ClusterOptions>;
+  /**
+   * Stories from earlier updates that new ones may belong with. They are compared against but not returned; groups that
+   * gain a story are returned whole (PRJ-6079).
+   */
+  recent?: Story[];
 }
 
 export interface PipelineResult {
@@ -238,6 +243,13 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
     const s = normalizeArticle(it, { now });
     if (s) normalized.push(s);
     else rejected++;
+  }
+  // A story seen in an earlier update keeps its id and its group.
+  const recentById = new Map((opts.recent ?? []).map((s) => [s.id, s]));
+  const recentByUrl = new Map((opts.recent ?? []).map((s) => [`${s.sourceId}\0${s.canonicalUrl}`, s]));
+  for (const s of normalized) {
+    const known = recentById.get(s.id) ?? recentByUrl.get(`${s.sourceId}\0${s.canonicalUrl}`);
+    if (known) s.id = known.id;
   }
   // De-duplicate identical IDs produced within the same batch (same URL from overlapping feeds/sources).
   const seenIds = new Set<string>();
@@ -270,28 +282,39 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
     trustTierBySource,
     ...(opts.dedupe ?? {}),
   });
-  const { stories, clusters } = clusterStories(deduped, {
+  const incomingIds = new Set(deduped.map((s) => s.id));
+  const earlier = (opts.recent ?? []).filter((s) => !incomingIds.has(s.id));
+  const assigned = new Map<string, string>();
+  for (const s of recentById.values()) if (s.clusterId) assigned.set(s.id, s.clusterId);
+  const grouped = clusterStories([...earlier, ...deduped], {
     now,
     trustTierBySource,
     ownershipTypeBySource,
     sourceNameBySource,
+    assigned,
+    changed: incomingIds,
     ...(opts.cluster ?? {}),
   });
+  const stories = grouped.stories.filter((s) => incomingIds.has(s.id));
+  const clusters = grouped.clusters;
+  const groupIds = new Set(clusters.map((c) => c.id));
+  /** This update's stories, plus earlier ones that share a group with them. */
+  const inPlay = grouped.stories.filter((s) => incomingIds.has(s.id) || (s.clusterId && groupIds.has(s.clusterId)));
   // Syndication/wire-copy groups spanning duplicate stories; each group counts once for corroboration (PRJ-5619).
-  const syndicationGroups = buildSyndicationGroups({ stories: deduped, duplicateGroups: groups });
+  const syndicationGroups = buildSyndicationGroups({ stories: inPlay, duplicateGroups: groups });
   for (const cluster of clusters) {
     const relatedIds = new Set(cluster.articleIds);
     let changed = true;
     while (changed) {
       changed = false;
-      for (const s of deduped) {
+      for (const s of inPlay) {
         if (s.duplicateOf && relatedIds.has(s.duplicateOf) && !relatedIds.has(s.id)) {
           relatedIds.add(s.id);
           changed = true;
         }
       }
     }
-    const related = deduped.filter((s) => relatedIds.has(s.id));
+    const related = inPlay.filter((s) => relatedIds.has(s.id));
     const groupsForCluster = syndicationGroups.filter((g) => g.memberStoryIds.some((id) => relatedIds.has(id)));
     const corr = computeCorroborationCredits(related, groupsForCluster);
     cluster.syndicationGroups = groupsForCluster;
@@ -321,7 +344,7 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
     });
   }
   for (const cluster of clusters) {
-    const rep = stories.find((s) => s.id === cluster.representativeArticleId) ?? stories[0];
+    const rep = inPlay.find((s) => s.id === cluster.representativeArticleId) ?? stories[0];
     if (!rep) continue;
     const recentCoverage = stories
       .filter((s) => !cluster.articleIds.includes(s.id))

@@ -279,7 +279,8 @@ async function syncChangedToD1(args: {
   for (const c of incoming.clusters) {
     const votes = new Map<string, number>();
     for (const aid of clusterMembers.get(c.id) ?? []) {
-      const prev = neonIdToCluster.get(aid) ?? byId.get(aid)?.clusterId ?? null;
+      // D1 first: an admin's merge or split is made there, and Neon does not hear of it.
+      const prev = byId.get(aid)?.clusterId ?? neonIdToCluster.get(aid) ?? null;
       if (prev) votes.set(prev, (votes.get(prev) ?? 0) + 1);
     }
     if (!votes.size) continue;

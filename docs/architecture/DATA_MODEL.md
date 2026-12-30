@@ -104,4 +104,4 @@ All scored 0–100 except `bias.score` signed −100..+100. Scores are clamped a
 
 ## D1 schema
 
-SQL migrations in `migrations/` (authoritative; generated from `packages/shared` Zod types). Tables: `publishers`, `feeds`, `articles`, `story_clusters`, `cluster_articles`, `scores`, `claims`, `feedback`, `api_keys`, `audit_events`, `ingestion_runs`, `fetch_attempts`, `moderation_events`, `idempotency_keys`. FTS5 virtual table `articles_fts` for search. See `migrations/0001_init.sql`.
+SQL migrations in `migrations/` (authoritative; generated from `packages/shared` Zod types). Tables: `publishers`, `feeds`, `articles`, `story_clusters`, `cluster_articles`, `scores`, `claims`, `feedback`, `api_keys`, `audit_events`, `ingestion_runs`, `fetch_attempts`, `moderation_events`, `idempotency_keys`. Search scores stories in the Worker; the unused FTS5 table was dropped in `0042`. See `migrations/0001_init.sql`.

@@ -509,8 +509,8 @@ export class WebhookService {
     return { eventId: record.eventId, deliveries };
   }
 
-  private async claimStatusFor(storyId: string): Promise<StoryMatchedEventData["claimStatus"]> {
-    const active = await this.store.getActiveClaimForStory(storyId);
+  private async claimStatusFor(storyId: string, clusterId: string | null): Promise<StoryMatchedEventData["claimStatus"]> {
+    const active = await this.store.getActiveClaimForStory(storyId, clusterId);
     return active ? "claimed" : "unclaimed";
   }
 
@@ -543,7 +543,7 @@ export class WebhookService {
       const rep = storyById.get(cluster.representativeArticleId);
       if (!rep) continue;
       const members = cluster.articleIds.map((id) => storyById.get(id)).filter((s): s is Story => Boolean(s));
-      const claimStatus = await this.claimStatusFor(rep.id);
+      const claimStatus = await this.claimStatusFor(rep.id, cluster.id);
       const scores = cluster.scores ?? { memeability: 0, risk: 0, virality: 0, freshness: 0, diversity: 0 };
       const velocity = Math.round(0.5 * scores.virality + 0.5 * scores.freshness);
       for (const sub of subs) {
@@ -629,7 +629,7 @@ export class WebhookService {
           url: entry.payload.url,
           memeability: entry.payload.scores.memeability,
           risk: entry.payload.scores.risk,
-          claimStatus: await this.claimStatusFor(entry.payload.storyId),
+          claimStatus: await this.claimStatusFor(entry.payload.storyId, entry.payload.clusterId),
         });
       }
       await this.emitToSubscription(sub, "subscription.digest", {

@@ -4,6 +4,8 @@ export * from "./text";
 export * from "./dedupe";
 export * from "./scoring";
 export * from "./cluster";
+export * from "./eventMatch";
+export * from "./sameEventEval";
 export * from "./ranking";
 export * from "./liveScores";
 export * from "./brief";

@@ -425,7 +425,7 @@ import {
   BURST_DETECTION_VERSION,
 } from "@biaslens/core";
 import { SafeFetcher, buildSourceMaps, checkSafeUrl, discoverFeedsFromHomepage, redactUrlSecrets, resolveAdaptiveCadence, resolveAdaptiveCadencePolicy, validateRegistry } from "@biaslens/ingestion";
-import { sha256Hex, idFromHash } from "@biaslens/core";
+import { clusterStories, CLUSTERING_VERSION, EVENT_MATCH, sha256Hex, idFromHash } from "@biaslens/core";
 import { ApiError, validationError } from "./errors";
 import { ALL_SCOPES, makeApiKeyRecord, requireAuth, requireScope, type AuthContext } from "./auth";
 import type { HandoffRecord, Store } from "./store";
@@ -1235,12 +1235,21 @@ export class BiasLensService {
     };
   }
 
-  private async activeClaimView(storyId: string) {
-    return this.claimSummary(await this.store.getActiveClaimForStory(storyId));
+  /** `coveredBy` is set when the claim is on another story about the same event (PRJ-5871). */
+  private claimSummary(c: Claim | undefined, storyId: string) {
+    return c ? { claimId: c.claimId, agent: c.agent, expiresAt: c.expiresAt, ...(c.storyId !== storyId ? { coveredBy: c.storyId } : {}) } : null;
   }
 
-  private claimSummary(c: Claim | undefined) {
-    return c ? { claimId: c.claimId, agent: c.agent, expiresAt: c.expiresAt } : null;
+  /** Events another story already covers: claimed now, or made into a meme within the grouping window. */
+  private async coveredEvents(): Promise<{ active: Map<string, Claim>; made: Map<string, Claim> }> {
+    const claims = await this.store.listCoveringClaims(new Date(this.now().getTime() - EVENT_MATCH.windowHours * 3600_000).toISOString());
+    const active = new Map<string, Claim>();
+    const made = new Map<string, Claim>();
+    for (const c of claims) {
+      const target = c.status === "active" ? active : made;
+      for (const key of [c.storyId, c.clusterId]) if (key) target.set(key, c);
+    }
+    return { active, made };
   }
 
   private encodeCursor(offset: number): string {
@@ -1408,6 +1417,7 @@ export class BiasLensService {
     const [allClusters, activeQuarantines, allStoriesRaw, activeClaims] = await Promise.all([this.store.listClusters(), this.store.listSourceQuarantines(true), this.store.listStories(), this.store.listActiveClaims()]);
     let clusters = allClusters;
     const claimByStory = new Map(activeClaims.map((c) => [c.storyId, c]));
+    const claimByCluster = new Map(activeClaims.map((c) => [c.clusterId, c]));
     const quarantinedSourceIds = new Set(activeQuarantines.map((x) => x.sourceId));
     // Quarantined sources are hidden from search too; clusters with no remaining source are dropped (PRJ-6213).
     const allStories = quarantinedSourceIds.size ? allStoriesRaw.filter((s) => !quarantinedSourceIds.has(s.sourceId)) : allStoriesRaw;
@@ -1470,7 +1480,7 @@ export class BiasLensService {
       const cluster = this.withGroundedSummary(cand.cluster, cand.cluster.articleIds.map((id) => storyById.get(id)).filter((s): s is Story => Boolean(s)));
       const story = storyById.get(cluster.representativeArticleId) ?? cluster.articleIds.map((id) => storyById.get(id)).find((s): s is Story => Boolean(s));
       if (!story) continue;
-      const claim = this.claimSummary(claimByStory.get(story.id));
+      const claim = this.claimSummary(claimByStory.get(story.id) ?? claimByCluster.get(cluster.id), story.id);
       if (mode === "full") {
         items.push({
           story: this.storyView(story, "full"),
@@ -1575,7 +1585,7 @@ export class BiasLensService {
       scores: mode === "full" ? story.scores : undefined,
       evidence: mode === "full" && story.scores ? { bias: story.scores.bias.signals, risk: story.scores.risk.flags } : undefined,
       appliedOverrides: ov.applied,
-      claim: await this.activeClaimView(story.id),
+      claim: this.claimSummary(await this.store.getActiveClaimForStory(story.id, cluster.id), story.id),
       provenance: {
         sourceUrl: story.url,
         canonicalUrl: story.canonicalUrl,
@@ -1690,6 +1700,7 @@ export class BiasLensService {
         meta: { endpoint: "pick", reason: cooldownOv.reason, requestId: requestId ?? null },
       });
     }
+    let covered: Awaited<ReturnType<typeof this.coveredEvents>> | undefined;
     let claimReviews: ClaimReviewRecord[] | undefined;
     const attemptPick = async (presetName: string): Promise<{ response: Record<string, unknown> | null; riskySkipped: number }> => {
       const preset = presetName as keyof typeof PRESETS;
@@ -1702,8 +1713,11 @@ export class BiasLensService {
           riskySkipped++;
           continue;
         }
-          const active = await this.store.getActiveClaimForStory(item.storyId);
+          covered ??= await this.coveredEvents();
+          const active = covered.active.get(item.storyId) ?? covered.active.get(item.clusterId);
           if (active && active.agent !== auth?.agent) continue;
+          // Someone has already made this event into a meme (PRJ-5871).
+          if (covered.made.has(item.storyId) || covered.made.has(item.clusterId)) continue;
           let resolved: Awaited<ReturnType<typeof this.resolve>>;
           try {
             resolved = await this.resolve(item.storyId);
@@ -1900,7 +1914,7 @@ export class BiasLensService {
     await this.assertNotElectionFrozen(members);
     const nowIso = this.now().toISOString();
     await this.expire(nowIso);
-    let active = await this.store.getActiveClaimForStory(story.id);
+    let active = await this.store.getActiveClaimForStory(story.id, cluster.id);
     if (active && active.agent !== auth?.agent) active = undefined;
     const preset = (raw.preset && PRESETS[raw.preset as keyof typeof PRESETS] ? raw.preset : "meme-hunt") as keyof typeof PRESETS;
     const { brief: builtBrief, handoffPayload } = buildMemeBrief({
@@ -2001,14 +2015,16 @@ export class BiasLensService {
         targetSlotIso = parsedSlot.iso;
         targetSlotLabel = parsedSlot.londonLabel;
       }
-      const existing = await this.store.getActiveClaimForStory(story.id);
+      // A claim covers every story about the same event (PRJ-5871).
+      const existing = await this.store.getActiveClaimForStory(story.id, cluster.id);
       if (existing) {
+        const coveredBy = existing.storyId !== story.id ? { coveredBy: existing.storyId } : {};
         if (existing.agent === a.agent) {
-          return { claimId: existing.claimId, storyId: story.id, clusterId: existing.clusterId, agent: existing.agent, status: existing.status, intent: existing.intent, expiresAt: existing.expiresAt, createdAt: existing.createdAt, targetSlot: existing.targetSlot ?? null, reused: true };
+          return { ...coveredBy, claimId: existing.claimId, storyId: story.id, clusterId: existing.clusterId, agent: existing.agent, status: existing.status, intent: existing.intent, expiresAt: existing.expiresAt, createdAt: existing.createdAt, targetSlot: existing.targetSlot ?? null, reused: true };
         }
-        throw new ApiError(409, "CLAIM_CONFLICT", "Story is already claimed by another agent", {
+        throw new ApiError(409, "CLAIM_CONFLICT", coveredBy.coveredBy ? "Another agent has claimed a different story about the same event" : "Story is already claimed by another agent", {
           hint: "Pick another story or wait for the claim to expire.",
-          extra: { holder: { agent: existing.agent, expiresAt: existing.expiresAt }, storyId: story.id },
+          extra: { holder: { agent: existing.agent, expiresAt: existing.expiresAt }, storyId: story.id, ...coveredBy },
         });
       }
       const maxActiveBase = Number(this.env.MAX_ACTIVE_CLAIMS ?? "10");
@@ -2069,7 +2085,7 @@ export class BiasLensService {
         await this.store.saveClaim(claim);
       } catch (err) {
         if (String((err as Error)?.message).includes("CLAIM_CONFLICT")) {
-          const holder = await this.store.getActiveClaimForStory(story.id);
+          const holder = await this.store.getActiveClaimForStory(story.id, cluster.id);
           throw new ApiError(409, "CLAIM_CONFLICT", "Story was claimed concurrently by another agent", { extra: { holder: holder ? { agent: holder.agent, expiresAt: holder.expiresAt } : null } });
         }
         throw err;
@@ -3788,8 +3804,67 @@ export class BiasLensService {
       createdAt: nowIso,
     };
     await this.store.saveClusterMerge(record);
+    await this.store.moveActiveClaims(movedStoryIds, toClusterId);
     await this.store.addAuditEvent({ ts: nowIso, actor: admin.agent, actorProfile: admin.profile ?? null, action: "cluster.merged", targetType: "cluster", targetId: toClusterId, meta: { mergeId, fromClusterId, toClusterId, pairKey, reason, score, actorType, movedStoryIds } });
     return { ...record, target: this.clusterView({ ...targetUpdated, summaryStale: true }, "compact") };
+  }
+
+  /** Recent groups most likely to hold a story about something else, worst first (PRJ-6079). */
+  async listDoubtfulClusters(raw: Record<string, unknown>, auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(raw.limit ?? 20)) || 20));
+    const since = new Date(this.now().getTime() - EVENT_MATCH.windowHours * 3600_000).toISOString();
+    const [clusters, stories] = await Promise.all([this.store.listClusters(), this.store.listStories()]);
+    const byId = new Map(stories.map((s) => [s.id, s]));
+    const items = clusters
+      .filter((c) => c.grouping?.weakest && c.articleIds.length > 1 && c.lastSeenAt >= since && c.lifecycle !== "takedown" && c.lifecycle !== "quarantined")
+      .sort((a, b) => a.grouping!.weakest!.fit - b.grouping!.weakest!.fit || a.id.localeCompare(b.id));
+    const line = (id: string) => {
+      const s = byId.get(id);
+      return s ? { storyId: s.id, title: s.title, sourceId: s.sourceId, url: s.canonicalUrl || s.url } : null;
+    };
+    return {
+      version: CLUSTERING_VERSION,
+      total: items.length,
+      items: items.slice(0, limit).map((c) => ({
+        clusterId: c.id,
+        headline: c.representativeHeadline,
+        cohesion: c.grouping!.cohesion,
+        fit: c.grouping!.weakest!.fit,
+        weakest: line(c.grouping!.weakest!.storyId),
+        stories: c.articleIds.map(line).filter(Boolean),
+      })),
+      fix: "POST /api/v1/admin/clusters/{clusterId}/split with storyIds and a reason. Undo with POST /api/v1/admin/clusters/merge.",
+    };
+  }
+
+  /** Moves stories out of a group into one of their own. Later updates keep them apart; a merge puts them back. */
+  async splitCluster(clusterId: string, raw: unknown, auth: AuthContext | null) {
+    const admin = this.requireAdmin(auth);
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const storyIds = Array.isArray(body.storyIds) ? [...new Set(body.storyIds.filter((x): x is string => typeof x === "string"))] : [];
+    const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : "";
+    if (!storyIds.length) throw new ApiError(400, "VALIDATION_ERROR", "storyIds must list at least one story");
+    if (reason.length < 3) throw new ApiError(400, "VALIDATION_ERROR", "reason is required (min 3 chars)");
+    const cluster = await this.store.getCluster(clusterId);
+    if (!cluster) throw new ApiError(404, "NOT_FOUND", `Cluster ${clusterId} not found`);
+    const outside = storyIds.filter((id) => !cluster.articleIds.includes(id));
+    if (outside.length) throw new ApiError(400, "VALIDATION_ERROR", `Not in this group: ${outside.join(", ")}`);
+    const stories = await this.store.listStories();
+    const present = new Set(stories.map((s) => s.id));
+    if (!cluster.articleIds.some((id) => present.has(id) && !storyIds.includes(id))) throw new ApiError(400, "VALIDATION_ERROR", "At least one story must stay in the group");
+    const nowIso = this.now().toISOString();
+    const newClusterId = idFromHash("cl", `split|${clusterId}|${[...storyIds].sort().join(",")}|${nowIso}`, 12);
+    const moving = new Set(storyIds);
+    // A duplicate goes where its original goes.
+    const members = stories.filter((s) => cluster.articleIds.includes(s.id) || (s.duplicateOf && cluster.articleIds.includes(s.duplicateOf)));
+    const assigned = new Map(members.map((s) => [s.id, moving.has(s.id) || (s.duplicateOf && moving.has(s.duplicateOf)) ? newClusterId : clusterId]));
+    const rebuilt = clusterStories(members, { now: this.now(), assigned, trustTierBySource: this.maps.trustTierBySource, sourceNameBySource: this.maps.sourceNameBySource });
+    if (rebuilt.clusters.length !== 2) throw new ApiError(409, "NOT_ACTIVE", "Only active stories can be split");
+    await this.store.upsertStoriesAndClusters(rebuilt.stories, rebuilt.clusters);
+    await this.store.moveActiveClaims(storyIds, newClusterId);
+    await this.store.addAuditEvent({ ts: nowIso, actor: admin.agent, actorProfile: admin.profile ?? null, action: "cluster.split", targetType: "cluster", targetId: clusterId, meta: { newClusterId, storyIds, reason } });
+    return { clusterId, newClusterId, movedStoryIds: storyIds, reason, undo: { method: "POST", path: "/api/v1/admin/clusters/merge", body: { fromClusterId: newClusterId, toClusterId: clusterId } } };
   }
 
   async unmergeClusters(mergeId: string, raw: unknown, auth: AuthContext | null) {
@@ -3809,6 +3884,7 @@ export class BiasLensService {
     const restoredFrom = record.fromSnapshot as StoryCluster;
     const restoredTo = record.toSnapshot as StoryCluster;
     await this.store.upsertStoriesAndClusters(restoredStories, [restoredFrom, restoredTo]);
+    await this.store.moveActiveClaims(record.movedStoryIds, record.fromClusterId);
     const nowIso = this.now().toISOString();
     const patch: Partial<ClusterMergeRecord> = {
       status: "reverted",

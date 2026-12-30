@@ -17,7 +17,7 @@ The existing meme.humza.website is already a single Cloudflare Worker (static as
 | Target architecture | **Cloudflare-native** single Worker | One origin for UI, REST, MCP, cron and queues; free allowances; global edge | Staying Vercel + Firebase (legacy, stale, two vendors); hybrid Python service (extra deploy/secret surface for no v1 need) |
 | Frontend hosting | **Workers Static Assets** serving a Vite + React SPA | Same origin; no CORS; one deploy | Vercel (second vendor); Cloudflare Pages (extra project surface) |
 | API runtime | **TypeScript + Hono on Workers** | Matches meme site; shared Zod schemas; fast cold start | Python/FastAPI (better NLP but v1 scoring is deterministic TS) |
-| Primary DB | **D1 (SQLite)** | Free tier, SQL, FTS5, easy backups/Time Travel | Neon/Turso (second account); Firebase (archived) |
+| Primary DB | **D1 (SQLite)** | Free tier, SQL, FTS5 (not used, dropped in migration `0042`), easy backups/Time Travel | Neon/Turso (second account); Firebase (archived) |
 | Object storage | **R2** for compressed raw fetch payloads and future owned assets | Content-addressed archive, free tier; no egress fees | Firebase Storage; S3 |
 | Queueing | **Cloudflare Queues** for fetch/score fan-out; **D1 job table** fallback for local/dev | Decouples slow fetches; retries + DLQ | External broker (cost/complexity) |
 | Scheduler | **Cron Triggers** (every 5–15 min) + scheduled queue consumers | No external cron, no GitHub Actions relying on schedule reliability | GitHub Actions cron (delays), external cron |
