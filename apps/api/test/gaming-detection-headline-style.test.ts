@@ -21,7 +21,7 @@ const NOW = new Date(SANDBOX_NOW_ISO);
 
 describe("Headline style fingerprints (PRJ-5982)", () => {
   it("computes lexical metrics and source fingerprints with dominant features", () => {
-    expect(HEADLINE_STYLE_VERSION).toBe("headline-style-v1");
+    expect(HEADLINE_STYLE_VERSION).toBe("headline-style-v2");
     const clickbait = computeHeadlineStyle("SHOCKING: You Won't Believe What Happened Next!!!");
     expect(clickbait.charCount).toBeGreaterThan(30);
     expect(clickbait.question).toBe(false);
@@ -205,8 +205,8 @@ describe("Headline gaming detection (PRJ-5833)", () => {
     const gamingDoc = readFileSync(path.join(root, "docs/ops/GAMING_DETECTION.md"), "utf8");
     for (const term of ["PRJ-5833", "gaming-detection-v1", "assessHeadlineGaming", "detectSyntheticFlooding", "keyword_stuffing", "outrage_bait", "synthetic flooding", "GET /api/v1/stories/:id/gaming-risk", "GET /api/v1/admin/gaming/report", "windowHours", "minSimilar", "not proof of coordination", "Known gaps"]) expect(gamingDoc.toLowerCase()).toContain(term.toLowerCase());
     const styleDoc = readFileSync(path.join(root, "docs/ops/HEADLINE_STYLE_FINGERPRINTS.md"), "utf8");
-    for (const term of ["PRJ-5982", "headline-style-v1", "computeHeadlineStyle", "fingerprintSourceStyle", "buildSourceStyleReport", "GET /api/v1/sources/:sourceId/style", "dominantFeatures", "question_led", "caps_heavy", "loaded_language", "outrage_framing", "not a bias verdict", "ETag"]) expect(styleDoc.toLowerCase()).toContain(term.toLowerCase());
+    for (const term of ["PRJ-5982", "headline-style-v2", "computeHeadlineStyle", "fingerprintSourceStyle", "buildSourceStyleReport", "GET /api/v1/sources/:sourceId/style", "dominantFeatures", "question_led", "caps_heavy", "loaded_language", "outrage_framing", "not a bias verdict", "ETag"]) expect(styleDoc.toLowerCase()).toContain(term.toLowerCase());
     const changelog = readFileSync(path.join(root, "CHANGELOG.md"), "utf8");
-    for (const term of ["PRJ-5833", "PRJ-5982", "gaming-detection-v1", "headline-style-v1", "GAMING_DETECTION.md", "HEADLINE_STYLE_FINGERPRINTS.md"]) expect(changelog).toContain(term);
+    for (const term of ["PRJ-5833", "PRJ-5982", "gaming-detection-v1", "headline-style-v2", "GAMING_DETECTION.md", "HEADLINE_STYLE_FINGERPRINTS.md"]) expect(changelog).toContain(term);
   });
 });

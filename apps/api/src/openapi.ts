@@ -71,6 +71,14 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           responses: { "200": { description: "Profile with a source and date for each fact; unrecorded values are null", content: json({ type: "object" }) }, "404": errResp },
         },
       },
+      "/api/v1/sources/compare": {
+        get: {
+          tags: ["Agents"],
+          summary: "Two outlets side by side, with events both covered (compare_sources)",
+          parameters: ["a", "b"].map((name) => ({ name, in: "query", required: true, schema: { type: "string" } })),
+          responses: { "200": { description: "Both outlets, what each figure means, and shared events", content: json({ type: "object" }) }, "400": errResp, "404": errResp },
+        },
+      },
       "/api/v1/activity": {
         get: {
           tags: ["Agents"],

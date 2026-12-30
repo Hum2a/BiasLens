@@ -1,12 +1,12 @@
 # Source headline style fingerprints (PRJ-5982)
 
-- **Version:** `headline-style-v1` (`packages/shared/src/headlineStyle.ts`).
+- **Version:** `headline-style-v2` (`packages/shared/src/headlineStyle.ts`).
 - **Endpoint:** public `GET /api/v1/sources/:sourceId/style` (cached max-age 300s/swr 600s, ETag/304 via `sendCached`). Unknown source with no stored headlines -> 404.
 - **Purpose:** transparent, per-source descriptive fingerprint of headline presentation — caps, questions, exclamations, loaded/outrage words, clickbait phrases, quotes, colons, numbers, length and repetition. It is **descriptive style statistics, not a bias verdict or quality ranking**.
 
 ## Metrics (`computeHeadlineStyle(headline)`)
 
-`charCount`, `wordCount`, `contentWordCount`, `allCapsWords` (3+ uppercase tokens), `capsWordRate`, `letterCapsRatio`, `question` (contains `?`), `exclamationCount`, `questionCount`, `quoteCount` (curly/straight double quotes), `colonPresent`, `dashPresent`, `numberCount`, `loadedWords/count/rate`, `outrageWords/count`, `clickbaitPhrases`, `repeatedTokens`, `repeatedTokenShare`.
+`charCount`, `wordCount`, `contentWordCount`, `allCapsWords` (3+ uppercase tokens), `capsWordRate`, `letterCapsRatio`, `question` (contains `?`), `exclamationCount`, `questionCount`, `quoteCount` (double quotes, and phrases in single quotes since v2), `colonPresent`, `dashPresent`, `numberCount`, `loadedWords/count/rate`, `outrageWords/count`, `clickbaitPhrases`, `repeatedTokens`, `repeatedTokenShare`.
 
 Lexicons are generic and transparent in `headlineStyle.ts`: `HEADLINE_LOADED_WORDS`, `HEADLINE_OUTRAGE_TERMS`, `HEADLINE_CLICKBAIT_PHRASES`, `HEADLINE_STOPWORDS`.
 
