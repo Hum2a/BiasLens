@@ -828,6 +828,8 @@ export class D1Store implements Store {
       (await this.db.prepare(`SELECT ${columns} FROM articles WHERE ${where} AND +lifecycle IN ('active','ingested')`).bind(...values).all<any>()).results.map(rowToStory);
     if (filter.ids) return filter.ids.length ? read("*", `id IN ${IDS}`, JSON.stringify([...new Set(filter.ids)])) : [];
     if (filter.sourceId) return read("*", "source_id = ?", filter.sourceId);
+    if (filter.copiesOf) return filter.copiesOf.length ? read("*", `duplicate_of IN ${IDS}`, JSON.stringify([...new Set(filter.copiesOf)])) : [];
+    if (filter.from) return read("*", `source_id IN ${IDS} AND COALESCE(published_at, fetched_at) >= ?`, JSON.stringify(filter.from.sourceIds), filter.from.since);
     if (filter.outline) return read("id, source_id, feed_id, title, url, canonical_url, published_at, fetched_at, cluster_id, duplicate_of, lifecycle, language, content_hash, simhash, '{}' AS rights_json", "1 = 1");
     const rows = await this.readModelRows<any>("stories");
     return rows.map(rowToStory);

@@ -131,6 +131,10 @@ export interface StoryFilter {
   ids?: string[];
   /** Every kept story from one outlet. */
   sourceId?: string;
+  /** Kept stories set aside as copies of these. */
+  copiesOf?: string[];
+  /** Kept stories from these outlets published since a time. */
+  from?: { sourceIds: string[]; since: string };
   /** Every kept story and group, but only their ids, links, dates and lifecycle. The rest of each record is blank. */
   outline?: boolean;
 }
@@ -566,7 +570,10 @@ export class MemoryStore implements Store {
 
   async listStories(filter: StoryFilter = {}) {
     const ids = filter.ids && new Set(filter.ids);
-    return [...this.stories.values()].filter((s) => (!ids || ids.has(s.id)) && (!filter.sourceId || s.sourceId === filter.sourceId)).map((s) => ({ ...s }));
+    const { copiesOf, from } = filter;
+    return [...this.stories.values()]
+      .filter((s) => (!ids || ids.has(s.id)) && (!filter.sourceId || s.sourceId === filter.sourceId) && (!copiesOf || (!!s.duplicateOf && copiesOf.includes(s.duplicateOf))) && (!from || (from.sourceIds.includes(s.sourceId) && (s.publishedAt ?? s.fetchedAt) >= from.since)))
+      .map((s) => ({ ...s }));
   }
 
   async getCluster(id: string) {

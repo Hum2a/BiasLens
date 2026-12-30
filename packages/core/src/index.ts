@@ -79,3 +79,4 @@ export * from "./wordingDrift";
 export * from "./coverageAngle";
 export * from "./irony";
 export * from "./primarySource";
+export * from "./claimGraph";

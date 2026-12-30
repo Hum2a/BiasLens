@@ -225,6 +225,18 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           responses: { "200": { description: "Claims, each a verbatim span with modality, speaker and confidence. `canonical.claims` lists each one once, with its first source, independent outlets, and how many outlets state, deny or only report it", content: json({ type: "object" }) }, "404": errResp, "410": errResp },
         },
       },
+      "/api/v1/stories/{id}/claim-graph": {
+        get: {
+          tags: ["Agents"],
+          summary: "The claims in a story, linked to the reports, fact-checks, official publications and names behind each (claim_graph)",
+          parameters: [
+            { name: "id", in: "path", required: true, schema: { type: "string" } },
+            { name: "claimId", in: "query", schema: { type: "string" }, description: "Only this claim and what it touches" },
+            { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 25, default: 10 } },
+          ],
+          responses: { "200": { description: "Nodes, links with a source and time, and claims nothing backs up", content: json({ type: "object" }) }, "404": errResp, "410": errResp },
+        },
+      },
       "/api/v1/stories/{id}/misinformation-risk": {
         get: {
           tags: ["Agents"],
