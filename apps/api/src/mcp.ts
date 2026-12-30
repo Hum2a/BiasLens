@@ -138,6 +138,20 @@ export const MCP_TOOLS: McpToolDef[] = [
     inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string", description: "Story or cluster id (st_... / cl_...)" } } },
   },
   {
+    name: "claim_graph",
+    description: "The claims in a story and who supports, denies, checked or published each. Every link has a source and time. Lists orphans: claims nothing else backs up (PRJ-5659).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: {
+        id: { type: "string", description: "Story or cluster id (st_... / cl_...)" },
+        claimId: { type: "string", description: "Only this claim (ccl_...)" },
+        limit: { type: "integer", minimum: 1, maximum: 25, default: 10 },
+      },
+    },
+  },
+  {
     name: "evidence_pack",
     description: "Token-bounded evidence pack per claim: verdict + provenance, fact-check/correction links, primary evidence, corroboration origins, stance split and risk notes (PRJ-5668).",
     inputSchema: {
@@ -480,6 +494,9 @@ export async function handleMcpRequest(body: unknown, service: BiasLensService, 
         break;
       case "misinformation_risk":
         result = await service.misinformationRisk(asString(args.id));
+        break;
+      case "claim_graph":
+        result = await service.claimGraph(asString(args.id), args);
         break;
       case "evidence_pack":
         result = await service.evidencePack(asString(args.id), args);

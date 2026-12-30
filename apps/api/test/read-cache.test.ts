@@ -46,6 +46,29 @@ async function setup() {
   return { db, other, health, get, stories: await other.listStories(), clusters: await other.listClusters() };
 }
 
+describe("reading only the rows a story needs", () => {
+  it("builds claims and an evidence pack without loading every story", async () => {
+    const { get, stories } = await setup();
+    const id = stories.find((s) => s.clusterId)!.id;
+    for (const path of ["claims", "evidence-pack"]) {
+      const r = await get(`/api/v1/stories/${id}/${path}`);
+      expect([path, r.status, r.scans]).toEqual([path, 200, 0]);
+    }
+  });
+
+  it("finds copies of a story, and what named outlets published since a time", async () => {
+    const { db, other, stories } = await setup();
+    const [a, b, c] = stories;
+    db.prepare("UPDATE articles SET duplicate_of = ? WHERE id = ?").run(a!.id, b!.id);
+    expect((await other.listStories({ copiesOf: [a!.id] })).map((s) => s.id)).toEqual([b!.id]);
+    expect(await other.listStories({ copiesOf: [] })).toEqual([]);
+    db.prepare("UPDATE articles SET source_id = 'ons', published_at = '2026-12-20T00:00:00.000Z' WHERE id = ?").run(c!.id);
+    const since = (t: string) => other.listStories({ from: { sourceIds: ["ons", "who"], since: t } });
+    expect((await since("2026-12-19T00:00:00.000Z")).map((s) => s.id)).toEqual([c!.id]);
+    expect(await since("2026-12-21T00:00:00.000Z")).toEqual([]);
+  });
+});
+
 describe("live window", () => {
   it("lists recent stories only, and still reads older ones by id, group or outlet", async () => {
     const { db, other, get, health, stories } = await setup();

@@ -434,6 +434,7 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/activity", async (c) => sendCached(c, await service.activityFeed(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/trends", async (c) => sendCached(c, await service.trendingTerms(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/stories/:id/claims", async (c) => sendCached(c, await service.storyClaims(c.req.param("id")), { maxAge: 60, swr: 120 }));
+  app.get("/api/v1/stories/:id/claim-graph", async (c) => sendCached(c, await service.claimGraph(c.req.param("id"), c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/stories/:id/misinformation-risk", async (c) => sendCached(c, await service.misinformationRisk(c.req.param("id")), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/stories/:id/evidence-pack", async (c) =>
     sendCached(c, await service.evidencePack(c.req.param("id"), c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 120 }),

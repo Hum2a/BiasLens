@@ -508,8 +508,11 @@ import {
   RELIABILITY_SAMPLE_DATASET,
   COVERAGE_ANGLE_VERSION,
   angleGroups,
+  buildClaimGraph,
+  matchFactChecks,
   coverageAngle,
   OFFICIAL_BODIES,
+  PRIMARY_SOURCE,
   estimateTokens,
   findPrimarySources,
   detectIrony,
@@ -4145,6 +4148,58 @@ export class BiasLensService {
     return { generatedAt: this.now().toISOString(), storiesChecked: stories.length, factChecksCompared: reviews.length, total: items.length, items: items.slice(0, limit) };
   }
 
+  /** What the official bodies we read published around the time of these reports. */
+  private async officialItems(reports: Story[]) {
+    const first = Math.min(...reports.map((s) => Date.parse(s.publishedAt ?? s.fetchedAt)));
+    const since = new Date(first - PRIMARY_SOURCE.daysBefore * 86_400_000).toISOString();
+    return (await this.store.listStories({ from: { sourceIds: Object.keys(OFFICIAL_BODIES), since } })).filter((s) => !s.duplicateOf).map((s) => ({ ...s, url: s.canonicalUrl || s.url }));
+  }
+
+  /** The claims in a story, and what supports, denies, checks or published each (PRJ-5659). */
+  async claimGraph(id: string, raw: Record<string, unknown> = {}) {
+    const { story, cluster, members } = await this.resolve(id);
+    const [stories, official, reviews, names] = await Promise.all([this.withCopies(members.length ? members : [story]), this.officialItems(members.length ? members : [story]), this.store.listClaimReviews({ limit: 5000 }), this.nameIndex()]);
+    const { claims } = this.canonicalClaims(cluster, stories);
+    const claimId = typeof raw.claimId === "string" && raw.claimId ? raw.claimId : undefined;
+    if (claimId && !claims.some((c) => c.canonicalId === claimId)) throw new ApiError(404, "NOT_FOUND", `Claim ${claimId} is not in this story`);
+    const byId = new Map(stories.map((s) => [s.id, s]));
+    const at = (s: Story) => s.publishedAt ?? s.fetchedAt;
+    const mine = new Set(stories.map((s) => s.id));
+    const near = [...names.index.entries.values()].filter((e) => e.storyIds.some((x) => mine.has(x)));
+    // Checks each claim against every fact-check, so prepare that work once.
+    const checks = reviews.length ? matchFactChecks(claims.map((c) => ({ claimId: c.canonicalId, text: c.text })), reviews, { now: this.now() }) : [];
+    return {
+      ...buildClaimGraph({
+        group: { id: cluster.id, headline: cluster.representativeHeadline, at: cluster.lastSeenAt },
+        claims,
+        stories: new Map(stories.map((s) => [s.id, { title: s.title, url: s.canonicalUrl || s.url, at: at(s) }])),
+        factChecks: (c) => checks.filter((m) => m.claimId === c.canonicalId),
+        official: (c) => {
+          const from = byId.get(c.firstSource.storyId)!;
+          return findPrimarySources({ title: c.text, excerpt: from.title, publishedAt: at(from), sourceId: from.sourceId }, official).found;
+        },
+        names: (c) =>
+          near
+            .filter((e) => ` ${c.text} `.includes(` ${e.name}`))
+            .slice(0, 5)
+            .map((e) => {
+              const groups = new Map<string, { id: string; headline: string; at: string }>();
+              for (const x of e.storyIds) {
+                const s = names.stories.get(x);
+                const g = s?.clusterId && s.clusterId !== cluster.id ? names.clusters.get(s.clusterId) : undefined;
+                if (g) groups.set(g.id, { id: g.id, headline: g.representativeHeadline, at: g.lastSeenAt });
+              }
+              return { slug: e.slug, name: e.name, alsoIn: [...groups.values()].sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id)) };
+            }),
+        now: this.now(),
+        limit: Math.floor(Number(raw.limit ?? 10)) || 10,
+        claimId,
+      }),
+      compared: { officialItems: official.length, factChecks: reviews.length },
+      note: "Links show who says what, not what is true. An orphan is a claim only one report makes, with nothing found for or against it.",
+    };
+  }
+
   async evidencePack(id: string, raw: Record<string, unknown> = {}) {
     const { story, cluster, members } = await this.resolve(id);
     const corrections = await this.store.listCorrections({ clusterId: cluster.id, limit: 20 });
@@ -4152,8 +4207,7 @@ export class BiasLensService {
     const budgetTokens = Number.isFinite(budgetRaw) ? Math.min(2000, Math.max(300, Math.floor(budgetRaw))) : 1200;
     const records = (await this.store.listLabelOverrides?.()) ?? [];
     const ov = await this.applyStoryOverrides(story, cluster, records);
-    const official = (await this.store.listStories()).filter((s) => OFFICIAL_BODIES[s.sourceId] && !s.duplicateOf).map((s) => ({ ...s, url: s.canonicalUrl || s.url }));
-    const primarySources = findPrimarySources(story, official);
+    const primarySources = findPrimarySources(story, await this.officialItems([story]));
     // The size asked for covers both, so what is found here comes out of the pack's share.
     const share = Math.max(300, budgetTokens - estimateTokens(primarySources));
     return { ...this.buildPackWithOverrides(ov.story, ov.cluster ?? cluster, members, corrections, records, share, ov.applied), primarySources };
@@ -8424,7 +8478,7 @@ export class BiasLensService {
   /** Copies are usually set aside as duplicates, so checks on who repeats what have to add them back. */
   private async withCopies(members: Story[]): Promise<Story[]> {
     const mine = new Set(members.map((m) => m.id));
-    return [...members, ...(await this.store.listStories()).filter((s) => s.duplicateOf && mine.has(s.duplicateOf) && !mine.has(s.id))];
+    return [...members, ...(await this.store.listStories({ copiesOf: [...mine] })).filter((s) => !mine.has(s.id))];
   }
 
   private async clusterCoordination(members: Story[]): Promise<CoordinationReport> {

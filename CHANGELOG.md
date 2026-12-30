@@ -11,6 +11,8 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Fixed:** a story's claims took 2 to 3 seconds because every stored story was loaded to look for copies. Claims and evidence packs now read only the rows they need (PRJ-5659).
+- Claim graph: the claims in a story, linked to the reports, fact-checks, official publications and names behind each, and a list of claims nothing backs up. `GET /api/v1/stories/:id/claim-graph` and MCP `claim_graph`. `claim-graph-v1` (PRJ-5659).
 - Evidence packs look for the official publication behind a report, such as the NHS England release or the SEC charge, and link it under `primarySources` with a relevance score and the reason. `primary-source-v1` (PRJ-5663).
 - The story bundle lists the angles within a story (news, reaction, analysis, explainer, live, opinion) with a count and the best headline for each. `coverage-angle-v1` (PRJ-5636).
 - Tone and emotion scores are marked unreliable, with low confidence, when a headline is likely sarcastic. They are not flipped. `irony-v1` (PRJ-5684).
