@@ -1625,6 +1625,60 @@
     },
     {
       "type": "library",
+      "bom-ref": "@types/whatwg-mimetype@3.0.2",
+      "name": "@types/whatwg-mimetype",
+      "version": "3.0.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40types/whatwg-mimetype@3.0.2",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@types/ws@8.18.2",
+      "name": "@types/ws",
+      "version": "8.18.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40types/ws@8.18.2",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "@vitest/coverage-v8@5.1.2",
       "name": "@vitest/coverage-v8",
       "version": "5.1.2",
@@ -1895,6 +1949,33 @@
     },
     {
       "type": "library",
+      "bom-ref": "buffer-image-size@0.6.4",
+      "name": "buffer-image-size",
+      "version": "0.6.4",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:npm/buffer-image-size@0.6.4",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "evidentpoint/buffer-image-size"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "chai@6.3.0",
       "name": "chai",
       "version": "6.3.0",
@@ -1965,6 +2046,33 @@
         {
           "type": "vcs",
           "url": "https://github.com/lovell/detect-libc"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "entities@7.0.1",
+      "name": "entities",
+      "version": "7.0.1",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "BSD-2-Clause"
+          }
+        }
+      ],
+      "purl": "pkg:npm/entities@7.0.1",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/fb55/entities"
         }
       ],
       "properties": [
@@ -2184,6 +2292,33 @@
         },
         {
           "name": "biaslens:optional",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "happy-dom@21.0.4",
+      "name": "happy-dom",
+      "version": "21.0.4",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:npm/happy-dom@21.0.4",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/capricorn86/happy-dom"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
           "value": "true"
         }
       ]
@@ -3628,6 +3763,33 @@
     },
     {
       "type": "library",
+      "bom-ref": "whatwg-mimetype@3.0.0",
+      "name": "whatwg-mimetype",
+      "version": "3.0.0",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:npm/whatwg-mimetype@3.0.0",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "jsdom/whatwg-mimetype"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "why-is-node-running@3.2.1",
       "name": "why-is-node-running",
       "version": "3.2.1",
@@ -3644,6 +3806,33 @@
         {
           "type": "vcs",
           "url": "https://github.com/mafintosh/why-is-node-running"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "ws@8.23.4",
+      "name": "ws",
+      "version": "8.23.4",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:npm/ws@8.23.4",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/websockets/ws"
         }
       ],
       "properties": [
@@ -3986,6 +4175,14 @@
       "dependsOn": []
     },
     {
+      "ref": "@types/whatwg-mimetype@3.0.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@types/ws@8.18.2",
+      "dependsOn": []
+    },
+    {
       "ref": "@vitest/coverage-v8@5.1.2",
       "dependsOn": []
     },
@@ -4026,6 +4223,10 @@
       "dependsOn": []
     },
     {
+      "ref": "buffer-image-size@0.6.4",
+      "dependsOn": []
+    },
+    {
       "ref": "chai@6.3.0",
       "dependsOn": []
     },
@@ -4035,6 +4236,10 @@
     },
     {
       "ref": "detect-libc@2.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "entities@7.0.1",
       "dependsOn": []
     },
     {
@@ -4067,6 +4272,10 @@
     },
     {
       "ref": "fsevents@2.3.3",
+      "dependsOn": []
+    },
+    {
+      "ref": "happy-dom@21.0.4",
       "dependsOn": []
     },
     {
@@ -4286,7 +4495,15 @@
       "dependsOn": []
     },
     {
+      "ref": "whatwg-mimetype@3.0.0",
+      "dependsOn": []
+    },
+    {
       "ref": "why-is-node-running@3.2.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "ws@8.23.4",
       "dependsOn": []
     },
     {

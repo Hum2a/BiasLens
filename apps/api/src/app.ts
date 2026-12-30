@@ -1035,6 +1035,7 @@ export function createApp(opts: CreateAppOptions) {
   });
   // Registered before /admin/review/:clusterId, which would otherwise take these paths.
   app.get("/api/v1/admin/review/inbox", async (c) => c.json(await service.reviewInbox(c.req.query(), await authOf(c))));
+  app.get("/api/v1/admin/review/inbox/:itemId", async (c) => c.json(await service.reviewEvidence(c.req.param("itemId"), await authOf(c))));
   app.post("/api/v1/admin/review/inbox/:itemId", async (c) => {
     const auth = await authOf(c);
     return c.json(await service.decideReview(c.req.param("itemId"), await readJson(c), auth, rid(c)));

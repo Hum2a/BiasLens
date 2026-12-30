@@ -1,6 +1,6 @@
 /** Review inbox: a person confirms, corrects or overturns automatic calls, from the keyboard (PRJ-6001). */
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { REVIEW_LEAN_LABELS, type ReviewDecisionType, type ReviewInboxItem, type ReviewKind, type ScorerAccuracy } from "@biaslens/shared";
+import { REVIEW_LEAN_LABELS, type ReviewDecisionType, type ReviewEvidence, type ReviewInboxItem, type ReviewKind, type ScorerAccuracy } from "@biaslens/shared";
 import { formatRelativeTime } from "./lib";
 
 export const KIND_NAMES: Record<ReviewKind, string> = { safety: "Safety", grouping: "Grouping", merge: "Possible merge", lean: "Lean" };
@@ -54,6 +54,87 @@ export function accuracyText(a: ScorerAccuracy): string {
   return `${Math.round(a.accuracy * 100)}% left unchanged, from ${a.decided} reviewed${a.early ? " (early figure)" : ""}`;
 }
 
+function Evidence({ evidence }: { evidence: ReviewEvidence }) {
+  const sure = (n: number) => `${Math.round(n * 100)}% sure`;
+  return (
+    <>
+      <div className="review__pair" data-testid="review-evidence">
+        {evidence.groups.map((g, x) => (
+          <section key={g.clusterId} aria-label={evidence.groups.length > 1 ? `Group ${x + 1}` : "Stories"}>
+            {evidence.groups.length > 1 && <h4>{g.headline}</h4>}
+            <ul className="review__stories">
+              {g.stories.map((s) => (
+                <li key={s.storyId}>
+                  <p>
+                    {s.url ? (
+                      <a href={s.url} target="_blank" rel="noopener noreferrer">
+                        {s.title}
+                      </a>
+                    ) : (
+                      s.title
+                    )}
+                    {s.suspect && <strong> (weakest match)</strong>}
+                  </p>
+                  <p className="panel__meta">
+                    {s.source}
+                    {s.publishedAt && ` · ${formatRelativeTime(s.publishedAt)}`}
+                  </p>
+                  {s.excerpt && <p>{s.excerpt}</p>}
+                  {s.lean && (
+                    <p className="panel__meta">
+                      Lean: {s.lean.band} ({s.lean.score > 0 ? "+" : ""}
+                      {s.lean.score}), {sure(s.lean.confidence)}. {s.lean.cues.length ? `Why: ${s.lean.cues.join("; ")}` : "No wording cues found."}
+                    </p>
+                  )}
+                  {s.risk && (
+                    <p className="panel__meta">
+                      Risk: {s.risk.score} of 100, {sure(s.risk.confidence)}. {s.risk.cues.length ? `Why: ${s.risk.cues.join("; ")}` : "No risk words found."}
+                    </p>
+                  )}
+                  {s.claims.length > 0 && (
+                    <>
+                      <p className="panel__meta">What it claims:</p>
+                      <ul className="review__evidence">
+                        {s.claims.map((c, n) => (
+                          <li key={n}>
+                            {c.text}
+                            {c.speaker && ` (said by ${c.speaker})`}
+                            {c.alleged && " (alleged)"}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {g.storyCount > g.stories.length && (
+              <p className="panel__meta">
+                Showing {g.stories.length} of {g.storyCount} stories.
+              </p>
+            )}
+          </section>
+        ))}
+      </div>
+      {evidence.corrections.length > 0 && (
+        <>
+          <p className="panel__meta">Corrections from the publisher:</p>
+          <ul className="review__evidence">
+            {evidence.corrections.map((c, n) => (
+              <li key={n}>{c.text}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p className="panel__meta">
+        Rules: {Object.entries(evidence.versions)
+          .map(([k, v]) => `${k} ${v}`)
+          .join(", ")}
+      </p>
+    </>
+  );
+}
+
 interface Inbox {
   total: number;
   late: number;
@@ -81,6 +162,12 @@ export function ReviewInbox({ onBack }: { onBack: () => void }) {
   const listRef = useRef<HTMLUListElement>(null);
   const reasonRef = useRef<HTMLInputElement>(null);
   const item = inbox?.items[active];
+  /** Per call, so a changed call never shows old evidence. A string is why it failed to load. */
+  const [evidence, setEvidence] = useState<Record<string, ReviewEvidence | string>>({});
+  const found = item && evidence[item.callKey];
+  const shown = typeof found === "object" ? found : null;
+  const evidenceError = typeof found === "string" ? found : null;
+  const asked = useRef(new Set<string>());
 
   const call = async (path: string, body?: unknown) => {
     const r = await fetch(`/api/v1/admin/review${path}`, {
@@ -91,6 +178,19 @@ export function ReviewInbox({ onBack }: { onBack: () => void }) {
     const j = await r.json().catch(() => null);
     if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "This key cannot review. Use a key with the admin scope." : (j?.detail ?? j?.title ?? `The server answered ${r.status}`));
     return j;
+  };
+
+  const fetchEvidence = async (i: ReviewInboxItem) => {
+    asked.current.add(i.callKey);
+    setEvidence(({ [i.callKey]: _, ...rest }) => rest);
+    let result: ReviewEvidence | string;
+    try {
+      result = await call(`/inbox/${encodeURIComponent(i.itemId)}`);
+      if ((result as ReviewEvidence).callKey !== i.callKey) result = "The scorer changed this call. Load the inbox again.";
+    } catch (err) {
+      result = (err as Error).message;
+    }
+    setEvidence((e) => ({ ...e, [i.callKey]: result }));
   };
 
   const load = async (k: ReviewKind | "" = kind) => {
@@ -111,6 +211,10 @@ export function ReviewInbox({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     if (focusList) listRef.current?.focus({ preventScroll: true });
   }, [focusList]);
+  // The next call's evidence is fetched early, so clearing the list by keyboard does not wait.
+  useEffect(() => {
+    for (const i of inbox?.items.slice(active, active + 2) ?? []) if (!asked.current.has(i.callKey)) void fetchEvidence(i);
+  }, [inbox?.items, active]);
   useEffect(() => {
     if (form) reasonRef.current?.focus();
   }, [form]);
@@ -160,6 +264,8 @@ export function ReviewInbox({ onBack }: { onBack: () => void }) {
   };
 
   const open = (decision: ReviewDecisionType) => {
+    // Nobody decides a call before seeing what is behind it (PRJ-5719).
+    if (!shown) return setSaid(evidenceError ? "The evidence did not load, so this cannot be decided yet." : "Wait for the evidence to load.");
     if (decision === "approve") return void decide("approve");
     setReason("");
     setMoving(item?.stories?.filter((s) => s.suspect).map((s) => s.storyId) ?? []);
@@ -279,43 +385,18 @@ export function ReviewInbox({ onBack }: { onBack: () => void }) {
                           ))}
                         </ul>
                       )}
-                      {i.groups && (
-                        <div className="review__pair">
-                          {i.groups.map((g, x) => (
-                            <section key={g.clusterId} aria-label={`Group ${x + 1}`}>
-                              <h4>{g.headline}</h4>
-                              <ul className="review__evidence">
-                                {g.stories.map((s) => (
-                                  <li key={s.storyId}>
-                                    {s.source}: {s.title}
-                                  </li>
-                                ))}
-                              </ul>
-                            </section>
-                          ))}
-                        </div>
+                      {shown ? (
+                        <Evidence evidence={shown} />
+                      ) : evidenceError ? (
+                        <p role="alert">
+                          The evidence did not load, so this cannot be decided yet. {evidenceError}{" "}
+                          <button type="button" className="btn btn--ghost" onClick={() => void fetchEvidence(i)}>
+                            Try again
+                          </button>
+                        </p>
+                      ) : (
+                        <p className="panel__meta">Loading the evidence…</p>
                       )}
-                      {i.stories && form !== "correct" && (
-                        <ul className="review__evidence">
-                          {i.stories.map((s) => (
-                            <li key={s.storyId}>
-                              {s.source}: {s.title}
-                              {s.suspect ? " (weakest match)" : ""}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                      <p className="panel__meta">
-                        {i.sources.join(", ")}
-                        {i.url && (
-                          <>
-                            {" · "}
-                            <a href={i.url} target="_blank" rel="noopener noreferrer">
-                              Read the article
-                            </a>
-                          </>
-                        )}
-                      </p>
                       {form ? (
                         <form className="review__form" onSubmit={submit} onKeyDown={(e) => e.key === "Escape" && cancel()}>
                           <p>{EFFECTS[i.kind][form]}</p>
@@ -378,15 +459,15 @@ export function ReviewInbox({ onBack }: { onBack: () => void }) {
                         </form>
                       ) : (
                         <div className="card__actions">
-                          <button type="button" className="btn" disabled={busy} onClick={() => open("approve")}>
+                          <button type="button" className="btn" disabled={busy || !shown} onClick={() => open("approve")}>
                             {i.kind === "merge" ? "Keep apart" : "Agree"}
                           </button>
                           {i.kind !== "merge" && (
-                            <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => open("correct")}>
+                            <button type="button" className="btn btn--ghost" disabled={busy || !shown} onClick={() => open("correct")}>
                               Change
                             </button>
                           )}
-                          <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => open("overturn")}>
+                          <button type="button" className="btn btn--ghost" disabled={busy || !shown} onClick={() => open("overturn")}>
                             {i.kind === "merge" ? "Merge" : "Overturn"}
                           </button>
                         </div>
@@ -401,7 +482,7 @@ export function ReviewInbox({ onBack }: { onBack: () => void }) {
           <p className="panel__meta">Reviewers see the most doubtful calls first, so these figures are lower than accuracy across all stories.</p>
           <ul className="review__evidence">
             {inbox.accuracy.map((a) => (
-              <li key={a.scorer}>
+              <li key={a.kind}>
                 {KIND_NAMES[a.kind]}: {accuracyText(a)}
               </li>
             ))}

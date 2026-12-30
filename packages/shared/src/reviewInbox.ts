@@ -49,6 +49,33 @@ export interface ReviewInboxItem {
   age: "ok" | "due_soon" | "late";
 }
 
+/** Everything behind one call, on one screen (PRJ-5719). */
+export interface ReviewEvidenceStory {
+  storyId: string;
+  title: string;
+  excerpt: string | null;
+  source: string;
+  url: string | null;
+  publishedAt: string | null;
+  /** The one that fits its group worst. */
+  suspect: boolean;
+  lean: { score: number; band: string; confidence: number; cues: string[] } | null;
+  risk: { score: number; confidence: number; cues: string[] } | null;
+  /** What the text says, not what is true. */
+  claims: { text: string; speaker: string | null; alleged: boolean; confidence: number }[];
+}
+export interface ReviewEvidence {
+  version: string;
+  itemId: string;
+  callKey: string;
+  /** One group, or both sides of a possible merge. */
+  groups: { clusterId: string; headline: string; storyCount: number; stories: ReviewEvidenceStory[] }[];
+  corrections: { at: string; text: string }[];
+  /** Rule versions behind the figures. */
+  versions: Record<string, string>;
+  computedAt: string;
+}
+
 /** A decision on one automatic call. Undoing it removes the row; the audit log keeps both. */
 export interface ReviewDecisionRecord {
   decisionId: string;

@@ -107,6 +107,7 @@ import {
   orderInbox,
   scorerAccuracy,
   type ReviewKind,
+  type ReviewEvidence,
   type ReviewInboxItem,
   type ReviewDecisionType,
   type ReviewDecisionRecord,
@@ -497,6 +498,13 @@ const DEFAULT_OFFICIAL_LINKS = [
 ];
 
 /** Switches from the deployed settings. */
+/** How many stories of a group a reviewer is shown. */
+const REVIEW_EVIDENCE_STORIES = 20;
+
+function cueText(s: { type: string; term?: string; evidence?: string }): string {
+  return `${s.type.replace(/_/g, " ")}${s.term ? `: "${s.term}"` : ""}${s.evidence ? ` (${s.evidence})` : ""}`;
+}
+
 function envKillSwitches(env: Record<string, unknown>): KillSwitches {
   const list = (v: unknown) => String(v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   return {
@@ -4009,7 +4017,7 @@ export class BiasLensService {
         if (!bias || Math.abs(bias.score) < 20) return null;
         return make("lean", c.id, [c.representativeArticleId, leanBandForBias(bias.score)], {
           call: `Framing leans ${leanBandForBias(bias.score)} (${bias.score > 0 ? "+" : ""}${bias.score})`,
-          evidence: bias.signals.slice(0, 5).map((s) => `${s.type.replace(/_/g, " ")}${s.term ? `: "${s.term}"` : ""}${s.evidence ? ` (${s.evidence})` : ""}`),
+          evidence: bias.signals.slice(0, 5).map(cueText),
           impact: Math.abs(bias.score) * 0.5 + (c.scores?.virality ?? 0) * 0.5,
           confidence: bias.confidence,
           queuedAt: c.firstSeenAt,
@@ -4069,6 +4077,49 @@ export class BiasLensService {
   }
 
   /** Records what a person decided about one automatic call, and carries it out. */
+  /** The stories, label explanations and claims behind one call, so a reviewer never decides blind (PRJ-5719). */
+  async reviewEvidence(itemId: string, auth: AuthContext | null): Promise<ReviewEvidence> {
+    this.requireAdmin(auth);
+    const item = (await this.inboxItems(auth)).find((i) => i.itemId === itemId);
+    if (!item) throw new ApiError(404, "NOT_FOUND", `Nothing to review at ${itemId}`);
+    const ids = item.groups?.map((g) => g.clusterId) ?? [item.clusterId];
+    const [clusters, stories, corrections] = await Promise.all([this.store.listClusters(), this.store.listStories(), Promise.all(ids.map((clusterId) => this.store.listCorrections({ clusterId, limit: 10 })))]);
+    const storyById = new Map(stories.map((s) => [s.id, s]));
+    const suspect = item.stories?.find((s) => s.suspect)?.storyId;
+    const groups = ids.map((id) => {
+      const c = clusters.find((x) => x.id === id)!;
+      // The story the call is about, then the doubtful one, then the rest.
+      const rank = (sid: string) => (sid === c.representativeArticleId ? 0 : sid === suspect ? 1 : 2);
+      const members = [...c.articleIds].sort((a, b) => rank(a) - rank(b)).flatMap((sid) => storyById.get(sid) ?? []);
+      return {
+        clusterId: c.id,
+        headline: c.representativeHeadline,
+        storyCount: members.length,
+        stories: members.slice(0, REVIEW_EVIDENCE_STORIES).map((s) => ({
+          storyId: s.id,
+          title: s.title,
+          excerpt: s.excerpt ?? null,
+          source: this.sourceName(s.sourceId),
+          url: s.canonicalUrl || s.url || null,
+          publishedAt: s.publishedAt ?? null,
+          suspect: s.id === suspect,
+          lean: s.scores ? { score: s.scores.bias.score, band: leanBandForBias(s.scores.bias.score), confidence: s.scores.bias.confidence, cues: [...new Set(s.scores.bias.signals.slice(0, 6).map(cueText))] } : null,
+          risk: s.scores ? { score: s.scores.risk.score, confidence: s.scores.risk.confidence, cues: [...new Set(s.scores.risk.flags.slice(0, 6).map(cueText))] } : null,
+          claims: usableClaims(extractClaims({ title: s.title, excerpt: s.excerpt })).slice(0, 5).map((k) => ({ text: k.text, speaker: k.attribution.speaker, alleged: k.modality === "alleged", confidence: k.confidence })),
+        })),
+      };
+    });
+    return {
+      version: REVIEW_INBOX_VERSION,
+      itemId,
+      callKey: item.callKey,
+      groups,
+      corrections: corrections.flat().map((k) => ({ at: k.publishedAt, text: k.correctedHeadline ? `${k.note} New headline: "${k.correctedHeadline}"` : k.note })),
+      versions: { claims: CLAIMS_VERSION, grouping: CLUSTERING_VERSION, scores: [...new Set(groups.flatMap((g) => g.stories.map((s) => storyById.get(s.storyId)?.scores?.rubricVersion ?? "none")))].join(", ") },
+      computedAt: this.now().toISOString(),
+    };
+  }
+
   async decideReview(itemId: string, raw: unknown, auth: AuthContext | null, requestId?: string | null) {
     const admin = this.requireAdmin(auth);
     const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
