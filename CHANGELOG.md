@@ -6,6 +6,8 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Browser tests** (PRJ-6154, PRJ-6157, PRJ-6158): reader journeys, WCAG 2.2 AA checks, page shift and reference pictures run in a real browser on every pull request. See `docs/ops/BROWSER_TESTS.md`.
+- Fixed by those checks: the "Brief open" button could hardly be read in the dark theme, small links on the Outlets page, and outlet map links whose spoken name left out their visible letters. Right-to-left headlines now align right.
 - **Set up my feed** (PRJ-6032): three steps for topics, outlets, story order and meme buttons, with the first stories of the resulting feed shown as you choose. It can be skipped at any step, and changed later under Filters and sorting. Kept in the browser.
 - **Comparison tour** (PRJ-6034): four short steps on a real story, offered once and replayable from the comparison or Methodology.
 - `topic` accepts several topics separated by commas, on the feed and in search.
