@@ -1,0 +1,468 @@
+{
+ "version": "entity-links-gold-v1",
+ "note": "Invented headlines written to include same-name traps, labelled by Claude on 30 December 2026. null: no record of ours is right, so the name must stay unlinked.",
+ "items": [
+  {
+   "title": "Rival bid tests Amazon as retailer cuts delivery times",
+   "country": "GB",
+   "names": {
+    "Amazon": "Q3884"
+   }
+  },
+  {
+   "title": "Fires spread in the Amazon as river levels fall in Brazil",
+   "country": "GB",
+   "names": {
+    "Amazon": "Q177567",
+    "Brazil": "Q155"
+   }
+  },
+  {
+   "title": "Harry Kane scores twice for Bayern",
+   "country": "GB",
+   "names": {
+    "Harry Kane": null
+   }
+  },
+  {
+   "title": "Harry and Meghan attend royal memorial",
+   "country": "GB",
+   "names": {
+    "Harry": "Q152316",
+    "Meghan": "Q3304418"
+   }
+  },
+  {
+   "title": "Debbie Harry announces farewell tour",
+   "country": "GB",
+   "names": {
+    "Debbie Harry": null
+   }
+  },
+  {
+   "title": "Spurs edge Lakers in NBA thriller as Wembanyama scores 40",
+   "country": "US",
+   "names": {
+    "Spurs": "Q159729"
+   }
+  },
+  {
+   "title": "Spurs striker out for a month, says De Zerbi",
+   "country": "GB",
+   "names": {
+    "Spurs": "Q18741",
+    "De Zerbi": "Q2032119"
+   }
+  },
+  {
+   "title": "Washington Post cuts a third of newsroom",
+   "country": "US",
+   "names": {
+    "Washington Post": null
+   }
+  },
+  {
+   "title": "Denzel Washington to star in new thriller",
+   "country": "US",
+   "names": {
+    "Denzel Washington": null
+   }
+  },
+  {
+   "title": "Talks open in Washington as Congress returns to the Capitol",
+   "country": "US",
+   "names": {
+    "Washington": "Q61",
+    "Congress": "Q11268"
+   }
+  },
+  {
+   "title": "Congress names Kharge as campaign chief before Lok Sabha vote",
+   "country": "IN",
+   "names": {
+    "Congress": "Q10225",
+    "Kharge": "Q6744197",
+    "Lok Sabha": "Q230003"
+   }
+  },
+  {
+   "title": "Victoria Beckham opens London store",
+   "country": "GB",
+   "names": {
+    "Victoria Beckham": null,
+    "London": "Q84"
+   }
+  },
+  {
+   "title": "Victoria premier declares total fire ban across Melbourne",
+   "country": "AU",
+   "names": {
+    "Victoria": "Q36687",
+    "Melbourne": "Q3141"
+   }
+  },
+  {
+   "title": "Georgia protesters fill Tbilisi square",
+   "country": "GB",
+   "names": {
+    "Georgia": "Q230"
+   }
+  },
+  {
+   "title": "Georgia Republican quits Senate race in Atlanta",
+   "country": "US",
+   "names": {
+    "Georgia": "Q1428"
+   }
+  },
+  {
+   "title": "Georgia Stanway signs new deal",
+   "country": "GB",
+   "names": {
+    "Georgia Stanway": null
+   }
+  },
+  {
+   "title": "Jordan Pickford injured in training",
+   "country": "GB",
+   "names": {
+    "Jordan Pickford": null
+   }
+  },
+  {
+   "title": "Jordan reopens border crossing with Syria",
+   "country": "GB",
+   "names": {
+    "Jordan": "Q810",
+    "Syria": "Q858"
+   }
+  },
+  {
+   "title": "Chad Smith recovering after fall",
+   "country": "US",
+   "names": {
+    "Chad Smith": null
+   }
+  },
+  {
+   "title": "Liverpool council approves waterfront flats",
+   "country": "GB",
+   "names": {
+    "Liverpool": "Q24826"
+   }
+  },
+  {
+   "title": "Liverpool sign midfielder in January transfer",
+   "country": "GB",
+   "names": {
+    "Liverpool": "Q1130849"
+   }
+  },
+  {
+   "title": "Chelsea Clinton publishes memoir",
+   "country": "US",
+   "names": {
+    "Chelsea Clinton": null
+   }
+  },
+  {
+   "title": "Chelsea Flower Show moves to September",
+   "country": "GB",
+   "names": {
+    "Chelsea Flower Show": null
+   }
+  },
+  {
+   "title": "Newcastle airport closed by snow",
+   "country": "GB",
+   "names": {
+    "Newcastle": null
+   }
+  },
+  {
+   "title": "Newcastle beat Leeds in Premier League",
+   "country": "GB",
+   "names": {
+    "Newcastle": "Q18716",
+    "Leeds": "Q1128631",
+    "Premier League": "Q9448"
+   }
+  },
+  {
+   "title": "Apple growers warn of poor harvest",
+   "country": "GB",
+   "names": {
+    "Apple": null
+   }
+  },
+  {
+   "title": "Apple delays iPhone launch",
+   "country": "US",
+   "names": {
+    "Apple": "Q312"
+   }
+  },
+  {
+   "title": "AP journalist freed after three weeks",
+   "country": "US",
+   "names": {
+    "AP": "Q40469"
+   }
+  },
+  {
+   "title": "AP cabinet clears Amaravati land plan",
+   "country": "IN",
+   "names": {
+    "AP": "Q1159"
+   }
+  },
+  {
+   "title": "SA beat Pakistan at Centurion",
+   "country": "ZA",
+   "names": {
+    "SA": "Q258",
+    "Pakistan": "Q843"
+   }
+  },
+  {
+   "title": "SA premier opens Adelaide hospital",
+   "country": "AU",
+   "names": {
+    "SA": "Q35715"
+   }
+  },
+  {
+   "title": "SP leader Akhilesh Yadav attacks BJP",
+   "country": "IN",
+   "names": {
+    "SP": "Q1546941",
+    "Akhilesh Yadav": "Q417657",
+    "BJP": "Q10230"
+   }
+  },
+  {
+   "title": "Zak Crawley and Joe Root steady England",
+   "country": "GB",
+   "names": {
+    "Zak Crawley": null,
+    "Joe Root": null,
+    "England": "Q21"
+   }
+  },
+  {
+   "title": "Ruth Jones confirms no more Gavin and Stacey",
+   "country": "GB",
+   "names": {
+    "Ruth Jones": null
+   }
+  },
+  {
+   "title": "Steve Smith hits century for Australia in Sydney",
+   "country": "AU",
+   "names": {
+    "Steve Smith": "Q7613970",
+    "Australia": "Q408",
+    "Sydney": "Q3130"
+   }
+  },
+  {
+   "title": "Head teacher Steve Smith retires after 40 years",
+   "country": "GB",
+   "names": {
+    "Steve Smith": null
+   }
+  },
+  {
+   "title": "Vijay meets farmers in Chennai as DMK protests",
+   "country": "IN",
+   "names": {
+    "Vijay": "Q528496"
+   }
+  },
+  {
+   "title": "Vijay Mallya loses appeal in London",
+   "country": "IN",
+   "names": {
+    "Vijay Mallya": null,
+    "London": "Q84"
+   }
+  },
+  {
+   "title": "Pope Leo calls for ceasefire in Gaza",
+   "country": "GB",
+   "names": {
+    "Pope Leo": "Q6109517",
+    "Gaza": "Q39760"
+   }
+  },
+  {
+   "title": "Leo Varadkar joins think tank",
+   "country": "IE",
+   "names": {
+    "Leo Varadkar": null
+   }
+  },
+  {
+   "title": "Zelenskyy meets Macron in Paris",
+   "country": "GB",
+   "names": {
+    "Zelenskyy": "Q3874799",
+    "Macron": "Q3052772"
+   }
+  },
+  {
+   "title": "Paris Hilton buys Malibu home",
+   "country": "US",
+   "names": {
+    "Paris Hilton": null
+   }
+  },
+  {
+   "title": "Finance Minister Nirmala Sitharaman presents budget",
+   "country": "IN",
+   "names": {
+    "Nirmala Sitharaman": "Q7040049"
+   }
+  },
+  {
+   "title": "Nigel Farage challenges Labour over tax as Tories slump",
+   "country": "GB",
+   "names": {
+    "Nigel Farage": "Q318471",
+    "Labour": "Q9630",
+    "Tories": "Q9626"
+   }
+  },
+  {
+   "title": "Labour shortages hit fruit farms",
+   "country": "GB",
+   "names": {
+    "Labour": null
+   }
+  },
+  {
+   "title": "Frank Lampard linked with return",
+   "country": "GB",
+   "names": {
+    "Frank Lampard": null
+   }
+  },
+  {
+   "title": "Sadiq Khan backs tram plan",
+   "country": "GB",
+   "names": {
+    "Sadiq Khan": "Q334155"
+   }
+  },
+  {
+   "title": "Imran Khan denied bail",
+   "country": "IN",
+   "names": {
+    "Imran Khan": null
+   }
+  },
+  {
+   "title": "Shah Rukh Khan film breaks record in India",
+   "country": "IN",
+   "names": {
+    "Shah Rukh Khan": null,
+    "India": "Q668"
+   }
+  },
+  {
+   "title": "William Shatner cancels appearance",
+   "country": "US",
+   "names": {
+    "William Shatner": null
+   }
+  },
+  {
+   "title": "Prince William visits Belfast",
+   "country": "GB",
+   "names": {
+    "Prince William": "Q36812",
+    "Belfast": "Q10686"
+   }
+  },
+  {
+   "title": "New York mayor bans car horns in Manhattan",
+   "country": "US",
+   "names": {
+    "New York": "Q60"
+   }
+  },
+  {
+   "title": "Meta fined over Instagram adverts",
+   "country": "GB",
+   "names": {
+    "Meta": "Q380",
+    "Instagram": "Q209330"
+   }
+  },
+  {
+   "title": "Forest fire closes road near Ladakh",
+   "country": "IN",
+   "names": {
+    "Ladakh": "Q200667"
+   }
+  },
+  {
+   "title": "Nottingham Forest sack manager",
+   "country": "GB",
+   "names": {
+    "Nottingham Forest": "Q19490"
+   }
+  },
+  {
+   "title": "Virginia Woolf letters found in attic",
+   "country": "GB",
+   "names": {
+    "Virginia Woolf": null
+   }
+  },
+  {
+   "title": "Sydney Sweeney joins cast",
+   "country": "US",
+   "names": {
+    "Sydney Sweeney": null
+   }
+  },
+  {
+   "title": "Kerry Washington and Israel Adesanya to host",
+   "country": "US",
+   "names": {
+    "Kerry Washington": null,
+    "Israel Adesanya": null
+   }
+  },
+  {
+   "title": "UN Security Council meets on Sudan",
+   "country": "GB",
+   "names": {
+    "UN Security Council": "Q37470",
+    "Sudan": "Q1049"
+   }
+  },
+  {
+   "title": "Andrew Garfield wins best actor",
+   "country": "GB",
+   "names": {
+    "Andrew Garfield": null
+   }
+  },
+  {
+   "title": "Prince Andrew to leave Windsor home",
+   "country": "GB",
+   "names": {
+    "Prince Andrew": "Q153330"
+   }
+  },
+  {
+   "title": "Rahul Dravid returns as coach",
+   "country": "IN",
+   "names": {
+    "Rahul Dravid": null
+   }
+  }
+ ]
+}

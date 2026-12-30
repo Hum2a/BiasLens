@@ -3,6 +3,17 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-30 — names linked to records (`entity-links-v1`, `name-pages-v2`)
+
+**Why.** Name pages split one subject over several pages ("UK" and "Britain") and could put a shared name on the wrong one.
+
+- 299 people, places and organisations have a record. IDs and descriptions come from Wikidata (CC0).
+- Grouping, scores and the order of stories do not use these links.
+
+**Evidence.** On 62 labelled headlines with same-name traps: 59 of 60 names linked, none wrongly, and all 30 names without a record left unlinked. The bar in the tests is 95% of links right and 90% of names found. On 2,107 real stories, 190 of the 279 names with a page are linked. In a random 80 of those links read by eye, one looked doubtful: "Madrid" given to Atlético. That rule was removed.
+
+**Limits.** The labelled headlines were written by the same author as the rules, so expect a lower score on new ones. Two people with exactly the same full name are not told apart unless the list says so.
+
 ## 2026-12-30 — look-alike stories stay apart (`same-event-v3`, `event-constraints-v1`)
 
 **Why.** All eight test pairs of look-alike stories, such as two storms with the same warning, were joined into one group.

@@ -40,6 +40,8 @@
     "eval:calibration": "tsx scripts/calibration-eval.ts --write docs/ops/CALIBRATION_REPORT.md",
     "bench:search": "tsx scripts/search-benchmark.ts",
     "eval:sentiment": "tsx scripts/sentiment-eval.ts --write docs/ops/SENTIMENT_BENCHMARK.md",
+    "entities:build": "tsx scripts/entities-build.ts",
+    "entities:check": "tsx scripts/entities-build.ts --check",
     "eval:same-event": "tsx scripts/same-event-eval.ts --write docs/ops/SAME_EVENT_REPORT.md",
     "eval:clusters": "tsx scripts/cluster-quality.ts --write docs/ops/CLUSTER_QUALITY_REPORT.md",
     "cf:bootstrap": "tsx scripts/cf-bootstrap.ts --env staging",

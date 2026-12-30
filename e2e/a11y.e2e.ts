@@ -44,7 +44,7 @@ const VIEWS: Record<string, (page: Page) => Promise<void>> = {
     const day = { day: "2026-12-28", reports: 3, outlets: 2 };
     const group = { clusterId: "c1", page: "/?cluster=c1", headline: "Ruth Jones wins seat", url: "https://example.com/a", sourceName: "BBC News", reports: 3, outlets: 2, newestAt: "2026-12-28T10:00:00.000Z", lean };
     await page.route("**/api/v1/names/ruth-jones", (r) =>
-      r.fulfill({ json: { status: "found", slug: "ruth-jones", name: "Ruth Jones", alsoWritten: ["Jones"], mixed: false, reports: 3, outlets: 2, lean, days: [day], groupTotal: 1, groups: [group], related: [{ slug: "wales", name: "Wales", together: 2 }], notThese: [{ slug: "david-jones", name: "David Jones", reports: 4 }], note: "Names are found by rule." } }),
+      r.fulfill({ json: { status: "found", slug: "ruth-jones", name: "Ruth Jones", alsoWritten: ["Jones"], entity: { status: "linked", description: "British actress", url: "https://www.wikidata.org/wiki/Q1" }, mixed: false, reports: 3, outlets: 2, lean, days: [day], groupTotal: 1, groups: [group], related: [{ slug: "wales", name: "Wales", together: 2 }], notThese: [{ slug: "david-jones", name: "David Jones", reports: 4 }], note: "Names are found by rule." } }),
     );
     await page.goto("/#name=ruth-jones");
     await page.reload();

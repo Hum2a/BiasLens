@@ -57,6 +57,7 @@ export type NameCoverage =
       slug: string;
       name: string;
       alsoWritten: string[];
+      entity?: { status: "linked" | "provisional"; description: string | null; url: string | null };
       /** Only a shared surname is given. */
       mixed: boolean;
       reports: number;
@@ -93,6 +94,14 @@ export function NameBody({ data, followed, onFollow }: { data: NameCoverage; fol
   const most = Math.max(...data.days.map((d) => d.reports));
   return (
     <>
+      {data.entity?.status === "linked" && data.entity.url && (
+        <p>
+          {data.entity.description}.{" "}
+          <a href={data.entity.url} target="_blank" rel="noopener noreferrer">
+            Wikidata record for {data.name}
+          </a>
+        </p>
+      )}
       <p>
         {plural(data.reports, "report")} from {plural(data.outlets, "outlet")}.{data.alsoWritten.length > 0 && ` Also written: ${data.alsoWritten.join(", ")}.`}
       </p>

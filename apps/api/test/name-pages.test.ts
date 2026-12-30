@@ -48,6 +48,18 @@ describe("name pages (PRJ-5987)", () => {
     expect((await get("/quillfeather")).body).toMatchObject({ status: "found", slug: "quillfeather", mixed: true });
   });
 
+  it("links a name to its record, opens it from another spelling and lists it in the story bundle (PRJ-5689)", async () => {
+    const { store, app } = await createSandbox();
+    const all = (await store.listStories()).filter((s) => !s.duplicateOf && s.clusterId && (s.lifecycle === "active" || s.lifecycle === "ingested"));
+    const three = all.filter((s, i) => all.findIndex((x) => x.sourceId === s.sourceId) === i).slice(0, 3);
+    const titles = ["Gunners edge closer to title in Premier League", "Arsenal striker out for a month", "Arsenal transfer talks stall over Zorblax Quill"];
+    await store.upsertStoriesAndClusters(three.map((s, i) => ({ ...s, title: titles[i]!, excerpt: null })), []);
+    const get = async (path: string) => (await (await app.request(`/api/v1${path}`)).json()) as any;
+    expect(await get("/names/arsenal")).toMatchObject({ status: "found", slug: "arsenal-fc", reports: 3, entity: { id: "Q9617", status: "linked" }, entityLinksVersion: "entity-links-v1" });
+    const { linkedNames } = await get(`/clusters/${three[2]!.clusterId}/bundle`);
+    expect(linkedNames.items).toEqual(expect.arrayContaining([expect.objectContaining({ slug: "arsenal-fc" }), expect.objectContaining({ entity: expect.objectContaining({ id: "bl:zorblax-quill", status: "provisional" }) })]));
+  });
+
   it("finds names from the start of any word", async () => {
     const { get } = await setup();
     expect((await get("?q=quill")).body.items).toHaveLength(2);

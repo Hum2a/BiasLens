@@ -27,7 +27,7 @@
 | `compare_sources` | `GET /api/v1/sources/compare?a=&b=` | Two outlets side by side, and events both covered with each headline; also a page at `/sources/compare?a=&b=` | `{ a, b }` | `{ a, b, shared[], sharedCount, metrics, note }` |
 | `get_story_versions` | `GET /api/v1/stories/:id/versions` | Every headline and summary an outlet used for a story, with minor and material changes | `{ id }` | `{ current, changes[], materialCount, note }` |
 | `get_agents` | `GET /api/v1/agents` | Who works on BiasLens, status and overturn rate | `{}` | `{ items[] (name, role, status, lastWork, review), note }` |
-| `get_name_coverage` | `GET /api/v1/names`, `GET /api/v1/names/:slug` | Coverage of one person, place or organisation | `{ slug?, q?, limit? }` | `{ status, name, groups[], lean, days[], related[], notThese[] }` or `{ items[] }` |
+| `get_name_coverage` | `GET /api/v1/names`, `GET /api/v1/names/:slug` | Coverage of one person, place or organisation | `{ slug?, q?, limit? }` | `{ status, name, entity, groups[], lean, days[], related[], notThese[] }` or `{ items[] }` |
 | `get_tasks` | `GET /api/v1/tasks/mine` with a key, `GET /api/v1/tasks` without | Tasks for you and tasks you gave | `{}` | `{ toDo[], given[], agents[] }` or `{ items[] }` |
 | `assign_task` | `POST /api/v1/tasks` | Give an agent a task on a story | `{ storyId, kind, priority?, instructions?, assignee?, allowDuplicate? }` | `{ task }`, or 409 `DUPLICATE_TASK` |
 | `update_task` | `POST /api/v1/tasks/:taskId` | Start, finish, decline or cancel a task | `{ taskId, status?, note?, resultUrl?, seen? }` | `{ task }` |
