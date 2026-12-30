@@ -121,7 +121,7 @@ describe("Source health adaptive cadence exposure (PRJ-5507, PRJ-5509)", () => {
     const migration = readFileSync(path.join(root, "migrations/0030_feed_velocity_cadence.sql"), "utf8");
     for (const term of ["PRJ-5507", "ALTER TABLE feeds ADD COLUMN items_per_hour"]) expect(migration).toContain(term);
     const doc = readFileSync(path.join(root, "docs/ops/ADAPTIVE_CADENCE_FAIR_QUEUE.md"), "utf8");
-    for (const term of ["PRJ-5507", "PRJ-5509", "adaptive-cadence-v1", "fair-fetch-queue-v1", "resolveAdaptiveCadence", "resolveAdaptiveCadencePolicy", "FEED_ADAPTIVE_CADENCE", "FEED_FAIR_QUEUE", "FEED_MAX_FEEDS_PER_SOURCE", "high_velocity_faster", "low_velocity_slower", "failure_backoff_uses_base_cadence", "orderFairQueue", "fairAcrossSources", "maxPerSource", "skippedByMaxPerSource", "0030_feed_velocity_cadence", "items_per_hour", "effectiveCadenceMinutes", "Known gaps"]) expect(doc).toContain(term);
+    for (const term of ["PRJ-5507", "PRJ-5509", "adaptive-cadence-v1", "fair-fetch-queue-v2", "resolveAdaptiveCadence", "resolveAdaptiveCadencePolicy", "FEED_ADAPTIVE_CADENCE", "FEED_FAIR_QUEUE", "FEED_MAX_FEEDS_PER_SOURCE", "high_velocity_faster", "low_velocity_slower", "failure_backoff_uses_base_cadence", "orderFairQueue", "fairAcrossSources", "maxPerSource", "skippedByMaxPerSource", "0030_feed_velocity_cadence", "items_per_hour", "effectiveCadenceMinutes", "Known gaps"]) expect(doc).toContain(term);
     const versioning = readFileSync(path.join(root, "docs/api/VERSIONING.md"), "utf8");
     expect(versioning).toContain("0030_feed_velocity_cadence");
     const changelog = readFileSync(path.join(root, "CHANGELOG.md"), "utf8");

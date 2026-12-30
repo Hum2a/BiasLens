@@ -18,5 +18,6 @@
 | ADR-0014 | 2026-12-30 | No vector database for now | Accepted | PRJ-6044 |
 | ADR-0015 | 2026-12-30 | No Durable Objects for now; list of races and what stops them | Accepted | PRJ-6047 |
 | ADR-0016 | 2026-12-30 | Stay on Cloudflare; 12-month cost against four alternatives | Accepted | PRJ-6104 |
+| ADR-0017 | 2026-12-30 | What would make us leave each part of the current hosting, and where to | Accepted | PRJ-6145, PRJ-6143 |
 
 Future ADRs use `docs/adr/NNNN-slug.md`. Supersede, never delete. Humza-only decisions (domain, spend, legal contacts, public launch) are listed in [docs/product/OPEN_DECISIONS.md](../product/OPEN_DECISIONS.md).

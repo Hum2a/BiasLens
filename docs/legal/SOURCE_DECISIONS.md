@@ -52,6 +52,7 @@ These are in `packages/shared/src/termsRefusals.ts`. Turning one on fails the re
 | OpenAI | Extracting data by program |
 | NOS | Bots collecting data without permission |
 | MyJoyOnline | Anything but personal use; no redistribution |
+| Brookings Institution | Anything but personal use; data mining and robots |
 
 ## Not clear enough
 
@@ -76,13 +77,16 @@ Ask first. Off until there is an answer.
 | FIFA | One clause allows showing its content on a non-commercial site with credit and a link; another limits use to its own site |
 | VnExpress | Its feeds are free for individuals and non-profits with credit. Nothing on passing them on. |
 | SVT, PlayStation | No terms found that cover the news pages |
+| The Texas Tribune | Whole articles may be republished with credit and links. Nothing on headlines, extracts or passing them on. |
+| GDACS | Its terms say nothing about reuse. They point to a European Commission notice that was not read. |
+| Kraken status page | No terms of its own; the company's global terms were not read |
 | Google blog | Its terms do not say whether posts may be reused |
 
 ## Could not be read
 
 Off until a person reads the terms in a browser.
 
-- **The page refused or did not load:** DW, RTÉ, Le Monde, CBC, Straits Times, Bangkok Post, Condé Nast (Ars Technica, Wired), Vox Media (The Verge, Polygon), Penske (Variety, Hollywood Reporter, Deadline), IGN and Eurogamer, Kotaku, Crunchyroll, AniList, Snopes, The New Humanitarian, PLOS, Nature, USGS, ICIJ, IFS, Institute for Government, YouGov, Ipsos, Sky Sports, Irish Independent, El País, Der Spiegel, Corriere della Sera, Globe and Mail, Toronto Star, Folha, Clarín, Nation Africa, GhanaWeb, Japan Times, CNA, Jakarta Post, MarketWatch, Billboard, New Scientist, Science, bioRxiv, Formula 1, the Olympics.
+- **The page refused or did not load:** DW, RTÉ, Le Monde, CBC, Straits Times, Bangkok Post, Condé Nast (Ars Technica, Wired), Vox Media (The Verge, Polygon), Penske (Variety, Hollywood Reporter, Deadline), IGN and Eurogamer, Kotaku, Crunchyroll, AniList, Snopes, The New Humanitarian, PLOS, Nature, USGS, ICIJ, IFS, Institute for Government, YouGov, Ipsos, Sky Sports, Irish Independent, El País, Der Spiegel, ReliefWeb, Chatham House, RUSI, Cato Institute, Resolution Foundation, Copernicus, Coinbase, Reach, National World, Newsquest, The Bristol Cable, The Bureau of Investigative Journalism, States Newsroom, TheSportsDB, Corriere della Sera, Globe and Mail, Toronto Star, Folha, Clarín, Nation Africa, GhanaWeb, Japan Times, CNA, Jakarta Post, MarketWatch, Billboard, New Scientist, Science, bioRxiv, Formula 1, the Olympics.
 - **We could not find the terms page:** Daily Maverick, News24, Premium Times, Korea Herald, Taipei Times, Dawn, Daily Star, Ada Derana, Arab News, Jerusalem Post, Haaretz, Gulf News, London Stock Exchange, Official Charts.
 
 ## Robots files

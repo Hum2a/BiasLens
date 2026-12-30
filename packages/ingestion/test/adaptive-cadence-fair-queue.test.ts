@@ -85,7 +85,7 @@ describe("Adaptive polling cadence by source velocity (PRJ-5507)", () => {
 
 describe("Global fetcher queue fairness across sources (PRJ-5509)", () => {
   it("round-robins across sources, respects optional per-source caps and reports stats", () => {
-    expect(FETCH_QUEUE_VERSION).toBe("fair-fetch-queue-v1");
+    expect(FETCH_QUEUE_VERSION).toBe("fair-fetch-queue-v2");
     const mk = (id: string, sourceId: string, priority = 1, overdueMs = 0) => ({ feed: { id, sourceId, priority }, overdueMs });
     const items = [
       mk("a1", "src-a", 1, 100), mk("a2", "src-a", 1, 90), mk("a3", "src-a", 1, 80), mk("a4", "src-a", 1, 70), mk("a5", "src-a", 1, 60),
