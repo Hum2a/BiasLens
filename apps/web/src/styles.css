@@ -3228,3 +3228,19 @@ body {
     scroll-margin-top: 5rem;
   }
 }
+
+/* Wording notes under a compared headline (PRJ-5951). */
+.wording {
+  margin-top: 0.5rem;
+  font-size: 0.9rem;
+}
+.wording mark {
+  background: var(--accent-soft);
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.wording ul {
+  margin: 0.5rem 0;
+  padding-left: 1.1rem;
+}
