@@ -8,7 +8,10 @@ import {
   TOPIC_TAXONOMY_VERSION,
 } from "@biaslens/shared";
 
-export const TOPIC_CLASSIFIER_VERSION = "topics-v1";
+export const TOPIC_CLASSIFIER_VERSION = "topics-v2";
+
+/** Adverts the Guardian adds to summaries. "Free app" is not a story about technology. */
+const ADVERT = /\b(?:get our [^.]*?\b(?:email|podcast|app)s?\b(?:\s*,?\s*(?:free app|or|daily news podcast)\b)*|sign up (?:here|for [^.]*?newsletter)|download the [^.]*?\bapp\b)/gi;
 
 export interface TopicLabelScore {
   topic: string;
@@ -32,7 +35,7 @@ function matchesTerm(lowerHaystack: string, term: string): boolean {
 /** Feed category/tag aliases mapped to BiasLens topic verticals (PRJ-5595). */
 export const CATEGORY_TOPIC_ALIASES: Record<string, string[]> = {
   politics: ["politics", "uk politics", "westminster", "government", "parliament", "election", "elections", "policy", "campaign"],
-  world: ["world", "international", "foreign", "global", "europe", "asia", "africa", "americas", "middle east", "uk news"],
+  world: ["world", "international", "foreign", "global", "europe", "asia", "africa", "americas", "middle east"],
   business: ["business", "economy", "economics", "markets", "finance", "money", "companies", "company", "city", "personal finance", "money markets"],
   tech: ["tech", "technology", "software", "gadgets", "computing", "ai", "artificial intelligence", "startups"],
   science: ["science", "research", "space", "environment", "climate", "nature", "discovery"],
@@ -82,11 +85,11 @@ export function mapCategoriesToTopics(categories: string[]): CategoryTopicMappin
 
 export function classifyTopicsDetailed(
   text: string,
-  opts: { max?: number; minConfidence?: number; categories?: string[] } = {},
+  opts: { max?: number; minConfidence?: number; categories?: string[]; section?: { section: string; topic: string } | null } = {},
 ): TopicClassification {
   const max = opts.max ?? 3;
   const minConfidence = opts.minConfidence ?? 0.35;
-  const hay = (text ?? "").toLowerCase();
+  const hay = (text ?? "").replace(ADVERT, " ").toLowerCase();
   const labels: TopicLabelScore[] = [];
   for (const [topic, terms] of Object.entries(TOPIC_TAXONOMY)) {
     const matchedTerms: string[] = [];
@@ -116,7 +119,9 @@ export function classifyTopicsDetailed(
     labels.push({ topic, score, confidence, matchedTerms, subtopics });
   }
   // Feed category/tag mapping (PRJ-5595): mapped aliases contribute canonical topic labels even when copy has no cues.
-  const mapped = mapCategoriesToTopics(opts.categories ?? []);
+  const tags = mapCategoriesToTopics(opts.categories ?? []);
+  // "US news" says nothing once another tag has named a topic.
+  const mapped = tags.some((m) => m.topic !== "general") || opts.section || labels.length ? tags.filter((m) => m.topic !== "general") : tags;
   for (const m of mapped) {
     const existing = labels.find((l) => l.topic === m.topic);
     if (existing) {
@@ -126,6 +131,15 @@ export function classifyTopicsDetailed(
     } else {
       labels.push({ topic: m.topic, score: 1.5, confidence: 0.6, matchedTerms: [m.raw], subtopics: [] });
     }
+  }
+  // An editor filed it here, which beats a word that happens to match (PRJ-5520).
+  if (opts.section) {
+    const { section, topic } = opts.section;
+    const known = labels.find((l) => l.topic === topic) ?? { topic, score: 0, confidence: 0, matchedTerms: [], subtopics: [] };
+    if (!labels.includes(known)) labels.push(known);
+    known.score = Math.max(...labels.map((l) => l.score)) + 1;
+    known.confidence = Math.max(known.confidence, 0.85);
+    known.matchedTerms.unshift(`section:${section}`);
   }
   labels.sort((a, b) => b.score - a.score || b.confidence - a.confidence || a.topic.localeCompare(b.topic));
   const selected = labels.slice(0, max);

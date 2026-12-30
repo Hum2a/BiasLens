@@ -173,7 +173,7 @@ describe("Topic taxonomy and multi-label topic classification (PRJ-5686, PRJ-568
     const stats: Record<string, { tp: number; fp: number; fn: number }> = Object.fromEntries([...labelsSeen].map((l) => [l, { tp: 0, fp: 0, fn: 0 }]));
     for (const s of data.samples) {
       const res = classifyTopicsDetailed(s.text, { max: 4 });
-      expect(res.version).toBe("topics-v1");
+      expect(res.version).toBe("topics-v2");
       expect(res.taxonomyVersion).toBe("taxonomy-v1");
       for (const l of res.labels) {
         expect(l.confidence).toBeGreaterThanOrEqual(0.3);
@@ -209,7 +209,7 @@ describe("Topic taxonomy and multi-label topic classification (PRJ-5686, PRJ-568
     }
     for (const s of pipeline.stories) {
       expect(s.topicLabels).toBeTruthy();
-      expect(s.topicLabels!.version).toBe("topics-v1");
+      expect(s.topicLabels!.version).toBe("topics-v2");
       expect(StorySchema.safeParse(s).success).toBe(true);
     }
     const store = new MemoryStore({ stories: pipeline.stories, clusters: pipeline.clusters, apiKeys: [] });
@@ -222,7 +222,7 @@ describe("Topic taxonomy and multi-label topic classification (PRJ-5686, PRJ-568
     expect(feed.json.items[0].topicLabels).toBeTruthy();
     expect(Array.isArray(feed.json.items[0].topicCounts)).toBe(true);
     const brief = await req("GET", `/api/v1/stories/${story.id}/brief?preset=meme-hunt`);
-    expect(brief.json.brief.topicLabels.version).toBe("topics-v1");
+    expect(brief.json.brief.topicLabels.version).toBe("topics-v2");
     expect(Array.isArray(brief.json.brief.topicCounts)).toBe(true);
     // explicit cluster aggregation test: 2 member stories sharing politics
     const c = pipeline.clusters.find((cl) => cl.articleIds.length >= 2);

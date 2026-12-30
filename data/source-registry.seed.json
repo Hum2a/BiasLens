@@ -767,7 +767,7 @@
       ],
       "trustTier": 2,
       "attributionText": "Met Office",
-      "notes": "The feed is free for any purpose with a credit and a direct link. Off until warnings can expire (PRJ-5583)."
+      "notes": "Its feed page invites reuse, but the site's robots file blocks bots from the folder the feed is in. Off until the Met Office confirms (PRJ-5583)."
     },
     {
       "id": "commons-library",
@@ -2081,7 +2081,7 @@
       "robotsStatus": "checked",
       "region": "GB",
       "language": "en",
-      "notes": "The feed is free for any purpose with a credit and a direct link. Off until warnings can expire (PRJ-5583)."
+      "notes": "Its feed page invites reuse, but the site's robots file blocks bots from the folder the feed is in. Off until the Met Office confirms (PRJ-5583)."
     },
     {
       "id": "commons-library-rss",

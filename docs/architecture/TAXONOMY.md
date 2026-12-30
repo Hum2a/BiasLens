@@ -1,6 +1,6 @@
 # Topic taxonomy v1 (PRJ-5686)
 
-- **Version:** `taxonomy-v1` (`TOPIC_TAXONOMY_VERSION` in `packages/shared/src/taxonomy.ts`; classifier version `topics-v1`).
+- **Version:** `taxonomy-v1` (`TOPIC_TAXONOMY_VERSION` in `packages/shared/src/taxonomy.ts`; classifier version `topics-v2`).
 - **Scope:** two-level taxonomy covering UK and international news in English: top-level label → subtopic labels → anchor terms. Definitions/examples live in `TOPIC_DEFINITIONS`, subtopics in `TOPIC_SUBTOPICS`, per-label thresholds in `TOPIC_LABEL_THRESHOLDS` / `TOPIC_MIN_HITS`.
 - **Stability:** top-level labels are stable API/UI strings; additive subtopic terms do not bump the version, but adding/removing/renaming a top-level label or changing its threshold **requires a version bump** (`taxonomy-v2`), a migration note in `docs/api/VERSIONING.md`, and a backfill plan.
 
@@ -24,7 +24,9 @@
 - Score per label = top-level term hits + 0.5 × subtopic term hits; a label is emitted when top-level hits ≥ `TOPIC_MIN_HITS[label]` and score ≥ `TOPIC_LABEL_THRESHOLDS[label]` (default 1).
 - Confidence = `round2(min(0.95, 0.40 + 0.15×topHits + 0.10×subHits + 0.05 if >2 hits))`, floored at 0.30 for `general`.
 - Up to 3 labels per story (`topics` keeps the top 2 for backwards compatibility; `topicLabels` carries the full scored labels + matched terms + subtopics). Clusters aggregate member labels into `topics` (union) and `topicCounts [{ topic, count }]` (distinct members per label, sorted by count then label).
-- Provenance: `topicLabels.version = "topics-v1"`, `taxonomyVersion = "taxonomy-v1"`. Deterministic and idempotent — safe to re-run/backfill offline (`classifyTopicsDetailed`).
+- Provenance: `topicLabels.version = "topics-v2"`, `taxonomyVersion = "taxonomy-v1"`. Deterministic and idempotent — safe to re-run/backfill offline (`classifyTopicsDetailed`).
+- **Guardian stories** lead with the section they were filed under (`packages/core/src/guardianSections.ts`, `guardian-sections-v1`). UK news, society, education and opinion name no topic, so the headline and tags decide. An unknown section decides nothing; add it to the list.
+- Adverts the Guardian adds to summaries ("Get our free app") are ignored.
 - On failure/unknown text the classifier falls back to `general` (score 0, confidence 0.3) rather than blocking ingestion or ranking.
 - Accuracy gate: `fixtures/evals/topic-eval.json` labelled multi-label fixture; per-label F1 floor ≥ 0.75 enforced in tests.
 
