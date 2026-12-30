@@ -184,7 +184,7 @@ describe("Misinformation label explainability (PRJ-5678)", () => {
     expect(ids).toContain("health_misinformation");
     expect(ids).toContain("single_source_unverified");
     for (const label of labels) {
-      expect(label.labelVersion).toBe("labels-v1");
+      expect(label.labelVersion).toBe("labels-v2");
       expect(label.citedSignals.length).toBeGreaterThan(0);
       expect(label.explanation.length).toBeGreaterThan(20);
       expect(label.links.length).toBeGreaterThan(0);

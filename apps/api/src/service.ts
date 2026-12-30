@@ -521,6 +521,7 @@ import {
   storyAngles,
   eventFrame,
   storyConsensus,
+  headlineSupport,
   nameToneProfile,
   GROUP_EVIDENCE_VERSION,
   HEADLINE_CONTRAST_VERSION,
@@ -1848,7 +1849,7 @@ export class BiasLensService {
       outcomeCalibration: buildOutcomeCalibration(await this.store.listMemeOutcomes({ storyId: story.id, limit: 1000 }), story.id),
       ...(evidencePack ? { evidencePack } : {}),
       ...(mode === "full" && cluster.summary && !cluster.summaryStale ? { groundedSummary: groundSummary(cluster.summary, members, this.maps.sourceNameBySource) } : {}),
-      ...(mode === "full" ? { consensus: this.consensus(cluster, members) } : {}),
+      ...(mode === "full" ? { consensus: this.consensus(cluster, members), headlineSupport: headlineSupport(story.title, story.excerpt, story.language) } : {}),
     };
   }
 
@@ -5478,6 +5479,8 @@ export class BiasLensService {
         note: "Worked out again now with the same rule that groups stories. Headlines and short summaries only.",
       },
       event: { ...eventFrame(story), note: "Read from the headline by rules. Can be wrong, most often about names." },
+      /** Where the headline above says more than the outlet's own summary (PRJ-5675). */
+      headlineSupport: headlineSupport(story.title, story.excerpt, story.language),
       consensus: this.consensus(cluster, members),
       variety: this.variety(cluster, members, line),
       scores: s

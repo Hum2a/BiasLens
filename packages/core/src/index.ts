@@ -60,6 +60,7 @@ export * from "./claims";
 export * from "./claimDedup";
 export * from "./consensus";
 export * from "./nameTone";
+export * from "./headlineSupport";
 export * from "./nameToneEval";
 export * from "./claimDenials";
 export * from "./factCheckMatch";

@@ -3,6 +3,17 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-30 — Headline says more than the summary (`headline-support-v1`, `labels-v2`)
+
+**Why.** A headline can state as fact what the outlet's own summary calls possible, alleged or untrue.
+
+- Five rules: certainty, a bigger number, "all" for "some", cause for link, and the opposite.
+- Adds a caution label. It changes no score and no ranking.
+
+**Evidence.** 70 invented pairs in `fixtures/evals/headline-support.json`. See `docs/ops/HEADLINE_SUPPORT.md`.
+
+**Limits.** Compares the headline with a short summary, not the article. English only. One labeller (Claude).
+
 ## 2026-12-30 — Light a headline puts a name in (`name-tone-v1`)
 
 **Why.** The tone of a whole headline cannot tell "A crushes B" from "B crushes A".

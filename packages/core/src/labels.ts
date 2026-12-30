@@ -1,7 +1,8 @@
 import type { ScoreSignal, Story, StoryCluster } from "@biaslens/shared";
+import { headlineSupport, headlineSupportMeaning } from "./headlineSupport";
 
 /** Explains misinformation/uncertainty labels strictly from signals that actually fired (PRJ-5678). */
-export const LABEL_VERSION = "labels-v1";
+export const LABEL_VERSION = "labels-v2";
 
 export interface CitedSignal {
   type: string;
@@ -53,8 +54,13 @@ export function collectFiredSignals(story: Story, cluster?: StoryCluster): Cited
       evidence: `${story.satire.kind}: ${story.satire.evidence.join("; ")}`,
     });
   }
+  out.push(...supportSignals(story));
   return out;
 }
+
+/** Where the headline goes further than the outlet's own summary (PRJ-5675). */
+const supportSignals = (story: Story): CitedSignal[] =>
+  headlineSupport(story.title, story.excerpt, story.language).issues.map((i) => ({ type: `headline_support_${i.kind}`, evidence: `"${i.element}" in the headline. The summary: "${i.summarySays}"` }));
 
 const MISINFO_RISK_LABELS: Record<string, { id: string; label: string; severity: ExplainedLabel["severity"]; lead: string }> = {
   health_misinfo: {
@@ -104,6 +110,17 @@ export function explainStoryLabels(
     seen.add(label.id);
     labels.push({ ...label, links, labelVersion: LABEL_VERSION });
   };
+  const support = supportSignals(story);
+  if (support.length) {
+    const first = headlineSupport(story.title, story.excerpt, story.language).issues[0]!;
+    add({
+      id: "headline_goes_further",
+      label: "Headline says more than the summary",
+      explanation: `The headline says "${first.element}". ${headlineSupportMeaning(first.kind)} The full article may back it, so check before sharing.`,
+      severity: "caution",
+      citedSignals: support,
+    });
+  }
   const scores = story.scores;
   if (scores) {
     // 1) Risk-flag based misinformation/uncertainty labels (each cites the exact fired flag)
