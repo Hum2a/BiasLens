@@ -25,6 +25,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
+        timeout-minutes: 5
       - name: Journeys, accessibility, page shift and pictures
         run: npm run test:e2e
       - name: Keep the report and pictures

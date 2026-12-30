@@ -246,11 +246,11 @@ export async function runBudgetedIngestion(opts: {
     result.stories = stats.stories;
     result.clusters = stats.clusters;
 
-    // Webhooks: only for clusters that are new to the read model.
-    if (stats.newClusterIds.size) {
+    // Webhooks: new clusters for every subscription, older ones that changed for breaking alerts only.
+    if (stats.clustersForD1.length) {
       try {
         const newClusters = stats.clustersForD1.filter((c) => stats.newClusterIds.has(c.id));
-        if (newClusters.length) await webhooks.dispatchNewClusters(newClusters, stats.storiesForD1);
+        await webhooks.dispatchNewClusters(newClusters, stats.storiesForD1, nowFn(), stats.clustersForD1.filter((c) => !stats.newClusterIds.has(c.id)));
       } catch (err) {
         console.error(JSON.stringify({ event: "ingest_event_dispatch_error", errorName: (err as Error)?.name ?? "Error" }));
       }

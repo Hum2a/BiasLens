@@ -6,14 +6,39 @@
 
 ## Subscriptions (PRJ-5906)
 
-`POST /api/v1/subscriptions` body: `{ name?, url, filters?, mode?: "realtime"|"hourly"|"daily", digestLimit?, kind?: "watch"|"breaking", breaking?: { minMeme, minVelocity, cooldownMinutes }, enabled? }`.
+`POST /api/v1/subscriptions` body: `{ name?, url, filters?, mode?: "realtime"|"hourly"|"daily", digestLimit?, kind?: "watch"|"breaking", breaking?: { minMeme, minVelocity, cooldownMinutes, quietHours? }, enabled? }`.
 
 - `filters` reuses search filters: `q` (entity/keyword), `topic`, `sourceId` (comma list allowed), `minBias`/`maxBias`, `minMeme`, `maxRisk`, `lifecycle`. Empty filters match all new clusters.
 - `mode`: `realtime` pushes `story.matched` immediately; `hourly`/`daily` buffer matches and send a `subscription.digest` event (top-N by memeability, deduped by cluster+story, claim status refreshed at send time, `totalMatched`/`truncated`).
-- `kind: "breaking"` sends `story.matched` with `reason: "breaking_alert"` and `velocity` when `memeability >= minMeme` and `velocity = round(0.5*virality + 0.5*freshness) >= minVelocity`. Alerts fire once per cluster per subscription and are rate-capped to one per `cooldownMinutes` window.
+- `kind: "breaking"` sends `story.matched` with `reason: "breaking_alert"` and `velocity` when `memeability >= minMeme` and `velocity = round(0.5*virality + 0.5*freshness) >= minVelocity`. See "Breaking alerts" below.
 - New clusters are dispatched in the same ingest cycle (`runIngestion` `onNewClusters` hook → `WebhookService.dispatchNewClusters`); already-seen clusters do not emit duplicates.
 
 Routes: `GET /api/v1/subscriptions`, `GET/PATCH/DELETE /api/v1/subscriptions/:subId`, `POST /api/v1/subscriptions/:subId/verify`, `POST /api/v1/subscriptions/:subId/test`, `GET /api/v1/subscriptions/:subId/deliveries[?status=dead_letter]`, `POST /api/v1/subscriptions/:subId/deliveries/:deliveryId/replay`. All owner-scoped (other agents get 404). The signing secret (`signingSecret`, `whsec_…`) is returned **once** at creation and never in lists/logs.
+
+## Breaking alerts (PRJ-5441)
+
+An alert tells one agent that a story worth a meme has just appeared. It is off unless the agent makes a subscription with `kind: "breaking"`.
+
+```json
+{
+  "url": "https://agent.example/hooks",
+  "kind": "breaking",
+  "filters": { "topic": "sport,entertainment", "maxRisk": 40 },
+  "breaking": { "minMeme": 75, "minVelocity": 65, "cooldownMinutes": 120, "quietHours": { "start": "22:00", "end": "08:00", "timeZone": "Europe/London" } }
+}
+```
+
+| Rule | What happens |
+| --- | --- |
+| Threshold | Meme potential reaches `minMeme` (default 70) and velocity reaches `minVelocity` (default 65). A story that starts quietly can still alert when a later update lifts it. |
+| Watchlist | `filters` narrows alerts by topic, outlet, words (`q`), lean and risk. Leave it out for every topic. |
+| No repeats | One alert per story group for each subscription, ever. |
+| Cooldown | One alert per `cooldownMinutes` (default 60, up to 1,440). When several stories qualify together, the one with the highest meme potential is sent. |
+| Quiet hours | Nothing is sent between `start` and `end` in `timeZone` (default Europe/London). The five strongest stories are held. The first update after quiet hours sends the best one that has not been taken down. Held stories are dropped after 12 hours. Send `"quietHours": null` to turn it off. |
+
+Alerts can only follow an update, and updates run at 06:00, 13:00 and 20:00 UTC. An alert is therefore not instant, and an agent gets at most three a day in `realtime` mode. With `hourly` or `daily` mode every qualifying story goes into the digest, which also waits for quiet hours to end.
+
+**Channels.** Webhook is the only push channel. MCP agents have no open connection to push to, so they read missed alerts with `GET /api/v1/events`. For Telegram, point the webhook at your own bot. BiasLens holds no bot tokens.
 
 ## Endpoint verification and SSRF protection (PRJ-5909)
 
