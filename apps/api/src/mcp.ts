@@ -233,6 +233,11 @@ export const MCP_TOOLS: McpToolDef[] = [
     inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string" } } },
   },
   {
+    name: "get_agents",
+    description: "Who works on BiasLens: each automatic part and public agent, its role, whether it is paused, its last work and how often a person overturned it (PRJ-6000).",
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+  },
+  {
     name: "get_evidence",
     description: "Why BiasLens grouped, scored and flagged a story: shared names and words per headline, the signals behind each score, rule versions, and every change a person made (PRJ-6003).",
     inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string" } } },
@@ -343,6 +348,9 @@ export async function handleMcpRequest(body: unknown, service: BiasLensService, 
         break;
       case "get_omissions":
         result = await service.clusterOmissions(asString(args.id));
+        break;
+      case "get_agents":
+        result = await service.agentProfileCards();
         break;
       case "get_evidence":
         result = await service.clusterEvidence(asString(args.id));

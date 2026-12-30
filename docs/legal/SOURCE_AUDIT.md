@@ -28,7 +28,7 @@ Before a feed can be `enabled: true`, the registry must record:
 | Sky News (`sky-news`) | commercial | **Enabled** (`feeds.skynews.com/feeds/rss/home.xml`) | open_feed | no | 280 | none | Terms: owner review open; robots 200 allows /feed | Live-verified 2026-12-28 (10 items); metadata-only; no Sky images |
 | The Independent (`the-independent`) | commercial | **Enabled** (RSS) | open_feed | no | 280 | none | Robots checked 2026-12-28; terms: owner review open | Live-verified 2026-12-28 (100 items); metadata-only; no images |
 | Evening Standard (`evening-standard`) | commercial | **Enabled** (RSS) | open_feed | no | 280 | none | Robots checked 2026-12-28; terms: owner review open | Live-verified 2026-12-28 (100 items); metadata-only |
-| Metro (`metro`) | commercial | **Enabled** (RSS) | open_feed | no | 280 | none | Robots checked 2026-12-28; terms: owner review open | Live-verified 2026-12-28 (30 items); metadata-only |
+| Metro (`metro`) | commercial | **Paused 2026-12-30** | terms_forbid | no | 280 | none | Robots file read 2026-12-30 | Bans data mining and automated scraping without written permission. Stored stories are hidden |
 | Guardian Australia (`the-guardian`) | commercial | **Enabled** (`theguardian.com/au/rss`) | open_feed | no | 280 | none | Robots checked 2026-12-28; terms: owner review open | Live-verified 2026-12-28 (126 items) |
 | ABC Australia (`abc-australia`) | public | **Enabled** (RSS) | open_feed | no | 280 | none | Robots checked 2026-12-28; terms: owner review open | Live-verified 2026-12-28 (25 items); no images |
 | RNZ (`rnz`) | public | **Paused 2026-12-30** | terms_forbid | no | 280 | none | Feed page read 2026-12-30 | Personal use only; its text may not be posted to a website. Stored stories are hidden |

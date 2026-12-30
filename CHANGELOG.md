@@ -11,6 +11,10 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Fixed: headline contrasts repeated themselves.** A headline now appears once, in its strongest pair, and shared words are shown as written ("series", not "seri").
+- **Who works on this (PRJ-6000):** the activity page shows a card for each automatic part and each public agent: what it does, whether it is paused and why, its last work, and how many of its reviewed calls a person overturned. `GET /api/v1/agents`, MCP `get_agents`.
+- **Fixed: the activity page and pipeline health stopped at 29 December.** Updates were recorded only in the working database, which the site does not read. Each update now also adds one row where it does.
+- **Metro is paused.** Its robots file bans data mining and automated scraping without written permission, and has refused our reader since 29 December. Its stored stories are hidden.
 - **How this was decided (PRJ-6003):** "Why this order?" and the comparison panel open a panel that shows why the headlines are together (same names and words, with links), what each score rests on, the rule versions, and every change a person made, including undone ones. `GET /api/v1/clusters/:id/evidence`, MCP `get_evidence`.
 - **Same story, different tone (PRJ-5970):** Insights pairs the two headlines that differ most in tone for one event, with the words behind it and a two-panel idea. Serious subjects are marked and get no format. `GET /api/v1/contrasts`, MCP `get_headline_contrasts`.
 - **Fixed: shared ranking links (PRJ-5961)** dropped sliders set to 0, so the other person saw a different order.

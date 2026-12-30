@@ -1097,6 +1097,7 @@ export function createApp(opts: CreateAppOptions) {
     const auth = await authOf(c);
     return c.json(await service.abuseReport(auth));
   });
+  app.get("/api/v1/agents", async (c) => sendCached(c, await service.agentProfileCards(), { maxAge: 60, swr: 300 }));
   app.get("/api/v1/agents/:agent/reputation", async (c) => sendCached(c, await service.getAgentReputation(c.req.param("agent")), { maxAge: 30, swr: 60 }));
   app.get("/api/v1/admin/reputation", async (c) => {
     const auth = await authOf(c);

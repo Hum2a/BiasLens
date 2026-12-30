@@ -6,7 +6,7 @@ import { runPipeline } from "@biaslens/core";
 import { createApp } from "../src/app";
 import { D1Store, type D1Like } from "../src/d1";
 import { SafeFetcher } from "@biaslens/ingestion";
-import { runBudgetedIngestion } from "../src/ingestion-runner";
+import { IngestionStore, runBudgetedIngestion } from "../src/ingestion-runner";
 import { cleanUpDrill, runPipelineDrill } from "../src/pipeline-drill";
 import { buildSandboxPipeline, SANDBOX_NOW_ISO } from "../src/sandbox";
 
@@ -46,6 +46,16 @@ function database() {
 }
 
 describe("pipeline drill (PRJ-6068)", () => {
+  it("records each update where the site reads it, also when a working database is in use", async () => {
+    const { d1 } = database();
+    const inNeon: string[] = [];
+    const neon = { saveIngestionRun: async (r: { runId: string }) => void inNeon.push(r.runId) };
+    const run = { runId: "run_x", startedAt: SANDBOX_NOW_ISO, finishedAt: SANDBOX_NOW_ISO, feedsAttempted: 2, feedsOk: 2, feedsNotModified: 0, feedsError: 0, feedsSkipped: 0, rawItems: 9, stories: 7, clusters: 5, errors: [] };
+    await new IngestionStore(d1, SOURCE_REGISTRY_SEED, neon as never, { ops: 0 }).saveIngestionRun(run as never);
+    expect(inNeon).toEqual(["run_x"]);
+    expect(await new D1Store(d1, SOURCE_REGISTRY_SEED).listIngestionRuns()).toMatchObject([{ runId: "run_x", stories: 7 }]);
+  });
+
   it("reuses stored results for unchanged stories, with the same outcome as working them out again", () => {
     const now = new Date(SANDBOX_NOW_ISO);
     const { publishers, feeds } = SOURCE_REGISTRY_SEED;

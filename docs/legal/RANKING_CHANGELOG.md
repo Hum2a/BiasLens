@@ -3,6 +3,11 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-30 — headline contrasts, no repeats (`headline-contrast-v2`)
+
+- One event can sit in several groups, so the live list showed one headline up to three times. Each headline now appears once, in its strongest pair.
+- Shared words are shown as written. Which headlines count as a pair has not changed.
+
 ## 2026-12-30 — headline contrasts and evidence (`headline-contrast-v1`, `group-evidence-v1`)
 
 **Why.** Two headlines that tell one event very differently were hidden inside groups, and the reasons for grouping and scoring were not shown.
