@@ -1,0 +1,432 @@
+{
+  "archive": "legacy-2025-archive",
+  "nltk": "3.10.4",
+  "scoring": [
+    {
+      "id": "empty",
+      "source": "BBC",
+      "title": "",
+      "description": "",
+      "expected": {
+        "contentBias": 0.0,
+        "bias": "Center",
+        "tone": "Neutral",
+        "compound": 0.0
+      }
+    },
+    {
+      "id": "left-outlet-plain",
+      "source": "The Guardian",
+      "title": "Council opens new library",
+      "description": "The building opens on Monday.",
+      "expected": {
+        "contentBias": 0.0,
+        "bias": "Left",
+        "tone": "Neutral",
+        "compound": 0.0
+      }
+    },
+    {
+      "id": "right-outlet-plain",
+      "source": "Fox News",
+      "title": "Council opens new library",
+      "description": "The building opens on Monday.",
+      "expected": {
+        "contentBias": 0.0,
+        "bias": "Right",
+        "tone": "Neutral",
+        "compound": 0.0
+      }
+    },
+    {
+      "id": "centre-outlet-plain",
+      "source": "BBC",
+      "title": "Council opens new library",
+      "description": "The building opens on Monday.",
+      "expected": {
+        "contentBias": 0.0,
+        "bias": "Center",
+        "tone": "Neutral",
+        "compound": 0.0
+      }
+    },
+    {
+      "id": "unknown-outlet-plain",
+      "source": "NewsAPI",
+      "title": "Council opens new library",
+      "description": "The building opens on Monday.",
+      "expected": {
+        "contentBias": 0.0,
+        "bias": "Center",
+        "tone": "Neutral",
+        "compound": 0.0
+      }
+    },
+    {
+      "id": "left-words",
+      "source": "NewsAPI",
+      "title": "Union calls for living wage",
+      "description": "Workers want an end to income inequality.",
+      "expected": {
+        "contentBias": -1.0,
+        "bias": "Left",
+        "tone": "Positive",
+        "compound": 0.0772
+      }
+    },
+    {
+      "id": "right-words",
+      "source": "NewsAPI",
+      "title": "Tax cuts and border security top the list",
+      "description": "The party promised law and order.",
+      "expected": {
+        "contentBias": 1.0,
+        "bias": "Right",
+        "tone": "Positive",
+        "compound": 0.7351
+      }
+    },
+    {
+      "id": "words-balanced",
+      "source": "NewsAPI",
+      "title": "Union backs tax cuts",
+      "description": "",
+      "expected": {
+        "contentBias": 0.0,
+        "bias": "Center",
+        "tone": "Negative",
+        "compound": -0.34
+      }
+    },
+    {
+      "id": "left-outlet-right-words",
+      "source": "The Guardian",
+      "title": "Party promises tax cuts and border security",
+      "description": "",
+      "expected": {
+        "contentBias": 1.0,
+        "bias": "Center",
+        "tone": "Positive",
+        "compound": 0.6705
+      }
+    },
+    {
+      "id": "right-outlet-left-words",
+      "source": "Fox News",
+      "title": "Union calls for living wage",
+      "description": "",
+      "expected": {
+        "contentBias": -1.0,
+        "bias": "Center",
+        "tone": "Neutral",
+        "compound": 0.0
+      }
+    },
+    {
+      "id": "centre-outlet-left-words",
+      "source": "BBC",
+      "title": "Union calls for living wage",
+      "description": "",
+      "expected": {
+        "contentBias": -1.0,
+        "bias": "Left",
+        "tone": "Neutral",
+        "compound": 0.0
+      }
+    },
+    {
+      "id": "bug-union-in-european-union",
+      "source": "NewsAPI",
+      "title": "European Union agrees fishing deal",
+      "description": "",
+      "expected": {
+        "contentBias": -1.0,
+        "bias": "Left",
+        "tone": "Positive",
+        "compound": 0.2023
+      }
+    },
+    {
+      "id": "bug-union-in-reunion",
+      "source": "NewsAPI",
+      "title": "Band announces reunion tour",
+      "description": "",
+      "expected": {
+        "contentBias": -1.0,
+        "bias": "Left",
+        "tone": "Neutral",
+        "compound": 0.0
+      }
+    },
+    {
+      "id": "bug-regulation-in-deregulation",
+      "source": "NewsAPI",
+      "title": "Minister defends deregulation",
+      "description": "",
+      "expected": {
+        "contentBias": 0.0,
+        "bias": "Center",
+        "tone": "Neutral",
+        "compound": 0.0
+      }
+    },
+    {
+      "id": "bug-conservative-counts-any-mention",
+      "source": "NewsAPI",
+      "title": "Conservative loses seat to Labour",
+      "description": "",
+      "expected": {
+        "contentBias": 1.0,
+        "bias": "Right",
+        "tone": "Negative",
+        "compound": -0.3182
+      }
+    },
+    {
+      "id": "bug-nyt-name-not-matched",
+      "source": "NY Times",
+      "title": "Council opens new library",
+      "description": "",
+      "expected": {
+        "contentBias": 0.0,
+        "bias": "Center",
+        "tone": "Neutral",
+        "compound": 0.0
+      }
+    },
+    {
+      "id": "bug-bbc-news-name-not-matched",
+      "source": "BBC News",
+      "title": "Council opens new library",
+      "description": "",
+      "expected": {
+        "contentBias": 0.0,
+        "bias": "Center",
+        "tone": "Neutral",
+        "compound": 0.0
+      }
+    },
+    {
+      "id": "tone-good",
+      "source": "BBC",
+      "title": "Lost dog found safe and happy",
+      "description": "The family said they were delighted.",
+      "expected": {
+        "contentBias": 0.0,
+        "bias": "Center",
+        "tone": "Positive",
+        "compound": 0.8225
+      }
+    },
+    {
+      "id": "tone-bad",
+      "source": "BBC",
+      "title": "Two killed in motorway crash",
+      "description": "Police said the scene was horrific.",
+      "expected": {
+        "contentBias": 0.0,
+        "bias": "Center",
+        "tone": "Negative",
+        "compound": -0.9118
+      }
+    },
+    {
+      "id": "tone-negated",
+      "source": "BBC",
+      "title": "Not a good result for the team",
+      "description": "",
+      "expected": {
+        "contentBias": 0.0,
+        "bias": "Center",
+        "tone": "Negative",
+        "compound": -0.3412
+      }
+    },
+    {
+      "id": "tone-shouting",
+      "source": "BBC",
+      "title": "GREAT news for fans!!!",
+      "description": "",
+      "expected": {
+        "contentBias": 0.0,
+        "bias": "Center",
+        "tone": "Positive",
+        "compound": 0.7723
+      }
+    },
+    {
+      "id": "tone-but",
+      "source": "BBC",
+      "title": "The show was good but the ending was terrible",
+      "description": "",
+      "expected": {
+        "contentBias": 0.0,
+        "bias": "Center",
+        "tone": "Negative",
+        "compound": -0.4939
+      }
+    },
+    {
+      "id": "bug-tone-super-league",
+      "source": "BBC",
+      "title": "Super League fixtures announced",
+      "description": "",
+      "expected": {
+        "contentBias": 0.0,
+        "bias": "Center",
+        "tone": "Positive",
+        "compound": 0.5994
+      }
+    },
+    {
+      "id": "bug-tone-warning-lifted",
+      "source": "BBC",
+      "title": "Storm warning lifted",
+      "description": "",
+      "expected": {
+        "contentBias": 0.0,
+        "bias": "Center",
+        "tone": "Negative",
+        "compound": -0.34
+      }
+    }
+  ],
+  "parsing": [
+    {
+      "id": "newsapi",
+      "source": "NewsAPI",
+      "articles": [
+        {
+          "source": {
+            "name": "BBC News"
+          },
+          "title": "Example headline",
+          "description": "Example summary",
+          "url": "https://example.org/a",
+          "publishedAt": "2025-01-29T10:00:00Z"
+        }
+      ],
+      "expected": [
+        {
+          "source": "NewsAPI",
+          "title": "Example headline",
+          "description": "Example summary",
+          "url": "https://example.org/a",
+          "published": "2025-01-29T10:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "rss",
+      "source": "RSS",
+      "articles": [
+        {
+          "title": "Example headline",
+          "link": "https://example.org/b",
+          "summary": "Example summary",
+          "published": "Wed, 29 Jan 2025 10:00:00 GMT"
+        }
+      ],
+      "expected": [
+        {
+          "source": "RSS",
+          "title": "Example headline",
+          "description": "Example summary",
+          "url": "https://example.org/b",
+          "published": "Wed, 29 Jan 2025 10:00:00 GMT"
+        }
+      ]
+    },
+    {
+      "id": "bug-guardian-fields-lost",
+      "source": "The Guardian",
+      "articles": [
+        {
+          "webTitle": "Example headline",
+          "webUrl": "https://example.org/c",
+          "webPublicationDate": "2025-01-29T10:00:00Z"
+        }
+      ],
+      "expected": [
+        {
+          "source": "The Guardian",
+          "title": null,
+          "description": null,
+          "url": null,
+          "published": null
+        }
+      ]
+    },
+    {
+      "id": "bug-nyt-url-lost",
+      "source": "NY Times",
+      "articles": [
+        {
+          "headline": {
+            "main": "Example headline"
+          },
+          "web_url": "https://example.org/d",
+          "pub_date": "2025-01-29T10:00:00Z",
+          "abstract": "Example summary"
+        }
+      ],
+      "expected": [
+        {
+          "source": "NY Times",
+          "title": "Example headline",
+          "description": null,
+          "url": null,
+          "published": null
+        }
+      ]
+    },
+    {
+      "id": "bug-mediastack-date-lost",
+      "source": "MediaStack",
+      "articles": [
+        {
+          "title": "Example headline",
+          "description": "Example summary",
+          "url": "https://example.org/e",
+          "published_at": "2025-01-29T10:00:00Z"
+        }
+      ],
+      "expected": [
+        {
+          "source": "MediaStack",
+          "title": "Example headline",
+          "description": "Example summary",
+          "url": "https://example.org/e",
+          "published": null
+        }
+      ]
+    },
+    {
+      "id": "bug-gdelt-html-lines",
+      "source": "GDELT",
+      "articles": [
+        {
+          "title": "<div class=\"article\">",
+          "url": ""
+        }
+      ],
+      "expected": [
+        {
+          "source": "GDELT",
+          "title": "<div class=\"article\">",
+          "description": null,
+          "url": null,
+          "published": null
+        }
+      ]
+    },
+    {
+      "id": "not-an-article",
+      "source": "NewsAPI",
+      "articles": [
+        "error text"
+      ],
+      "expected": []
+    }
+  ]
+}

@@ -166,15 +166,13 @@ Candidates scored 1–5 (memorability, agent-tool name, domain/handle fit, tone 
 
 ## 19. Old URL map and redirect/SEO plan (PRJ-5413)
 
-Legacy site was Next.js/Python/Firebase and is archived at tag `legacy-2025-archive`/branch `archive/legacy-python-firebase`; legacy deployment was retired per ADR 0005, so redirects only apply if old domain/DNS remains under Humza's control. Plan (executed at any old-domain cutover; not yet applied):
+Legacy site was Next.js/Python/Firebase and is archived at tag `legacy-2025-archive`/branch `archive/legacy-python-firebase`; legacy deployment was retired per ADR 0005, so redirects only apply if old domain/DNS remains under Humza's control. Plan (executed at any old-domain cutover; not yet applied). Paths checked against the archive tag on 2026-12-30; see [CUTOVER.md](../migration/CUTOVER.md):
 
 | Legacy path (old BiasLens) | New destination | Action |
 | --- | --- | --- |
 | `/` (home feed) | `https://biaslens.humza.website/` | 301 |
-| `/bias/:outlet` or `/outlet/:slug` | `https://biaslens.humza.website/sources` (or `/?sourceId=<seed-id>` when mapped in `data/outlet-bias-seeds.json`) | 301 |
-| `/article/:id` or `/story/:id` | `https://biaslens.humza.website/` + tombstone if unknown (no matching old data migrated) | 301 home or 410 tombstone |
-| `/methodology`, `/about` | `/methodology` | 301 |
-| `/api/*` (old) | `https://biaslens.humza.website/api/v1/*` docs `/api/v1/openapi.json` | 301/docs note (old API shapes not compatible) |
+| `/articles/:id` | `https://biaslens.humza.website/` | 301. Old articles were not moved, so there is no matching page |
+| `/api/articles` (old) | `https://biaslens.humza.website/api/v1/*` docs `/api/v1/openapi.json` | 301/docs note (old API shapes not compatible) |
 | Any other path | `/` | 301, log 404 source in Search Console if old domain retained |
 
 SEO: new site canonical URLs, `robots.txt` (already served; sitemap endpoint follow-up), Open Graph card, structured metadata; no redirects from `biaslens.humza.website` itself (already canonical). Verification checklist at cutover: curl status codes for each rule, Search Console change-of-address if old domain active, no redirect loops, legacy archived reference candidate.
