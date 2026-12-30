@@ -25,7 +25,7 @@ The old deployment is considered **dead** (keep read-only frozen) until Humza re
 Humza approved rotation and retirement on 2026-12-28 (ADR 0005). Operator steps (Humza, requires console access):
 
 1. Announce/redirect `biaslens.vercel.app` to the canonical domain once chosen (PRJ-6135).
-2. Export any Firebase data worth keeping (none known beyond stale articles) and record schema/quality (PRJ-6133), then disable public reads.
+2. Export any Firebase data worth keeping (none known beyond stale articles) and record schema/quality ([FIRESTORE_AUDIT.md](FIRESTORE_AUDIT.md), PRJ-6133), then disable public reads.
 3. Revoke Firebase web/admin credentials and Vercel project env secrets.
 4. Archive the Vercel project (no auto-deploy from legacy branches).
 
