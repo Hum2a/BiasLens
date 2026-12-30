@@ -111,7 +111,10 @@ function percentile(sorted: number[], p: number): number {
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
 }
 
-export function computeBiasDistribution(members: Story[]): StoryCluster["bias"] {
+export function computeBiasDistribution(all: Story[]): StoryCluster["bias"] {
+  // Satire takes no side, so it would only pull the middle towards zero.
+  const factual = all.filter((m) => !m.satire?.isSatire);
+  const members = factual.length ? factual : all;
   const scores = members.map((m) => m.scores?.bias.score ?? 0);
   const sorted = [...scores].sort((a, b) => a - b);
   const median = percentile(sorted, 0.5);
@@ -247,7 +250,7 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
     }
   }
 
-  const score = (m: Story, input: ScoreInput) => scoreOrFlag(opts.scorer ?? scoreStory, input, m.scores ?? opts.previousScores?.get(m.id), now);
+  const score = (m: Story, input: ScoreInput) => scoreOrFlag(opts.scorer ?? scoreStory, { ...input, satire: m.satire?.isSatire }, m.scores ?? opts.previousScores?.get(m.id), now);
 
   /** Groups this one would have joined but for a constraint. Worked out afresh, so a rebuilt group keeps its record. */
   const blockedMerges = (c: WorkCluster, memberFeatures: EventFeatures[]) => {

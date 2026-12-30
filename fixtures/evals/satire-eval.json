@@ -1,6 +1,6 @@
 {
-  "version": "satire-eval-v1",
-  "note": "Satire/parody classification fixture: known satire sources, explicit/general-outlet cues, borderline low-confidence and straight-news negatives.",
+  "version": "satire-eval-v2",
+  "note": "Satire/parody classification fixture: known satire sources, explicit/general-outlet cues, borderline low-confidence and straight-news negatives. v2: phrases alone never make a story satire, because real news uses them. The sat-news cases are invented headlines shaped like the 13 live stories v1 got wrong.",
   "cases": [
     {
       "id": "sat-onion",
@@ -9,7 +9,11 @@
       "sourceId": "the-onion",
       "sourceName": "The Onion",
       "url": "https://www.theonion.com/congress-bill-1",
-      "expected": { "isSatire": true, "kind": "source_registry", "borderline": false }
+      "expected": {
+        "isSatire": true,
+        "kind": "source_registry",
+        "borderline": false
+      }
     },
     {
       "id": "sat-mash",
@@ -18,7 +22,11 @@
       "sourceId": "the-daily-mash",
       "sourceName": "The Daily Mash",
       "url": "https://www.thedailymash.co.uk/news/britain-war-tuesday",
-      "expected": { "isSatire": true, "kind": "source_registry", "borderline": false }
+      "expected": {
+        "isSatire": true,
+        "kind": "source_registry",
+        "borderline": false
+      }
     },
     {
       "id": "sat-explicit",
@@ -27,7 +35,11 @@
       "sourceId": "bbc-news",
       "sourceName": "BBC News",
       "url": "https://www.bbc.co.uk/news/parody-cheese",
-      "expected": { "isSatire": true, "kind": "article_classifier", "borderline": false }
+      "expected": {
+        "isSatire": true,
+        "kind": "article_classifier",
+        "borderline": false
+      }
     },
     {
       "id": "sat-template",
@@ -36,7 +48,11 @@
       "sourceId": "bbc-news",
       "sourceName": "BBC News",
       "url": "https://www.bbc.co.uk/news/raffle-man",
-      "expected": { "isSatire": true, "kind": "article_classifier", "borderline": false }
+      "expected": {
+        "isSatire": false,
+        "kind": "article_classifier",
+        "borderline": true
+      }
     },
     {
       "id": "sat-borderline",
@@ -45,7 +61,11 @@
       "sourceId": "bbc-news",
       "sourceName": "BBC News",
       "url": "https://www.bbc.co.uk/news/raffle-local",
-      "expected": { "isSatire": false, "kind": "article_classifier", "borderline": true }
+      "expected": {
+        "isSatire": false,
+        "kind": "none",
+        "borderline": false
+      }
     },
     {
       "id": "sat-straight",
@@ -54,7 +74,11 @@
       "sourceId": "bbc-news",
       "sourceName": "BBC News",
       "url": "https://www.bbc.co.uk/news/road-budget",
-      "expected": { "isSatire": false, "kind": "none", "borderline": false }
+      "expected": {
+        "isSatire": false,
+        "kind": "none",
+        "borderline": false
+      }
     },
     {
       "id": "sat-reportedly",
@@ -63,7 +87,141 @@
       "sourceId": "bbc-news",
       "sourceName": "BBC News",
       "url": "https://www.bbc.co.uk/news/reportedly-meet",
-      "expected": { "isSatire": false, "kind": "none", "borderline": false }
+      "expected": {
+        "isSatire": false,
+        "kind": "none",
+        "borderline": false
+      }
+    },
+    {
+      "id": "sat-news-court",
+      "title": "Man who attacked two neighbours jailed for nine years",
+      "excerpt": "The court heard he had no memory of the night.",
+      "sourceId": "bbc-news",
+      "sourceName": "BBC News",
+      "url": "https://www.bbc.co.uk/news/sat-news-court",
+      "expected": {
+        "isSatire": false,
+        "kind": "none",
+        "borderline": false
+      }
+    },
+    {
+      "id": "sat-news-woman",
+      "title": "Tributes paid to woman who died in house fire",
+      "excerpt": "Police said the cause is not known.",
+      "sourceId": "bbc-news",
+      "sourceName": "BBC News",
+      "url": "https://www.bbc.co.uk/news/sat-news-woman",
+      "expected": {
+        "isSatire": false,
+        "kind": "none",
+        "borderline": false
+      }
+    },
+    {
+      "id": "sat-news-nation",
+      "title": "Storm brings the nation's railways to a halt",
+      "excerpt": "Trains were cancelled from coast to coast.",
+      "sourceId": "bbc-news",
+      "sourceName": "BBC News",
+      "url": "https://www.bbc.co.uk/news/sat-news-nation",
+      "expected": {
+        "isSatire": false,
+        "kind": "none",
+        "borderline": false
+      }
+    },
+    {
+      "id": "sat-news-review",
+      "title": "The Long Lunch review: a sharp satire of office life",
+      "excerpt": "The film is a parody of corporate training.",
+      "sourceId": "bbc-news",
+      "sourceName": "BBC News",
+      "url": "https://www.bbc.co.uk/news/sat-news-review",
+      "expected": {
+        "isSatire": false,
+        "kind": "none",
+        "borderline": false
+      }
+    },
+    {
+      "id": "sat-news-game",
+      "title": "New game set in a fictional seaside town",
+      "excerpt": "It mixes satire with street racing.",
+      "sourceId": "bbc-news",
+      "sourceName": "BBC News",
+      "url": "https://www.bbc.co.uk/news/sat-news-game",
+      "expected": {
+        "isSatire": false,
+        "kind": "none",
+        "borderline": false
+      }
+    },
+    {
+      "id": "sat-news-scientists",
+      "title": "Scientists baffled by signal from deep space",
+      "excerpt": "The burst was reportedly picked up twice.",
+      "sourceId": "bbc-news",
+      "sourceName": "BBC News",
+      "url": "https://www.bbc.co.uk/news/sat-news-scientists",
+      "expected": {
+        "isSatire": false,
+        "kind": "none",
+        "borderline": false
+      }
+    },
+    {
+      "id": "sat-news-company",
+      "title": "The Pokemon Company opens London shop",
+      "excerpt": "Fans queued from dawn.",
+      "sourceId": "pokemon-news",
+      "sourceName": "The Pokemon Company",
+      "url": "https://www.bbc.co.uk/news/sat-news-company",
+      "expected": {
+        "isSatire": false,
+        "kind": "none",
+        "borderline": false
+      }
+    },
+    {
+      "id": "sat-label-end",
+      "title": "Mayor replaces all buses with one very long bus (satire)",
+      "excerpt": "A look at transport policy.",
+      "sourceId": "bbc-news",
+      "sourceName": "BBC News",
+      "url": "https://www.bbc.co.uk/news/sat-label-end",
+      "expected": {
+        "isSatire": true,
+        "kind": "article_classifier",
+        "borderline": false
+      }
+    },
+    {
+      "id": "sat-label-excerpt",
+      "title": "Cabinet to be chosen by raffle",
+      "excerpt": "This article is satire. Tickets go on sale on Monday.",
+      "sourceId": "bbc-news",
+      "sourceName": "BBC News",
+      "url": "https://www.bbc.co.uk/news/sat-label-excerpt",
+      "expected": {
+        "isSatire": true,
+        "kind": "article_classifier",
+        "borderline": false
+      }
+    },
+    {
+      "id": "sat-label-section",
+      "title": "Prime minister's cat resigns",
+      "excerpt": "It wants more time with its family.",
+      "sourceId": "bbc-news",
+      "sourceName": "BBC News",
+      "url": "https://www.example.com/satire/cat-resigns",
+      "expected": {
+        "isSatire": true,
+        "kind": "article_classifier",
+        "borderline": false
+      }
     }
   ]
 }

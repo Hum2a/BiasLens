@@ -52,6 +52,8 @@ export interface ScoreInput {
   /** Detected/declared language and confidence flags (PRJ-5694). */
   language?: string;
   languageLowConfidence?: boolean;
+  /** Satire gets no lean: its words are a joke about a position, not the position (PRJ-5741). */
+  satire?: boolean;
 }
 
 interface MatchedCue {
@@ -362,9 +364,18 @@ export function leanBasis(stories: readonly Pick<Story, "scores">[]): "words" | 
 export const wordingScore = (s: Pick<Story, "scores">): number | null => (leanBasis([s]) === "words" ? s.scores!.bias.score : null);
 
 export function computeBias(
-  input: { title: string; excerpt?: string | null; sourceId: string; sourceName?: string; language?: string; languageLowConfidence?: boolean },
+  input: { title: string; excerpt?: string | null; sourceId: string; sourceName?: string; language?: string; languageLowConfidence?: boolean; satire?: boolean },
 ): { score: number; confidence: number; label: string; signals: ScoreSignal[]; axes: ReturnType<typeof computeLeanAxes> } {
   const signals: ScoreSignal[] = [];
+  if (input.satire) {
+    return {
+      score: 0,
+      confidence: 0.15,
+      label: "Lean estimate",
+      signals: [{ type: "satire_gate", direction: 0, weight: 0, evidence: "satire: its wording is not read as a political position" }],
+      axes: computeLeanAxes(input.title, input.excerpt, { satire: true }),
+    };
+  }
   const { axes } = textScores(input.title, input.excerpt);
   // Route downstream cue model by language (PRJ-5694): English cue lexicons are not valid for other languages.
   const lang = (input.language ?? "en").toLowerCase();
@@ -485,7 +496,7 @@ export function scoreStory(input: ScoreInput, now: Date = new Date()): ScoreObje
   const viralityConfidence = round2(clamp(0.5 + (distinctSources > 1 ? 0.1 : 0) + (sensHits.length ? 0.08 : 0), 0.5, 0.8));
 
   const inputsHash = sha256Hex(
-    [RUBRIC_VERSION, input.title, input.excerpt ?? "", input.sourceId, input.publishedAt ?? "", topics.join(","), String(input.clusterSpread ?? ""), String(distinctSources)].join("|"),
+    [RUBRIC_VERSION, input.title, input.excerpt ?? "", input.sourceId, input.publishedAt ?? "", topics.join(","), String(input.clusterSpread ?? ""), String(distinctSources), ...(input.satire ? ["satire"] : [])].join("|"),
   );
 
   return {
@@ -560,6 +571,7 @@ export function ensureStoryScores(story: Story, now: Date = new Date()): ScoreOb
       fetchedAt: story.fetchedAt,
       updatedAt: story.updatedAt,
       topics: story.topics,
+      satire: story.satire?.isSatire,
     },
     now,
   );

@@ -114,7 +114,7 @@ describe("Lean axes rubric, neutral midpoint, topic/framing/trust separation (PR
 
   it("meets MAE and neutral midpoint error thresholds on the calibration set and separates topic from framing", () => {
     const data = fixtureJson("evals/lean-calibration.json") as {
-      items: { id: string; title: string; excerpt: string; topicTarget: number; framingTarget: number; trustTarget: number; neutral?: boolean }[];
+      items: { id: string; title: string; excerpt: string; topicTarget: number; framingTarget: number; trustTarget: number; neutral?: boolean; satire?: boolean }[];
     };
     let topicErr = 0;
     let framingErr = 0;
@@ -122,8 +122,8 @@ describe("Lean axes rubric, neutral midpoint, topic/framing/trust separation (PR
     let neutralErr = 0;
     let neutralCount = 0;
     for (const it of data.items) {
-      const axes = computeLeanAxes(it.title, it.excerpt);
-      expect(axes.version).toBe("lean-axes-v1");
+      const axes = computeLeanAxes(it.title, it.excerpt, { satire: it.satire });
+      expect(axes.version).toBe("lean-axes-v2");
       expect(axes.neutralMidpoint).toMatchObject({ value: 0, calibrated: true });
       for (const v of [axes.topicLean.score, axes.framingLean.score, axes.institutionalTrust.score]) {
         expect(v).toBeGreaterThanOrEqual(-100);
@@ -170,7 +170,7 @@ describe("Lean axes rubric, neutral midpoint, topic/framing/trust separation (PR
   it("attaches lean axes to every scored story and exposes them in full dossier, feed and brief", async () => {
     const pipeline = fixturePipeline();
     for (const s of pipeline.stories) {
-      expect(s.scores?.bias.axes?.version).toBe("lean-axes-v1");
+      expect(s.scores?.bias.axes?.version).toBe("lean-axes-v2");
       expect(s.scores?.bias.axes?.topicLean.score).toBeDefined();
       expect(StorySchema.safeParse(s).success).toBe(true);
     }
@@ -178,13 +178,13 @@ describe("Lean axes rubric, neutral midpoint, topic/framing/trust separation (PR
     const { req } = await harness(store);
     const story = pipeline.stories.find((s) => s.lifecycle === "active")!;
     const doss = await req("GET", `/api/v1/stories/${story.id}?mode=full`);
-    expect(doss.json.scores.bias.axes.version).toBe("lean-axes-v1");
+    expect(doss.json.scores.bias.axes.version).toBe("lean-axes-v2");
     expect(doss.json.story.scores.bias.axes.framingLean.band).toBeTruthy();
     const feed = await req("GET", "/api/v1/feed?preset=balanced");
-    expect(feed.json.items[0].leanAxes.version).toBe("lean-axes-v1");
+    expect(feed.json.items[0].leanAxes.version).toBe("lean-axes-v2");
     const brief = await req("GET", `/api/v1/stories/${story.id}/brief?preset=meme-hunt&mode=full`);
-    expect(brief.json.brief.leanAxes.version).toBe("lean-axes-v1");
-    expect(brief.json.leanAxes.version).toBe("lean-axes-v1");
+    expect(brief.json.brief.leanAxes.version).toBe("lean-axes-v2");
+    expect(brief.json.leanAxes.version).toBe("lean-axes-v2");
     // Direct scoring contract
     const scored = scoreStory({ title: "Tax the rich and wealth tax to fund public services", excerpt: "Corporate greed profiteering under fire.", sourceId: "bbc-news", publishedAt: "2026-12-28T11:00:00Z", fetchedAt: "2026-12-28T12:00:00Z", topics: ["politics"], language: "en" }, NOW);
     expect(scored.bias.axes!.topicLean.score).toBeLessThan(0);

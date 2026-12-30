@@ -1,5 +1,6 @@
 /** Separate topic lean, framing lean and institutional trust axes + calibrated neutral midpoint (PRJ-5737, PRJ-5740, PRJ-5743). */
 import { hasWholeTerm } from "@biaslens/shared";
+import { maskAttributed } from "./claims";
 import {
   FRAMING_LEAN_ANCHORS,
   INSTITUTIONAL_TRUST_ANCHORS,
@@ -53,9 +54,14 @@ function axisScore(leftHits: number, rightHits: number, centreHits: number, band
   return { score, band, confidence, anchors: [], leftHits, rightHits, centreHits };
 }
 
-/** Compute topic lean, framing lean, institutional trust and neutral-midpoint metadata (English anchors). */
-export function computeLeanAxes(title: string, excerpt?: string | null): LeanAxes {
+/**
+ * Topic lean, framing lean, institutional trust and neutral-midpoint metadata (English anchors).
+ * Topic is what the story is about, so it reads everything. Framing and trust are the outlet's own wording, so they skip
+ * quotes and claims by a named speaker, and all of a satire, which does not mean what it says (PRJ-5741).
+ */
+export function computeLeanAxes(title: string, excerpt?: string | null, opts: { satire?: boolean } = {}): LeanAxes {
   const hay = `${title ?? ""} ${excerpt ?? ""}`.toLowerCase();
+  const own = opts.satire ? "" : `${maskAttributed(title ?? "")} ${maskAttributed(excerpt ?? "")}`.toLowerCase();
   // Topic lean
   const tLeft = matchBand(hay, TOPIC_LEAN_ANCHORS.left);
   const tRight = matchBand(hay, TOPIC_LEAN_ANCHORS.right);
@@ -65,16 +71,16 @@ export function computeLeanAxes(title: string, excerpt?: string | null): LeanAxe
     anchors: [...tLeft, ...tRight, ...tCentre].slice(0, 16),
   };
   // Framing lean
-  const fLeft = matchBand(hay, FRAMING_LEAN_ANCHORS.left);
-  const fRight = matchBand(hay, FRAMING_LEAN_ANCHORS.right);
+  const fLeft = matchBand(own, FRAMING_LEAN_ANCHORS.left);
+  const fRight = matchBand(own, FRAMING_LEAN_ANCHORS.right);
   const fCentre = matchBand(hay, FRAMING_LEAN_ANCHORS.centre);
   const framingLean: LeanAxisScore = {
     ...axisScore(fLeft.length, fRight.length, fCentre.length, ["left", "right", "centre"]),
     anchors: [...fLeft, ...fRight, ...fCentre].slice(0, 16),
   };
   // Institutional trust / distrust
-  const trust = matchBand(hay, INSTITUTIONAL_TRUST_ANCHORS.trust);
-  const distrust = matchBand(hay, INSTITUTIONAL_TRUST_ANCHORS.distrust);
+  const trust = matchBand(own, INSTITUTIONAL_TRUST_ANCHORS.trust);
+  const distrust = matchBand(own, INSTITUTIONAL_TRUST_ANCHORS.distrust);
   const trustScore =
     trust.length + distrust.length === 0
       ? 0

@@ -1,3 +1,4 @@
+import { storedSatire } from "../src/d1";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -128,7 +129,7 @@ describe("Satire and parody detection (PRJ-5674)", () => {
     expect(SATIRE_SOURCES.length).toBeGreaterThanOrEqual(10);
     for (const c of data.cases) {
       const res = detectSatire({ title: c.title, excerpt: c.excerpt, sourceId: c.sourceId, sourceName: c.sourceName, url: c.url });
-      expect(res.version).toBe("satire-v1");
+      expect(res.version).toBe("satire-v2");
       expect(res.isSatire, c.id).toBe(c.expected.isSatire);
       expect(res.kind, c.id).toBe(c.expected.kind);
       expect(res.borderline, c.id).toBe(c.expected.borderline);
@@ -136,7 +137,7 @@ describe("Satire and parody detection (PRJ-5674)", () => {
       if (res.borderline) {
         expect(res.isSatire).toBe(false);
         expect(res.confidence).toBeLessThan(0.6);
-        expect(res.confidence).toBeGreaterThanOrEqual(0.25);
+        expect(res.confidence).toBeGreaterThanOrEqual(0.5);
         expect(res.label).toBe("borderline_satire");
         expect(res.labelText).toContain("low confidence");
       }
@@ -146,6 +147,13 @@ describe("Satire and parody detection (PRJ-5674)", () => {
         expect(res.confidence).toBeGreaterThanOrEqual(0.6);
       }
     }
+  });
+
+  it("ignores the wrong labels older rules stored", () => {
+    expect(storedSatire(JSON.stringify({ version: "satire-v1", kind: "article_classifier", isSatire: true }))).toEqual({});
+    expect(storedSatire(JSON.stringify({ version: "satire-v1", kind: "source_registry", isSatire: true })).satire?.isSatire).toBe(true);
+    expect(storedSatire(JSON.stringify({ version: "satire-v2", kind: "article_classifier", isSatire: true })).satire?.isSatire).toBe(true);
+    expect(storedSatire(null)).toEqual({});
   });
 
   it("labels satire clearly, excludes it from factual corroboration and never lets it corroborate a claim", async () => {

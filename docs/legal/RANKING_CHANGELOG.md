@@ -3,6 +3,19 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-30 — quoted speech and satire in lean (`lean-axes-v2`, `satire-v2`)
+
+**Why.** The framing and trust axes counted words inside quotation marks as the outlet's own. The satire check called real news satire: "Japan executes man who stabbed 19 people" was "possibly satirical" because of "man who".
+
+- Framing and trust skip quotes and claims by a named speaker, as the main lean score already did. Topic still reads everything.
+- Satire has no lean and is left out of a group's spread.
+- A story is satire only if the site is a known satire site or the story is labelled satire.
+- Wrong labels already stored are ignored.
+
+**Evidence.** Of 2,107 live stories, the old check flagged 13 as satire or possibly satire, all wrongly; the new one flags none. 19 of 111 framing scores rested only on quoted words and are now 0. Average framing error on 24 calibration items fell from 46.0 to 8.5.
+
+**Limits.** Half the calibration items were written for this change. No live source is a satire site, so satire handling is tested only on made-up stories. Stored stories keep their old framing scores until they change. The rubric version is not raised, because the main lean score is the same for everything except satire.
+
 ## 2026-12-30 — a topic for nearly every story (`topics-v3`, `taxonomy-v2`, `outlet-sections-v1`)
 
 **Why.** Half of live stories had no topic, so topic filters missed them. Most were crime, accidents, weather and sport.

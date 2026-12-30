@@ -1,11 +1,13 @@
 /** Satire/parody detection: source registry + article-level classifier (PRJ-5674). */
 import { hasWholeTerm } from "@biaslens/shared";
 import {
+  SATIRE_BORDERLINE_MAX,
   SATIRE_BORDERLINE_THRESHOLD,
-  SATIRE_EXPLICIT_MARKERS,
   SATIRE_SOURCES,
+  SATIRE_STATEMENT,
   SATIRE_TEMPLATE_CUES,
-  SATIRE_THRESHOLD,
+  SATIRE_TITLE_LABEL,
+  SATIRE_URL_SECTION,
   SATIRE_VERSION,
 } from "@biaslens/shared";
 
@@ -22,7 +24,7 @@ export interface SatireClassification {
 }
 
 export const SATIRE_RULE =
-  "satire source registry match -> isSatire (0.98); else explicit markers + template cues weighted score >= 0.6 -> isSatire; 0.25..0.6 -> borderline low confidence";
+  "satire source registry match -> isSatire (0.98); else a satire label in the headline, summary or address -> isSatire (0.9); else satire phrases adding up to 0.5 -> borderline, never isSatire";
 
 function hasTerm(hayLower: string, term: string): boolean {
   return hasWholeTerm(hayLower, term);
@@ -51,7 +53,7 @@ export function detectSatire(input: {
     const aliasHit = src.aliases.some((a) => {
       const aL = a.toLowerCase();
       const idForm = aL.replace(/\s+/g, "-");
-      return idHay.includes(aL) || (input.sourceId ?? "").toLowerCase() === src.id || (input.sourceId ?? "").toLowerCase().includes(idForm);
+      return hasTerm(idHay, aL) || hasTerm(idHay, idForm);
     });
     if (domainHit || aliasHit) {
       return {
@@ -68,34 +70,31 @@ export function detectSatire(input: {
     }
   }
   // 2) Article-level classifier for general outlets
+  if (SATIRE_TITLE_LABEL.test(input.title ?? "")) evidence.push("labelled satire in the headline");
+  if (SATIRE_STATEMENT.test(input.excerpt ?? "")) evidence.push("the summary says it is satire");
+  if (SATIRE_URL_SECTION.test(input.url ?? "")) evidence.push("filed under satire");
+  if (evidence.length) {
+    return {
+      version: SATIRE_VERSION,
+      isSatire: true,
+      borderline: false,
+      kind: "article_classifier",
+      confidence: 0.9,
+      label: "satire",
+      labelText: "Satire / parody (labelled by the outlet)",
+      evidence,
+      provenance: { version: SATIRE_VERSION, rule: SATIRE_RULE },
+    };
+  }
   const hay = `${input.title ?? ""} ${input.excerpt ?? ""}`.toLowerCase();
   let confidence = 0;
-  for (const marker of SATIRE_EXPLICIT_MARKERS) {
-    if (hasTerm(hay, marker)) {
-      confidence += 0.7;
-      evidence.push(`explicit marker: ${marker}`);
-    }
-  }
   for (const cue of SATIRE_TEMPLATE_CUES) {
     if (hasTerm(hay, cue.cue)) {
       confidence += cue.weight;
       evidence.push(`template cue: ${cue.label}`);
     }
   }
-  confidence = Math.min(0.95, Math.round(confidence * 100) / 100);
-  if (confidence >= SATIRE_THRESHOLD) {
-    return {
-      version: SATIRE_VERSION,
-      isSatire: true,
-      borderline: false,
-      kind: "article_classifier",
-      confidence,
-      label: "satire",
-      labelText: "Satire / parody (article classifier)",
-      evidence: evidence.slice(0, 8),
-      provenance: { version: SATIRE_VERSION, rule: SATIRE_RULE },
-    };
-  }
+  confidence = Math.min(SATIRE_BORDERLINE_MAX, Math.round(confidence * 100) / 100);
   if (confidence >= SATIRE_BORDERLINE_THRESHOLD) {
     return {
       version: SATIRE_VERSION,
