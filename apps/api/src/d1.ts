@@ -50,7 +50,8 @@ import type {
 import type { ReadCache } from "./read-cache";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
-import type { ActivityStoryRow, AuditEventRecord, EditionRecord, HandoffRecord, IdempotencyRecord, Store } from "./store";
+import type { ActivityStoryRow, AuditEventRecord, EditionRecord, HandoffRecord, IdempotencyRecord, RankingStore, Store } from "./store";
+import { cutText, type RankingSnapshot } from "./ranking-snapshot";
 
 export interface D1Stmt {
   bind(...values: unknown[]): D1Stmt;
@@ -663,6 +664,41 @@ export class D1Store implements Store {
       this.db.prepare(`DELETE FROM read_model_editions WHERE edition_id NOT IN (SELECT edition_id FROM read_model_editions ORDER BY created_at DESC, edition_id DESC LIMIT ${EDITIONS_KEPT})`),
     ];
   }
+
+  readonly rankings: RankingStore = {
+    readVersion: async () => String((await this.getRuntimeSetting(READ_VERSION_KEY)) ?? "0"),
+    get: async (preset, stateKey, sinceIso) => {
+      const { results } = await this.db
+        .prepare(
+          `SELECT body FROM ranking_snapshot_parts WHERE snapshot_id = (
+             SELECT snapshot_id FROM ranking_snapshots WHERE preset = ? AND state_key = ? AND created_at >= ? ORDER BY created_at DESC, snapshot_id DESC LIMIT 1
+           ) ORDER BY part`,
+        )
+        .bind(preset, stateKey, sinceIso)
+        .all<{ body: string }>();
+      return results.length ? (JSON.parse(results.map((r) => r.body).join("")) as RankingSnapshot) : null;
+    },
+    save: async (snapshots) => {
+      if (!snapshots.length) return;
+      const stmts: D1Stmt[] = [];
+      for (const s of snapshots) {
+        stmts.push(
+          this.db.prepare(`DELETE FROM ranking_snapshot_parts WHERE snapshot_id IN (SELECT snapshot_id FROM ranking_snapshots WHERE preset = ?)`).bind(s.preset),
+          this.db
+            .prepare(`INSERT INTO ranking_snapshots (snapshot_id, preset, state_key, created_at, built_by, duration_ms, candidates, ranked, excluded, preset_version) VALUES (?,?,?,?,?,?,?,?,?,?)`)
+            .bind(s.snapshotId, s.preset, s.stateKey, s.createdAt, s.builtBy, s.durationMs, s.candidates, s.ranked, s.excluded, s.presetVersion),
+          ...cutText(JSON.stringify(s)).map((body, part) => this.db.prepare(`INSERT INTO ranking_snapshot_parts (snapshot_id, part, body) VALUES (?,?,?)`).bind(s.snapshotId, part, body)),
+        );
+      }
+      const weekAgo = new Date(Date.parse(snapshots[0].createdAt) - 7 * 86400_000).toISOString();
+      stmts.push(this.db.prepare(`DELETE FROM ranking_snapshots WHERE created_at < ?`).bind(weekAgo));
+      await this.execBatch(stmts, stmts.length);
+    },
+    runs: async (limit) => {
+      const { results } = await this.db.prepare(`SELECT * FROM ranking_snapshots ORDER BY created_at DESC, preset LIMIT ?`).bind(limit).all<any>();
+      return results.map((r) => ({ snapshotId: r.snapshot_id, preset: r.preset, stateKey: r.state_key, createdAt: r.created_at, builtBy: r.built_by, durationMs: r.duration_ms, candidates: r.candidates, ranked: r.ranked, excluded: r.excluded, presetVersion: r.preset_version }));
+    },
+  };
 
   async listEditions(): Promise<EditionRecord[]> {
     const { results } = await this.db.prepare(`SELECT * FROM read_model_editions ORDER BY created_at DESC, edition_id DESC`).all<any>();

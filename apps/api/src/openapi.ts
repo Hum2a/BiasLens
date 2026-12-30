@@ -208,6 +208,9 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
       "/api/v1/admin/clusters/{clusterId}/split": {
         post: { tags: ["Admin"], summary: "Move stories out of a group into one of their own (admin scope, PRJ-6079)", security: [{ bearerAuth: [] }], parameters: [{ name: "clusterId", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: json({ type: "object", required: ["storyIds", "reason"], properties: { storyIds: { type: "array", minItems: 1, items: { type: "string" } }, reason: { type: "string", minLength: 3 } } }) }, responses: { "200": { description: "The new group, and how to undo the split", content: json({ type: "object" }) }, "400": errResp, "401": errResp, "403": errResp, "404": errResp, "409": errResp } },
       },
+      "/api/v1/admin/rankings": {
+        get: { tags: ["Admin"], summary: "Recent ranking runs with duration and candidate counts, newest first (admin scope, PRJ-6081)", security: [{ bearerAuth: [] }], parameters: [{ name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 200, default: 50 } }], responses: { "200": { description: "Ranking runs", content: json({ type: "object" }) }, "401": errResp, "403": errResp } },
+      },
       "/api/v1/admin/editions": {
         get: { tags: ["Admin"], summary: "Recent story updates that can be undone, newest first (admin scope, PRJ-6082)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Editions", content: json({ type: "object" }) }, "401": errResp, "403": errResp } },
       },

@@ -7,6 +7,7 @@
  * 4. Stabilise cluster ids against Neon history, then write only NEW or CHANGED stories/clusters to D1.
  * 5. Retention sweep (Neon + D1 logs), record usage in the ledger, close Neon so it can suspend.
  */
+import type { RankingRun } from "./ranking-snapshot";
 import { SOURCE_REGISTRY_SEED, type SourceRegistry, type Story, type StoryCluster } from "@biaslens/shared";
 import type { FeedFetchResult, FeedSyncState, HostResolver, SafeFetcher } from "@biaslens/ingestion";
 import { D1Store, type D1Like } from "./d1";
@@ -130,6 +131,8 @@ export async function runBudgetedIngestion(opts: {
   maxFeeds?: number;
   feedIds?: string[];
   now?: () => Date;
+  /** Ranks and saves every preset once the stories are stored (PRJ-6081). Gets the metered database. */
+  publishRankings?: (db: D1Like) => Promise<RankingRun[]>;
 }): Promise<BudgetedRunResult> {
   const env = opts.env;
   const envVars = env as Record<string, string | undefined>;
@@ -206,6 +209,16 @@ export async function runBudgetedIngestion(opts: {
 
     // Retention sweep.
     result.retention = await retentionSweep({ d1, neon, env: envVars, now: nowFn(), bucket: env.RAW as RawArchiveBucket | undefined, r2Counter });
+
+    // Rank the stories now, after the last change to them, so the first reader does not wait. If it fails, the first request for each preset does it.
+    if (opts.publishRankings) {
+      try {
+        const runs = await opts.publishRankings(db);
+        console.log(JSON.stringify({ event: "rankings_published", presets: runs.length, candidates: runs[0]?.candidates ?? 0, slowestMs: Math.max(0, ...runs.map((r) => r.durationMs)) }));
+      } catch (err) {
+        console.error(JSON.stringify({ event: "rankings_publish_error", errorName: (err as Error)?.name ?? "Error" }));
+      }
+    }
 
     if (neon) await neon.saveIngestionRun(summary, { d1Sync: { stories: stats.stories, clusters: stats.clusters } });
   } catch (err) {

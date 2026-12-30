@@ -2,7 +2,7 @@ import { SOURCE_REGISTRY_SEED, type SourceRegistry } from "@biaslens/shared";
 import { createApp } from "./app";
 import { SourceRegistryCache } from "./source-registry";
 import { D1Store, type D1Like } from "./d1";
-import { loadKillSwitches } from "./service";
+import { BiasLensService, loadKillSwitches } from "./service";
 import { MemoryStore } from "./store";
 import type { RawArchiveBucket } from "./archive";
 import { runWeeklyDigest } from "./digest";
@@ -80,7 +80,11 @@ export default {
       console.error(JSON.stringify({ event: "scheduled_ingestion_skipped", reason: "source_registry_unavailable", errorMessage: String((err as Error)?.message ?? err).slice(0, 500) }));
       return;
     }
-    const result = await runBudgetedIngestion({ env: m.env, trigger: "cron", registry, resolveHost: defaultResolveHost });
+    const result = await runBudgetedIngestion({ env: m.env, trigger: "cron", registry, resolveHost: defaultResolveHost, publishRankings: async (db) => {
+      const store = new D1Store(db, registry);
+      store.readCache = readCacheFor(m.rawDb!);
+      return new BiasLensService({ store, registry, registryResolved: true, env: env as unknown as Record<string, string | undefined> }).publishRankings();
+    } });
     console.log(JSON.stringify({ event: "scheduled_ingestion", status: result.status, d1RowsWritten: result.d1RowsWritten, d1RowsRead: result.d1RowsRead, neonActiveMs: result.neonActiveMs }));
     if (result.status !== "ok") return;
     if (env.WEEKLY_DIGEST_ENABLED !== "false") {

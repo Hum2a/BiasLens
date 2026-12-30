@@ -1089,6 +1089,10 @@ export function createApp(opts: CreateAppOptions) {
     const auth = await authOf(c);
     return c.json(await service.setElectionMode(await readJson(c), auth));
   });
+  app.get("/api/v1/admin/rankings", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.listRankingRuns(c.req.query() as Record<string, unknown>, auth));
+  });
   app.get("/api/v1/admin/editions", async (c) => {
     const auth = await authOf(c);
     return c.json(await service.listEditions(auth));
