@@ -1,6 +1,7 @@
 /** Scores grouping against hand-labelled headlines (PRJ-6079). `unrelated` counts wrong pairs that are not even the same wider story. */
 import type { Story } from "@biaslens/shared";
 import { clusterStories } from "./cluster";
+import { mergeCandidates } from "./eventMatch";
 
 export interface SameEventGoldItem {
   id: string;
@@ -42,10 +43,18 @@ function expected(a: SameEventGoldItem, b: SameEventGoldItem): "together" | "apa
   return wider(a) && wider(a) === wider(b) ? "either" : "apart";
 }
 
-export function evaluateSameEvent(items: SameEventGoldItem[]) {
+/** With `repair`, scores the groups as they would be if a reviewer accepted every suggested merge (PRJ-5631). */
+export function evaluateSameEvent(items: SameEventGoldItem[], opts: { repair?: boolean } = {}) {
+  const now = new Date(items[items.length - 1].at);
   const started = performance.now();
-  const { stories, clusters } = clusterStories(goldStories(items), { now: new Date(items[items.length - 1].at) });
+  const { stories, clusters } = clusterStories(goldStories(items), { now });
   const ms = performance.now() - started;
+  let merges = 0;
+  for (let next = opts.repair ? mergeCandidates(stories, { now, limit: 1 })[0] : undefined; next; next = mergeCandidates(stories, { now, limit: 1 })[0]) {
+    const [into, from] = next.clusterIds;
+    for (const s of stories) if (s.clusterId === from) s.clusterId = into;
+    merges++;
+  }
   const groupOf = new Map(stories.map((s) => [s.id, s.clusterId]));
   let found = 0;
   let unrelated = 0;
@@ -63,14 +72,18 @@ export function evaluateSameEvent(items: SameEventGoldItem[]) {
     }
   }
   const share = (n: number, of: number) => Math.round((n / (of || 1)) * 1000) / 1000;
+  const precision = share(found, found + wrong.length);
+  const recall = share(found, found + missed.length);
   return {
     stories: items.length,
+    merges,
     found,
     wrong,
     missed,
     unrelated,
-    precision: share(found, found + wrong.length),
-    recall: share(found, found + missed.length),
+    precision,
+    recall,
+    f1: share(2 * precision * recall, precision + recall),
     largestGroup: Math.max(...clusters.map((c) => c.articleIds.length)),
     msPerStory: Math.round((ms / items.length) * 100) / 100,
   };

@@ -5,11 +5,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CLUSTERING_VERSION, evaluateSameEvent, SAME_EVENT_FLOOR, type SameEventGold } from "@biaslens/core";
+import { CLUSTERING_VERSION, evaluateSameEvent, MERGE_SUGGEST, SAME_EVENT_FLOOR, type SameEventGold } from "@biaslens/core";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const gold = JSON.parse(readFileSync(path.join(root, "fixtures/evals/same-event-gold.json"), "utf8")) as SameEventGold;
 const results = { tuning: evaluateSameEvent(gold.sets.tuning), check: evaluateSameEvent(gold.sets.check) };
+const repaired = { tuning: evaluateSameEvent(gold.sets.tuning, { repair: true }), check: evaluateSameEvent(gold.sets.check, { repair: true }) };
 const failures: string[] = [];
 for (const [name, r] of Object.entries(results)) {
   const floor = SAME_EVENT_FLOOR[name as keyof typeof results];
@@ -17,6 +18,11 @@ for (const [name, r] of Object.entries(results)) {
   if (r.recall < floor.recall) failures.push(`${name}: recall ${r.recall} is below ${floor.recall}`);
   if (r.unrelated > floor.unrelated) failures.push(`${name}: ${r.unrelated} unrelated pairs, limit ${floor.unrelated}`);
   console.log(`${name}: ${r.stories} stories, precision ${r.precision}, recall ${r.recall}, ${r.wrong.length} wrong pairs (${r.unrelated} unrelated), ${r.msPerStory} ms a story`);
+}
+for (const [name, r] of Object.entries(repaired)) {
+  const before = results[name as keyof typeof results];
+  if (r.f1 < before.f1 || r.unrelated > before.unrelated) failures.push(`${name}: suggested merges make grouping worse (F1 ${before.f1} to ${r.f1})`);
+  console.log(`${name} with every suggested merge accepted: ${r.merges} merges, F1 ${before.f1} to ${r.f1}, ${r.wrong.length} wrong pairs (${r.unrelated} unrelated)`);
 }
 for (const f of failures) console.log(`FAIL ${f}`);
 const at = process.argv.indexOf("--write");
@@ -36,6 +42,16 @@ if (at >= 0) {
     `Floors, enforced by \`same-event.test.ts\`: precision ${SAME_EVENT_FLOOR.check.precision} and recall ${SAME_EVENT_FLOOR.check.recall} on the check set, precision ${SAME_EVENT_FLOOR.tuning.precision} on the tuning set.`,
     "",
     "Precision is the share of grouped pairs that are the same event. Recall is the share of same-event pairs that were grouped. A wrong merge does more harm than a missed one, so the rules favour precision. Wrong pairs that are not unrelated join two events in one wider story, such as the US strikes on Cuba and the UK's response.",
+    "",
+    "## Suggested merges",
+    "",
+    `Groups that may still be one event are offered to reviewers in the review inbox (\`${MERGE_SUGGEST.version}\`). They are never joined automatically. If a reviewer accepted every one:`,
+    "",
+    "| Set | Merges | F1 before | F1 after | Precision after | Recall after | Wrong pairs | Of those, unrelated |",
+    "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ...(["tuning", "check"] as const).map((k) => `| ${k === "tuning" ? "Tuning" : "Check"} | ${repaired[k].merges} | ${results[k].f1} | ${repaired[k].f1} | ${repaired[k].precision} | ${repaired[k].recall} | ${repaired[k].wrong.length} | ${repaired[k].unrelated} |`),
+    "",
+    "The limits were chosen on the tuning set. The gain there comes from the strikes on Cuba, and it also adds 10 wrong pairs within that wider story. The check set does not change, so the gain is not confirmed on headlines the rule has not seen. On 1,837 real stories grouped from scratch there were 10 suggestions, about 7 of them right, which is why a person decides.",
     "",
     "## Limits",
     "",

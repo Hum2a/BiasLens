@@ -11,6 +11,17 @@ Floors, enforced by `same-event.test.ts`: precision 0.95 and recall 0.55 on the 
 
 Precision is the share of grouped pairs that are the same event. Recall is the share of same-event pairs that were grouped. A wrong merge does more harm than a missed one, so the rules favour precision. Wrong pairs that are not unrelated join two events in one wider story, such as the US strikes on Cuba and the UK's response.
 
+## Suggested merges
+
+Groups that may still be one event are offered to reviewers in the review inbox (`group-repair-v1`). They are never joined automatically. If a reviewer accepted every one:
+
+| Set | Merges | F1 before | F1 after | Precision after | Recall after | Wrong pairs | Of those, unrelated |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Tuning | 2 | 0.273 | 0.5 | 0.698 | 0.389 | 16 | 0 |
+| Check | 1 | 0.854 | 0.854 | 0.976 | 0.759 | 1 | 1 |
+
+The limits were chosen on the tuning set. The gain there comes from the strikes on Cuba, and it also adds 10 wrong pairs within that wider story. The check set does not change, so the gain is not confirmed on headlines the rule has not seen. On 1,837 real stories grouped from scratch there were 10 suggestions, about 7 of them right, which is why a person decides.
+
 ## Limits
 
 - One labeller (Claude) labelled both sets, and saw results on the check set while comparing approaches. Treat its score as optimistic.

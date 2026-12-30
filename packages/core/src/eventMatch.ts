@@ -3,7 +3,7 @@
  * Settings were chosen on one hand-labelled window of real headlines and checked on another: see
  * `fixtures/evals/same-event-gold.json` and `docs/ops/SAME_EVENT_REPORT.md` (`npm run eval:same-event`).
  */
-import type { Story } from "@biaslens/shared";
+import { pairKeyFor, type Story } from "@biaslens/shared";
 import { NEWS_WORD_COUNTS, NEWS_WORD_STORIES } from "./newsWords";
 import { extractEntitiesFromTexts, tokenize } from "./text";
 
@@ -200,41 +200,68 @@ export interface MergeCandidate {
   storyIds: [string, string];
   /** 0 to 1. How alike the two closest stories are. */
   similarity: number;
+  /** 0 to 1. How alike every story in one group is to every story in the other. */
+  average: number;
   sharedNames: string[];
   sharedWords: string[];
 }
 
-/** Pairs below this are rarely the same event. Read off 2,107 real stories: nearly all of the 40 closest pairs were one event. */
-export const MERGE_SUGGEST_MIN = 0.5;
+/**
+ * When two whole groups are worth joining (PRJ-5631). Chosen on the tuning headlines, where it helps. The check set is unchanged by it.
+ * On 1,837 real stories grouped from scratch it finds 10 pairs, about 7 of them right: good enough to suggest, not to apply.
+ */
+export const MERGE_SUGGEST = { version: "group-repair-v1", minClosest: 0.4, minAverage: 0.25 } as const;
 
-/** Separate groups that may be about one event, closest first. For a person to judge, never merged from here (PRJ-5956). */
-export function mergeCandidates(stories: Pick<Story, "id" | "title" | "excerpt" | "publishedAt" | "fetchedAt" | "clusterId">[], opts: { now: Date; limit?: number }): MergeCandidate[] {
+/**
+ * Separate groups that may be about one event, best match first. For a person to judge, never merged from here (PRJ-5956).
+ * Pairs in `apart` (as pairKeyFor writes them) are never suggested.
+ */
+export function mergeCandidates(
+  stories: Pick<Story, "id" | "title" | "excerpt" | "publishedAt" | "fetchedAt" | "clusterId">[],
+  opts: { now: Date; limit?: number; apart?: ReadonlySet<string> },
+): MergeCandidate[] {
   const at = (s: (typeof stories)[number]) => Date.parse(s.publishedAt ?? s.fetchedAt);
   const since = opts.now.getTime() - EVENT_MATCH.windowHours * 3600_000;
   const recent = stories.filter((s) => s.clusterId && at(s) >= since);
   const features = buildEventFeatures(recent, (i) => at(recent[i]!));
+  const similarity = (i: number, j: number) => (plainSimilarity(features[i]!, features[j]!) + rareWordSimilarity(features[i]!, features[j]!)) / 2;
+  const groups = new Map<string, number[]>();
+  recent.forEach((s, i) => {
+    const members = groups.get(s.clusterId!);
+    if (members) members.push(i);
+    else groups.set(s.clusterId!, [i]);
+  });
   const index = new GroupIndex();
-  const best = new Map<string, { a: number; b: number; similarity: number }>();
+  const closest = new Map<string, { a: number; b: number; similarity: number }>();
   recent.forEach((story, i) => {
     for (const j of index.candidates(features[i]!)) {
       const other = recent[j]!;
       if (other.clusterId === story.clusterId) continue;
-      const similarity = (plainSimilarity(features[i]!, features[j]!) + rareWordSimilarity(features[i]!, features[j]!)) / 2;
-      if (similarity < MERGE_SUGGEST_MIN) continue;
-      const key = [story.clusterId, other.clusterId].sort().join("|");
-      if (similarity > (best.get(key)?.similarity ?? 0)) best.set(key, { a: j, b: i, similarity });
+      const key = pairKeyFor(story.clusterId!, other.clusterId!);
+      if (opts.apart?.has(key)) continue;
+      const alike = similarity(i, j);
+      if (alike >= MERGE_SUGGEST.minClosest && alike > (closest.get(key)?.similarity ?? 0)) closest.set(key, { a: j, b: i, similarity: alike });
     }
     index.add(i, features[i]!);
   });
+  const round = (n: number) => Math.min(1, Math.round(n * 100) / 100);
   const both = (x: Set<string>, y: Set<string>) => [...x].filter((w) => y.has(w)).slice(0, 8);
-  return [...best.entries()]
-    .sort((x, y) => y[1].similarity - x[1].similarity || x[0].localeCompare(y[0]))
+  return [...closest.entries()]
+    .map(([key, pair]) => {
+      const [left, right] = [groups.get(recent[pair.a]!.clusterId!)!, groups.get(recent[pair.b]!.clusterId!)!];
+      let sum = 0;
+      for (const i of left) for (const j of right) sum += similarity(i, j);
+      return { key, ...pair, average: sum / (left.length * right.length) };
+    })
+    .filter((c) => c.average >= MERGE_SUGGEST.minAverage)
+    .sort((x, y) => y.average - x.average || x.key.localeCompare(y.key))
     .slice(0, opts.limit ?? 50)
-    .map(([, { a, b, similarity }]) => ({
-      clusterIds: [recent[a]!.clusterId!, recent[b]!.clusterId!],
-      storyIds: [recent[a]!.id, recent[b]!.id],
-      similarity: Math.min(1, Math.round(similarity * 100) / 100),
-      sharedNames: both(features[a]!.entities, features[b]!.entities),
-      sharedWords: both(features[a]!.specific, features[b]!.specific),
+    .map((c) => ({
+      clusterIds: [recent[c.a]!.clusterId!, recent[c.b]!.clusterId!],
+      storyIds: [recent[c.a]!.id, recent[c.b]!.id],
+      similarity: round(c.similarity),
+      average: round(c.average),
+      sharedNames: both(features[c.a]!.entities, features[c.b]!.entities),
+      sharedWords: both(features[c.a]!.specific, features[c.b]!.specific),
     }));
 }
