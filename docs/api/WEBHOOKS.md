@@ -57,6 +57,7 @@ Every emitted event is validated with Zod (`validateEvent` / `EventSchema`) befo
 | `meme.completed` | `handoffId, storyId, clusterId, claimId, preset, format` — emitted when a handoff/brief is created |
 | `post.published` | `storyId, claimId, postedUrl, feedbackId` — emitted when feedback reports `outcome: posted` with `postedUrl` |
 | `task.updated` | `taskId, storyId, clusterId, kind, status, assignee, resultUrl`. Sent to an agent when it is given a task, and to the other side when a task changes. Read the instructions with `GET /api/v1/tasks/mine` |
+| `meme.spike` | `clusterId, level(warning/critical), reasons[], lastHour{made,posted,reported}, lastDay{...}`. Sent to reviewers when memes about a story are made, posted or reported unusually fast. See `docs/ops/MEME_WATCH.md` |
 | `subscription.test` | `subscriptionId, message, deliveryId` |
 | `subscription.digest` | `subscriptionId, mode, generatedAt, items[{storyId,clusterId,headline,sourceName,url,memeability,risk,claimStatus}], totalMatched, truncated` |
 | `webhook.verification` | `subscriptionId, token, challenge` |

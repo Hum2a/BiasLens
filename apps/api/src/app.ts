@@ -132,6 +132,7 @@ export function createApp(opts: CreateAppOptions) {
     resolveHost: opts.resolveHost,
     ingestionFetcher: opts.ingestionFetcher,
     archiveBucket: opts.archiveBucket,
+    waitUntil: opts.waitUntil,
   });
   const queueShares = new QueueShareService({ store: opts.store, now: opts.now });
   const envKeysPromise = loadApiKeysFromEnv(env).catch(() => [] as ApiKeyRecord[]);
@@ -1226,6 +1227,7 @@ export function createApp(opts: CreateAppOptions) {
     const auth = await authOf(c);
     return c.json(await service.moderationReportAdmin(c.req.query() as Record<string, unknown>, auth));
   });
+  app.get("/api/v1/admin/meme-watch", async (c) => c.json(await service.memeWatch(await authOf(c))));
   app.get("/api/v1/admin/strikes", async (c) => c.json(await service.adminStrikes(await authOf(c))));
   app.post("/api/v1/admin/strikes", async (c) => {
     const auth = await authOf(c);

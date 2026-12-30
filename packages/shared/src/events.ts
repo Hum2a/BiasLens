@@ -9,6 +9,7 @@ export const EVENT_TYPES = [
   "meme.completed",
   "post.published",
   "task.updated",
+  "meme.spike",
   "subscription.test",
   "subscription.digest",
   "webhook.verification",
@@ -105,6 +106,19 @@ export const TaskUpdatedEventSchema = z.object({
   }),
 });
 
+/** Sent to reviewers when memes about a story are made, posted or reported unusually fast (PRJ-6208). */
+export const MemeSpikeEventSchema = z.object({
+  ...envelope,
+  type: z.literal("meme.spike"),
+  data: z.object({
+    clusterId: z.string(),
+    level: z.enum(["warning", "critical"]),
+    reasons: z.array(z.string()),
+    lastHour: z.object({ made: z.number(), posted: z.number(), reported: z.number() }),
+    lastDay: z.object({ made: z.number(), posted: z.number(), reported: z.number() }),
+  }),
+});
+
 export const SubscriptionTestEventSchema = z.object({
   ...envelope,
   type: z.literal("subscription.test"),
@@ -165,6 +179,7 @@ export const EventSchema = z.discriminatedUnion("type", [
   MemeCompletedEventSchema,
   PostPublishedEventSchema,
   TaskUpdatedEventSchema,
+  MemeSpikeEventSchema,
   SubscriptionTestEventSchema,
   SubscriptionDigestEventSchema,
   WebhookVerificationEventSchema,

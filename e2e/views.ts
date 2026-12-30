@@ -53,6 +53,22 @@ export const VIEWS: Record<string, (page: Page) => Promise<void>> = {
     await page.getByRole("button", { name: "Open inbox" }).click();
     await expect(page.getByLabel(/^Six-digit code/)).toBeVisible();
   },
+  "memes to watch": async (page) => {
+    const at = "2026-12-28T10:00:00.000Z";
+    await page.route("**/api/v1/admin/**", (r) =>
+      r.fulfill({ json: r.request().url().includes("meme-watch")
+        ? { version: "meme-spikes-v1", generatedAt: at, funnel: { days: 30, made: 40, posted: 22, didWell: 3, reports: 4, withheld: 2 }, partial: false, reviewersReached: 0,
+            spikes: [{ clusterId: "c1", level: "critical", headline: "Village elects cat as honorary mayor", reasons: ["2 reports and 6 memes posted in the last day"], lastHour: { made: 0, posted: 1, reported: 1 }, lastDay: { made: 2, posted: 6, reported: 2 } }],
+            alerts: [{ at, clusterId: "c1", level: "critical", reasons: ["2 reports and 6 memes posted in the last day"], told: 0 }],
+            templates: [{ templateId: "headline-remix", memes: 20, withheld: 6, onReportedStories: 2, risk: 29, level: "raised" }, { templateId: "tier-list", memes: 2, withheld: 0, onReportedStories: 0, risk: null, level: "too_few" }] }
+        : { total: 0, late: 0, byKind: { safety: 0, grouping: 0, merge: 0, lean: 0 }, items: [], accuracy: [] } }));
+    await page.goto("/#review");
+    await page.reload();
+    await page.getByLabel(/^Reviewer key/).fill("test");
+    await page.getByRole("button", { name: "Open inbox" }).click();
+    await expect(page.getByText("Memes to watch (1, 1 urgent)")).toBeVisible();
+    await expect(page.getByRole("table", { name: "Risk by meme template" })).toBeVisible();
+  },
   "task form": async (page) => {
     await page.route("**/api/v1/tasks/mine", (r) => r.fulfill({ json: { agent: "meme-bot", agents: ["meme-bot"], toDo: [], given: [] } }));
     const card = page.locator("[data-river-card]").first();

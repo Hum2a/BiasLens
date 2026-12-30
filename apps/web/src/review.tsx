@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { REVIEW_LEAN_LABELS, type ReviewDecisionType, type ReviewEvidence, type ReviewInboxItem, type ReviewKind, type ScorerAccuracy } from "@biaslens/shared";
 import { formatRelativeTime } from "./lib";
 import { SuggestionReview } from "./suggestSource";
+import { MemeWatchPanel } from "./memeWatch";
 
 export const KIND_NAMES: Record<ReviewKind, string> = { safety: "Safety", grouping: "Grouping", merge: "Possible merge", lean: "Lean" };
 const AGE_NAMES: Record<ReviewInboxItem["age"], string> = { ok: "On time", due_soon: "Due soon", late: "Late" };
@@ -557,6 +558,7 @@ export function ReviewInbox({ onBack }: { onBack: () => void }) {
               ))}
             </ul>
           )}
+          <MemeWatchPanel signedIn={signedIn} />
           <SuggestionReview signedIn={signedIn} />
           <h3>Scorer accuracy</h3>
           <p className="panel__meta">Reviewers see the most doubtful calls first, so these figures are lower than accuracy across all stories.</p>
