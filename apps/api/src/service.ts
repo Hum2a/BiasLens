@@ -397,6 +397,8 @@ import {
   refreshCluster,
   refreshSnapshot,
   effectiveWeights,
+  SEARCH_VERSION,
+  correctQuery,
   explainClusterMatch,
   explainStoryLabels,
   assessElectionStory,
@@ -1321,6 +1323,26 @@ export class BiasLensService {
     }
   }
 
+  /**
+   * A search page starts after a given story, not at a row number: stories that arrive between two pages would
+   * otherwise push the last ones onto the next page again.
+   */
+  private encodeSearchCursor(offset: number, last: { cluster: StoryCluster; match?: { score: number } | null }): string {
+    return btoa(JSON.stringify({ o: offset, id: last.cluster.id, t: last.cluster.lastSeenAt, s: last.match?.score ?? 0, b: last.cluster.bias.spread }));
+  }
+
+  private decodeSearchCursor(cursor: string | undefined): { o: number; id?: string; t: string; s: number; b: number } {
+    if (cursor) {
+      try {
+        const c = JSON.parse(atob(cursor));
+        if (Number.isInteger(c.o) && c.o >= 0 && typeof c.id === "string" && typeof c.t === "string" && typeof c.s === "number" && typeof c.b === "number") return c;
+      } catch {
+        // Row-number cursors, made before search-v2, still work.
+      }
+    }
+    return { o: this.decodeCursor(cursor), t: "", s: 0, b: 0 };
+  }
+
   /** Parse inline query syntax (PRJ-5990): source:, before:, after:, spectrum:left|centre|right. */
   parseSearchSyntax(qRaw: string | undefined): { text: string; sourceId?: string; since?: string; until?: string; minBias?: number; maxBias?: number; spectrum?: string } {
     const out: { text: string; sourceId?: string; since?: string; until?: string; minBias?: number; maxBias?: number; spectrum?: string } = { text: "" };
@@ -1446,26 +1468,34 @@ export class BiasLensService {
     };
   }
 
-  /** Deterministic result ordering shared by search + feed (PRJ-5986). */
-  private sortSearchCandidates<T extends { cluster: StoryCluster; match?: { score: number } | null; rank?: number }>(cands: T[], sort: string): T[] {
-    const byId = (a: T, b: T) => a.cluster.id.localeCompare(b.cluster.id);
-    if (sort === "relevance") {
-      return cands.sort((a, b) => (b.match?.score ?? 0) - (a.match?.score ?? 0) || b.cluster.lastSeenAt.localeCompare(a.cluster.lastSeenAt) || byId(a, b));
-    }
-    if (sort === "recency") {
-      return cands.sort((a, b) => b.cluster.lastSeenAt.localeCompare(a.cluster.lastSeenAt) || byId(a, b));
-    }
-    if (sort === "spread") {
-      return cands.sort((a, b) => b.cluster.bias.spread - a.cluster.bias.spread || b.cluster.lastSeenAt.localeCompare(a.cluster.lastSeenAt) || byId(a, b));
-    }
-    return cands;
+  /** The order of search and feed results. Never a tie, so it can also find where a page left off (PRJ-5986). */
+  private searchOrder(sort: string) {
+    type Row = { cluster: { id: string; lastSeenAt: string; bias: { spread: number } }; match?: { score: number } | null };
+    const newest = (a: Row, b: Row) => b.cluster.lastSeenAt.localeCompare(a.cluster.lastSeenAt) || a.cluster.id.localeCompare(b.cluster.id);
+    if (sort === "relevance") return (a: Row, b: Row) => (b.match?.score ?? 0) - (a.match?.score ?? 0) || newest(a, b);
+    if (sort === "spread") return (a: Row, b: Row) => b.cluster.bias.spread - a.cluster.bias.spread || newest(a, b);
+    return newest;
+  }
+
+  /** How many of the matching stories have each topic, outlet and language. The 20 most common of each. */
+  private searchFacets(clusters: StoryCluster[], membersOf: (c: StoryCluster) => Story[]) {
+    const count = (valuesOf: (c: StoryCluster) => string[]) => {
+      const counts = new Map<string, number>();
+      for (const c of clusters) for (const v of new Set(valuesOf(c))) counts.set(v, (counts.get(v) ?? 0) + 1);
+      return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 20).map(([value, n]) => ({ value, count: n }));
+    };
+    return {
+      topics: count((c) => c.topics),
+      sources: count((c) => c.sourceIds).map((x) => ({ ...x, name: this.sourceName(x.value) })),
+      languages: count((c) => membersOf(c).flatMap((m) => (m.language ? [m.language.slice(0, 2).toLowerCase()] : []))),
+    };
   }
 
   async searchStories(raw: unknown, _auth: AuthContext | null = null) {
     const q = this.parse(SearchQuerySchema, raw);
     const mode: Mode = q.mode ?? "compact";
     const limit = q.limit ?? 20;
-    const offset = this.decodeCursor(q.cursor);
+    const at = this.decodeSearchCursor(q.cursor);
     // Reservations are loaded once: a lookup per story made a page of 100 take about 14 seconds.
     const [allClusters, activeQuarantines, allStoriesRaw, activeClaims] = await Promise.all([this.store.listClusters(), this.store.listSourceQuarantines(true), this.store.listStories(), this.store.listActiveClaims()]);
     let clusters = allClusters;
@@ -1481,9 +1511,11 @@ export class BiasLensService {
     const storyById = live.storiesById;
     const { filters, parsed: parsedQuery } = this.applySearchSyntax({ ...q } as Record<string, unknown>);
     const f = filters as any;
-    const text = parsedQuery.text;
+    let text = parsedQuery.text;
     type Cand = { cluster: StoryCluster; match: ReturnType<typeof explainClusterMatch>; rank?: number };
-    let cands: Cand[] = clusters
+    const membersOf = (c: StoryCluster) => c.articleIds.map((id) => storyById.get(id)).filter((s): s is Story => Boolean(s));
+    const language = q.language?.toLowerCase();
+    const eligible = clusters
       .filter((c) => c.lifecycle !== "takedown" && c.lifecycle !== "quarantined")
       .filter((c) => {
         if (f.topic && !c.topics.map((t) => t.toLowerCase()).includes(String(f.topic).toLowerCase())) return false;
@@ -1498,15 +1530,21 @@ export class BiasLensService {
         if (f.maxRisk !== undefined && (c.scores?.risk ?? 0) > f.maxRisk) return false;
         if (f.since && c.lastSeenAt < new Date(f.since).toISOString()) return false;
         if (f.until && c.firstSeenAt > new Date(f.until).toISOString()) return false;
+        if (language && !membersOf(c).some((m) => m.language?.toLowerCase().startsWith(language))) return false;
         return true;
-      })
-      .map((cluster) => {
-        const members = cluster.articleIds.map((id) => storyById.get(id)).filter((s): s is Story => Boolean(s));
-        const match = text ? explainClusterMatch(cluster, members, text, this.maps.sourceNameBySource) : null;
-        if (text && !match) return null;
-        return { cluster, match };
-      })
-      .filter((x): x is Cand => Boolean(x));
+      });
+    const find = (words: string): Cand[] =>
+      eligible.flatMap((cluster) => {
+        const match = words ? explainClusterMatch(cluster, membersOf(cluster), words, this.maps.sourceNameBySource) : null;
+        return words && !match ? [] : [{ cluster, match }];
+      });
+    let cands = find(text);
+    let correctedQuery: string | null = null;
+    if (text && cands.length === 0) {
+      // Checked against every story, so a filter that hides a word does not make it look misspelt.
+      correctedQuery = correctQuery(text, clusters, membersOf, this.maps.sourceNameBySource);
+      if (correctedQuery) cands = find((text = correctedQuery));
+    }
     let sortMode: string = q.sort ?? (text ? "relevance" : "recency");
     if (q.preset) {
       const ranked = rankClusters({
@@ -1525,8 +1563,18 @@ export class BiasLensService {
         cands.sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
       }
     }
-    if (sortMode !== "preset") this.sortSearchCandidates(cands, sortMode);
+    if (sortMode !== "preset") cands.sort(this.searchOrder(sortMode));
     const total = cands.length;
+    let offset = at.o;
+    if (at.id && sortMode === "preset") {
+      const last = cands.findIndex((c) => c.cluster.id === at.id);
+      if (last >= 0) offset = last + 1;
+    } else if (at.id) {
+      const order = this.searchOrder(sortMode);
+      const last = { cluster: { id: at.id, lastSeenAt: at.t, bias: { spread: at.b } }, match: { score: at.s } };
+      const next = cands.findIndex((c) => order(last, c) < 0);
+      offset = next < 0 ? total : next;
+    }
     const page = cands.slice(offset, offset + limit);
     const items = [];
     for (const cand of page) {
@@ -1592,7 +1640,10 @@ export class BiasLensService {
       limit,
       sort: sortMode,
       ...(this.store.liveDays ? { searchedDays: this.store.liveDays } : {}),
-      nextCursor: nextOffset < total ? this.encodeCursor(nextOffset) : null,
+      nextCursor: page.length > 0 && nextOffset < total ? this.encodeSearchCursor(nextOffset, page[page.length - 1]) : null,
+      searchVersion: SEARCH_VERSION,
+      ...(correctedQuery && total > 0 ? { correctedQuery } : {}),
+      ...(q.facets ? { facets: this.searchFacets(cands.map((c) => c.cluster), membersOf) } : {}),
       query: { text: parsedQuery.text, ...(parsedQuery.sourceId ? { sourceId: parsedQuery.sourceId } : {}), ...(parsedQuery.since ? { since: parsedQuery.since } : {}), ...(parsedQuery.until ? { until: parsedQuery.until } : {}), ...(parsedQuery.spectrum ? { spectrum: parsedQuery.spectrum } : {}), ...(parsedQuery.minBias !== undefined ? { minBias: parsedQuery.minBias } : {}), ...(parsedQuery.maxBias !== undefined ? { maxBias: parsedQuery.maxBias } : {}) },
       ...(activeQuarantines.length
         ? {

@@ -17,6 +17,9 @@ export const SearchQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional(),
   cursor: z.string().optional(),
   sort: z.enum(["relevance", "recency", "spread"]).optional(),
+  language: z.string().regex(/^[a-z]{2}$/i).optional(),
+  /** Adds counts of matching stories by topic, outlet and language. */
+  facets: z.enum(["true", "false"]).transform((v) => v === "true").or(z.boolean()).optional(),
 });
 export type SearchQuery = z.infer<typeof SearchQuerySchema>;
 

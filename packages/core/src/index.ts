@@ -8,6 +8,7 @@ export * from "./cluster";
 export * from "./eventMatch";
 export * from "./sameEventEval";
 export * from "./ranking";
+export * from "./searchMatch";
 export * from "./liveScores";
 export * from "./brief";
 export * from "./pipeline";

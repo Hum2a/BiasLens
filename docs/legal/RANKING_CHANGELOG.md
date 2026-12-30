@@ -3,6 +3,19 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-30 — search matching (`search-v2`)
+
+**Why.** Search matched letters anywhere, so "rat" found "strategy" and "uk" found "ukulele". A typing mistake such as "trmp" found nothing.
+
+- Words of three letters or more match a whole word or the start of one. Two-letter words must match exactly.
+- A whole word counts more than the start of a longer word. Headlines count most, then topics, summaries and outlet names.
+- When nothing matches, words with one mistake are corrected to the most common headline word, and the reply says so in `correctedQuery`.
+- The text filter on feeds and picks uses the same matching, but does not correct mistakes. Ranking weights are unchanged.
+
+**Evidence.** On 2,107 stored stories, "trmp" finds 78 story groups (0 before) and a search takes about 40 ms, or up to 150 ms when a word is corrected. `packages/core/test/search-match.test.ts` checks 12 searches against expected results.
+
+**Limits.** Plurals are handled for English only. Two mistakes in one word are not corrected. Languages written without spaces only match from the start of a phrase.
+
 ## 2026-12-30 — harm that was missed (`risk-v3`, `violence-v2`)
 
 **Why.** The new calibration headlines showed that "Three children die in house fire" scored 0 for risk. It could have been offered for a meme.
