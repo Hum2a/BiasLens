@@ -125,7 +125,7 @@ describe("strikes on the API (PRJ-6184)", () => {
 
   it("does the same in the real database", async () => {
     const db = new DatabaseSync(":memory:");
-    db.exec(readFileSync("migrations/0052_agent_strikes.sql", "utf8"));
+    db.exec(readFileSync(new URL("../../../migrations/0052_agent_strikes.sql", import.meta.url), "utf8"));
     const d1 = { prepare: (sql: string) => { const bind = (...v: any[]) => ({ run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...v).changes) } }), first: async () => db.prepare(sql).get(...v) ?? null, all: async () => ({ results: db.prepare(sql).all(...v) }) }); return { bind, ...bind() }; } };
     const store = new D1Store(d1 as any);
     const first = strike({ at: daysAgo(5) });
