@@ -3,6 +3,12 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-30 — ranking contract (`ranking-contract-v1`)
+
+- Weights and order are unchanged.
+- A story group with a missing or impossible score is no longer ranked. Before, a missing risk score counted as no risk. None of the 2,394 stored groups is affected today.
+- A weight with an unknown name is refused. Before, it was ignored.
+
 ## 2026-12-30 — headline contrasts, no repeats (`headline-contrast-v2`)
 
 - One event can sit in several groups, so the live list showed one headline up to three times. Each headline now appears once, in its strongest pair.

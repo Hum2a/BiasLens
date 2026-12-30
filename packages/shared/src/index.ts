@@ -105,5 +105,6 @@ export * from "./agentProfiles";
 export * from "./sourceRegistryAdmin";
 export * from "./claims";
 export * from "./contentReports";
+export * from "./rankingContract";
 export * from "./sourceSuggestions";
 export * from "./reviewInbox";

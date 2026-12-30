@@ -403,6 +403,7 @@ import {
   PUBLIC_AUDIT_ACTIONS,
   agentProfiles,
   buildNameIndex,
+  RANKING_CONTRACT_VERSION,
   nameSlug,
   ownsLastWord,
   NAME_PAGES_VERSION,
@@ -1839,7 +1840,7 @@ export class BiasLensService {
     const isDefault = !opts.live && !opts.allowRisky && !req.weights && Object.values(req.filters ?? {}).every((v) => v === undefined) && (req.limit ?? 0) <= RANKING_SNAPSHOT_ITEMS;
     const saved = isDefault ? await this.savedRanking(preset, hidden) : null;
     if (saved?.items.length) {
-      const ranked: RankResult = { preset, weights: saved.weights, items: saved.items, excludedCount: saved.excluded, presetVersion: saved.presetVersion };
+      const ranked: RankResult = { preset, weights: saved.weights, items: saved.items, excludedCount: saved.excluded, rankingKey: saved.snapshotId, presetVersion: saved.presetVersion };
       return { req, preset, ranked, clusters: saved.clusters, stories: saved.stories, activeQuarantines, total: saved.ranked, sourceIds: saved.sourceIds, latestFetchedAt: saved.latestFetchedAt, snapshot: { id: saved.snapshotId, createdAt: saved.createdAt, version: RANKING_SNAPSHOT_VERSION } };
     }
     const candidates = await this.rankingCandidates(hidden);
@@ -1871,9 +1872,12 @@ export class BiasLensService {
     return {
       preset,
       presetVersion: ranked.presetVersion,
+      contractVersion: RANKING_CONTRACT_VERSION,
+      rankingKey: ranked.rankingKey,
       weights: ranked.weights,
       generatedAt: this.now().toISOString(),
       excludedCount: ranked.excludedCount,
+      invalidCount: ranked.invalidCount ?? null,
       total,
       snapshot,
       items,

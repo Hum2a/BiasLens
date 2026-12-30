@@ -1,3 +1,4 @@
+import { RANK_FACTORS } from "./rankingContract";
 import { z } from "zod";
 import { PRESET_NAMES } from "./schemas";
 
@@ -25,7 +26,10 @@ export const SearchQuerySchema = z.object({
 });
 export type SearchQuery = z.infer<typeof SearchQuerySchema>;
 
-export const WeightsSchema = z.record(z.string(), z.number().min(0).max(1));
+/** A misspelled name is refused, because ignoring it would rank by something else without saying so. */
+export const WeightsSchema = z.record(z.string(), z.number().min(0).max(1)).superRefine((w, ctx) => {
+  for (const k of Object.keys(w)) if (!(RANK_FACTORS as readonly string[]).includes(k)) ctx.addIssue({ code: "custom", path: [k], message: `is not a ranking factor. Use one of ${RANK_FACTORS.join(", ")}` });
+});
 
 export const RankRequestSchema = z.object({
   preset: z.enum(PRESET_NAMES).optional(),

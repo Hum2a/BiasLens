@@ -11,6 +11,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Ranking contract for agents (PRJ-5731, PRJ-5735):** `docs/architecture/RANKING_CONTRACT.md` says what `rank_stories` promises, with a worked example that is tested. Replies carry a `rankingKey`: the same key means the same stories in the same order. A misspelled weight now gets a 400 where it was ignored before, and groups with a missing or impossible score are left out and counted.
 - **Suggest an outlet (PRJ-5981):** a form on the Outlets page. Suggestions for one website are joined, you can see where yours stands, and a rejection says why. Names stay private until a person has looked at them, and no name, email or IP address is kept. `POST /api/v1/source-suggestions`, `GET /api/v1/source-suggestions/:domain`, MCP `get_source_suggestions`, migration `0048`.
 - **Pages for people, places and organisations (PRJ-5987):** search a name to see everything current headlines report about it: stories, spread of lean, reports by day and names it appears with. People who share a surname are kept apart, and a shared surname asks which one you mean. Names can be followed. `GET /api/v1/names`, `GET /api/v1/names/:slug`, MCP `get_name_coverage`.
 - **Better name finding:** "Roberto De Zerbi", "South Africa" and similar names stay whole, and words such as "I've" no longer count as names (`omissions-v2`).

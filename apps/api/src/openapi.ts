@@ -215,7 +215,7 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           tags: ["Agents"],
           summary: "Rank clusters with explanations (rank_stories)",
           requestBody: { required: false, content: json({ type: "object", properties: { preset: { type: "string" }, weights: { type: "object" }, filters: { type: "object" }, limit: { type: "integer" }, mode: { type: "string" }, explain: { type: "boolean" } } }) },
-          responses: { "200": { description: "Ranked items", content: json({ type: "object" }) }, "400": errResp },
+          responses: { "200": { description: "Ranked items. docs/architecture/RANKING_CONTRACT.md says what you can rely on", content: json({ type: "object", properties: { contractVersion: { type: "string" }, rankingKey: { type: "string", description: "The same key means the same stories in the same order" }, preset: { type: "string" }, presetVersion: { type: "string" }, weights: { type: "object" }, excludedCount: { type: "integer" }, invalidCount: { type: ["integer", "null"] }, total: { type: "integer" }, items: { type: "array", items: { type: "object" } } } }) }, "400": errResp },
         },
       },
       "/api/v1/pick": {

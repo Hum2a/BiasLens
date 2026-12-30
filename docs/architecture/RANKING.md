@@ -70,17 +70,9 @@ Custom overrides: client may pass `weights` (each 0..1) for presets; clamped; ri
 
 `composite = Σ(weight_i × normalisedScore_i) × riskMultiplier` → 0–100, rounded 2 dp internally, 1 dp output. Tie-breakers: (1) freshness desc, (2) virality desc, (3) firstSeenAt asc, (4) clusterId asc. Deterministic.
 
-## Worked example (5 stories, 2 presets)
+## Worked example
 
-| Story | Fresh | Viral | Meme | Risk | Div | Balanced score | Breaking score |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| A Council bin collection cancelled | 92 | 25 | 38 | 5 | 20 | 48.5 | 55.6 |
-| B Minister calls opponent 'clown' | 88 | 62 | 64 | 55 (×0.8 demote) | 55 | 59.1 → 47.3 | 68.3 → 54.6 |
-| C Cat elected mayor of village | 80 | 58 | 87 | 5 | 35 | 71.0 | 59.8 |
-| D Party funding row deepens | 76 | 70 | 55 | 45 | 70 | 64.6 | 66.2 |
-| E Graphic war footage | 95 | 80 | 50 | 92 (excluded) | 30 | excluded | excluded |
-
-Full numeric weights and per-factor contributions are returned in `ranking.explanation` for every item.
+See [RANKING_CONTRACT.md](RANKING_CONTRACT.md), which also says what agents can rely on.
 
 ## Filters and search (PRJ-5440)
 

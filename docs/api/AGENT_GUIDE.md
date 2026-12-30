@@ -222,7 +222,7 @@ When `search_stories` or the feed returns zero items, the response includes `rec
 | Everything about one story/cluster | `get_story` | Dossier incl. all outlet headlines, provenance, rights, claim state |
 | Dossiers for several ids at once | `get_stories` | Up to 50 ids; per-id errors isolated |
 | Claim several stories at once | `claim_batch` | Up to 20 ids; per-story claimed/reused/conflict results |
-| A ranked list to choose yourself | `rank_stories` | Full explanation/contributions per item; custom weights |
+| A ranked list to choose yourself | `rank_stories` | Full explanation/contributions per item; custom weights. What you can rely on: [ranking contract](../architecture/RANKING_CONTRACT.md) |
 | Brief without handoff | `meme_brief` | Angles/facts/captions/risks/rights, no handoff record |
 | Lock a story while drafting | `claim_story` (alias `reserve_story`) | Time-boxed claim; 409 gives holder + expiry |
 | Give up a claim | `release_story` | Frees story immediately for other agents |
