@@ -12,7 +12,7 @@ const STORIES: Record<string, (item: any) => void> = {
   "long headline": (i) => void (i.headline = LONG),
   "long outlet name": (i) => void (i.sourceName = "The Consolidated Northern Counties Evening Advertiser and Shipping Gazette (Weekend International Edition)"),
   "right-to-left": (i) => Object.assign(i, { headline: "الوزراء يؤجلون مراجعة تمويل الإنترنت في المناطق بعد نشر المراسلات", sourceName: "الجزيرة" }),
-  "high risk, strong lean": (i) => Object.assign(i.scores, { risk: 78, bias: -62, biasConfidence: 0.8, memeability: 100 }),
+  "high risk, strong lean": (i) => Object.assign(i.scores, { risk: 78, bias: -62, biasConfidence: 0.8, leanBasis: "words", memeability: 100 }),
 };
 const WIDTHS = [320, 768, 1280];
 

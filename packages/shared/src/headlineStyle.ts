@@ -3,7 +3,7 @@
 /** What each figure on the outlet comparison means (PRJ-5977). */
 export const SOURCE_COMPARISON_METRICS = {
   lean: "BiasLens's own estimate for the outlet, from -100 (left) to +100 (right). Not a verdict.",
-  headlineWording: "Average lean of the words in its headlines, on the same scale.",
+  headlineWording: "Average for headlines with words linked to the left or right, on the same scale. Most headlines have none.",
   topics: "Share of its stories on each topic. A story can have more than one.",
   headlines: "Headlines BiasLens holds now, from up to 30 days.",
   words: "Average for each headline.",

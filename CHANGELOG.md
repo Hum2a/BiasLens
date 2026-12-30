@@ -11,6 +11,9 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- A lean estimate now says what it rests on. When no words point left or right, cards, comparisons, search, share pictures and briefings say "none found" instead of showing 0 as if it meant centre. When the number is only our estimate of the outlet, they say so. The feed has it as `scores.leanBasis` (`words`, `outlet` or `none`).
+- In a comparison, the first headline showed the middle score of the whole group as its own.
+- The outlet comparison page averages only headlines with left or right wording, and says how many. `headlineWording` there is now `{average, headlines}`.
 - **Look at the wording** (PRJ-5951): in a comparison, headlines with words that judge, or that leave out who acted or who spoke, are marked, explained and shown beside a plainer version. The original always stays. Fixed rules (`wording-notes-v1`), English only, and quoted words are never changed.
 - **Loaded words over time** (PRJ-5976): each outlet page charts the share of its headlines with loaded words, with a likely range that widens when there are few, dated events with their source, and a table of the same numbers. Also in the outlet profile as `headlineWording` (`wording-drift-v2`). The first version charted our lean score, which for nearly every headline only repeated our estimate of the outlet.
 - **Browser tests** (PRJ-6154, PRJ-6157, PRJ-6158): reader journeys, WCAG 2.2 AA checks, page shift and reference pictures run in a real browser on every pull request. See `docs/ops/BROWSER_TESTS.md`.

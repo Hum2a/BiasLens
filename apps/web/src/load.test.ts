@@ -53,6 +53,12 @@ describe("share card (PRJ-5954)", () => {
     const item = { headline: "Talks end", sourceName: "A", scores: { bias: -20 }, bias: { median: 5 }, otherHeadlines: [{ sourceName: "B", bias: 30 }, { sourceName: "B", bias: null }] } as any;
     expect(shareAltText(shareFacts(item, "2026-12-30T08:05:00.000Z"))).toBe('BiasLens card for the headline "Talks end". 2 outlets. Headline wording from −20 to +30, middle +5, where -100 is left and +100 is right. An estimate, made 2026-12-30 08:05 UTC.');
   });
+  it("leaves out our own estimate of an outlet", () => {
+    const item = { headline: "Talks end", sourceName: "A", scores: { bias: -15, leanBasis: "outlet" }, storyScores: { bias: -15, leanBasis: "outlet" }, otherHeadlines: [{ sourceName: "B", bias: 0, leanBasis: "none" }] } as any;
+    expect(shareAltText(shareFacts(item, "2026-12-30T08:05:00.000Z"))).toBe('BiasLens card for the headline "Talks end". 2 outlets. No left or right wording found. Made 2026-12-30 08:05 UTC.');
+    item.otherHeadlines.push({ sourceName: "C", bias: 26, leanBasis: "words" });
+    expect(shareFacts(item, "x").wording).toEqual({ low: 26, middle: 26, high: 26 });
+  });
   it("wraps, and shortens what does not fit", () => {
     const fits = (l: string) => l.length <= 10;
     expect(wrapText("one two three four", fits, 3)).toEqual(["one two", "three four"]);

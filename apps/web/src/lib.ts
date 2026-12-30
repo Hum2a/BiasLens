@@ -31,6 +31,8 @@ export interface FeedItem {
     bias: number;
     biasConfidence: number;
     biasSpread: number;
+    /** Missing in copies saved by an older version. */
+    leanBasis?: LeanBasis;
     virality: number;
     memeability: number;
     freshness: number;
@@ -54,8 +56,10 @@ export interface FeedItem {
   labels?: ExplainedLabel[];
   confidence: number;
   bias: { median: number; min: number; max: number; spread: number; bySource: Record<string, number> };
-  otherHeadlines: { storyId: string; sourceId: string; sourceName: string; headline: string; url: string; publishedAt: string | null; bias: number | null }[];
+  otherHeadlines: { storyId: string; sourceId: string; sourceName: string; headline: string; url: string; publishedAt: string | null; bias: number | null; leanBasis?: LeanBasis }[];
   storyScores: {
+    bias?: number;
+    leanBasis?: LeanBasis;
     biasSignals: { type: string; term?: string; direction?: number; weight?: number; evidence?: string }[];
     riskFlags: { type: string; term?: string; weight?: number }[];
     sensitiveness: number;
@@ -934,6 +938,17 @@ export function biasPlainLabel(score: number): string {
   return `strongly ${dir}`;
 }
 
+/** What a lean number rests on (see `leanBasis` in core). */
+export type LeanBasis = "words" | "outlet" | "none";
+
+/** Lean in words, without passing off "nothing found" as centre or our view of an outlet as a reading of its headline. */
+export function describeLean(bias: number, basis: LeanBasis | undefined, confidence?: number): { value: string; label: string; basis: string } {
+  if (basis === "none") return { value: "not found", label: "no lean found", basis: "no words pointed left or right, which is not the same as centre" };
+  const value = bias > 0 ? `+${bias}` : String(bias);
+  if (basis === "outlet") return { value, label: biasPlainLabel(bias), basis: "our estimate of the outlet, not of this headline" };
+  return { value, label: biasPlainLabel(bias), basis: confidence === undefined ? "" : confidenceLabel(confidence) };
+}
+
 export function confidenceLabel(c: number): string {
   if (c < 0.35) return "low confidence — seeded estimate";
   if (c < 0.65) return "medium confidence";
@@ -967,9 +982,11 @@ export function lifecycleLabel(lifecycle: string): string {
 }
 
 export function biasSpectrumAria(item: Pick<FeedItem, "sourceName" | "scores">): string {
-  const { bias, biasConfidence, biasSpread } = item.scores;
+  const { bias, biasConfidence, biasSpread, leanBasis } = item.scores;
+  const lean = describeLean(bias, leanBasis, biasConfidence);
+  if (leanBasis === "none") return `Lean estimate for ${item.sourceName}: ${lean.label}; ${lean.basis}.`;
   const dir = bias < 0 ? "left" : bias > 0 ? "right" : "centre";
-  return `Lean estimate for ${item.sourceName}: ${Math.abs(Math.abs(bias))} out of 100 toward the ${dir} (${biasPlainLabel(bias)}), ${confidenceLabel(biasConfidence)}. Framing spread ${biasSpread} of 100. Estimate only, not a verdict.`;
+  return `Lean estimate for ${item.sourceName}: ${Math.abs(Math.abs(bias))} out of 100 toward the ${dir} (${lean.label}), ${lean.basis}. Framing spread ${biasSpread} of 100. Estimate only, not a verdict.`;
 }
 
 export function sliderDefaults(weights: Record<string, number>): Record<string, number> {

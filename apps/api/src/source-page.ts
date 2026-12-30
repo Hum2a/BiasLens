@@ -106,7 +106,7 @@ export function renderComparePage(names: { id: string; name: string }[], c: Sour
         row("Owner", "", fact("Owner")),
         row("Region", "", (o) => escapeHtml(regionName(o.facts.find((f) => f.label === "Region")?.value ?? "Unknown"))),
         row("Estimated lean", c.metrics.lean, (o) => (o.lean ? `${escapeHtml(signed(o.lean.score))} <small>(${escapeHtml(day(o.lean.reviewedAt))})</small>` : "Unknown")),
-        row("Headline wording", c.metrics.headlineWording, (o) => (o.headlineWording === null ? "No scored headlines" : escapeHtml(signed(o.headlineWording)))),
+        row("Headline wording", c.metrics.headlineWording, (o) => (o.headlineWording === null ? "No left or right wording found" : `${escapeHtml(signed(o.headlineWording.average))} <small>(only ${o.headlineWording.headlines} ${o.headlineWording.headlines === 1 ? "headline" : "headlines"} had any)</small>`)),
         row("Top topics", c.metrics.topics, (o) => o.topics.map((t) => `${escapeHtml(t.topic)} ${pct(t.share)}`).join("<br>") || "No recent stories"),
         row("Headlines counted", c.metrics.headlines, (o) => String(o.style?.headlines ?? 0)),
         ...(["words", "questionRate", "quoteRate", "numberRate", "loadedRate", "outrageRate", "clickbaitRate"] as const).map((k) =>
@@ -127,7 +127,7 @@ export function storyPage(index: string, b: Pick<Briefing, "clusterId" | "headli
   const url = `${SITE_ORIGIN}/story/${encodeURIComponent(b.clusterId)}`;
   const scores = b.rows.map((r) => r.wording).filter((n): n is number => n !== null);
   const wording = scores.length > 1 ? ` Headline wording runs from ${signed(Math.min(...scores))} to ${signed(Math.max(...scores))} on a scale from -100 (left) to +100 (right).` : "";
-  const about = `${b.outletCount} ${b.outletCount === 1 ? "outlet" : "outlets"} side by side.${wording} An estimate, not a verdict.`;
+  const about = `${b.outletCount} ${b.outletCount === 1 ? "outlet" : "outlets"} side by side.${wording && `${wording} An estimate, not a verdict.`}`;
   const set: Record<string, string> = { "og:title": b.headline, "twitter:title": b.headline, "og:description": about, "twitter:description": about, description: about, "og:url": url, "og:type": "article", robots: "noindex,follow" };
   return index
     .replace(/<meta (property|name)="([^"]+)" content="[^"]*" \/>/g, (tag, kind, name) => (Object.hasOwn(set, name) ? `<meta ${kind}="${name}" content="${escapeHtml(set[name])}" />` : tag))
@@ -138,11 +138,11 @@ export function storyPage(index: string, b: Pick<Briefing, "clusterId" | "headli
 export type Briefing = Awaited<ReturnType<BiasLensService["clusterBriefing"]>>;
 
 const utc = (iso: string) => `${iso.slice(0, 16).replace("T", " ")} UTC`;
-const METHOD = "Wording is an automatic estimate of how a headline leans, from -100 (left) to +100 (right). It is not a verdict on the outlet or the facts. BiasLens keeps headlines, links and short summaries, not full articles.";
+const METHOD = "Wording is an automatic estimate of how a headline leans, from -100 (left) to +100 (right). \"None found\" means no words pointed either way, which is not the same as centre. It is not a verdict on the outlet or the facts. BiasLens keeps headlines, links and short summaries, not full articles.";
 
 /** A plain page made for paper or "Save as PDF" (PRJ-5957). */
 export function renderBriefing(b: Briefing): string {
-  const rows = b.rows.map((r) => `<tr><td>${escapeHtml(r.outlet)}</td><td>${escapeHtml(r.headline)}<br><a href="${escapeHtml(r.url)}">${escapeHtml(r.url)}</a></td><td>${r.publishedAt ? escapeHtml(utc(r.publishedAt)) : `Not given. Seen ${escapeHtml(utc(r.seenAt))}`}</td><td>${r.wording === null ? "Not scored" : escapeHtml(signed(r.wording))}</td></tr>`).join("");
+  const rows = b.rows.map((r) => `<tr><td>${escapeHtml(r.outlet)}</td><td>${escapeHtml(r.headline)}<br><a href="${escapeHtml(r.url)}">${escapeHtml(r.url)}</a></td><td>${r.publishedAt ? escapeHtml(utc(r.publishedAt)) : `Not given. Seen ${escapeHtml(utc(r.seenAt))}`}</td><td>${r.wording === null ? "None found" : escapeHtml(signed(r.wording))}</td></tr>`).join("");
   const changes = b.changes.map((c) => `<li>${escapeHtml(utc(c.at))}, ${escapeHtml(c.sourceName)}: ${c.was ? `"${escapeHtml(c.was)}" became "${escapeHtml(c.headline)}"` : escapeHtml(c.headline)}${c.reasons.length ? `. ${escapeHtml(c.reasons.join(". "))}` : ""}</li>`).join("");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Briefing: ${escapeHtml(b.headline)} | BiasLens</title><style>body{font-family:system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem;line-height:1.5;color:#111;background:#fff;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%;table-layout:fixed}th,td{text-align:left;vertical-align:top;padding:.5rem .5rem .5rem 0;border-bottom:1px solid #999}th:nth-child(1){width:18%}th:nth-child(3){width:19%}th:nth-child(4){width:12%}td a{font-size:.85em}a{color:#0b4f8a}thead{display:table-header-group}tr,li{break-inside:avoid}@page{margin:16mm}@media screen and (max-width:600px){thead{position:absolute;clip-path:inset(50%)}table,tbody,tr,td{display:block}tr{border-bottom:1px solid #999;padding:.5rem 0}td{border:0;padding:.1rem 0}td:nth-child(4)::before{content:"Wording: "}}@media print{body{margin:0;padding:0;max-width:none;font-size:10pt}nav{display:none}}</style></head><body><nav><a href="/?cluster=${encodeURIComponent(b.clusterId)}">Back to the story</a> · <a href="/api/v1/clusters/${encodeURIComponent(b.clusterId)}/briefing.md" download>Download as Markdown</a> · To save a PDF, print this page and choose "Save as PDF".</nav><main><h1>${escapeHtml(b.headline)}</h1><p>${b.rows.length} ${b.rows.length === 1 ? "report" : "reports"} from ${b.outletCount} ${b.outletCount === 1 ? "outlet" : "outlets"}, oldest first.${b.wording.middle === null ? "" : ` Middle wording estimate ${escapeHtml(signed(b.wording.middle))}, spread ${b.wording.spread}.`} Made ${escapeHtml(utc(b.generatedAt))}.</p><table><thead><tr><th scope="col">Outlet</th><th scope="col">Headline and link</th><th scope="col">Published</th><th scope="col">Wording</th></tr></thead><tbody>${rows}</tbody></table><h2>Headline changes and corrections</h2>${changes ? `<ul>${changes}</ul>` : "<p>None recorded.</p>"}<h2>How to read this</h2><p>${METHOD} Method: ${SITE_ORIGIN}/#methodology</p><p>Source: BiasLens, ${SITE_ORIGIN}/?cluster=${escapeHtml(b.clusterId)}</p></main></body></html>`;
 }
@@ -160,7 +160,7 @@ export function briefingMarkdown(b: Briefing): string {
     "",
     "| Outlet | Headline | Published | Wording |",
     "| --- | --- | --- | --- |",
-    ...b.rows.map((r) => `| ${md(r.outlet)} | [${md(r.headline)}](<${encodeURI(decodeURI(r.url)).replace(/[<>|]/g, "")}>) | ${r.publishedAt ? utc(r.publishedAt) : `Not given. Seen ${utc(r.seenAt)}`} | ${r.wording === null ? "Not scored" : signed(r.wording)} |`),
+    ...b.rows.map((r) => `| ${md(r.outlet)} | [${md(r.headline)}](<${encodeURI(decodeURI(r.url)).replace(/[<>|]/g, "")}>) | ${r.publishedAt ? utc(r.publishedAt) : `Not given. Seen ${utc(r.seenAt)}`} | ${r.wording === null ? "None found" : signed(r.wording)} |`),
     "",
     "## Headline changes and corrections",
     "",

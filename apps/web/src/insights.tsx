@@ -217,7 +217,7 @@ export function Insights({ items, generatedAt, onQueue, onBack }: { items: FeedI
                   mean {mean.toFixed(1)}/h
                 </text>
                 <text x="40" y="18" fontSize="11" fill={VIZ_COLORS.ink}>
-                  Stacked by lean estimate: blue = left, grey = centre, amber = right. ▲ = breaking spike.
+                  Stacked by lean estimate: blue = left, grey = centre or no lean found, amber = right. ▲ = breaking spike.
                 </text>
                 {pulse.map((b, i) => {
                   const x = 50 + i * slot;

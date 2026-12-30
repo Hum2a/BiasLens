@@ -12,12 +12,15 @@ export interface ShareFacts {
 
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 
-export function shareFacts(item: Pick<FeedItem, "headline" | "sourceName" | "scores" | "otherHeadlines" | "bias">, madeAt: string): ShareFacts {
-  const scores = [item.scores.bias as number | null, ...item.otherHeadlines.map((h) => h.bias ?? null)].filter((n): n is number => n !== null);
+export function shareFacts(item: Pick<FeedItem, "headline" | "sourceName" | "scores" | "otherHeadlines" | "storyScores">, madeAt: string): ShareFacts {
+  // Only headlines whose own words point left or right. Older saved copies do not say, and keep their numbers.
+  const own = [{ bias: item.storyScores?.bias ?? item.scores.bias, leanBasis: item.storyScores?.leanBasis }, ...item.otherHeadlines];
+  const scores = own.flatMap((h) => (typeof h.bias === "number" && (h.leanBasis === undefined || h.leanBasis === "words") ? [h.bias] : [])).sort((x, y) => x - y);
+  const mid = Math.floor(scores.length / 2);
   return {
     headline: item.headline,
     outlets: new Set([item.sourceName, ...item.otherHeadlines.map((h) => h.sourceName)]).size,
-    wording: scores.length ? { low: Math.min(...scores), middle: item.bias.median, high: Math.max(...scores) } : null,
+    wording: scores.length ? { low: scores[0]!, middle: Math.round(scores.length % 2 ? scores[mid]! : (scores[mid - 1]! + scores[mid]!) / 2), high: scores.at(-1)! } : null,
     madeAt,
   };
 }
@@ -25,12 +28,12 @@ export function shareFacts(item: Pick<FeedItem, "headline" | "sourceName" | "sco
 const outletLine = (f: ShareFacts) => `${f.outlets} ${f.outlets === 1 ? "outlet" : "outlets"}`;
 
 export function wordingLine(f: ShareFacts): string {
-  if (!f.wording) return "Headline wording not scored";
+  if (!f.wording) return "No left or right wording found";
   const { low, middle, high } = f.wording;
   return low === high ? `Headline wording ${signed(middle)}` : `Headline wording from ${signed(low)} to ${signed(high)}, middle ${signed(middle)}`;
 }
 
-export const shareAltText = (f: ShareFacts) => `BiasLens card for the headline "${f.headline}". ${outletLine(f)}. ${wordingLine(f)}, where -100 is left and +100 is right. An estimate, made ${utcLabel(f.madeAt)}.`;
+export const shareAltText = (f: ShareFacts) => `BiasLens card for the headline "${f.headline}". ${outletLine(f)}. ${wordingLine(f)}${f.wording ? ", where -100 is left and +100 is right. An estimate, made" : ". Made"} ${utcLabel(f.madeAt)}.`;
 
 /** Breaks text into lines that fit. The last line ends in … when there is more. */
 export function wrapText(text: string, fits: (line: string) => boolean, maxLines: number): string[] {
