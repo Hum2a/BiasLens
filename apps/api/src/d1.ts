@@ -50,6 +50,7 @@ import type {
 import type { ReadCache } from "./read-cache";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
+import { searchIndex } from "./search-index";
 import type { ActivityStoryRow, AuditEventRecord, EditionRecord, HandoffRecord, IdempotencyRecord, RankingStore, Store, StoryFilter } from "./store";
 import { cutText, packText, unpackText, type RankingSnapshot } from "./ranking-snapshot";
 
@@ -314,6 +315,7 @@ export class D1Store implements Store {
   readCache?: ReadCache;
   /** Set for the site and the ranking step. Unset, lists hold every kept story. */
   liveDays?: number;
+  searchDb?: D1Like;
   /** The version stamp for this request, so three lists cost one lookup. Cleared by our own writes. */
   private readVersion?: Promise<string>;
   /** The three lists for this request, so asking for two at once loads them once. Cleared with the stamp. */
@@ -759,6 +761,10 @@ export class D1Store implements Store {
   async getStory(id: string) {
     const r = await this.db.prepare(`SELECT * FROM articles WHERE id = ?`).bind(id).first<any>();
     return r ? rowToStory(r) : undefined;
+  }
+
+  async findClusterIds(text: string, mode: "all" | "any"): Promise<string[] | null> {
+    return this.searchDb ? searchIndex(this.searchDb, text, mode) : null;
   }
 
   async storageBytes(): Promise<number | null> {

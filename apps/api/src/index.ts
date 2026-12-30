@@ -31,6 +31,8 @@ function readCacheFor(db: D1Like): ReadCache {
 
 export interface WorkerEnv extends IngestionEnv {
   DB?: D1Like;
+  /** Full-text index of older stories. Optional: without it, search covers the live window only. */
+  SEARCH_DB?: D1Like;
   RAW?: unknown;
   INGESTION_ENABLED?: string;
   [key: string]: unknown;
@@ -40,7 +42,7 @@ function meterEnv(env: WorkerEnv): { env: WorkerEnv; meter: D1Meter; rawDb?: D1L
   const meter: D1Meter = { rowsRead: 0, rowsWritten: 0 };
   if (!env.DB) return { env, meter };
   const rawDb = env.DB;
-  return { env: { ...env, DB: meterD1(rawDb, meter) }, meter, rawDb };
+  return { env: { ...env, DB: meterD1(rawDb, meter), ...(env.SEARCH_DB ? { SEARCH_DB: meterD1(env.SEARCH_DB, meter) } : {}) }, meter, rawDb };
 }
 
 async function handleRequest(request: Request, env: WorkerEnv, ctx: unknown): Promise<Response> {
@@ -51,6 +53,7 @@ async function handleRequest(request: Request, env: WorkerEnv, ctx: unknown): Pr
     store.rawDb = m.rawDb;
     store.readCache = readCacheFor(m.rawDb);
     store.liveDays = LIVE_WINDOW_DAYS;
+    store.searchDb = m.env.SEARCH_DB;
   }
   const archiveBucket = env.RAW ? (env.RAW as RawArchiveBucket) : undefined;
   const app = createApp({ store, registry, registryResolved: Boolean(m.env.DB), onRegistryChange: (r) => registryCache.set(r), env: env as Record<string, string | undefined>, archiveBucket, resolveHost: defaultResolveHost, workerEnv: m.env, meter: m.meter, rawDb: m.rawDb });

@@ -15,6 +15,7 @@ import {
   PickRequestSchema,
   RankRequestSchema,
   SearchQuerySchema,
+  type SearchQuery,
   PRESETS,
   PRESET_VERSION,
   RANKING_CHANGELOG,
@@ -398,6 +399,7 @@ import {
   refreshSnapshot,
   effectiveWeights,
   SEARCH_VERSION,
+  queryTerms,
   correctQuery,
   explainClusterMatch,
   explainStoryLabels,
@@ -1327,11 +1329,11 @@ export class BiasLensService {
    * A search page starts after a given story, not at a row number: stories that arrive between two pages would
    * otherwise push the last ones onto the next page again.
    */
-  private encodeSearchCursor(offset: number, last: { cluster: StoryCluster; match?: { score: number } | null }): string {
-    return btoa(JSON.stringify({ o: offset, id: last.cluster.id, t: last.cluster.lastSeenAt, s: last.match?.score ?? 0, b: last.cluster.bias.spread }));
+  private encodeSearchCursor(offset: number, last: { cluster: StoryCluster; match?: { score: number } | null }, older: boolean): string {
+    return btoa(JSON.stringify({ ...(older ? { old: 1 } : {}), o: offset, id: last.cluster.id, t: last.cluster.lastSeenAt, s: last.match?.score ?? 0, b: last.cluster.bias.spread }));
   }
 
-  private decodeSearchCursor(cursor: string | undefined): { o: number; id?: string; t: string; s: number; b: number } {
+  private decodeSearchCursor(cursor: string | undefined): { o: number; id?: string; t: string; s: number; b: number; old?: number } {
     if (cursor) {
       try {
         const c = JSON.parse(atob(cursor));
@@ -1477,6 +1479,19 @@ export class BiasLensService {
     return newest;
   }
 
+  private retentionDays(): number {
+    return Number(this.env.READ_MODEL_RETENTION_DAYS) || 30;
+  }
+
+  /** Groups the search index finds that are not in the live window, with their stories. Null when there is no index. */
+  private async olderMatches(text: string, mode: "all" | "any", live: StoryCluster[]): Promise<{ clusters: StoryCluster[]; stories: Story[] } | null> {
+    const ids = await this.store.findClusterIds?.(text, mode);
+    if (!ids) return null;
+    const have = new Set(live.map((c) => c.id));
+    const clusters = await this.store.listClusters({ ids: ids.filter((id) => !have.has(id)) });
+    return { clusters, stories: await this.store.listStories({ ids: clusters.flatMap((c) => c.articleIds) }) };
+  }
+
   /** How many of the matching stories have each topic, outlet and language. The 20 most common of each. */
   private searchFacets(clusters: StoryCluster[], membersOf: (c: StoryCluster) => Story[]) {
     const count = (valuesOf: (c: StoryCluster) => string[]) => {
@@ -1493,17 +1508,27 @@ export class BiasLensService {
 
   async searchStories(raw: unknown, _auth: AuthContext | null = null) {
     const q = this.parse(SearchQuerySchema, raw);
+    const older = q.older || Boolean(this.decodeSearchCursor(q.cursor).old);
+    const recent = await this.searchLoaded(q, older);
+    if (older || q.cursor || (recent.total as number) > 0) return recent;
+    const all = await this.searchLoaded(q, true);
+    return (all.total as number) > 0 ? all : recent;
+  }
+
+  private async searchLoaded(q: SearchQuery, older: boolean): Promise<Record<string, unknown>> {
     const mode: Mode = q.mode ?? "compact";
     const limit = q.limit ?? 20;
     const at = this.decodeSearchCursor(q.cursor);
     // Reservations are loaded once: a lookup per story made a page of 100 take about 14 seconds.
     const [allClusters, activeQuarantines, allStoriesRaw, activeClaims] = await Promise.all([this.store.listClusters(), this.store.listSourceQuarantines(true), this.store.listStories(), this.store.listActiveClaims()]);
-    let clusters = allClusters;
+    const found = older && q.q ? await this.olderMatches(this.parseSearchSyntax(q.q).text, "all", allClusters) : null;
+    const allStoriesLoaded = found?.stories.length ? [...new Map([...allStoriesRaw, ...found.stories].map((s) => [s.id, s])).values()] : allStoriesRaw;
+    let clusters = found ? [...allClusters, ...found.clusters] : allClusters;
     const claimByStory = new Map(activeClaims.map((c) => [c.storyId, c]));
     const claimByCluster = new Map(activeClaims.map((c) => [c.clusterId, c]));
     const quarantinedSourceIds = new Set(activeQuarantines.map((x) => x.sourceId));
     // Quarantined sources are hidden from search too; clusters with no remaining source are dropped (PRJ-6213).
-    const allStories = quarantinedSourceIds.size ? allStoriesRaw.filter((s) => !quarantinedSourceIds.has(s.sourceId)) : allStoriesRaw;
+    const allStories = quarantinedSourceIds.size ? allStoriesLoaded.filter((s) => !quarantinedSourceIds.has(s.sourceId)) : allStoriesLoaded;
     const searchable = new Map(allStories.map((s) => [s.id, s]));
     if (quarantinedSourceIds.size) clusters = clusters.filter((c) => c.articleIds.some((id) => searchable.has(id)));
     const live = refreshSnapshot(clusters, searchable, { now: this.now(), trustTierBySource: this.maps.trustTierBySource });
@@ -1639,8 +1664,8 @@ export class BiasLensService {
       total,
       limit,
       sort: sortMode,
-      ...(this.store.liveDays ? { searchedDays: this.store.liveDays } : {}),
-      nextCursor: page.length > 0 && nextOffset < total ? this.encodeSearchCursor(nextOffset, page[page.length - 1]) : null,
+      ...(this.store.liveDays ? { searchedDays: found ? this.retentionDays() : this.store.liveDays } : {}),
+      nextCursor: page.length > 0 && nextOffset < total ? this.encodeSearchCursor(nextOffset, page[page.length - 1], older) : null,
       searchVersion: SEARCH_VERSION,
       ...(correctedQuery && total > 0 ? { correctedQuery } : {}),
       ...(q.facets ? { facets: this.searchFacets(cands.map((c) => c.cluster), membersOf) } : {}),
@@ -4963,9 +4988,12 @@ export class BiasLensService {
     const includeWeak = raw.includeWeak !== "false" && raw.includeWeak !== false;
     const maxRaw = Number(raw.limit ?? 10);
     const maxLinks = Number.isFinite(maxRaw) ? Math.max(1, Math.min(50, Math.floor(maxRaw))) : 10;
-    const [clusters, stories] = await Promise.all([this.store.listClusters(), this.store.listStories()]);
-    const storyById = new Map(stories.map((s) => [s.id, s]));
-    const candidates = clusters
+    const [live, liveStories] = await Promise.all([this.store.listClusters(), this.store.listStories()]);
+    // The longest words say most about the story. Common short ones would fill the limit with unrelated news.
+    const words = queryTerms(cluster.representativeHeadline).filter((w) => w.length > 4).sort((a, b) => b.length - a.length).slice(0, 6);
+    const older = await this.olderMatches(words.join(" "), "any", live);
+    const storyById = new Map([...liveStories, ...(older?.stories ?? [])].map((s) => [s.id, s]));
+    const candidates = [...live, ...(older?.clusters ?? [])]
       .filter((c) => c.id !== cluster.id)
       .map((c) => this.historicalInput(c, storyById.get(c.representativeArticleId)));
     const links = linkHistoricalContext(this.historicalInput(cluster, story), candidates, { minConfidence, includeWeak, maxLinks });

@@ -18,15 +18,18 @@ import { WebhookService } from "./webhooks";
 import { loadKillSwitches } from "./service";
 import { NeonWorkingStore, type HyperdriveLike } from "./neon";
 import { addLedgerUsage, evaluateGate, meterD1, recordAlert, resolveBudgets, type D1Meter } from "./usage-gate";
+import { syncSearchIndex, type SearchIndexSync } from "./search-index";
 
 export interface IngestionEnv extends Record<string, unknown> {
   DB?: D1Like;
+  SEARCH_DB?: D1Like;
   RAW?: unknown;
   HYPERDRIVE?: HyperdriveLike;
   NEON_DATABASE_URL?: string;
 }
 
 export interface BudgetedRunResult {
+  searchIndex?: SearchIndexSync;
   status: "ok" | "skipped_budget" | "error" | "disabled";
   runId?: string;
   reasons?: string[];
@@ -240,6 +243,15 @@ export async function runBudgetedIngestion(opts: {
     // Retention sweep.
     result.retention = await retentionSweep({ d1, neon, env: envVars, now: nowFn(), bucket: env.RAW as RawArchiveBucket | undefined, r2Counter });
 
+    // After the retention sweep, so removed stories leave the index too. If it fails, the next update catches up.
+    if (env.SEARCH_DB) {
+      try {
+        result.searchIndex = await syncSearchIndex({ main: db, index: meterD1(env.SEARCH_DB, meter), sourceName: (id) => registry.publishers.find((p) => p.id === id)?.name ?? id });
+      } catch (err) {
+        console.error(JSON.stringify({ event: "search_index_sync_error", errorMessage: String((err as Error)?.message ?? err).slice(0, 300) }));
+      }
+    }
+
     // Rank the stories now, after the last change to them, so the first reader does not wait. If it fails, the first request for each preset does it.
     if (opts.publishRankings) {
       try {
@@ -270,7 +282,7 @@ export async function runBudgetedIngestion(opts: {
        ON CONFLICT(run_id) DO UPDATE SET finished_at = excluded.finished_at, status = excluded.status, d1_rows_read = excluded.d1_rows_read, d1_rows_written = excluded.d1_rows_written, neon_active_ms = excluded.neon_active_ms,
          stories_new = excluded.stories_new, stories_changed = excluded.stories_changed, stories_unchanged = excluded.stories_unchanged, detail_json = excluded.detail_json`,
     )
-    .bind(runId, startedAt.toISOString(), finishedAt, opts.trigger, result.status, meter.rowsRead, meter.rowsWritten, neonActiveMs, result.stories?.new ?? 0, result.stories?.changed ?? 0, result.stories?.unchanged ?? 0, JSON.stringify({ stories: result.stories, clusters: result.clusters, retention: result.retention, summary: result.summary ? { feedsAttempted: result.summary.feedsAttempted, feedsOk: result.summary.feedsOk, rawItems: result.summary.rawItems, stories: result.summary.stories, clusters: result.summary.clusters } : null, neonQueries: neon?.queries ?? 0, error: result.error ?? null }))
+    .bind(runId, startedAt.toISOString(), finishedAt, opts.trigger, result.status, meter.rowsRead, meter.rowsWritten, neonActiveMs, result.stories?.new ?? 0, result.stories?.changed ?? 0, result.stories?.unchanged ?? 0, JSON.stringify({ stories: result.stories, clusters: result.clusters, retention: result.retention, searchIndex: result.searchIndex, summary: result.summary ? { feedsAttempted: result.summary.feedsAttempted, feedsOk: result.summary.feedsOk, rawItems: result.summary.rawItems, stories: result.summary.stories, clusters: result.summary.clusters } : null, neonQueries: neon?.queries ?? 0, error: result.error ?? null }))
     .run();
   await addLedgerUsage(db, day, {
     d1RowsRead: meter.rowsRead,

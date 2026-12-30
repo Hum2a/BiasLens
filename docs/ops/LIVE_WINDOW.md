@@ -19,17 +19,17 @@ A Worker has 128 MB of memory. On 30 December 2026, after two days of updates, t
 | By id, any age | Story and group pages, saved stories, merge, split and undo, repeat-topic rules, weekly digest |
 | One outlet, any age | Outlet profile, headline style, headline variants, feed changes |
 | Every story, ids and dates only | Retention plan |
+| Search index, any age | Searches with no recent match or with `older=true`, and related stories |
 
 The three days count back from the newest story, not from now. If updates stop, the site keeps showing the last news it has.
 
 ## What readers and agents notice
 
-- Search and "related stories" do not find anything older than 3 days. Search replies say so in `searchedDays`.
+- Search looks at the last 3 days first. If nothing matches, or the request has `older=true`, it searches everything kept. `searchedDays` in the reply says which.
 - Trends compare at most 3 days, however large a window is asked for.
 - Links to older stories still work.
 
 ## When to revisit
 
 - If stories a day double, cut the window or store less for each story.
-- Searching older stories needs a search index (PRJ-6046, PRJ-6091).
 - **Storage:** the database was 38.5 MB for 2,107 stories. At that size, 30 days would come close to the free limit of 500 MB for each database. Check it by mid-January 2027.

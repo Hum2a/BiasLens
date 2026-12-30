@@ -46,6 +46,7 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
             { name: "minBias", in: "query", schema: { type: "number", minimum: -100, maximum: 100 } },
             { name: "maxBias", in: "query", schema: { type: "number", minimum: -100, maximum: 100 } },
             { name: "sort", in: "query", schema: { type: "string", enum: ["relevance", "recency", "spread"] } },
+            { name: "older", in: "query", description: "Also search stories older than the last few days. Done anyway when nothing recent matches", schema: { type: "boolean" } },
             { name: "facets", in: "query", description: "Also count matches by topic, outlet and language", schema: { type: "boolean" } },
             { name: "cursor", in: "query", schema: { type: "string" } },
             { name: "mode", in: "query", schema: { type: "string", enum: ["compact", "full"] } },

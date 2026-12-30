@@ -48,6 +48,12 @@ database_name = "biaslens-db"
 database_id = "27d52a71-621c-4486-87db-963229329ecd"
 migrations_dir = "../../migrations"
 
+# Full-text index of older stories. Built by each update from biaslens-db, so it needs no migrations or backup (ADR 0011).
+[[d1_databases]]
+binding = "SEARCH_DB"
+database_name = "biaslens-search"
+database_id = "7122fe80-9385-47f2-a59b-501ba2698590"
+
 [[r2_buckets]]
 binding = "RAW"
 bucket_name = "biaslens-raw"
