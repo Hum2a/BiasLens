@@ -330,6 +330,18 @@ export function assessRisk(title: string, excerpt?: string | null): { score: num
   return { score, confidence: round2(confidence), flags, nonViolenceScore };
 }
 
+/**
+ * What a lean number rests on. "words": something in the headlines or excerpts points left or right. "outlet": only our
+ * estimate of the outlet. "none": nothing was found, so a 0 does not mean centre.
+ */
+export function leanBasis(stories: readonly Pick<Story, "scores">[]): "words" | "outlet" | "none" {
+  const signals = stories.flatMap((s) => s.scores?.bias.signals ?? []).filter((x) => x.direction);
+  return signals.some((x) => x.type !== "outlet_prior") ? "words" : signals.length ? "outlet" : "none";
+}
+
+/** The lean score only when the wording itself points somewhere. Null means nothing was found, not centre. */
+export const wordingScore = (s: Pick<Story, "scores">): number | null => (leanBasis([s]) === "words" ? s.scores!.bias.score : null);
+
 export function computeBias(
   input: { title: string; excerpt?: string | null; sourceId: string; sourceName?: string; language?: string; languageLowConfidence?: boolean },
 ): { score: number; confidence: number; label: string; signals: ScoreSignal[]; axes: ReturnType<typeof computeLeanAxes> } {

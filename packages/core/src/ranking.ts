@@ -8,7 +8,7 @@ import {
 } from "@biaslens/shared";
 import { clamp, round2 } from "./hash";
 import { nonViolenceRisk } from "./liveScores";
-import { textScores } from "./scoring";
+import { leanBasis, textScores } from "./scoring";
 import { scoreStaleness } from "./scoreStage";
 import { computeUkRelevance } from "./ukRelevance";
 import { attachRankingUncertainty } from "./uncertainty";
@@ -264,6 +264,7 @@ export function rankClusters(input: RankInput): RankResult {
         bias: cluster.bias.median,
         biasConfidence: rep.scores?.bias.confidence ?? 0,
         biasSpread: cluster.bias.spread,
+        leanBasis: leanBasis(members),
         virality: rawScores.virality,
         memeability: rawScores.memeability,
         freshness: rawScores.freshness,

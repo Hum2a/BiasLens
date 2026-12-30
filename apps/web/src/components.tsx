@@ -15,7 +15,7 @@ import {
   biasPlainLabel,
   biasSpectrumAria,
   biasToPercent,
-  confidenceLabel,
+  describeLean,
   formatClock,
   formatRelativeTime,
   lifecycleLabel,
@@ -52,13 +52,14 @@ function HighlightedText({ text, terms }: { text: string; terms?: string[] | nul
 export function Spectrum({
   bias,
   spread,
-  confidence,
+  found = true,
   ariaLabel,
   compact,
 }: {
   bias: number;
   spread?: number;
-  confidence?: number;
+  /** False leaves the marker out, because a marker in the middle would say "centre". */
+  found?: boolean;
   ariaLabel: string;
   compact?: boolean;
 }) {
@@ -68,11 +69,11 @@ export function Spectrum({
   return (
     <div className={`spectrum ${compact ? "spectrum--compact" : ""}`} role="img" aria-label={ariaLabel}>
       <div className="spectrum__track">
-        {left !== undefined && width !== undefined && width > 0 && <div className="spectrum__spread" style={{ left: `${left}%`, width: `${width}%` }} />}
+        {found && left !== undefined && width !== undefined && width > 0 && <div className="spectrum__spread" style={{ left: `${left}%`, width: `${width}%` }} />}
         <div className="spectrum__tick spectrum__tick--left" />
         <div className="spectrum__tick spectrum__tick--center" />
         <div className="spectrum__tick spectrum__tick--right" />
-        <div className="spectrum__marker" style={{ left: `${marker}%` }} />
+        {found && <div className="spectrum__marker" style={{ left: `${marker}%` }} />}
       </div>
       <div className="spectrum__labels" aria-hidden="true">
         <span>Left-leaning</span>
@@ -187,6 +188,7 @@ export function RiverCard({
   onShowMuted?: (item: FeedItem) => void;
 }) {
   const risk = riskTier(item.scores.risk);
+  const lean = describeLean(item.scores.bias, item.scores.leanBasis, item.scores.biasConfidence);
   const spread = item.otherHeadlines.length > 0;
   const card = useRef<HTMLElement>(null);
   useSwipe(card, onToggleSave ? { label: saved ? "Remove from saved" : "Save", run: () => onToggleSave(item) } : null, onSendToMeme ? { label: "Send to meme queue", run: () => onSendToMeme(item) } : null);
@@ -274,17 +276,17 @@ export function RiverCard({
         <ScoreChip label="Freshness" value={item.scores.freshness} suffix="/100" />
         <ScoreChip label="Buzz" value={item.scores.virality} suffix="/100" />
         <ScoreChip label="Risk" value={item.scores.risk} suffix="/100" tone={risk.level !== "low" ? "warn" : undefined} />
-        <ScoreChip label="Lean estimate" value={item.scores.bias > 0 ? `+${item.scores.bias}` : `${item.scores.bias}`} />
+        <ScoreChip label="Lean estimate" value={lean.value} />
       </div>
 
       <Spectrum
         bias={item.scores.bias}
         spread={spread ? item.bias.spread : undefined}
-        confidence={item.scores.biasConfidence}
+        found={item.scores.leanBasis !== "none"}
         ariaLabel={biasSpectrumAria(item)}
       />
       <p className="card__spectrum-note">
-        <strong>{biasPlainLabel(item.scores.bias)}</strong> · {confidenceLabel(item.scores.biasConfidence)}
+        <strong>{lean.label}</strong> · {lean.basis}
         {spread ? ` · framing spread ${item.bias.spread}/100 across ${item.otherHeadlines.length + 1} outlets` : ""} · <em>estimate, not a verdict</em>
       </p>
 
@@ -366,11 +368,12 @@ export function ClusterCompare({ item, onClose, tour = false, offerTour = false,
   const [blind, setBlind] = useState(false);
   const heading = usePanelFocus(item.clusterId);
   const rows = [
-    { sourceName: item.sourceName, headline: item.headline, url: item.url, bias: item.scores.bias as number | null, confidence: item.scores.biasConfidence as number | null, publishedAt: item.publishedAt, representative: true },
-    ...item.otherHeadlines.map((h) => ({ sourceName: h.sourceName, headline: h.headline, url: h.url, bias: h.bias ?? null, confidence: null as number | null, publishedAt: h.publishedAt, representative: false })),
+    { sourceName: item.sourceName, headline: item.headline, url: item.url, bias: (item.storyScores?.bias ?? item.scores.bias) as number | null, leanBasis: item.storyScores?.leanBasis, publishedAt: item.publishedAt, representative: true },
+    ...item.otherHeadlines.map((h) => ({ sourceName: h.sourceName, headline: h.headline, url: h.url, bias: h.bias ?? null, leanBasis: h.leanBasis, publishedAt: h.publishedAt, representative: false })),
   ].sort((a, b) => (a.bias ?? 0) - (b.bias ?? 0));
   const spread = item.bias.spread;
-  const disagreement = spread >= 45 ? "High framing disagreement" : spread >= 20 ? "Moderate framing disagreement" : "Broadly similar framing";
+  const basis = item.scores.leanBasis;
+  const disagreement = basis === "none" ? "No lean found in these headlines" : basis === "outlet" ? "Differences reflect our estimates of the outlets, not these headlines" : spread >= 45 ? "High framing disagreement" : spread >= 20 ? "Moderate framing disagreement" : "Broadly similar framing";
   return (
     <section className="panel cluster-panel" aria-labelledby="cluster-panel-kind cluster-panel-title" aria-describedby="cluster-sr-table">
       <div className="panel__head">
@@ -414,11 +417,11 @@ export function ClusterCompare({ item, onClose, tour = false, offerTour = false,
       )}
       {tour && onTour && <CompareTour key={item.clusterId} onClose={() => onTour(false)} />}
       <div data-tour="spectrum">
-      <Spectrum bias={item.bias.median} spread={spread} confidence={item.scores.biasConfidence} ariaLabel={`Framing spectrum for this cluster: median lean estimate ${item.bias.median}, spread ${spread} out of 100 across ${rows.length} outlets.`} />
+      <Spectrum bias={item.bias.median} spread={spread} found={item.scores.leanBasis !== "none"} ariaLabel={item.scores.leanBasis === "none" ? `No lean found in the ${rows.length} headlines. That is not the same as centre.` : `Framing spectrum for this cluster: median lean estimate ${item.bias.median}, spread ${spread} out of 100 across ${rows.length} outlets.`} />
       </div>
       <p className="sr-only" id="cluster-sr-table">
         Framing data for {rows.length} outlets.{" "}
-        {rows.map((h, i) => `${blind ? maskOutletName(i) : h.sourceName}: ${h.headline}${blind ? ", lean estimate hidden in blind mode" : h.bias === null ? ", not scored" : `, lean estimate ${h.bias > 0 ? `+${h.bias}` : h.bias} (${biasPlainLabel(h.bias)})`}.`).join(" ")}
+        {rows.map((h, i) => `${blind ? maskOutletName(i) : h.sourceName}: ${h.headline}${blind ? ", lean estimate hidden in blind mode" : h.bias === null ? ", not scored" : h.leanBasis === "none" ? ", no lean found" : `, lean estimate ${h.bias > 0 ? `+${h.bias}` : h.bias} (${biasPlainLabel(h.bias)}${h.leanBasis === "outlet" ? ", from the outlet, not this headline" : ""})`}.`).join(" ")}
       </p>
       <div className="compare-wrap" data-tour="headlines">
         <table className="compare">
@@ -453,9 +456,11 @@ export function ClusterCompare({ item, onClose, tour = false, offerTour = false,
                     </span>
                   ) : h.bias === null ? (
                     "Not scored"
+                  ) : h.leanBasis === "none" ? (
+                    "None found"
                   ) : (
                     <>
-                      <span className="lean-pill">{h.bias > 0 ? `+${h.bias}` : h.bias}</span> <small>{biasPlainLabel(h.bias)}</small>
+                      <span className="lean-pill">{h.bias > 0 ? `+${h.bias}` : h.bias}</span> <small>{biasPlainLabel(h.bias)}{h.leanBasis === "outlet" ? " (outlet, not this headline)" : ""}</small>
                     </>
                   )}
                 </td>
@@ -466,7 +471,7 @@ export function ClusterCompare({ item, onClose, tour = false, offerTour = false,
         </table>
       </div>
       <p className="panel__note">
-        Lean estimates are directional framing estimates with confidence, not verdicts on truth. Spread shows how far apart the outlets' framing is.
+        Lean estimates are not verdicts on truth. “None found” means no words pointed left or right, which is not the same as centre. “Outlet” means the number is only our estimate of that outlet. Spread shows how far apart the numbers are.
       </p>
       {blind ? (
         <p className="panel__note">The timeline, related stories and share picture give the answer away, so they are hidden in blind mode.</p>

@@ -43,7 +43,7 @@ export function groupHits(rawTerm: string, rows: StoryRow[], outlets: { id: stri
       title: r.story.title,
       detail: kind === "story" ? `${r.cluster.sourceIds.length} outlets` : r.story.sourceName,
       bias,
-      biasText: `${bias > 0 ? "+" : ""}${bias} ${biasPlainLabel(bias)}`,
+      biasText: bias === 0 ? "no lean found" : `${bias > 0 ? "+" : ""}${bias} ${biasPlainLabel(bias)}`,
     };
   };
   return [

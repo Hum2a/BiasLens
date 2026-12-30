@@ -459,7 +459,7 @@ import { clusterStories, CLUSTERING_VERSION, EVENT_MATCH, mergeCandidates, sha25
 import { ApiError, validationError } from "./errors";
 import { ALL_SCOPES, makeApiKeyRecord, requireAuth, requireScope, type AuthContext } from "./auth";
 import type { RankResult } from "@biaslens/core";
-import { wordingDrift } from "@biaslens/core";
+import { leanBasis, wordingDrift, wordingScore } from "@biaslens/core";
 import { buildRankingSnapshot, RANKING_SNAPSHOT_ITEMS, RANKING_SNAPSHOT_MAX_AGE_MINUTES, RANKING_SNAPSHOT_VERSION, type RankingRun, type RankingSnapshot } from "./ranking-snapshot";
 import type { HandoffRecord, Store } from "./store";
 import { SOURCE_REGISTRY_SEED } from "@biaslens/shared";
@@ -3272,10 +3272,12 @@ export class BiasLensService {
         bias: cluster.bias,
         otherHeadlines: members
           .filter((m) => m.id !== item.storyId)
-          .map((m) => ({ storyId: m.id, sourceId: m.sourceId, sourceName: this.sourceName(m.sourceId), headline: m.title, url: m.canonicalUrl || m.url, publishedAt: m.publishedAt ?? null, bias: m.scores?.bias.score ?? null })),
+          .map((m) => ({ storyId: m.id, sourceId: m.sourceId, sourceName: this.sourceName(m.sourceId), headline: m.title, url: m.canonicalUrl || m.url, publishedAt: m.publishedAt ?? null, bias: m.scores?.bias.score ?? null, leanBasis: leanBasis([m]) })),
         storyScores: story?.scores
           ? {
               biasSignals: story.scores.bias.signals,
+              bias: story.scores.bias.score,
+              leanBasis: leanBasis([story]),
               riskFlags: story.scores.risk.flags,
               sensitiveness: story.scores.sensationalism?.score ?? 0,
             }
@@ -4996,10 +4998,12 @@ export class BiasLensService {
       .filter((c) => c.id !== cluster.id)
       .map((c) => this.historicalInput(c, storyById.get(c.representativeArticleId)));
     const clusterById = new Map([...live, ...(older?.clusters ?? [])].map((c) => [c.id, c]));
-    const middle = cluster.bias?.median ?? null;
+    // Compared only when both sides have wording of their own; otherwise it would just compare outlets.
+    const middleOf = (c: StoryCluster) => (leanBasis(c.articleIds.flatMap((id) => storyById.get(id) ?? [])) === "words" ? c.bias.median : null);
+    const middle = middleOf(cluster);
     const links = linkHistoricalContext(this.historicalInput(cluster, story), candidates, { minConfidence, includeWeak, maxLinks }).map((l) => {
       const c = clusterById.get(l.toClusterId)!;
-      const theirs = c.bias?.median ?? null;
+      const theirs = middleOf(c);
       return { ...l, story: { headline: c.representativeHeadline, page: `/?cluster=${encodeURIComponent(c.id)}`, firstSeenAt: c.firstSeenAt, outletCount: c.sourceIds.length, wordingDifference: middle === null || theirs === null ? null : theirs - middle } };
     });
     return { links, threshold: minConfidence, includeWeak };
@@ -5038,11 +5042,11 @@ export class BiasLensService {
       });
     const base = (m: Story) => ({ storyId: m.id, sourceId: m.sourceId, sourceName: this.sourceName(m.sourceId), url: m.canonicalUrl || m.url });
     return [
-      ...reports.map((r) => ({ at: r.at, kind: "report" as const, ...base(r.m), headline: r.steps[0]?.before.title ?? r.m.title, was: null as string | null, reasons: [] as string[], firstFromOutlet: r.firstFromOutlet, wording: r.m.scores?.bias.score ?? null })),
+      ...reports.map((r) => ({ at: r.at, kind: "report" as const, ...base(r.m), headline: r.steps[0]?.before.title ?? r.m.title, was: null as string | null, reasons: [] as string[], firstFromOutlet: r.firstFromOutlet, wording: wordingScore(r.m) })),
       ...reports.flatMap((r) =>
         r.steps
           .filter((s) => s.kind === "material")
-          .map((s) => ({ at: s.at, kind: "headline_edit" as const, ...base(r.m), headline: s.after.title, was: s.before.title as string | null, reasons: s.reasons, firstFromOutlet: false, wording: r.m.scores?.bias.score ?? null })),
+          .map((s) => ({ at: s.at, kind: "headline_edit" as const, ...base(r.m), headline: s.after.title, was: s.before.title as string | null, reasons: s.reasons, firstFromOutlet: false, wording: wordingScore(r.m) })),
       ),
       ...corrections.map((c) => ({ at: c.publishedAt, kind: c.type, storyId: c.storyId ?? "", sourceId: c.sourceId, sourceName: this.sourceName(c.sourceId), url: c.sourceUrl ?? "", headline: c.correctedHeadline ?? c.originalHeadline, was: c.correctedHeadline ? c.originalHeadline : null, reasons: [c.note], firstFromOutlet: false, wording: null as number | null })),
     ].sort((a, b) => a.at.localeCompare(b.at) || a.storyId.localeCompare(b.storyId));
@@ -5068,13 +5072,13 @@ export class BiasLensService {
     const { cluster, members } = await this.resolve(id);
     const rows = [...members]
       .sort((a, b) => (a.publishedAt ?? a.fetchedAt).localeCompare(b.publishedAt ?? b.fetchedAt) || a.id.localeCompare(b.id))
-      .map((m) => ({ outlet: this.sourceName(m.sourceId), headline: m.title, url: m.canonicalUrl || m.url, publishedAt: m.publishedAt ?? null, seenAt: m.fetchedAt, wording: m.scores?.bias.score ?? null }));
+      .map((m) => ({ outlet: this.sourceName(m.sourceId), headline: m.title, url: m.canonicalUrl || m.url, publishedAt: m.publishedAt ?? null, seenAt: m.fetchedAt, wording: wordingScore(m) }));
     return {
       clusterId: cluster.id,
       headline: cluster.representativeHeadline,
       generatedAt: this.now().toISOString(),
       outletCount: new Set(members.map((m) => m.sourceId)).size,
-      wording: { middle: cluster.bias?.median ?? null, spread: cluster.bias?.spread ?? null },
+      wording: leanBasis(members) === "words" ? { middle: cluster.bias.median, spread: cluster.bias.spread } : { middle: null, spread: null },
       rows,
       changes: (await this.coverageTimeline(cluster, members)).filter((e) => e.kind !== "report"),
     };
@@ -7335,7 +7339,9 @@ export class BiasLensService {
     const owners = OWNERSHIP_HISTORY.filter((e) => e.sourceIds.includes(sourceId) && !/fixture/i.test(e.source) && e.effectiveFrom !== "1970-01-01").map((e) => ({ date: e.effectiveFrom.slice(0, 10), kind: "ownership" as const, text: `Owner: ${e.ownerName}`, source: e.source, sourceUrl: null as string | null }));
     const major = corrections.filter((c) => c.type === "retraction" || c.severity === "critical" || c.severity === "major").map((c) => ({ date: c.publishedAt.slice(0, 10), kind: "correction" as const, text: c.note, source: "The outlet's own notice", sourceUrl: c.sourceUrl ?? null }));
     const ratings = (outletRatingRecordFor(sourceId)?.ratings ?? []).filter((r) => !r.illustrative).map((r) => ({ date: r.reviewedAt.slice(0, 10), kind: "rating" as const, text: `Lean estimated at ${r.score > 0 ? "+" : ""}${r.score}`, source: r.raterName, sourceUrl: null as string | null }));
-    return [...owners, ...major, ...ratings].sort((a, b) => a.date.localeCompare(b.date));
+    // What we save changed on this date, which can move the chart without the outlet changing anything.
+    const method = { date: "2026-12-30", kind: "method" as const, text: "We began saving only stories that pass an interest filter", source: "BiasLens change log", sourceUrl: null as string | null };
+    return [...owners, ...major, ...ratings, method].sort((a, b) => a.date.localeCompare(b.date));
   }
 
   /** Two outlets side by side, with events both covered (PRJ-5977). Descriptive only: it never says which is better. */
@@ -7345,7 +7351,7 @@ export class BiasLensService {
     const side = async (id: string) => {
       const [profile, style, stories] = await Promise.all([this.sourceProfile(id), this.sourceStyle(id), this.store.listStories({ sourceId: id })]);
       const shown = profile.underReview ? [] : stories.filter((s) => s.sourceId === id && s.lifecycle !== "takedown" && s.lifecycle !== "quarantined");
-      const scored = shown.filter((s) => s.scores);
+      const worded = shown.map(wordingScore).filter((n): n is number => n !== null);
       return {
         stories: shown,
         outlet: {
@@ -7358,7 +7364,7 @@ export class BiasLensService {
           correctionCount: profile.corrections.length,
           storyCount: profile.storyCount,
           topics: profile.topics.map((t) => ({ ...t, share: profile.storyCount ? t.count / profile.storyCount : 0 })),
-          headlineWording: scored.length ? Math.round(scored.reduce((n, s) => n + s.scores!.bias.score, 0) / scored.length) : null,
+          headlineWording: worded.length ? { average: Math.round(worded.reduce((n, x) => n + x, 0) / worded.length), headlines: worded.length } : null,
           style: profile.underReview || !style.sampleSize ? null : { headlines: style.sampleSize, words: style.averages.words, ...style.distribution },
         },
       };
@@ -7383,7 +7389,7 @@ export class BiasLensService {
         }
       return best;
     };
-    const headline = (s: Story) => ({ storyId: s.id, title: s.title, url: s.canonicalUrl || s.url, publishedAt: s.publishedAt ?? null, tone: s.sentiment?.headline.score ?? null, wording: s.scores?.bias.score ?? null });
+    const headline = (s: Story) => ({ storyId: s.id, title: s.title, url: s.canonicalUrl || s.url, publishedAt: s.publishedAt ?? null, tone: s.sentiment?.headline.score ?? null, wording: wordingScore(s) });
     const shared = [...byEvent(left.stories)]
       .filter(([id]) => theirs.has(id))
       .map(([clusterId, mine]) => {

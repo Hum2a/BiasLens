@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PRESETS, PREVIOUS_RANKING_PROFILE, RANKING_CHANGELOG } from "@biaslens/shared";
-import { ALERT_INTERVALS_MS, SAVED_ALERT_THRESHOLDS, QUEUE_COLUMNS, addToCollection, applyPortableImport, assignQueueCard, biasPlainLabel, biasSpectrumAria, biasToPercent, buildFeedQuery, buildPortableBundle, buildSavedChangeDigest, chronologicalSort, collectionShareUrl, collectionSpectrum, confidenceLabel, createCollection, createSavedSearch, decodeCollectionShare, describeSavedSearch, detectSavedItemChanges, diffFeedItems, diversityWarning, dueSavedSearchAlerts, encodeCollectionShare, findBeat, formatNumber, formatRelativeTime, groupFeedItems, highlightParts, isTextSize, lifecycleLabel, localeDirection, maskOutletName, markSavedSearchAlertRun, memeabilityCalibration, moveQueueCard, nextFocusIndex, normalizeQueueBoard, normalizeReadingQueue, previousProfileWeights, previewPortableImport, queueBoardStats, queueCardAgeTint, readingQueueStats, removeFromCollection, removeSavedSearch, reorderReadingQueue, restoreSavedSearch, riskTier, savedSearchAlertPreview, savedSearchMatchesItems, savedSearchQuery, setCollectionVisibility, setSavedSearchAlert, slidersToWeights, snapshotSavedItem, textSizeStep, updateCollectionNote, BEATS, TEXT_SIZE_LABELS, type FeedItem } from "./lib";
+import { ALERT_INTERVALS_MS, SAVED_ALERT_THRESHOLDS, QUEUE_COLUMNS, addToCollection, applyPortableImport, assignQueueCard, biasPlainLabel, biasSpectrumAria, biasToPercent, buildFeedQuery, buildPortableBundle, buildSavedChangeDigest, chronologicalSort, collectionShareUrl, collectionSpectrum, confidenceLabel, describeLean, createCollection, createSavedSearch, decodeCollectionShare, describeSavedSearch, detectSavedItemChanges, diffFeedItems, diversityWarning, dueSavedSearchAlerts, encodeCollectionShare, findBeat, formatNumber, formatRelativeTime, groupFeedItems, highlightParts, isTextSize, lifecycleLabel, localeDirection, maskOutletName, markSavedSearchAlertRun, memeabilityCalibration, moveQueueCard, nextFocusIndex, normalizeQueueBoard, normalizeReadingQueue, previousProfileWeights, previewPortableImport, queueBoardStats, queueCardAgeTint, readingQueueStats, removeFromCollection, removeSavedSearch, reorderReadingQueue, restoreSavedSearch, riskTier, savedSearchAlertPreview, savedSearchMatchesItems, savedSearchQuery, setCollectionVisibility, setSavedSearchAlert, slidersToWeights, snapshotSavedItem, textSizeStep, updateCollectionNote, BEATS, TEXT_SIZE_LABELS, type FeedItem } from "./lib";
 
 describe("reader UI helpers", () => {
   it("maps signed bias to spectrum percent", () => {
@@ -25,6 +25,10 @@ describe("reader UI helpers", () => {
     expect(biasPlainLabel(-12)).toBe("slightly left-leaning");
     expect(biasPlainLabel(35)).toBe("moderately right-leaning");
     expect(biasPlainLabel(-75)).toBe("strongly left-leaning");
+    expect(describeLean(0, "none", 0.2)).toEqual({ value: "not found", label: "no lean found", basis: "no words pointed left or right, which is not the same as centre" });
+    expect(describeLean(-15, "outlet", 0.28).basis).toBe("our estimate of the outlet, not of this headline");
+    expect(describeLean(26, "words", 0.5)).toEqual({ value: "+26", label: "moderately right-leaning", basis: "medium confidence" });
+    expect(describeLean(0, undefined, 0.2).label).toBe("near centre");
     expect(confidenceLabel(0.25)).toContain("low confidence");
     expect(confidenceLabel(0.5)).toContain("medium");
     expect(confidenceLabel(0.8)).toContain("higher");

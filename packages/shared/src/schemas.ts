@@ -1293,6 +1293,8 @@ export const RankedItemSchema = z.object({
     bias: z.number(),
     biasConfidence: z.number(),
     biasSpread: z.number(),
+    /** What `bias` rests on: words in the coverage, only our estimate of the outlet, or nothing. With "none", 0 does not mean centre. */
+    leanBasis: z.enum(["words", "outlet", "none"]).optional(),
     virality: z.number(),
     memeability: z.number(),
     freshness: z.number(),
