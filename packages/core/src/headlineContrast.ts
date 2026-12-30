@@ -2,7 +2,7 @@
 import { scoreSentiment } from "./sentiment";
 import { tokenize } from "./text";
 
-export const HEADLINE_CONTRAST_VERSION = "headline-contrast-v1";
+export const HEADLINE_CONTRAST_VERSION = "headline-contrast-v2";
 
 export const HEADLINE_CONTRAST = {
   /** Smallest gap in headline tone, out of 200 (-100 to 100). */
@@ -52,5 +52,7 @@ export function findHeadlineContrast<T extends ContrastHeadline>(stories: readon
   if (!best) return null;
   const [warm, cold] = best.a.tone.score >= best.b.tone.score ? [best.a, best.b] : [best.b, best.a];
   const side = (r: typeof warm) => ({ story: r.story, tone: r.tone.score, words: r.tone.matched });
-  return { contrast: Math.round(best.gap / 2), sharedWords: best.shared, warmer: side(warm), colder: side(cold) };
+  // Matching compares trimmed words ("seri"). Readers get the word as it was written ("series").
+  const written = new Map(tokenize(best.a.story.title).map((w) => [stem(w), w.replace(/^['‘’]+|['‘’]+$/g, "")]));
+  return { contrast: Math.round(best.gap / 2), sharedWords: best.shared.map((w) => written.get(w) ?? w), warmer: side(warm), colder: side(cold) };
 }

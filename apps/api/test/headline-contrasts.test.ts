@@ -11,7 +11,7 @@ async function withPair(titles: [string, string], risk = 0) {
   const b = members.find((m) => m.sourceId !== a.sourceId)!;
   const set = (s: Story, title: string): Story => ({ ...s, title, excerpt: null, scores: { ...s.scores!, risk: { ...s.scores!.risk, score: risk, flags: [] } } });
   await store.upsertStoriesAndClusters([set(a, titles[0]), set(b, titles[1])], [{ ...cluster, scores: { ...cluster.scores!, risk } }]);
-  return { list: async (query = "") => (await req("GET", `/api/v1/contrasts${query}`)).json.items as any[], clusterId: cluster.id };
+  return { list: async (query = "") => (await req("GET", `/api/v1/contrasts${query}`)).json.items as any[], clusterId: cluster.id, store, cluster };
 }
 const CALM: [string, string] = ["Serbia's student-led movement declares victory in presidential election", "Serbia’s student movement faces ideological reckoning after presidential election"];
 
@@ -24,6 +24,15 @@ describe("GET /api/v1/contrasts (PRJ-5970)", () => {
     expect(item.warmer.url).toMatch(/^https:/);
     expect(item.risk.serious).toBe(false);
     expect(item.format?.panels).toHaveLength(2);
+  });
+
+  it("shows a headline once when its event sits in two groups, with shared words as written", async () => {
+    const { list, clusterId, store, cluster } = await withPair(CALM);
+    await store.upsertStoriesAndClusters([], [{ ...cluster, id: "cl_second_group" }]);
+    const items = (await list("?limit=30")).filter((i) => i.warmer.headline === CALM[0]);
+    expect(items).toHaveLength(1);
+    expect(["cl_second_group", clusterId]).toContain(items[0].clusterId);
+    expect(items[0].sharedWords).toEqual(expect.arrayContaining(["movement", "presidential", "election"]));
   });
 
   it("marks serious subjects, suggests no format for them, and can leave them out", async () => {

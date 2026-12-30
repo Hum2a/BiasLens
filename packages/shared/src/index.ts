@@ -100,6 +100,7 @@ export * from "./scalingOps";
 export * from "./abuseControls";
 export * from "./cloudflareIaC";
 export * from "./agentActivity";
+export * from "./agentProfiles";
 export * from "./sourceRegistryAdmin";
 export * from "./claims";
 export * from "./contentReports";

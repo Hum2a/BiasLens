@@ -72,7 +72,7 @@ export function editionProblem(stories: Story[], clusters: StoryCluster[]): stri
 }
 
 /** Store view used by ingestion: D1 for the read model, Neon for ingestion-side state and logs. */
-class IngestionStore extends D1Store {
+export class IngestionStore extends D1Store {
   captured: { stories: Story[]; clusters: StoryCluster[] } | null = null;
   private neonFeedStates: Record<string, FeedSyncState> | null = null;
   /** What to send next time so a feed can answer "not modified". Kept back until this run's stories are published. */
@@ -113,7 +113,8 @@ class IngestionStore extends D1Store {
 
   override async saveIngestionRun(run: IngestionRunSummary): Promise<void> {
     if (this.neon) await this.neon.saveIngestionRun(run);
-    else await super.saveIngestionRun(run);
+    // The site reads runs from D1. One row per update keeps the activity page and pipeline health current.
+    await super.saveIngestionRun(run);
   }
 
   override async linkRawArchives(links: { contentHash: string; articleId: string }[]): Promise<void> {

@@ -1,9 +1,10 @@
 /** Who did what: agents, human editors and the pipeline (PRJ-5999). */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ACTIVITY_ACTIONS, ACTIVITY_KINDS, type ActivityAction, type ActivityItem, type ActivityKind } from "@biaslens/shared";
 import { asLoadError, Failure, getJson, type LoadError } from "./load";
 import { AttributionBadge } from "./badges";
 import { formatClock, formatRelativeTime } from "./lib";
+import { AgentCards } from "./agentCards";
 
 const KIND_LABELS: Record<ActivityKind, string> = { agent: "Agent", human: "Human", system: "Automatic" };
 const ACTION_LABELS: Record<ActivityAction, string> = {
@@ -59,6 +60,7 @@ export function ActivityFeed({ onBack }: { onBack: () => void }) {
   const [action, setAction] = useState("");
   const [actor, setActor] = useState("");
   const [tick, setTick] = useState(0);
+  const list = useRef<HTMLHeadingElement>(null);
   const [items, setItems] = useState<ActivityItem[] | null>(null);
   const [agents, setAgents] = useState<string[]>([]);
   const [error, setError] = useState<LoadError | null>(null);
@@ -101,6 +103,17 @@ export function ActivityFeed({ onBack }: { onBack: () => void }) {
           </button>
         </div>
       </div>
+      <AgentCards
+        onShow={(name, automatic) => {
+          setKind(automatic ? "system" : "agent");
+          setAction("");
+          setActor(automatic ? "" : name);
+          list.current?.focus();
+        }}
+      />
+      <h3 ref={list} tabIndex={-1}>
+        Recent actions
+      </h3>
       <p className="panel__meta">Recent actions only. Actions about hidden or removed stories are left out.</p>
       <div className="corrections-feed__filters">
         <label className="field">
@@ -129,7 +142,7 @@ export function ActivityFeed({ onBack }: { onBack: () => void }) {
           <span>Agent</span>
           <select value={actor} onChange={(e) => setActor(e.target.value)}>
             <option value="">Any agent</option>
-            {agents.map((a) => (
+            {[...new Set([...agents, ...(actor ? [actor] : [])])].map((a) => (
               <option key={a} value={a}>
                 {a}
               </option>

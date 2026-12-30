@@ -393,6 +393,8 @@ import {
   ACTIVITY_KINDS,
   ACTIVITY_VERSION,
   PUBLIC_AUDIT_ACTIONS,
+  agentProfiles,
+  AGENT_PROFILES_VERSION,
   activityStoryRef,
   auditToActivity,
   runToActivity,
@@ -4435,6 +4437,31 @@ export class BiasLensService {
     };
   }
 
+  /** A card for each automatic part and each agent already named in the public activity list (PRJ-6000). */
+  async agentProfileCards() {
+    const now = this.now();
+    const [activity, decisions, keys, health] = await Promise.all([this.activityFeed({ limit: 100 }), this.store.listReviewDecisions(), this.store.listApiKeys(), this.health()]);
+    const live = new Set(keys.filter((k) => !k.revokedAt && (!k.expiresAt || Date.parse(k.expiresAt) > now.getTime())).map((k) => k.agent));
+    const feeds = this.registry.feeds.filter((f) => f.enabled);
+    const why = health.updates.paused;
+    return {
+      version: AGENT_PROFILES_VERSION,
+      computedAt: now.toISOString(),
+      items: agentProfiles({
+        accuracy: scorerAccuracy(decisions),
+        activity: activity.items,
+        enabledFeeds: feeds.length,
+        enabledOutlets: new Set(feeds.map((f) => f.sourceId)).size,
+        updatesPaused: why === null ? null : why === "switched_off" ? "News updates are switched off." : "Today's free allowance is used up. Updates start again on the next day.",
+        agentWritesOff: !this.kill.mcpWritesEnabled,
+        withoutKey: new Set(keys.map((k) => k.agent).filter((a) => !live.has(a))),
+      }),
+      note: "Overturn rate is the share of calls a person reversed, out of the calls a person reviewed. Reviewers see the most doubtful calls first, so it reads higher than the rate across all stories.",
+      minSample: REVIEW_ACCURACY_MIN_SAMPLE,
+      endpoint: "GET /api/v1/agents",
+    };
+  }
+
   /** Windowed trending terms across clusters vs baseline (PRJ-5691). */
   async trendingTerms(raw: Record<string, unknown> = {}) {
     const num = (v: unknown, def: number, min: number, max: number) => {
@@ -5139,7 +5166,14 @@ export class BiasLensService {
         }];
       })
       .sort((a, b) => Number(a.risk.serious) - Number(b.risk.serious) || b.contrast - a.contrast || a.clusterId.localeCompare(b.clusterId));
-    const shown = items.filter((i) => includeSerious || !i.risk.serious);
+    // One event can sit in several groups. Each headline is shown once, in its strongest pair.
+    const used = new Set<string>();
+    const shown = items.filter((i) => {
+      const heads = [i.warmer, i.colder].map((s) => `${s.sourceId} ${s.headline.toLowerCase()}`);
+      if ((!includeSerious && i.risk.serious) || heads.some((h) => used.has(h))) return false;
+      for (const h of heads) used.add(h);
+      return true;
+    });
     return {
       version: HEADLINE_CONTRAST_VERSION,
       computedAt: this.now().toISOString(),

@@ -87,6 +87,13 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           responses: { "200": { description: "Grouping reasons, score signals with rule versions, and the history of changes", content: json({ type: "object" }) }, "404": errResp, "410": errResp },
         },
       },
+      "/api/v1/agents": {
+        get: {
+          tags: ["Agents"],
+          summary: "Who works on BiasLens, their status and how often a person overturned them (get_agents)",
+          responses: { "200": { description: "One card for each automatic part and public agent", content: json({ type: "object" }) } },
+        },
+      },
       "/api/v1/contrasts": {
         get: {
           tags: ["Agents"],

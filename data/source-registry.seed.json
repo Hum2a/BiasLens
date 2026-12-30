@@ -1469,7 +1469,7 @@
     },
     {
       "kind": "rss",
-      "enabled": true,
+      "enabled": false,
       "requiresKey": false,
       "paywall": false,
       "excerptLimit": 280,
@@ -1479,14 +1479,14 @@
       "language": "en",
       "priority": 3,
       "cadenceMinutes": 15,
-      "licenceStatus": "open_feed",
+      "licenceStatus": "terms_forbid",
       "id": "metro-rss",
       "sourceId": "metro",
       "url": "https://metro.co.uk/feed/",
       "attributionText": "Metro",
       "tosUrl": "https://metro.co.uk/terms/",
       "region": "GB",
-      "notes": "Live-verified 2026-12-28."
+      "notes": "Paused 2026-12-30: its robots file (updated 2026-12-10) bans data mining and automated scraping without written permission, and refused our reader from 2026-12-29. Needs permission from DMG Media."
     },
     {
       "kind": "rss",
