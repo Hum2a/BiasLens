@@ -243,6 +243,11 @@ export const MCP_TOOLS: McpToolDef[] = [
     inputSchema: { type: "object", additionalProperties: false, properties: { slug: { type: "string", maxLength: 80 }, q: { type: "string", maxLength: 80 }, limit: { type: "integer", minimum: 1, maximum: 50 } } },
   },
   {
+    name: "get_source_suggestions",
+    description: "Outlets readers have suggested and what was decided: reviewing, added, or rejected with the reason. Give a website for one answer (PRJ-5981).",
+    inputSchema: { type: "object", additionalProperties: false, properties: { domain: { type: "string", maxLength: 300 } } },
+  },
+  {
     name: "get_evidence",
     description: "Why BiasLens grouped, scored and flagged a story: shared names and words per headline, the signals behind each score, rule versions, and every change a person made (PRJ-6003).",
     inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string" } } },
@@ -359,6 +364,9 @@ export async function handleMcpRequest(body: unknown, service: BiasLensService, 
         break;
       case "get_name_coverage":
         result = typeof args.slug === "string" && args.slug ? await service.nameCoverage(args.slug) : await service.listNames(args);
+        break;
+      case "get_source_suggestions":
+        result = typeof args.domain === "string" && args.domain ? await service.sourceSuggestion(args.domain) : await service.sourceSuggestions();
         break;
       case "get_evidence":
         result = await service.clusterEvidence(asString(args.id));

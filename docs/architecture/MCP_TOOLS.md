@@ -28,6 +28,7 @@
 | `get_story_versions` | `GET /api/v1/stories/:id/versions` | Every headline and summary an outlet used for a story, with minor and material changes | `{ id }` | `{ current, changes[], materialCount, note }` |
 | `get_agents` | `GET /api/v1/agents` | Who works on BiasLens, status and overturn rate | `{}` | `{ items[] (name, role, status, lastWork, review), note }` |
 | `get_name_coverage` | `GET /api/v1/names`, `GET /api/v1/names/:slug` | Coverage of one person, place or organisation | `{ slug?, q?, limit? }` | `{ status, name, groups[], lean, days[], related[], notThese[] }` or `{ items[] }` |
+| `get_source_suggestions` | `GET /api/v1/source-suggestions`, `GET /api/v1/source-suggestions/:domain` | Outlets readers suggested and what was decided | `{ domain? }` | `{ waiting, items[] }` or `{ suggestion }` |
 | `get_evidence` | `GET /api/v1/clusters/:id/evidence` | Why a story was grouped, scored and flagged, and what people changed | `{ id }` | `{ grouping (rule, items[]), scores (rule, items[]), flags[], history[] }` |
 | `get_headline_contrasts` | `GET /api/v1/contrasts` | Stories where two outlets' headlines differ most in tone | `{ limit?, includeSerious? }` | `{ items[] (contrast, warmer, colder, risk, format), note }` |
 | `get_omissions` | `GET /api/v1/clusters/:id/omissions` | Names some outlets mention and others leave out | `{ id }` | `{ items[] (name, confidence, mentionedBy[], notMentionedBy[]), note }` |

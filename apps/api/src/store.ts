@@ -21,7 +21,7 @@ import type {
   IncidentUpdateRecord,
   ReputationReset,
   SourceQuarantineRecord,
-  ContentReportRecord, ReviewDecisionRecord,
+  ContentReportRecord, ReviewDecisionRecord, SourceSuggestionRecord,
   OutletAppealRecord,
   MemeFingerprintRecord,
   CaptionVersion,
@@ -235,6 +235,11 @@ export interface Store {
   listReviewDecisions(): Promise<ReviewDecisionRecord[]>;
   deleteReviewDecision(decisionId: string): Promise<void>;
   // Reader reports (PRJ-6183)
+  saveSourceSuggestion(rec: SourceSuggestionRecord): Promise<void>;
+  getSourceSuggestion(domain: string): Promise<SourceSuggestionRecord | undefined>;
+  /** Newest change first. */
+  listSourceSuggestions(): Promise<SourceSuggestionRecord[]>;
+  countSourceSuggestions(since: string): Promise<number>;
   saveContentReport(rec: ContentReportRecord): Promise<void>;
   getContentReport(reportId: string): Promise<ContentReportRecord | undefined>;
   listContentReports(since: string): Promise<ContentReportRecord[]>;
@@ -429,6 +434,7 @@ export class MemoryStore implements Store {
   private reputationResets = new Map<string, ReputationReset>();
   private sourceQuarantines = new Map<string, SourceQuarantineRecord>();
   private reviewDecisions = new Map<string, ReviewDecisionRecord>();
+  private sourceSuggestions = new Map<string, SourceSuggestionRecord>();
   private contentReports = new Map<string, ContentReportRecord>();
   private outletAppeals = new Map<string, OutletAppealRecord>();
   private memeFingerprints: MemeFingerprintRecord[] = [];
@@ -826,6 +832,22 @@ export class MemoryStore implements Store {
 
   async deleteReviewDecision(decisionId: string): Promise<void> {
     for (const [key, r] of this.reviewDecisions) if (r.decisionId === decisionId) this.reviewDecisions.delete(key);
+  }
+
+  async saveSourceSuggestion(rec: SourceSuggestionRecord): Promise<void> {
+    this.sourceSuggestions.set(rec.domain, structuredClone(rec));
+  }
+
+  async getSourceSuggestion(domain: string): Promise<SourceSuggestionRecord | undefined> {
+    return structuredClone(this.sourceSuggestions.get(domain));
+  }
+
+  async listSourceSuggestions(): Promise<SourceSuggestionRecord[]> {
+    return structuredClone([...this.sourceSuggestions.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.domain.localeCompare(b.domain)));
+  }
+
+  async countSourceSuggestions(since: string): Promise<number> {
+    return [...this.sourceSuggestions.values()].filter((s) => s.createdAt >= since).length;
   }
 
   async saveContentReport(rec: ContentReportRecord): Promise<void> {

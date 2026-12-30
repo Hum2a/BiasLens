@@ -40,7 +40,7 @@ export const ownsLastWord = (name: string) => name.includes(" ") && !NOT_AN_OWNE
 
 /** Describing words are not a subject of their own. */
 const DESCRIBING = new Set(
-  "british english scottish welsh irish american americans australian canadian indian indians french german italian spanish russian russians ukrainian chinese japanese korean israeli israelis palestinian palestinians iranian cuban cubans mexican brazilian european african asian african-american pakistani bangladeshi turkish dutch polish swiss swedish greek nigerian kenyan christian muslim jewish hindu catholic democrat democrats republican republicans tory tories".split(" "),
+  "british english scottish welsh irish american americans australian canadian indian indians french german italian spanish russian russians ukrainian chinese japanese korean israeli israelis palestinian palestinians iranian cuban cubans mexican brazilian european african asian african-american egyptian lebanese syrian iraqi afghan pakistani bangladeshi turkish dutch polish swiss swedish greek nigerian kenyan christian muslim jewish hindu catholic democrat democrats republican republicans tory tories".split(" "),
 );
 
 export const nameSlug = (name: string) => plain(name).replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");

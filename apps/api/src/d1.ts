@@ -24,7 +24,7 @@ import type {
   IncidentApproval,
   ReputationReset,
   SourceQuarantineRecord,
-  ContentReportRecord, ReviewDecisionRecord,
+  ContentReportRecord, ReviewDecisionRecord, SourceSuggestionRecord,
   OutletAppealRecord,
   OutletAppealAction,
   OutletAppealType,
@@ -1845,6 +1845,28 @@ export class D1Store implements Store {
 
   async deleteReviewDecision(decisionId: string) {
     await this.db.prepare(`DELETE FROM review_decisions WHERE decision_id = ?`).bind(decisionId).run();
+  }
+
+  async saveSourceSuggestion(rec: SourceSuggestionRecord) {
+    await this.db
+      .prepare(`INSERT INTO source_suggestions (domain, status, created_at, updated_at, record_json) VALUES (?,?,?,?,?) ON CONFLICT(domain) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at, record_json=excluded.record_json`)
+      .bind(rec.domain, rec.status, rec.createdAt, rec.updatedAt, JSON.stringify(rec))
+      .run();
+  }
+
+  async getSourceSuggestion(domain: string) {
+    const r = await this.db.prepare(`SELECT record_json FROM source_suggestions WHERE domain = ?`).bind(domain).first<any>();
+    return r ? (JSON.parse(r.record_json) as SourceSuggestionRecord) : undefined;
+  }
+
+  async listSourceSuggestions() {
+    const { results } = await this.db.prepare(`SELECT record_json FROM source_suggestions ORDER BY updated_at DESC, domain LIMIT 2000`).all<any>();
+    return results.map((r: any) => JSON.parse(r.record_json) as SourceSuggestionRecord);
+  }
+
+  async countSourceSuggestions(since: string) {
+    const r = await this.db.prepare(`SELECT COUNT(*) AS n FROM source_suggestions WHERE created_at >= ?`).bind(since).first<any>();
+    return Number(r?.n ?? 0);
   }
 
   async saveContentReport(rec: ContentReportRecord) {

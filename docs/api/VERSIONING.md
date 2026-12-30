@@ -95,5 +95,6 @@ D1 migrations run automatically from `migrations/*.sql` during `deploy.yml` (`wr
 | `0044_ranking_snapshots` | New tables `ranking_snapshots`, `ranking_snapshot_parts` | `/api/v1`, MemeBrief 1.0 | Additive saved rankings (`ranking-snapshot-v2`), rebuilt if missing; old Worker ignores them. |
 | `0046_live_window` | New index `idx_articles_source` | `/api/v1`, MemeBrief 1.0 | Additive index for reading one outlet's stories; old Worker ignores it. |
 | `0047_story_versions` | New table `story_versions` and three triggers on `articles` | `/api/v1`, MemeBrief 1.0 | Additive: keeps wording an outlet replaced (`story-versions-v1`). Old Worker ignores it, and the triggers still work. |
+| `0048_source_suggestions` | New table `source_suggestions` | `/api/v1`, MemeBrief 1.0 | Additive: outlets readers asked for (`source-suggestions-v1`). Old Worker ignores it. |
 
 **Pending/upcoming migrations:** record each new migration here in the same PR (CI enforces `docs/api/VERSIONING.md` changes alongside `migrations/*.sql`).
