@@ -116,6 +116,19 @@ export const DEFAULT_REGISTRY_ENTRIES: ModelRegistryEntry[] = [
     registryVersion: MODEL_REGISTRY_VERSION,
     notes: "Caption guardrail validation (no personal names, no allowed unsafe content).",
   },
+  {
+    entryId: "clustering-qwen3-embedding",
+    task: "clustering",
+    provider: "cloudflare-workers-ai",
+    model: "@cf/qwen/qwen3-embedding-0.6b",
+    promptVersion: "headline-and-excerpt-v1",
+    parameters: { temperature: 0, seed: 0 },
+    costRates: { inputPer1kUsd: 0.0000118, outputPer1kUsd: 0 },
+    evalScores: [{ metric: "pairwise_f1", value: 0.981, gate: ">=0.9", dataset: "fixtures/evals/same-event-gold.json" }],
+    rolloutState: "disabled",
+    registryVersion: MODEL_REGISTRY_VERSION,
+    notes: "Benchmarked, not in use: needs approval (ADR 0010). Scores are for the model combined with word matching.",
+  },
 ];
 
 export function buildModelRegistry(entries: ModelRegistryEntry[] = DEFAULT_REGISTRY_ENTRIES): ModelRegistry {
@@ -127,7 +140,7 @@ export function buildModelRegistry(entries: ModelRegistryEntry[] = DEFAULT_REGIS
     policy: { paidAiEnabledV1: false, routingRequiresRegistryEntry: true, zeroCostDefaults: true },
     notes: [
       "Every intelligence output must carry registryVersion, entryId, model and promptVersion provenance.",
-      "Production v1 uses deterministic-core entries only ($0 paid AI/API spend); paid entries require explicit approval and registration.",
+      "Production v1 routes only to deterministic-core entries ($0 paid AI/API spend); paid entries require explicit approval and registration.",
       "Shadow/canary entries are not selected by default routes until a validated routing change is applied.",
     ],
   };
