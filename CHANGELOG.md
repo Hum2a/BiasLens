@@ -11,6 +11,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Fixed:** the claim graph took 2 to 4 seconds because it indexed the names in every story. It now looks up only the names in its claims (PRJ-5659).
 - UK inflation, unemployment, pay and GDP figures in headlines are compared with the ONS figure known on the day. Shown in story bundles and evidence packs, and at `GET /api/v1/official-figures` and MCP `official_figures`. `official-data-v1` (PRJ-5666).
 - **Fixed:** a story's claims took 2 to 3 seconds because every stored story was loaded to look for copies. Claims and evidence packs now read only the rows they need (PRJ-5659).
 - Claim graph: the claims in a story, linked to the reports, fact-checks, official publications and names behind each, and a list of claims nothing backs up. `GET /api/v1/stories/:id/claim-graph` and MCP `claim_graph`. `claim-graph-v1` (PRJ-5659).

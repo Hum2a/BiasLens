@@ -135,6 +135,8 @@ export interface StoryFilter {
   copiesOf?: string[];
   /** Kept stories from these outlets published since a time. */
   from?: { sourceIds: string[]; since: string };
+  /** Stories published since a time whose headline has any of these words. */
+  headlineHas?: { words: string[]; since: string };
   /** Every kept story and group, but only their ids, links, dates and lifecycle. The rest of each record is blank. */
   outline?: boolean;
 }
@@ -570,9 +572,9 @@ export class MemoryStore implements Store {
 
   async listStories(filter: StoryFilter = {}) {
     const ids = filter.ids && new Set(filter.ids);
-    const { copiesOf, from } = filter;
+    const { copiesOf, from, headlineHas: has } = filter;
     return [...this.stories.values()]
-      .filter((s) => (!ids || ids.has(s.id)) && (!filter.sourceId || s.sourceId === filter.sourceId) && (!copiesOf || (!!s.duplicateOf && copiesOf.includes(s.duplicateOf))) && (!from || (from.sourceIds.includes(s.sourceId) && (s.publishedAt ?? s.fetchedAt) >= from.since)))
+      .filter((s) => (!ids || ids.has(s.id)) && (!filter.sourceId || s.sourceId === filter.sourceId) && (!copiesOf || (!!s.duplicateOf && copiesOf.includes(s.duplicateOf))) && (!has || ((s.publishedAt ?? s.fetchedAt) >= has.since && has.words.some((w) => s.title.toLowerCase().includes(w.toLowerCase())))) && (!from || (from.sourceIds.includes(s.sourceId) && (s.publishedAt ?? s.fetchedAt) >= from.since)))
       .map((s) => ({ ...s }));
   }
 
