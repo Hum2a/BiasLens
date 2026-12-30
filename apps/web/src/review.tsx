@@ -1,0 +1,367 @@
+/** Review inbox: a person confirms, corrects or overturns automatic calls, from the keyboard (PRJ-6001). */
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { REVIEW_LEAN_LABELS, type ReviewDecisionType, type ReviewInboxItem, type ReviewKind, type ScorerAccuracy } from "@biaslens/shared";
+import { formatRelativeTime } from "./lib";
+
+export const KIND_NAMES: Record<ReviewKind, string> = { safety: "Safety", grouping: "Grouping", lean: "Lean" };
+const AGE_NAMES: Record<ReviewInboxItem["age"], string> = { ok: "On time", due_soon: "Due soon", late: "Late" };
+const QUICK_REASONS: Record<ReviewKind, string[]> = {
+  safety: ["The words are used in another sense", "The story is not about harm", "Too sensitive to joke about"],
+  grouping: ["Different event", "Same topic, different event", "Follow-up story, not the same event"],
+  lean: ["The headline quotes someone", "The wording is neutral", "Leans the other way"],
+};
+/** What each choice does, said before it is done. */
+const EFFECTS: Record<ReviewKind, Record<Exclude<ReviewDecisionType, "approve">, string>> = {
+  safety: { correct: "Hides the story from readers.", overturn: "Clears the flag and keeps the story visible." },
+  grouping: { correct: "Moves the ticked stories into their own group.", overturn: "Moves the weakest match into its own group." },
+  lean: { correct: "Replaces the lean label readers see.", overturn: "Changes the lean label to “unclear”." },
+};
+
+export type InboxKey = { type: "move"; by: 1 | -1 } | { type: "decide"; decision: ReviewDecisionType } | null;
+
+/** Keys only work while the list itself has focus, so typing in a box or using a browser shortcut never decides anything. */
+export function inboxKey(e: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean }): InboxKey {
+  if (e.ctrlKey || e.metaKey || e.altKey) return null;
+  switch (e.key.toLowerCase()) {
+    case "j":
+    case "arrowdown":
+      return { type: "move", by: 1 };
+    case "k":
+    case "arrowup":
+      return { type: "move", by: -1 };
+    case "a":
+      return { type: "decide", decision: "approve" };
+    case "c":
+      return { type: "decide", decision: "correct" };
+    case "o":
+      return { type: "decide", decision: "overturn" };
+    default:
+      return null;
+  }
+}
+
+/** After an item leaves, the next one takes its place, or the last one if it was at the end. */
+export function indexAfterRemoval(index: number, lengthBefore: number): number {
+  return Math.max(0, Math.min(index, lengthBefore - 2));
+}
+
+export function accuracyText(a: ScorerAccuracy): string {
+  if (a.accuracy === null) return "No calls reviewed yet";
+  return `${Math.round(a.accuracy * 100)}% left unchanged, from ${a.decided} reviewed${a.early ? " (early figure)" : ""}`;
+}
+
+interface Inbox {
+  total: number;
+  late: number;
+  byKind: Record<ReviewKind, number>;
+  items: ReviewInboxItem[];
+  accuracy: ScorerAccuracy[];
+}
+
+export function ReviewInbox({ onBack }: { onBack: () => void }) {
+  const [apiKey, setApiKey] = useState("");
+  const [inbox, setInbox] = useState<Inbox | null>(null);
+  const [kind, setKind] = useState<ReviewKind | "">("");
+  const [active, setActive] = useState(0);
+  const [form, setForm] = useState<Exclude<ReviewDecisionType, "approve"> | null>(null);
+  const [reason, setReason] = useState("");
+  const [label, setLabel] = useState<string>("centre");
+  const [safetyAction, setSafetyAction] = useState("quarantine");
+  const [moving, setMoving] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [said, setSaid] = useState("");
+  const [done, setDone] = useState(0);
+  /** Raised after loading or deciding, to put the keyboard back on the list once it has been redrawn. */
+  const [focusList, setFocusList] = useState(0);
+  const listRef = useRef<HTMLUListElement>(null);
+  const reasonRef = useRef<HTMLInputElement>(null);
+  const item = inbox?.items[active];
+
+  const call = async (path: string, body?: unknown) => {
+    const r = await fetch(`/api/v1/admin/review/inbox${path}`, {
+      method: body ? "POST" : "GET",
+      headers: { Authorization: `Bearer ${apiKey.trim()}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "This key cannot review. Use a key with the admin scope." : (j?.detail ?? j?.title ?? `The server answered ${r.status}`));
+    return j;
+  };
+
+  const load = async (k: ReviewKind | "" = kind) => {
+    setBusy(true);
+    setError(null);
+    try {
+      setInbox(await call(`?limit=50${k ? `&kind=${k}` : ""}`));
+      setActive(0);
+      setForm(null);
+      setFocusList((n) => n + 1);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (focusList) listRef.current?.focus({ preventScroll: true });
+  }, [focusList]);
+  useEffect(() => {
+    if (form) reasonRef.current?.focus();
+  }, [form]);
+  useEffect(() => {
+    document.getElementById(`review-${item?.itemId}`)?.scrollIntoView({ block: "nearest" });
+  }, [item?.itemId]);
+
+  /** The item leaves at once so the keyboard never waits for the server, and comes back if saving fails. */
+  const decide = async (decision: ReviewDecisionType) => {
+    if (!item || !inbox) return;
+    const position = active;
+    const correction = decision !== "correct" ? undefined : item.kind === "lean" ? { label } : item.kind === "safety" ? { action: safetyAction } : { storyIds: moving };
+    const body = { decision, callKey: item.callKey, reason: form ? reason.trim() : undefined, correction };
+    const count = (box: Inbox, by: 1 | -1, items: ReviewInboxItem[]): Inbox => ({ ...box, total: box.total + by, late: box.late + (item.age === "late" ? by : 0), byKind: { ...box.byKind, [item.kind]: box.byKind[item.kind] + by }, items });
+    setInbox((box) => box && count(box, -1, box.items.filter((i) => i.itemId !== item.itemId)));
+    setActive(indexAfterRemoval(position, inbox.items.length));
+    setError(null);
+    setForm(null);
+    setReason("");
+    setMoving([]);
+    setFocusList((n) => n + 1);
+    try {
+      const saved = await call(`/${encodeURIComponent(item.itemId)}`, body);
+      setInbox((box) => box && { ...box, accuracy: saved.accuracy });
+      setDone((n) => n + 1);
+      setSaid(`${decision === "approve" ? "Agreed" : decision === "correct" ? "Changed" : "Overturned"}: ${item.headline}`);
+    } catch (err) {
+      setInbox((box) => box && count(box, 1, [...box.items.slice(0, position), item, ...box.items.slice(position)]));
+      setError(`Not saved, so it is back in the list: ${item.headline}. ${(err as Error).message}`);
+    }
+  };
+
+  const open = (decision: ReviewDecisionType) => {
+    if (decision === "approve") return void decide("approve");
+    setReason("");
+    setMoving(item?.stories?.filter((s) => s.suspect).map((s) => s.storyId) ?? []);
+    setForm(decision);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.target !== listRef.current || !inbox?.items.length) return;
+    const k = inboxKey(e);
+    if (!k) return;
+    e.preventDefault();
+    // Holding a key down must not decide calls nobody has read.
+    if (e.repeat && k.type === "decide") return;
+    if (k.type === "move") {
+      setForm(null);
+      setActive((i) => Math.min(inbox.items.length - 1, Math.max(0, i + k.by)));
+    } else if (!busy) open(k.decision);
+  };
+  const cancel = () => {
+    setForm(null);
+    listRef.current?.focus({ preventScroll: true });
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (form) void decide(form);
+  };
+
+  return (
+    <section className="panel review" aria-labelledby="review-title">
+      <div className="panel__head">
+        <div>
+          <p className="eyebrow">For reviewers</p>
+          <h2 id="review-title">Review inbox</h2>
+        </div>
+        <button type="button" className="btn btn--ghost" onClick={onBack}>
+          Back to river
+        </button>
+      </div>
+      <p>Check what the automatic scorers decided. The calls where a mistake would matter most, and the scorer was least sure, come first.</p>
+      <form
+        className="review__key"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void load();
+        }}
+      >
+        <label className="field">
+          <span>Reviewer key (kept until you leave this page, never stored)</span>
+          <input type="password" autoComplete="off" value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
+        </label>
+        <button type="submit" className="btn" disabled={!apiKey.trim() || busy}>
+          {inbox ? "Load again" : "Open inbox"}
+        </button>
+      </form>
+      {error && (
+        <div className="state state--error" role="alert">
+          {error}
+        </div>
+      )}
+      <p className="sr-only" role="status">
+        {said}
+      </p>
+      {inbox && (
+        <>
+          <div className="corrections-feed__filters">
+            <label className="field">
+              <span>Show</span>
+              <select
+                value={kind}
+                onChange={(e) => {
+                  const k = e.target.value as ReviewKind | "";
+                  setKind(k);
+                  void load(k);
+                }}
+              >
+                <option value="">Everything</option>
+                {(Object.keys(KIND_NAMES) as ReviewKind[]).map((k) => (
+                  <option key={k} value={k}>
+                    {KIND_NAMES[k]} ({inbox.byKind[k]})
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p className="panel__meta" data-testid="review-count">
+            {inbox.total} waiting · {inbox.late} late · {done} done this visit
+          </p>
+          <p className="panel__meta" id="review-keys">
+            With the list focused: <kbd>J</kbd> next, <kbd>K</kbd> previous, <kbd>A</kbd> agree, <kbd>C</kbd> change, <kbd>O</kbd> overturn. In a form, <kbd>Enter</kbd> sends and <kbd>Esc</kbd> cancels.
+          </p>
+          {inbox.items.length === 0 ? (
+            <p role="status">{inbox.total > 0 ? "That page is clear. Load again for more." : "Nothing is waiting for review."}</p>
+          ) : (
+            <ul className="review__list" ref={listRef} tabIndex={0} aria-label="Calls to review" aria-describedby="review-keys" onKeyDown={onKey}>
+              {inbox.items.map((i, n) => (
+                <li key={i.itemId} id={`review-${i.itemId}`} className={`review__item ${n === active ? "is-active" : ""}`} aria-current={n === active ? "true" : undefined} onClick={() => n !== active && (setActive(n), setForm(null))}>
+                  <p className="review__meta">
+                    <span className="badge">{KIND_NAMES[i.kind]}</span> <span className={`review__age review__age--${i.age}`}>{AGE_NAMES[i.age]}</span> · waiting since {formatRelativeTime(i.queuedAt)} · scorer {Math.round(i.confidence * 100)}% sure · impact {i.impact}
+                  </p>
+                  <p className="review__headline">{i.headline}</p>
+                  <p>
+                    <strong>{i.call}</strong>
+                  </p>
+                  {n === active && (
+                    <>
+                      {i.evidence.length > 0 && (
+                        <ul className="review__evidence">
+                          {i.evidence.map((e, x) => (
+                            <li key={x}>{e}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {i.stories && form !== "correct" && (
+                        <ul className="review__evidence">
+                          {i.stories.map((s) => (
+                            <li key={s.storyId}>
+                              {s.source}: {s.title}
+                              {s.suspect ? " (weakest match)" : ""}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <p className="panel__meta">
+                        {i.sources.join(", ")}
+                        {i.url && (
+                          <>
+                            {" · "}
+                            <a href={i.url} target="_blank" rel="noopener noreferrer">
+                              Read the article
+                            </a>
+                          </>
+                        )}
+                      </p>
+                      {form ? (
+                        <form className="review__form" onSubmit={submit} onKeyDown={(e) => e.key === "Escape" && cancel()}>
+                          <p>{EFFECTS[i.kind][form]}</p>
+                          {form === "correct" && i.kind === "lean" && (
+                            <label className="field">
+                              <span>Correct lean</span>
+                              <select value={label} onChange={(e) => setLabel(e.target.value)}>
+                                {REVIEW_LEAN_LABELS.map((l) => (
+                                  <option key={l}>{l}</option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
+                          {form === "correct" && i.kind === "safety" && (
+                            <label className="field">
+                              <span>What to do</span>
+                              <select value={safetyAction} onChange={(e) => setSafetyAction(e.target.value)}>
+                                <option value="quarantine">Hide for now</option>
+                                <option value="takedown">Remove from the site</option>
+                              </select>
+                            </label>
+                          )}
+                          {form === "correct" && i.stories && (
+                            <fieldset>
+                              <legend>Stories to move out</legend>
+                              {i.stories.map((s) => (
+                                <label key={s.storyId} className="review__pick">
+                                  <input type="checkbox" checked={moving.includes(s.storyId)} onChange={(e) => setMoving((m) => (e.target.checked ? [...m, s.storyId] : m.filter((x) => x !== s.storyId)))} /> {s.source}: {s.title}
+                                </label>
+                              ))}
+                            </fieldset>
+                          )}
+                          <label className="field">
+                            <span>Reason (required)</span>
+                            <input ref={reasonRef} type="text" required minLength={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+                          </label>
+                          <div className="card__actions" role="group" aria-label="Common reasons">
+                            {QUICK_REASONS[i.kind].map((q) => (
+                              <button
+                                key={q}
+                                type="button"
+                                className="btn btn--ghost"
+                                onClick={() => {
+                                  setReason(q);
+                                  reasonRef.current?.focus();
+                                }}
+                              >
+                                {q}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="card__actions">
+                            <button type="submit" className="btn" disabled={busy || (form === "correct" && i.kind === "grouping" && (moving.length === 0 || moving.length === i.stories?.length))}>
+                              {form === "correct" ? "Change" : "Overturn"}
+                            </button>
+                            <button type="button" className="btn btn--ghost" onClick={cancel}>
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <div className="card__actions">
+                          <button type="button" className="btn" disabled={busy} onClick={() => open("approve")}>
+                            Agree
+                          </button>
+                          <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => open("correct")}>
+                            Change
+                          </button>
+                          <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => open("overturn")}>
+                            Overturn
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          <h3>Scorer accuracy</h3>
+          <p className="panel__meta">Reviewers see the most doubtful calls first, so these figures are lower than accuracy across all stories.</p>
+          <ul className="review__evidence">
+            {inbox.accuracy.map((a) => (
+              <li key={a.scorer}>
+                {KIND_NAMES[a.kind]}: {accuracyText(a)}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}

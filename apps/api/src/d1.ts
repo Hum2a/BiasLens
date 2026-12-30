@@ -24,7 +24,7 @@ import type {
   IncidentApproval,
   ReputationReset,
   SourceQuarantineRecord,
-  ContentReportRecord,
+  ContentReportRecord, ReviewDecisionRecord,
   OutletAppealRecord,
   OutletAppealAction,
   OutletAppealType,
@@ -1741,6 +1741,23 @@ export class D1Store implements Store {
       ? await this.db.prepare(`SELECT * FROM source_quarantines WHERE released_at IS NULL ORDER BY quarantined_at DESC, source_id ASC`).all<any>()
       : await this.db.prepare(`SELECT * FROM source_quarantines ORDER BY quarantined_at DESC, source_id ASC`).all<any>();
     return results.map(rowToSourceQuarantine);
+  }
+
+  async saveReviewDecision(rec: ReviewDecisionRecord) {
+    const r = await this.db
+      .prepare(`INSERT INTO review_decisions (decision_id, call_key, kind, decision, decided_at, record_json) VALUES (?,?,?,?,?,?) ON CONFLICT(call_key) DO NOTHING`)
+      .bind(rec.decisionId, rec.callKey, rec.kind, rec.decision, rec.decidedAt, JSON.stringify(rec))
+      .run();
+    return Number((r as { meta?: { changes?: number } })?.meta?.changes ?? 0) > 0;
+  }
+
+  async listReviewDecisions() {
+    const { results } = await this.db.prepare(`SELECT record_json FROM review_decisions ORDER BY decided_at DESC LIMIT 5000`).all<any>();
+    return results.map((r: any) => JSON.parse(r.record_json) as ReviewDecisionRecord);
+  }
+
+  async deleteReviewDecision(decisionId: string) {
+    await this.db.prepare(`DELETE FROM review_decisions WHERE decision_id = ?`).bind(decisionId).run();
   }
 
   async saveContentReport(rec: ContentReportRecord) {

@@ -93,6 +93,22 @@ import {
   ABUSE_GUARDRAILS_VERSION,
   assessAgentAbuse,
   resolveAbusePolicy,
+  REVIEW_INBOX_VERSION,
+  REVIEW_KINDS,
+  REVIEW_DECISIONS,
+  REVIEW_SCORERS,
+  REVIEW_LEAN_LABELS,
+  REVIEW_SAFETY_ACTIONS,
+  REVIEW_TARGET_HOURS,
+  REVIEW_ACCURACY_MIN_SAMPLE,
+  reviewAge,
+  reviewPriority,
+  orderInbox,
+  scorerAccuracy,
+  type ReviewKind,
+  type ReviewInboxItem,
+  type ReviewDecisionType,
+  type ReviewDecisionRecord,
   REPUTATION_VERSION,
   resolveReputationPolicy,
   computeAgentReputation,
@@ -3918,6 +3934,190 @@ export class BiasLensService {
         stories: c.articleIds.map(line).filter(Boolean),
       })),
       fix: "POST /api/v1/admin/clusters/{clusterId}/split with storyIds and a reason. Undo with POST /api/v1/admin/clusters/merge.",
+    };
+  }
+
+  // ---------- Review inbox (PRJ-6001) ----------
+  /** Every automatic call that needs a person: safety flags, doubtful groups and strong or unsure lean calls. */
+  private async inboxItems(auth: AuthContext | null): Promise<ReviewInboxItem[]> {
+    const now = this.now();
+    const [queue, doubtful, clusters, stories] = await Promise.all([
+      this.reviewQueue(auth),
+      this.listDoubtfulClusters({ limit: 100 }, auth),
+      this.store.listClusters(),
+      this.store.listStories(),
+    ]);
+    const storyById = new Map(stories.map((s) => [s.id, s]));
+    const clusterById = new Map(clusters.map((c) => [c.id, c]));
+    const make = (kind: ReviewKind, clusterId: string, callParts: unknown[], rest: { call: string; evidence: string[]; impact: number; confidence: number; queuedAt: string; dueAt?: string; stories?: ReviewInboxItem["stories"] }): ReviewInboxItem | null => {
+      const c = clusterById.get(clusterId);
+      const story = c && storyById.get(c.representativeArticleId);
+      if (!c || !story) return null;
+      const dueAt = rest.dueAt ?? new Date(Date.parse(rest.queuedAt) + REVIEW_TARGET_HOURS * 3600_000).toISOString();
+      const age = reviewAge(rest.queuedAt, dueAt, now);
+      return {
+        itemId: `${kind}:${clusterId}`,
+        callKey: idFromHash("call", JSON.stringify([kind, clusterId, ...callParts]), 20),
+        kind,
+        scorer: REVIEW_SCORERS[kind],
+        clusterId,
+        storyId: story.id,
+        headline: c.representativeHeadline,
+        url: story.canonicalUrl || story.url || null,
+        sources: c.sourceIds.map((s) => this.sourceName(s)),
+        call: rest.call,
+        evidence: rest.evidence,
+        ...(rest.stories ? { stories: rest.stories } : {}),
+        impact: Math.round(Math.min(100, Math.max(0, rest.impact))),
+        confidence: Math.round(Math.min(1, Math.max(0, rest.confidence)) * 100) / 100,
+        priority: reviewPriority({ impact: rest.impact, confidence: rest.confidence, age }),
+        queuedAt: rest.queuedAt,
+        dueAt,
+        age,
+      };
+    };
+    const safety = queue.flaggedClusters.map((q) => {
+      const conf = storyById.get(q.storyId)?.scores?.risk.confidence ?? 0.5;
+      const flags = q.flags.length ? q.flags.map((f) => f.replace(/_/g, " ")).join(", ") : "no single flag";
+      return make("safety", q.clusterId, [q.riskLevel, [...q.flags].sort()], {
+        call: q.lifecycle === "quarantined" || q.lifecycle === "takedown" ? `Hidden from readers. Risk ${q.risk} of 100` : q.risk >= 85 ? `Blocked from memes. Risk ${q.risk} of 100` : `Flagged for care. Risk ${q.risk} of 100`,
+        evidence: [...new Set([`Signals: ${flags}`, ...q.reviewReasons])],
+        impact: Math.max(q.risk, q.checkWorthiness),
+        confidence: conf,
+        queuedAt: q.sla.queuedAt,
+        dueAt: q.sla.dueAt,
+      });
+    });
+    const grouping = doubtful.items.map((d) => {
+      const c = clusterById.get(d.clusterId)!;
+      return make("grouping", d.clusterId, [d.weakest?.storyId, [...c.articleIds].sort()], {
+        call: `${d.stories.length} stories are about one event`,
+        evidence: d.weakest ? [`Weakest match: "${d.weakest.title}" (${this.sourceName(d.weakest.sourceId)})`, `How well it fits: ${Math.round(d.fit * 100)} of 100`] : [],
+        stories: d.stories.flatMap((s) => (s ? [{ storyId: s.storyId, title: s.title, source: this.sourceName(s.sourceId), suspect: s.storyId === d.weakest?.storyId }] : [])),
+        impact: Math.min(100, 30 + c.sourceIds.length * 10 + (c.scores?.virality ?? 0) / 3),
+        confidence: d.fit,
+        queuedAt: c.firstSeenAt,
+      });
+    });
+    const since = new Date(now.getTime() - EVENT_MATCH.windowHours * 3600_000).toISOString();
+    const lean = clusters
+      .filter((c) => c.lastSeenAt >= since && c.lifecycle !== "takedown" && c.lifecycle !== "quarantined")
+      .map((c) => {
+        const bias = storyById.get(c.representativeArticleId)?.scores?.bias;
+        if (!bias || Math.abs(bias.score) < 20) return null;
+        return make("lean", c.id, [c.representativeArticleId, leanBandForBias(bias.score)], {
+          call: `Framing leans ${leanBandForBias(bias.score)} (${bias.score > 0 ? "+" : ""}${bias.score})`,
+          evidence: bias.signals.slice(0, 5).map((s) => `${s.type.replace(/_/g, " ")}${s.term ? `: "${s.term}"` : ""}${s.evidence ? ` (${s.evidence})` : ""}`),
+          impact: Math.abs(bias.score) * 0.5 + (c.scores?.virality ?? 0) * 0.5,
+          confidence: bias.confidence,
+          queuedAt: c.firstSeenAt,
+        });
+      });
+    return [...safety, ...grouping, ...lean].filter((i): i is ReviewInboxItem => i !== null);
+  }
+
+  async reviewInbox(raw: Record<string, unknown>, auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(raw.limit ?? 50)) || 50));
+    const kind = typeof raw.kind === "string" && raw.kind ? raw.kind : null;
+    if (kind && !(REVIEW_KINDS as readonly string[]).includes(kind)) throw new ApiError(400, "VALIDATION_ERROR", `kind must be one of ${REVIEW_KINDS.join(", ")}`);
+    const [all, decisions] = await Promise.all([this.inboxItems(auth), this.store.listReviewDecisions()]);
+    const waiting = orderInbox(all, new Set(decisions.map((d) => d.callKey)));
+    const shown = kind ? waiting.filter((i) => i.kind === kind) : waiting;
+    return {
+      version: REVIEW_INBOX_VERSION,
+      generatedAt: this.now().toISOString(),
+      total: shown.length,
+      late: shown.filter((i) => i.age === "late").length,
+      byKind: Object.fromEntries(REVIEW_KINDS.map((k) => [k, waiting.filter((i) => i.kind === k).length])),
+      items: shown.slice(0, limit),
+      accuracy: scorerAccuracy(decisions),
+    };
+  }
+
+  /** Records what a person decided about one automatic call, and carries it out. */
+  async decideReview(itemId: string, raw: unknown, auth: AuthContext | null, requestId?: string | null) {
+    const admin = this.requireAdmin(auth);
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const decision = body.decision as ReviewDecisionType;
+    if (!REVIEW_DECISIONS.includes(decision)) throw new ApiError(400, "VALIDATION_ERROR", `decision must be one of ${REVIEW_DECISIONS.join(", ")}`);
+    const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : "";
+    if (decision !== "approve" && reason.length < 3) throw new ApiError(400, "VALIDATION_ERROR", `A reason is required to ${decision} a call (min 3 chars)`);
+    if (typeof body.callKey !== "string") throw new ApiError(400, "VALIDATION_ERROR", "callKey is required; read it from the inbox");
+    const item = (await this.inboxItems(auth)).find((i) => i.itemId === itemId);
+    if (!item) throw new ApiError(404, "NOT_FOUND", `Nothing to review at ${itemId}`);
+    if (item.callKey !== body.callKey) throw new ApiError(409, "CONFLICT", "The scorer changed this call after you opened it. Load the inbox again.");
+    const given = (body.correction && typeof body.correction === "object" ? body.correction : {}) as Record<string, unknown>;
+    let correction: Record<string, unknown> | null = null;
+    if (decision === "correct") {
+      if (item.kind === "lean") {
+        if (!(REVIEW_LEAN_LABELS as readonly unknown[]).includes(given.label)) throw new ApiError(400, "VALIDATION_ERROR", `correction.label must be one of ${REVIEW_LEAN_LABELS.join(", ")}`);
+        correction = { label: given.label };
+      } else if (item.kind === "safety") {
+        if (!(REVIEW_SAFETY_ACTIONS as readonly unknown[]).includes(given.action)) throw new ApiError(400, "VALIDATION_ERROR", `correction.action must be one of ${REVIEW_SAFETY_ACTIONS.join(", ")}`);
+        correction = { action: given.action };
+      } else {
+        const ids = Array.isArray(given.storyIds) ? given.storyIds.filter((x): x is string => typeof x === "string") : [];
+        const inGroup = new Set(item.stories?.map((s) => s.storyId));
+        if (!ids.length || ids.some((id) => !inGroup.has(id)) || new Set(ids).size >= inGroup.size) throw new ApiError(400, "VALIDATION_ERROR", "correction.storyIds must list stories from this group and leave at least one behind");
+        correction = { storyIds: ids };
+      }
+    } else if (decision === "overturn") {
+      if (item.kind === "lean") correction = { label: "unclear" };
+      else if (item.kind === "safety") correction = { action: "clear" };
+      else {
+        const suspect = item.stories?.find((s) => s.suspect);
+        if (!suspect) throw new ApiError(409, "CONFLICT", "No single story stands out in this group. Use correct and choose the stories to move.");
+        correction = { storyIds: [suspect.storyId] };
+      }
+    }
+    const nowIso = this.now().toISOString();
+    const rec: ReviewDecisionRecord = {
+      decisionId: idFromHash("rd", `${item.callKey}|${nowIso}`, 16),
+      itemId,
+      callKey: item.callKey,
+      kind: item.kind,
+      scorer: item.scorer,
+      clusterId: item.clusterId,
+      storyId: item.storyId,
+      decision,
+      reason: reason || null,
+      call: item.call,
+      correction,
+      reviewer: admin.agent,
+      decidedAt: nowIso,
+    };
+    // Saved first, so two reviewers cannot both act on one call. Taken back if the change itself fails.
+    if (!(await this.store.saveReviewDecision(rec))) throw new ApiError(409, "CONFLICT", "Someone has already decided this one");
+    let effect: unknown = null;
+    try {
+      if (correction && item.kind === "safety") effect = await this.reviewCluster(item.clusterId, { action: correction.action, reason }, auth, requestId);
+      else if (correction && item.kind === "grouping") effect = await this.splitCluster(item.clusterId, { storyIds: correction.storyIds, reason }, auth);
+      else if (correction) effect = await this.createLabelOverride({ targetType: "biasLabel", storyId: item.storyId, value: correction.label, reason }, auth);
+    } catch (err) {
+      await this.store.deleteReviewDecision(rec.decisionId);
+      throw err;
+    }
+    await this.store.addAuditEvent({
+      ts: nowIso,
+      actor: admin.agent,
+      actorProfile: admin.profile ?? null,
+      action: "review.decided",
+      targetType: "cluster",
+      targetId: item.clusterId,
+      requestId: requestId ?? null,
+      meta: { decisionId: rec.decisionId, kind: item.kind, scorer: item.scorer, decision, reason: rec.reason, call: item.call, correction },
+    });
+    return { ...rec, effect, accuracy: scorerAccuracy(await this.store.listReviewDecisions()) };
+  }
+
+  /** How often people left each scorer's calls as they were. Public, with no reviewer names or reasons. */
+  async scorerAccuracyReport() {
+    return {
+      version: REVIEW_INBOX_VERSION,
+      minSample: REVIEW_ACCURACY_MIN_SAMPLE,
+      note: "Only calls a person reviewed are counted. Reviewers see the most doubtful calls first, so these figures are lower than accuracy across all stories.",
+      scorers: scorerAccuracy(await this.store.listReviewDecisions()),
     };
   }
 

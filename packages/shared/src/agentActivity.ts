@@ -34,6 +34,7 @@ export const PUBLIC_AUDIT_ACTIONS: Record<string, Rule> = {
   "cluster.status_override": { action: "edited", kind: "human", summary: "Changed this story's status" },
   "label.override_created": { action: "edited", kind: "human", summary: "Changed a label on this story" },
   "label.override_revoked": { action: "edited", kind: "human", summary: "Removed a label change from this story" },
+  "review.decided": { action: "edited", kind: "human", summary: "Checked an automatic call" },
   "moderation.decision": { action: "edited", kind: "human", summary: "Reviewed this story" },
   "source.quarantined": { action: "source_changed", kind: "human", summary: "Paused this source for review" },
   "source.quarantine_released": { action: "source_changed", kind: "human", summary: "Restored this source" },
