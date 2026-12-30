@@ -76,3 +76,5 @@ export * from "./outletSections";
 export * from "./topicTerms";
 export * from "./topicsPrevious";
 export * from "./wordingDrift";
+export * from "./coverageAngle";
+export * from "./irony";

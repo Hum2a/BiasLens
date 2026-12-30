@@ -1,0 +1,1809 @@
+{
+ "version": "coverage-angle-gold-v1",
+ "labelledBy": "claude",
+ "labelledAt": "2026-12-30",
+ "question": "What kind of piece is this? live: a rolling page. opinion: a named writer's or the paper's own view. analysis: what it means or what comes next. explainer: background, an answer to a question, a guide or list. reaction: what people say or do in response. news: everything else.",
+ "note": "Real headlines from story groups with two or more reports. All were labelled before being scored. The check set had been read before the rules were written. The blind set had not: the first version got 87 of 100 on it, then four phrases were added and one was corrected.",
+ "items": [
+  {
+   "set": "tuning",
+   "title": "Why has Sudan’s army accused Ethiopia of supporting rebel RSF?",
+   "url": "https://www.aljazeera.com/news/2026/12/29/why-has-sudans-army-accused-ethiopia-of-supporting-rebel-rsf?traffic_source=rss",
+   "angle": "explainer"
+  },
+  {
+   "set": "tuning",
+   "title": "Century-maker Tom Blundell puts New Zealand in driving seat as Australia wilt in heat",
+   "url": "https://www.theguardian.com/sport/2026/dec/28/australia-new-zealand-third-test-boxing-day-three-report",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Sheikh Hasina Bangladesh Return News Live: At least 10 killed in Bangladesh unrest as Hasina’s return attempt fails",
+   "url": "https://indianexpress.com/article/india/sheikh-hasina-bangladesh-return-news-live-updates-awami-league-security-11023416/",
+   "angle": "live"
+  },
+  {
+   "set": "tuning",
+   "title": "US launches strike on Cuba: What we know",
+   "url": "https://www.aljazeera.com/news/2026/12/28/us-launches-strike-on-cuba-what-we-know?traffic_source=rss",
+   "angle": "explainer"
+  },
+  {
+   "set": "tuning",
+   "title": "Trump hits out at Macron over his comments about Cuba strike",
+   "url": "https://www.independent.co.uk/bulletin/news/trump-macron-cuba-strike-b3109268.html",
+   "angle": "reaction"
+  },
+  {
+   "set": "tuning",
+   "title": "At least 5 dead in explosion at Meghalaya rat-hole mine",
+   "url": "https://indianexpress.com/article/india/meghalaya-rat-hole-coal-mine-explosion-east-jaintia-hills-trapped-workers-11021041/",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Liverpool get new review of Hull controversy as Andoni Iraola and Joe Gomez slammed",
+   "url": "https://www.standard.co.uk/sport/football/liverpool-fc-hull-goal-gomez-iraola-b1310441.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Brazil leads leftwing Latin America in denouncing Trump’s Cuba attack",
+   "url": "https://www.theguardian.com/world/2026/dec/28/brazil-leftwing-latin-america-denounce-trump-cuba-attack",
+   "angle": "reaction"
+  },
+  {
+   "set": "tuning",
+   "title": "Voices: Trump’s attack on Cuba shows how force is replacing international law",
+   "url": "https://www.independent.co.uk/voices/editorials/trump-cuba-attack-donroe-doctrine-international-law-putin-xi-b3109125.html",
+   "angle": "opinion"
+  },
+  {
+   "set": "tuning",
+   "title": "US-Cuba strikes latest: China warns Trump to avoid ‘dangerous path’ of escalation after Havana attack",
+   "url": "https://www.independent.co.uk/news/world/americas/us-cuba-trump-strikes-attack-havana-live-updates-b3109379.html",
+   "angle": "live"
+  },
+  {
+   "set": "tuning",
+   "title": "Donald Trump explains why he ordered US strikes on Cuba",
+   "url": "https://www.independent.co.uk/bulletin/news/donald-trump-cuba-military-strike-today-b3109160.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Tottenham XI vs Brighton: Confirmed team news, predicted lineup, injury latest for Premier League",
+   "url": "https://www.standard.co.uk/sport/football/tottenham-xi-vs-brighton-confirmed-team-news-predicted-lineup-injury-latest-2026-premier-league-b1310334.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Man charged with assault arising from citizen's arrest of alleged shoplifter",
+   "url": "https://www.abc.net.au/news/2026-12-29/video-shows-citizens-arrest-far-north-queensland/107543528",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Tributes to ‘lovely lady’ found dead after suspected murder in London",
+   "url": "https://www.independent.co.uk/bulletin/news/delawyk-crescent-dulwich-london-murder-b3109632.html",
+   "angle": "reaction"
+  },
+  {
+   "set": "tuning",
+   "title": "Trump claims Cuba weapons were ‘direct threat’ to US at news conference after strikes",
+   "url": "https://www.independent.co.uk/bulletin/news/trump-cuba-attack-press-conference-b3109175.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Sheikh Hasina came into India legally at request of Bangladesh: MEA",
+   "url": "https://indianexpress.com/article/india/sheikh-hasina-came-into-india-legally-request-bangladesh-government-mea-11025828/",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Why US strike on Cuba won't play out like its attack on Venezuela",
+   "url": "https://www.bbc.co.uk/news/articles/c6p99y8k31xgo?at_medium=RSS&at_campaign=rss",
+   "angle": "analysis"
+  },
+  {
+   "set": "tuning",
+   "title": "Queensland union boss calls for fresh Labor team, adding to pressure on Steven Miles",
+   "url": "https://www.theguardian.com/australia-news/2026/dec/29/queensland-union-pressures-labor-leadership-team-steven-miles",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Chelsea XI vs Ipswich: Confirmed team news, predicted lineup, injury latest for Premier League",
+   "url": "https://www.standard.co.uk/sport/football/chelsea-fc-xi-vs-ipswich-confirmed-team-news-predicted-lineup-injury-latest-premier-league-2026-b1310394.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Stokesian Sonny shows he can handle the heat",
+   "url": "https://www.bbc.co.uk/sport/cricket/articles/c61kkmd94lmmo?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "World leaders react to U.S. attack on Cuba, predominantly with condemnation",
+   "url": "https://www.npr.org/2026/12/28/nx-s1-6093984/world-react-us-attack-cuba",
+   "angle": "reaction"
+  },
+  {
+   "set": "tuning",
+   "title": "Left parties condemn U.S. attack on Cuba, urge India to press Washington to halt aggression",
+   "url": "https://www.thehindu.com/news/national/left-parties-condemn-us-attack-on-cuba-urge-india-to-press-washington-to-halt-aggression/article71866101.ece",
+   "angle": "reaction"
+  },
+  {
+   "set": "tuning",
+   "title": "UK 'can't support' US strikes on Cuba, says Burnham",
+   "url": "https://www.bbc.co.uk/news/articles/cjp33ynd3zd0o?at_medium=RSS&at_campaign=rss",
+   "angle": "reaction"
+  },
+  {
+   "set": "tuning",
+   "title": "Cuba is forced to fight on two fronts",
+   "url": "https://www.aljazeera.com/opinions/2026/12/28/cuba-is-forced-to-fight-on-two-fronts?traffic_source=rss",
+   "angle": "opinion"
+  },
+  {
+   "set": "tuning",
+   "title": "UK hasn't seen evidence to justify US strikes on Cuba, says Ed Miliband – video",
+   "url": "https://www.theguardian.com/world/video/2026/dec/29/uk-hasnt-seen-evidence-to-justify-us-strikes-on-cuba-says-ed-miliband-video",
+   "angle": "reaction"
+  },
+  {
+   "set": "tuning",
+   "title": "North Central Railway’s new timetable from January 1: 34 trains to get new numbers, 12 to run faster – Full list",
+   "url": "https://indianexpress.com/article/india/north-central-railway-new-timetable-january-1-2027-11024231/",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Australian rules player Impey dies in boat accident",
+   "url": "https://www.bbc.co.uk/sport/articles/c64gg0rjjzjzo?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Iran officials denounce US attack on Cuba, warn of ‘urgent threat’ to peace",
+   "url": "https://www.aljazeera.com/news/2026/12/29/iran-officials-denounce-us-attack-on-cuba-warn-of-urgent-threat-to-peace?traffic_source=rss",
+   "angle": "reaction"
+  },
+  {
+   "set": "tuning",
+   "title": "Stephen Fleming provides damning verdict on England collapse against South Africa",
+   "url": "https://www.independent.co.uk/sport/cricket/england-south-africa-stephen-fleming-joe-root-harry-brook-b3109653.html",
+   "angle": "reaction"
+  },
+  {
+   "set": "tuning",
+   "title": "Cuba officials call for massive demonstration after Trump’s strikes",
+   "url": "https://www.independent.co.uk/bulletin/news/cuba-demonstration-trump-bomb-attack-b3109243.html",
+   "angle": "reaction"
+  },
+  {
+   "set": "tuning",
+   "title": "Cubans fear what will come next after Trump’s attack on Havana",
+   "url": "https://www.independent.co.uk/news/world/americas/us-politics/cubans-us-bomb-attack-havana-trump-b3109226.html",
+   "angle": "reaction"
+  },
+  {
+   "set": "tuning",
+   "title": "Who is Dominic McLaughlin? Harry Potter actor wowing audiences in new HBO series",
+   "url": "https://www.standard.co.uk/showbiz/dominic-mclaughlin-harry-potter-hbo-series-b1310508.html",
+   "angle": "explainer"
+  },
+  {
+   "set": "tuning",
+   "title": "German police issue update on deadly building collapse",
+   "url": "https://www.independent.co.uk/bulletin/news/germany-leverkusen-building-blast-police-b3109679.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Trump’s war on Cuba is impulsive, ill-conceived and disastrous | Moira Donegan",
+   "url": "https://www.theguardian.com/commentisfree/2026/dec/28/trump-cuba-war",
+   "angle": "opinion"
+  },
+  {
+   "set": "tuning",
+   "title": "The 5 scenarios for what happens next after Trump strikes Cuba",
+   "url": "https://www.independent.co.uk/news/world/americas/us-politics/trump-cuba-strikes-havana-drones-what-next-b3109128.html",
+   "angle": "analysis"
+  },
+  {
+   "set": "tuning",
+   "title": "US launches ‘unprovoked’ attack on Cuba: what happens next? – Full Story podcast",
+   "url": "https://www.theguardian.com/australia-news/audio/2026/dec/29/us-launches-unprovoked-attack-on-cuba-what-happens-next-full-story-podcast",
+   "angle": "analysis"
+  },
+  {
+   "set": "tuning",
+   "title": "Arsenal goal was handball - Frank",
+   "url": "https://www.bbc.co.uk/sport/football/videos/cqkggnrgrx58o?at_medium=RSS&at_campaign=rss",
+   "angle": "reaction"
+  },
+  {
+   "set": "tuning",
+   "title": "After failed attempt to return to Bangladesh, deposed PM Sheikh Hasina vows to try again",
+   "url": "https://www.thehindu.com/news/national/sheikh-hasina-returns-to-bangladesh-border-petrapole-december-28-2026/article71864186.ece",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Andy Burnham says UK has not seen ‘evidence to justify’ US strikes in Cuba",
+   "url": "https://www.standard.co.uk/news/politics/andy-burnham-donald-trump-government-cuba-ed-miliband-b1310515.html",
+   "angle": "reaction"
+  },
+  {
+   "set": "tuning",
+   "title": "Rajya Sabha clears Delhi encroachment bill till 2030 as Ajay Maken flags 168-year backlog",
+   "url": "https://indianexpress.com/article/india/rs-passes-bill-to-protect-unauthorised-developments-in-delhi-from-punitive-action-11017200/",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Ousted Bangladesh PM says she was turned back from border crossing",
+   "url": "https://www.abc.net.au/news/2026-12-28/ousted-pm-hasina-plans-to-return-to-bangladesh/107540330",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Man arrested after woman found dead in Dulwich",
+   "url": "https://www.bbc.co.uk/news/articles/c6ewwkd04rq4o?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Crowds gather in London to protest against US attack on Cuba",
+   "url": "https://www.standard.co.uk/news/politics/cuba-donald-trump-london-emmanuel-macron-antonio-guterres-b1310440.html",
+   "angle": "reaction"
+  },
+  {
+   "set": "tuning",
+   "title": "Where’s JD? Trump says Vance has no problem with Cuba strikes but he’s a no-show at Mar-a-Lago",
+   "url": "https://www.independent.co.uk/news/world/americas/us-politics/jd-vance-cuba-trump-attacks-b3109235.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Major flight disruptions across the Americas and the Caribbean after Trump’s Cuba strikes",
+   "url": "https://www.independent.co.uk/bulletin/news/us-cuba-strikes-caribbean-travel-flights-b3109230.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "14 best women’s ski jackets, expert-tested for warmth on the slopes",
+   "url": "https://www.standard.co.uk/shopping/esbest/fashion/best-ski-jackets-womens-b1308575.html",
+   "angle": "explainer"
+  },
+  {
+   "set": "tuning",
+   "title": "Finland's president tells BBC how Putin apologised for downed Russian missile",
+   "url": "https://www.bbc.co.uk/news/videos/c64gg0w0x2j3o?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Signs you might be having a heart attack amid end of year spike",
+   "url": "https://www.independent.co.uk/bulletin/news/spike-in-heart-attacks-signs-b3109420.html",
+   "angle": "explainer"
+  },
+  {
+   "set": "tuning",
+   "title": "Hawaii brush fire forces mandatory evacuations as flames threaten homes on Big Island",
+   "url": "https://www.independent.co.uk/news/world/americas/hawaii-brush-fire-kailua-evacuations-b3109703.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Who is Beau Greaves? World Darts Championship sensation on course for Luke Littler showdown",
+   "url": "https://www.standard.co.uk/sport/who-is-beau-greaves-world-darts-championship-littler-b1310501.html",
+   "angle": "explainer"
+  },
+  {
+   "set": "tuning",
+   "title": "Trump launches ‘precision strike’ against Cuba – why are the countries enemies?",
+   "url": "https://metro.co.uk/2026/12/28/trump-announces-precision-strike-cuba-explosions-heard-havana-29864278/",
+   "angle": "explainer"
+  },
+  {
+   "set": "tuning",
+   "title": "Bulletin world briefing: German police suspect fatal four-storey flat explosion was deliberate",
+   "url": "https://www.independent.co.uk/bulletin/news/bulletin-world-briefing-on-tuesday-29-december-b3109701.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "The US and Cuba's fraught diplomacy stretches back more than a century",
+   "url": "https://www.abc.net.au/news/2026-12-29/cuba-us-tense-relations-go-back-a-century/107530540",
+   "angle": "explainer"
+  },
+  {
+   "set": "tuning",
+   "title": "Bedingham’s brilliant 182 leaves England facing record run chase to beat South Africa",
+   "url": "https://www.theguardian.com/sport/2026/dec/28/south-africa-england-second-test-day-three-match-report-cricket",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Aussie rules player Jarman Impey dies in boating accident aged 31",
+   "url": "https://www.independent.co.uk/sport/general/jarman-impey-death-aussie-rules-b3109535.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Be vigilant for end-of-year heart attack spike, NHS warns",
+   "url": "https://www.bbc.co.uk/news/articles/c6kgg9vv94jgo?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Tribute to dad stabbed outside home on Christmas Day",
+   "url": "https://www.bbc.co.uk/news/articles/crd6653ew5eno?at_medium=RSS&at_campaign=rss",
+   "angle": "reaction"
+  },
+  {
+   "set": "tuning",
+   "title": "Teenage star Archie Self knocked out of the World Darts Championship",
+   "url": "https://www.independent.co.uk/bulletin/sport/archie-self-knocked-out-world-darts-championship-b3109259.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Taiwan hits back at Trump’s ‘wrongful remarks’ about the island and China",
+   "url": "https://www.independent.co.uk/news/world/americas/us-politics/trump-taiwan-china-president-lai-ching-te-b3109660.html",
+   "angle": "reaction"
+  },
+  {
+   "set": "tuning",
+   "title": "Luke Littler’s success is luck and intimidation says former world champ",
+   "url": "https://www.independent.co.uk/bulletin/sport/luke-littler-darts-peter-wright-b3109586.html",
+   "angle": "reaction"
+  },
+  {
+   "set": "tuning",
+   "title": "The 5 best shows to watch on TV over New Year",
+   "url": "https://www.independent.co.uk/bulletin/culture/the-5-best-shows-to-watch-on-tv-over-new-year-b3109627.html",
+   "angle": "explainer"
+  },
+  {
+   "set": "tuning",
+   "title": "U.S. strikes on Cuba send ripples abroad. And, the science of keeping crime down",
+   "url": "https://www.npr.org/2026/12/29/g-s1-161482/up-first-newsletter-trump-cuba-reactions-crime-numbers-ice-doctors-moral-code",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Do the Cuba strikes mean a hit to your 401K?",
+   "url": "https://www.independent.co.uk/us/money/cuba-strike-attack-impact-401k-trump-b3109321.html",
+   "angle": "explainer"
+  },
+  {
+   "set": "tuning",
+   "title": "Thames Water bosses to get £5 million despite ending bonus plan",
+   "url": "https://www.independent.co.uk/news/business/thames-water-thames-steve-reed-alistair-carmichael-government-b3109664.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Winter Session of Parliament Day 5 updates: Not ashamed to be called 'vanvasi', says Minister Oram; Rahul Gandhi accuses Modi government of attacking Adivasi rights",
+   "url": "https://www.thehindu.com/news/national/parliament-winter-session-lok-sabha-rajya-sabha-live-updates-congress-bjp-tribal-rights-narendra-modi-rahul-gandhi/article71863791.ece",
+   "angle": "live"
+  },
+  {
+   "set": "tuning",
+   "title": "'It's hard, it's frustrating': West Melton fire evacuees face another night away",
+   "url": "https://www.rnz.co.nz/news/emergencies_local/3372653/it-s-hard-it-s-frustrating-west-melton-fire-evacuees-face-another-night-away",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Crystal Palace 1-1 Arsenal: Axel Disasi the hero as Gunners frustrated at Selhurst Park",
+   "url": "https://www.standard.co.uk/sport/football/crystal-palace-arsenal-fc-result-disasi-havertz-b1310361.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "South Africa beat England by 191 runs in second Test to level the series",
+   "url": "https://www.aljazeera.com/sports/2026/12/29/south-africa-beat-england-by-191-runs-in-second-test-to-level-the-series?traffic_source=rss",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Tottenham boss Roberto De Zerbi backs ex-club Brighton as genuine title contenders",
+   "url": "https://www.independent.co.uk/sport/football/roberto-de-zerbi-tottenham-brighton-premier-league-title-race-b3109485.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Trump said Cuba's drones and weapons were a threat - what do analysts believe?",
+   "url": "https://www.bbc.co.uk/news/articles/c6d99q3lgje4o?at_medium=RSS&at_campaign=rss",
+   "angle": "analysis"
+  },
+  {
+   "set": "tuning",
+   "title": "Weather improves, rescue efforts gain pace in snowbound Jammu and Kashmir",
+   "url": "https://www.thehindu.com/news/national/jammu-and-kashmir/jk-500-stranded-people-rescued-from-snow-hit-sonamarg-300-more-to-be-evacuated/article71867655.ece",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "When will DWP payments arrive over New Year’s? Here’s what you need to know",
+   "url": "https://www.independent.co.uk/bulletin/news/dwp-benefit-payment-dates-change-b3109718.html",
+   "angle": "explainer"
+  },
+  {
+   "set": "tuning",
+   "title": "England reduced to rubble as South Africa win second Test to level series",
+   "url": "https://www.theguardian.com/sport/2026/dec/29/south-africa-england-second-test-day-four-match-report-cricket",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Man arrested on suspicion of murder of tennis club chairwoman",
+   "url": "https://www.standard.co.uk/news/uk/london-dulwich-village-police-b1310540.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Andy Burnham under mounting pressure to call out Trump over US strike on Cuba",
+   "url": "https://www.standard.co.uk/news/politics/cuba-andy-burnham-donald-trump-b1310469.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Tottenham XI vs Brighton: Starting lineup, confirmed team news, injury latest for Premier League today",
+   "url": "https://www.standard.co.uk/sport/football/tottenham-xi-vs-brighton-predicted-lineup-confirmed-team-news-injury-latest-premier-league-2026-today-b1310334.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Yellowstone actor dies aged 80",
+   "url": "https://www.independent.co.uk/arts-entertainment/tv/news/yellowstone-actor-boots-southerland-dead-b3109143.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Those aged 65 and over predicted to outnumber under-18s for first time next year",
+   "url": "https://www.standard.co.uk/business/business-news/pwc-food-people-artificial-intelligence-gdp-b1310533.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "'Was called for meeting': MEA clarifies on Bangladesh govt's 'summons' to Indian envoy",
+   "url": "https://timesofindia.indiatimes.com/india/was-called-for-a-meeting-mea-on-if-bangladesh-govt-summoned-envoy/articleshow/137140591.cms",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Millions of UK televisions may stop working in 2038 owing to Y2K-style bug",
+   "url": "https://www.theguardian.com/technology/2026/dec/29/millions-of-uk-televisions-may-stop-working-in-2038-owing-to-y2k-style-bug",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Best of the Boxing Day sales 2026, chosen by shopping experts",
+   "url": "https://www.standard.co.uk/shopping/esbest/deals/boxing-day-sales-deals-b1309777.html",
+   "angle": "explainer"
+  },
+  {
+   "set": "tuning",
+   "title": "Man charged over death of 73-year-old at house in North Lanarkshire",
+   "url": "https://www.bbc.co.uk/news/articles/c62kkgqweje0o?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Russia trying to ‘divide’ NATO allies over airspace violations, warns Poland",
+   "url": "https://www.independent.co.uk/news/world/europe/russia-nato-allies-airspace-violations-b3109599.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Chhattisgarh ‘just the beginning’, says Rahul Gandhi; accuses Modi government of attacking Adivasi rights",
+   "url": "https://www.thehindu.com/news/national/rahul-gandhi-says-adivasis-are-indias-original-inhabitants-objects-to-calling-them-vanvasi/article71865109.ece",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Ousted prime minister Sheikh Hasina denied entry into Bangladesh",
+   "url": "https://www.theguardian.com/world/2026/dec/28/ousted-prime-minister-sheikh-hasina-denied-entry-into-bangladesh",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Man City XI vs Everton: Starting lineup, confirmed team news, injury latest for Premier League today",
+   "url": "https://www.standard.co.uk/sport/football/man-city-xi-vs-everton-predicted-lineup-confirmed-team-news-injury-latest-premier-league-2026-today-b1310326.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "First Thing: Trump says US has attacked Cuba",
+   "url": "https://www.theguardian.com/us-news/2026/dec/28/first-thing-trump-says-us-has-attacked-cuba",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "AFL tributes flow for 'most loved' Hawks player Jarman Impey",
+   "url": "https://www.abc.net.au/news/2026-12-29/jarman-impey-tributes-after-boating-death-on-murray-river/107543176",
+   "angle": "reaction"
+  },
+  {
+   "set": "tuning",
+   "title": "Evening news wrap: J&K avalanche toll rises to 19; Kharge targets BJP, RSS over Adivasi-Vanvasi row & more",
+   "url": "https://timesofindia.indiatimes.com/india/evening-news-wrap-jk-avalanche-toll-rises-to-19-kharge-targets-bjp-rss-over-adivasi-vanvasi-row-more/articleshow/137141257.cms",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Israel warns it will strike 'without mercy' after killing Hezbollah commander in Lebanon",
+   "url": "https://news.sky.com/story/israel-warns-it-will-strike-without-mercy-after-killing-hezbollah-commander-in-lebanon-13627948",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Trump snubs AI chip curbs, calls Taiwan part of China: What’s behind it?",
+   "url": "https://www.aljazeera.com/news/2026/12/29/trump-snubs-ai-chip-curbs-calls-taiwan-part-of-china-whats-behind-it?traffic_source=rss",
+   "angle": "explainer"
+  },
+  {
+   "set": "tuning",
+   "title": "Cuba urges UN to ‘do its duty’ after US attack",
+   "url": "https://www.independent.co.uk/bulletin/news/cuba-un-us-attack-trump-b3109171.html",
+   "angle": "reaction"
+  },
+  {
+   "set": "tuning",
+   "title": "Man arrested on suspicion of murder of London tennis club chair",
+   "url": "https://www.theguardian.com/uk-news/2026/dec/29/man-arrested-on-suspicion-of-of-london-tennis-club-chair",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Daisy May Cooper: Comments about my weight-loss ‘used to kill me’",
+   "url": "https://www.standard.co.uk/showbiz/celebrity-news/daisy-may-cooper-this-country-bbc-instagram-bbc-radio-b1310459.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Some unauthorised Delhi buildings now get protection till 2030 as Lok Sabha clears Bill",
+   "url": "https://indianexpress.com/article/india/delhi-unauthorised-structure-encroachment-protection-lok-sabha-bill-nct-delhi-laws-special-provisions-second-amendment-bill-11018688/",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Coroner urges action after boy killed by train",
+   "url": "https://www.bbc.co.uk/news/articles/cmvgge16pq57o?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "After Assembly violence, Chhattisgarh LoP seeks special session to address tribal demands",
+   "url": "https://indianexpress.com/article/india/chhattisgarh-assembly-vandalism-special-session-11020000/",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Trump claims Cuba has ‘unbelievably sophisticated’ drones. They can be bought on Amazon",
+   "url": "https://www.independent.co.uk/news/world/americas/trump-cuba-drones-strikes-amazon-b3109541.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "Mikel Arteta issues Myles Lewis-Skelly injury update as Arsenal selection decision explained",
+   "url": "https://www.standard.co.uk/sport/football/arteta-lewis-skelly-injury-arsenal-fc-latest-b1310367.html",
+   "angle": "news"
+  },
+  {
+   "set": "tuning",
+   "title": "England must make history to win second Test after Bedingham brilliance",
+   "url": "https://www.independent.co.uk/sport/cricket/england-south-africa-bedingham-third-test-day-three-b3109227.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "US professor calls into UN emergency meeting to condemn Cuba attack",
+   "url": "https://www.independent.co.uk/bulletin/news/us-professor-un-cuba-attack-b3109696.html",
+   "angle": "reaction"
+  },
+  {
+   "set": "check",
+   "title": "Pope welcomes Chow Chow puppy Max to Vatican",
+   "url": "https://www.bbc.co.uk/news/articles/cq7778nxlre4o?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Witnesses describe ‘war zone-like’ moment jetski ploughed into swimmers at Melbourne beach, killing two",
+   "url": "https://www.theguardian.com/australia-news/2026/dec/29/altona-beach-melbourne-jetski-deaths-dallas-man-melton-west-teenage-girl-ntwnfb",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "The Pacific Highway: 'We shouldn't have had this poison'",
+   "url": "https://www.rnz.co.nz/news/crime-and-justice/3358439/the-pacific-highway-we-shouldn-t-have-had-this-poison",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "US launches 'precision strike' against Cuba - as it happened",
+   "url": "https://www.abc.net.au/news/2026-12-28/trump-launches-a-precision-strike-against-cuba/107541404",
+   "angle": "live"
+  },
+  {
+   "set": "check",
+   "title": "Trump: Cuba was ‘a direct threat to our homeland’",
+   "url": "https://www.aljazeera.com/video/newsfeed/2026/12/28/trump-cuba-was-a-direct-threat-to-our?traffic_source=rss",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "US Congress reacts to Trump’s military attack on Cuba",
+   "url": "https://www.aljazeera.com/news/2026/12/28/us-congress-reacts-to-trumps-military-attack-on-cuba?traffic_source=rss",
+   "angle": "reaction"
+  },
+  {
+   "set": "check",
+   "title": "South Africa’s Aiden Markram punished after thrown bat hits England fan",
+   "url": "https://www.independent.co.uk/sport/cricket/aiden-markram-bat-hits-fan-south-africa-england-b3109543.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Putin threatened Europe when Russian missile crossed into Finland, says UK",
+   "url": "https://www.independent.co.uk/news/world/europe/russia-threatened-europe-finland-missile-ukraine-war-ceasefire-b3109662.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "UK government refuses to back Trump’s Cuba strikes as international backlash grows",
+   "url": "https://www.independent.co.uk/news/uk/politics/cuba-miliband-burnham-trump-uk-b3109499.html",
+   "angle": "reaction"
+  },
+  {
+   "set": "check",
+   "title": "Brittas and Nadda spar over U.S. attack on Cuba in Rajya Sabha",
+   "url": "https://www.thehindu.com/news/national/brittas-and-nadda-spar-over-us-attack-on-cuba-in-rajya-sabha/article71869025.ece",
+   "angle": "reaction"
+  },
+  {
+   "set": "check",
+   "title": "Tottenham’s dream transfer window revealed as Roberto De Zerbi signs TWO strikers",
+   "url": "https://www.standard.co.uk/sport/football/tottenham-transfer-news-dream-window-b1309935.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Mallannasagar, Kondapochammasagar too have structural defects, Chief Minister tells Assembly",
+   "url": "https://www.thehindu.com/news/national/telangana/mallannasagar-kondapochammasagar-too-have-structural-defects-chief-minister-tells-assembly/article71866160.ece",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Trump doubles down on aggressive foreign policy with strikes that dare Cuba to respond",
+   "url": "https://www.theguardian.com/world/2026/dec/28/donald-trump-aggressive-foreign-policy-strikes-dare-cuba-respond",
+   "angle": "analysis"
+  },
+  {
+   "set": "check",
+   "title": "U.N. Security Council to hold emergency meeting on Trump's Cuba attack",
+   "url": "https://www.npr.org/2026/12/29/nx-s1-6095061/un-security-council-emergency-meeting-trump-cuba-attack",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Coroner raises name change concerns after ruling fraudster killed wife",
+   "url": "https://www.bbc.co.uk/news/articles/c5djjyzz34l8o?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Lok Sabha passes Bill to upgrade railways amid Opposition’s concerns",
+   "url": "https://www.thehindu.com/news/national/railways-amendment-bill-parliament-debate-december-29-2026/article71869988.ece",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Voices: Trump’s failure to confront Russia or China poses troubling questions",
+   "url": "https://www.independent.co.uk/voices/editorials/trump-cuba-attack-russia-china-congress-b3109604.html",
+   "angle": "opinion"
+  },
+  {
+   "set": "check",
+   "title": "'You have to think to change something' - Maresca on Donnarumma error",
+   "url": "https://www.bbc.co.uk/sport/football/videos/cmn55rd2pvp2o?at_medium=RSS&at_campaign=rss",
+   "angle": "reaction"
+  },
+  {
+   "set": "check",
+   "title": "Trump ‘did his duty’ by striking Cuba, Mike Waltz tells UN Security Council",
+   "url": "https://www.independent.co.uk/bulletin/news/mike-waltz-cuba-attack-us-ambassador-un-b3109705.html",
+   "angle": "reaction"
+  },
+  {
+   "set": "check",
+   "title": "What Andy Burnham said about Donald Trump’s attacks on Cuba",
+   "url": "https://www.independent.co.uk/bulletin/news/andy-burnham-trump-cuba-news-attacks-b3109741.html",
+   "angle": "reaction"
+  },
+  {
+   "set": "check",
+   "title": "All the reasons Trump team cited for Cuba attack - from drones to Monroe Doctrine",
+   "url": "https://www.independent.co.uk/news/world/americas/us-politics/why-trump-attacked-cuba-drones-monroe-doctrine-b3109636.html",
+   "angle": "explainer"
+  },
+  {
+   "set": "check",
+   "title": "Britain ‘can’t support’ Trump’s Cuba strikes, says Prime Minister Andy Burnham",
+   "url": "https://www.standard.co.uk/news/politics/britain-support-trump-cuba-strikes-burnham-miliband-b1310478.html",
+   "angle": "reaction"
+  },
+  {
+   "set": "check",
+   "title": "Donnarumma needs to be taken out of Man City team - Rooney",
+   "url": "https://www.bbc.co.uk/sport/football/videos/ck9ddp7pgdj0o?at_medium=RSS&at_campaign=rss",
+   "angle": "reaction"
+  },
+  {
+   "set": "check",
+   "title": "Flights to and from Srinagar airport cancelled as snow blankets Kashmir",
+   "url": "https://indianexpress.com/article/india/flights-srinagar-airport-cancelled-snow-blankets-kashmir-11020610/",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Arsenal: New footage reveals ‘foul on William Saliba’ before Crystal Palace goal",
+   "url": "https://www.standard.co.uk/sport/football/arsenal-fc-saliba-foul-crystal-palace-b1310396.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Arsenal star warned he should be ‘hurting’ after Crystal Palace setback",
+   "url": "https://metro.co.uk/2026/12/28/arsenal-star-warned-hurting-crystal-palace-setback-29864394/",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Parliament Winter Session Highlights: Government sets 2027 target for first uncrewed Gaganyaan mission, 2028 for crewed flight",
+   "url": "https://indianexpress.com/article/india/parliament-winter-session-news-live-updates-debate-on-adivasi-gst-delhi-laws-anti-doping-bills-lok-sabha-rajya-sabha-11017397/",
+   "angle": "live"
+  },
+  {
+   "set": "check",
+   "title": "What changes has Netflix made to Brad Pitt’s Cliff Booth film after AI backlash?",
+   "url": "https://www.independent.co.uk/bulletin/culture/netflix-misadventures-cliff-booth-ai-edit-b3109735.html",
+   "angle": "explainer"
+  },
+  {
+   "set": "check",
+   "title": "Finland to buy £66.7 million anti-drone radar system following Russian violation",
+   "url": "https://www.independent.co.uk/news/world/europe/finland-anti-drone-radar-russia-airspace-b3109469.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Why Chelsea players and staff have been told to delete their FPL accounts",
+   "url": "https://www.independent.co.uk/bulletin/sport/fpl-fantasy-premier-league-chelsea-joao-pedro-b3109745.html",
+   "angle": "explainer"
+  },
+  {
+   "set": "check",
+   "title": "Paul considering retirement after defeat by Doumbe",
+   "url": "https://www.bbc.co.uk/sport/boxing/articles/cv0llzdjnlz5o?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "India and Bangladesh beef up border security and halt trains ahead of Sheikh Hasina’s possible homecoming",
+   "url": "https://www.independent.co.uk/asia/south-asia/sheikh-hasina-bangladesh-return-latest-b3108372.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Greaves makes history with win to reach last 16",
+   "url": "https://www.bbc.co.uk/sport/darts/articles/cvj665rwz70wo?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "AICC constitutes eight-member coordination committee for Telangana",
+   "url": "https://www.thehindu.com/news/national/telangana/aicc-constitutes-eight-member-coordination-committee-for-telangana/article71869935.ece",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Tony Blair believed Sinn Féin knew about 2004 Northern Bank robbery, Irish archives reveal",
+   "url": "https://www.theguardian.com/uk-news/2026/dec/28/tony-blair-sinn-fein-northern-bank-robbery-irish-archives-reveal",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Best Champagne and sparkling wine for New Year’s Eve celebrations, expert-chosen",
+   "url": "https://www.standard.co.uk/shopping/esbest/food-drink/wine-spirits/new-years-eve-champagne-sparkling-wine-b1310511.html",
+   "angle": "explainer"
+  },
+  {
+   "set": "check",
+   "title": "US isolated as UN security council members condemn attack on Cuba",
+   "url": "https://www.theguardian.com/world/2026/dec/29/us-isolated-un-security-council-condemn-attack-cuba-trump",
+   "angle": "reaction"
+  },
+  {
+   "set": "check",
+   "title": "Poundstretcher to appoint administrators with thousands of jobs at risk",
+   "url": "https://www.standard.co.uk/business/business-news/poundstretcher-poundland-leicestershire-lancashire-b1310506.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Burnham says UK ‘can’t support’ Trump’s strikes on Cuba as ministers urge de-escalation",
+   "url": "https://www.theguardian.com/politics/2026/dec/29/uk-us-cuba-strike-ed-miliband",
+   "angle": "reaction"
+  },
+  {
+   "set": "check",
+   "title": "Man charged after fatal shooting in the Republic of Ireland",
+   "url": "https://www.bbc.co.uk/news/articles/cmn88y3e767yo?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Omar Marmoush offered route back to Tottenham team",
+   "url": "https://www.independent.co.uk/sport/football/omar-marmoush-tottenham-james-maddison-roberto-de-zerbi-b3109195.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "UP polls: Priyanka Gandhi dodges seat-sharing questions as SP-Congress talks drag on",
+   "url": "https://timesofindia.indiatimes.com/india/up-polls-priyanka-dodges-seat-sharing-questions-as-sp-congress-talks-drag-on/articleshow/137130302.cms",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Cuba strikes spark mixed reaction — from celebration to demonstration",
+   "url": "https://www.independent.co.uk/bulletin/news/donald-trump-cuba-military-strike-b3109521.html",
+   "angle": "reaction"
+  },
+  {
+   "set": "check",
+   "title": "Restaurant tipping rules are changing across the UK in January",
+   "url": "https://metro.co.uk/2026/12/28/restaurant-tipping-rules-changing-across-uk-january-2-29864724/",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Transfer news LIVE: Arsenal target Yildiz, Nusa boost; Man Utd striker deal; Chelsea, Liverpool latest",
+   "url": "https://www.standard.co.uk/sport/football/transfer-news-live-arsenal-fc-man-utd-chelsea-liverpool-yildiz-vini-jr-rashford-b1310010.html",
+   "angle": "live"
+  },
+  {
+   "set": "check",
+   "title": "Beau Greaves first woman to reach last 16 at world darts titles",
+   "url": "https://www.abc.net.au/news/2026-12-28/beau-greaves-first-woman-to-reach-last-16-at-world-darts-titles/107540476",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Manchester United star spotted in training ahead of Sunderland clash after Mauricio Pochettino update",
+   "url": "https://www.standard.co.uk/sport/football/man-utd-injury-latest-martinez-pochettino-cunha-b1310513.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Motor Vehicles Amendment Bill proposes points system to check offences, warning for 1st speed breach",
+   "url": "https://indianexpress.com/article/india/motor-vehicles-amendment-bill-2026-nitin-gadkari-11024826/",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Man Utd change January transfer plan after £30m star impresses Mauricio Pochettino",
+   "url": "https://metro.co.uk/2026/12/28/man-utd-change-transfer-plan-30m-star-impresses-mauricio-pochettino-29864517/",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Tony Robinson ‘felt completely at home’ joining EastEnders",
+   "url": "https://www.standard.co.uk/showbiz/celebrity-news/tony-robinson-bbc-blackadder-east-end-dad-b1310439.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Serbia's student-led movement declares victory in presidential election",
+   "url": "https://www.bbc.co.uk/news/articles/cw2447qzr0vro?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "UK snow warning with disruption to power and travel expected",
+   "url": "https://www.independent.co.uk/bulletin/news/met-office-snow-warnings-scotland-b3109675.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Cubans in Miami celebrate US strikes on Cuba",
+   "url": "https://www.aljazeera.com/video/newsfeed/2026/12/28/cubans-in-miami-celebrate-us-strikes-on-cuba?traffic_source=rss",
+   "angle": "reaction"
+  },
+  {
+   "set": "check",
+   "title": "Singapore charges Megaspeed in case linked to Nvidia AI chip smuggling",
+   "url": "https://www.theguardian.com/technology/2026/dec/28/singapore-charges-megaspeed-case-linked-nvidia-chips-china",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Amad Diallo’s stance on leaving Man Utd after PSG and AC Milan approach",
+   "url": "https://metro.co.uk/2026/12/28/amad-diallos-stance-leaving-man-utd-psg-ac-milan-approach-29865108/",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Sir Tony Robinson to join EastEnders for special appearance",
+   "url": "https://www.bbc.co.uk/news/articles/c65yyv74y2vqo?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Poundstretcher nears administration, putting thousands of jobs at risk",
+   "url": "https://www.theguardian.com/business/2026/dec/28/poundstretcher-nears-administration-thousands-of-jobs-at-risk",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Raúl Castro issues kill order to family to prevent capture by US",
+   "url": "https://www.independent.co.uk/bulletin/news/raul-castro-cuba-trump-b3109655.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Adams accused Ahern of damaging peace process over bank raid claims, files show",
+   "url": "https://www.standard.co.uk/news/politics/bertie-ahern-gerry-adams-sinn-fein-northern-ireland-martin-mcguinness-b1310382.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Coimbatore woman’s murder: Accused confesses, police probe relationship breakdown",
+   "url": "https://indianexpress.com/article/india/coimbatore-software-professional-swathi-murder-accused-r-sanjay-confesses-remanded-till-january-7-11023129/",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Man appears in court accused of murdering woman on Christmas Day",
+   "url": "https://www.independent.co.uk/news/uk/crime/hartlepool-philip-quinn-murder-court-b3109153.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Snow forecast for London in New Year as weather to turn colder in days",
+   "url": "https://www.standard.co.uk/news/london/snow-weather-forecast-new-year-b1310342.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "All the pension rule changes coming in 2027",
+   "url": "https://www.independent.co.uk/news/uk/home-news/pension-changes-2027-state-db-credit-uk-b3109470.html",
+   "angle": "explainer"
+  },
+  {
+   "set": "check",
+   "title": "Rio Ferdinand urges Man Utd not to make ‘stupid’ Marcus Rashford transfer decision",
+   "url": "https://metro.co.uk/2026/12/28/rio-ferdinand-urges-man-utd-not-make-stupid-marcus-rashford-decision-29865070/",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Pope Leo welcomes Chow Chow puppy Max to Vatican",
+   "url": "https://www.abc.net.au/news/2026-12-30/pope-leo-welcomes-new-puppy-to-the-vatican/107544158",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Protests erupt across US against attack on Cuba",
+   "url": "https://www.aljazeera.com/video/newsfeed/2026/12/29/protests-erupt-across-us-against-attack-on-cuba?traffic_source=rss",
+   "angle": "reaction"
+  },
+  {
+   "set": "check",
+   "title": "‘Is fest necessary amid drought?’: Udhayanidhi questions Vijay’s Tamil Nadu Pongal heritage festival plan",
+   "url": "https://timesofindia.indiatimes.com/india/is-fest-necessary-amid-drought-udhayanidhi-questions-vijays-tamil-nadu-pongal-heritage-festival-plan/articleshow/137138967.cms",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Congress party’s contributions to nation-building recalled on its foundation day",
+   "url": "https://www.thehindu.com/news/national/telangana/congress-partys-contributions-to-nation-building-recalled-on-its-foundation-day/article71865934.ece",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "The Latest: Trump justifies strikes on Cuba, claiming its drones could reach the US in ‘minutes’",
+   "url": "https://www.independent.co.uk/news/cuba-donald-trump-republican-havana-president-b3109247.html",
+   "angle": "live"
+  },
+  {
+   "set": "check",
+   "title": "South Korea cracks down on fraud-riddled adoption programme",
+   "url": "https://www.independent.co.uk/bulletin/news/south-korea-adoption-programme-fraud-b3109650.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Divided and evasive: US allies’ response to Cuba attack fails credibility test again",
+   "url": "https://www.theguardian.com/world/2026/dec/29/us-allies-response-cuba-attack-divided-wary-diplomatic-offence-analysis",
+   "angle": "analysis"
+  },
+  {
+   "set": "check",
+   "title": "War in Iran ‘has added more than £13bn to petrol and diesel bills in the UK’",
+   "url": "https://www.standard.co.uk/news/uk/iran-steve-gooding-rac-foundation-middle-east-vat-b1310454.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "UK PM ‘can’t support’ but avoids condemning US attack on Cuba",
+   "url": "https://www.aljazeera.com/news/2026/12/29/uk-pm-cant-support-but-avoids-condemning-us-attack-on-cuba?traffic_source=rss",
+   "angle": "reaction"
+  },
+  {
+   "set": "check",
+   "title": "Clarkson’s Farm star Kaleb Cooper says he ‘wrote his will’ before first-ever plane ride",
+   "url": "https://www.independent.co.uk/arts-entertainment/tv/news/kaleb-cooper-clarksons-farm-australia-will-plane-b3109245.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "South Korea sees no foreign adoptions for the first time in decades",
+   "url": "https://www.independent.co.uk/asia/east-asia/south-korea-foreign-adoption-fraud-b3109639.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "From Roosevelt to Trump, what’s behind the US’ anti-Cuba policy?",
+   "url": "https://www.aljazeera.com/news/2026/12/28/from-roosevelt-to-trump-whats-behind-the-us-anti-cuba-policy?traffic_source=rss",
+   "angle": "explainer"
+  },
+  {
+   "set": "check",
+   "title": "Arsenal transfer stance on £50million Chelsea and Man Utd target",
+   "url": "https://metro.co.uk/2026/12/28/arsenal-transfer-stance-on-50million-chelsea-and-man-utd-target-29864694/",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Best betting sites UK: Top 20 bookmakers ranked & tested, plus the best new bookies",
+   "url": "https://www.standard.co.uk/sport/betting/betting-sites-b1283371.html",
+   "angle": "explainer"
+  },
+  {
+   "set": "check",
+   "title": "Man charged with attacking partner and murdering her friend on Christmas Day",
+   "url": "https://metro.co.uk/2026/12/28/man-charged-attacking-partner-murdering-friend-christmas-day-29864933/",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Melania Trump ends year with brutal ranking of Amazon documentary",
+   "url": "https://www.independent.co.uk/bulletin/culture/melania-documentary-trump-amazon-worst-b3109739.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "How a campaign for US action against Cuba was built in 12 months",
+   "url": "https://www.abc.net.au/news/2026-12-30/how-a-campaign-was-built-for-us-action-in-cuba/107542806",
+   "angle": "analysis"
+  },
+  {
+   "set": "check",
+   "title": "Major airlines halt flights to Cuba after US air strikes",
+   "url": "https://www.aljazeera.com/economy/2026/12/28/major-airlines-halt-flights-to-cuba-after-us-air-strikes?traffic_source=rss",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Mauricio Pochettino addresses Manchester United transfer enquiry with striker ‘open’ to deal",
+   "url": "https://www.standard.co.uk/sport/football/mauricio-pochettino-man-utd-transfer-rashford-bayern-munich-b1310359.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Arsenal’s dream transfer window revealed as Mikel Arteta transforms attack",
+   "url": "https://www.standard.co.uk/sport/football/arsenal-fc-transfer-news-dream-window-b1310324.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Zelensky hails strike on Russia using only Ukrainian ballistic and cruise missiles",
+   "url": "https://www.bbc.co.uk/news/articles/cx2447z85m8do?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Mikel Arteta has new Arsenal priority as repeat problem threatens to undermine title defence",
+   "url": "https://www.standard.co.uk/sport/football/arteta-arsenal-fc-priority-transfer-b1310364.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Why 2026 was the best year for gamer cinema yet",
+   "url": "https://www.theguardian.com/film/2026/dec/29/why-2026-was-the-best-year-for-gamer-cinema-yet",
+   "angle": "opinion"
+  },
+  {
+   "set": "check",
+   "title": "Donald Trump orders military strike on Cuba and brags of destruction in Havana",
+   "url": "https://www.standard.co.uk/news/world/donald-trump-orders-military-strike-cuba-havana-shipyard-destroyed-b1310389.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "All flights from Srinagar airport cancelled on Saturday due to adverse weather",
+   "url": "https://indianexpress.com/article/india/all-flights-from-srinagar-airport-jammu-and-kashmir-cancelled-on-saturday-due-to-adverse-weather-11021504/",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "This £28 supermarket champagne beats Laurent-Perrier for New Year’s Eve celebrations",
+   "url": "https://www.standard.co.uk/shopping/esbest/christmas/food-drink/wine-spirits/supermarket-champagne-laurent-perrier-b1310038.html",
+   "angle": "explainer"
+  },
+  {
+   "set": "check",
+   "title": "Arsenal urged to move for €100m January target to fix glaring problem facing Mikel Arteta",
+   "url": "https://www.standard.co.uk/sport/football/arsenal-fc-nusa-january-arteta-wright-b1310365.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Bunting sends Barney packing as Chisnall wins again",
+   "url": "https://www.bbc.co.uk/sport/darts/articles/c9zrrnp8zl7yo?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Coimbatore woman’s beheading: What did the accused tell police during questioning?",
+   "url": "https://indianexpress.com/article/india/coimbatore-murder-accused-detained-goa-colva-swati-probe-11021546/",
+   "angle": "explainer"
+  },
+  {
+   "set": "check",
+   "title": "Melania documentary makes inglorious year-end list",
+   "url": "https://www.independent.co.uk/news/world/americas/us-politics/melania-documentary-worst-movie-of-year-b3109654.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "At Vijay’s all-party meet, Tamil Nadu united against Mekedatu dam, divided over a Pongal guest",
+   "url": "https://indianexpress.com/article/india/mekedatu-dam-opposition-row-tamil-nadu-vijay-dk-shivakumar-11024808/",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Tamil Nadu all-party meeting, chaired by CM Vijay, adopts resolution against Mekedatu",
+   "url": "https://www.thehindu.com/news/national/tamil-nadu/tamil-nadu-all-party-meeting-mekedatu-dam-cm-vijay-chennai/article71864177.ece",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Bulletin world briefing: Several still missing after fatal building collapse in Germany",
+   "url": "https://www.independent.co.uk/bulletin/news/bulletin-world-briefing-on-monday-28-december-b3109209.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "Bulletin PM briefing: Trump ‘not finished with Cuba’ and Russia’s threat to UK",
+   "url": "https://www.independent.co.uk/bulletin/news/bulletin-pm-briefing-monday-28-december-b3109220.html",
+   "angle": "news"
+  },
+  {
+   "set": "check",
+   "title": "‘No basis’ to suggest majority in Northern Ireland wish to leave union, says UK government",
+   "url": "https://www.theguardian.com/uk-news/2026/dec/27/northern-ireland-leave-uk-nio-simon-harris-reunification",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Calicut varsity research scholars’ union polls on January 12",
+   "url": "https://www.thehindu.com/news/national/kerala/calicut-varsity-research-scholars-union-polls-on-january-12/article71869208.ece",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Poundstretcher stores to remain open as chain confirms administration",
+   "url": "https://www.independent.co.uk/bulletin/news/poundstretcher-job-cuts-risk-administration-b3109554.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Iran war 'adds more than £13bn to UK petrol and diesel bills'",
+   "url": "https://news.sky.com/story/iran-war-adds-more-than-13bn-to-uk-petrol-and-diesel-bills-13628239",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Russian attack on Ukraine kills three people",
+   "url": "https://www.aljazeera.com/video/newsfeed/2026/12/29/russian-attack-on-ukraine-kills-three-people?traffic_source=rss",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "BRS utilised 268 TMC of Krishna water annually against Congress’s 226 TMC: Harish",
+   "url": "https://www.thehindu.com/news/national/telangana/brs-utilised-268-tmc-of-krishna-water-annually-against-congresss-226-tmc-harish/article71866184.ece",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Yellow warning for snow and ice issued by Met Office",
+   "url": "https://www.standard.co.uk/news/environment/met-office-scotland-scottish-highlands-snow-west-lothian-b1310500.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Andoni Iraola unsure whether Liverpool fitness crisis will improve for Aston Villa clash",
+   "url": "https://www.independent.co.uk/sport/football/liverpool-injury-updates-aston-villa-andoni-iraola-b3109638.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "'VAR needs more cameras' - Frank unhappy but was Havertz goal handball?",
+   "url": "https://www.bbc.co.uk/sport/football/articles/cqrkkej1kjmro?at_medium=RSS&at_campaign=rss",
+   "angle": "reaction"
+  },
+  {
+   "set": "blind",
+   "title": "Kaleshwaram project a man-made blunder: Chief Minister A Revanth Reddy tells Telangana Assembly",
+   "url": "https://www.thehindu.com/news/national/telangana/kaleshwaram-project-a-man-made-blunder-chief-minister-a-revanth-reddy-tells-telangana-assembly/article71866108.ece",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Tributes paid as wife of Mexican soccer star Julián Quiñones dies suddenly",
+   "url": "https://www.independent.co.uk/bulletin/culture/how-did-quinones-wife-die-b3109680.html",
+   "angle": "reaction"
+  },
+  {
+   "set": "blind",
+   "title": "UN warns of 'alarming' reports from Sudan as fears rise over cross-border conflict",
+   "url": "https://www.bbc.co.uk/news/articles/cqkggny12j9ro?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "'My community was ruined by you': Mallikarjun Kharge tears into BJP, RSS over 'Vanvasi' row in Rajya Sabha",
+   "url": "https://timesofindia.indiatimes.com/india/my-community-was-ruined-by-you-mallikarjun-kharge-tears-into-bjp-rss-over-vanvasi-row-in-rajya-sabha/articleshow/137133053.cms",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Bunting crushes former champion Van Barneveld at World Darts Championship",
+   "url": "https://www.theguardian.com/sport/2026/dec/29/beau-greaves-rob-cross-luke-littler-cor-dekker-world-darts-championship",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Fortified Benapole, anxious Petrapole: Border point braces for Sheikh Hasina return",
+   "url": "https://indianexpress.com/article/india/benapole-petrapole-border-point-braces-for-sheikh-hasina-return-11022218/",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Protest outside US consulate amid demonstrations against US strike on Cuba",
+   "url": "https://www.standard.co.uk/news/politics/cuba-edinburgh-scotland-donald-trump-first-minister-b1310548.html",
+   "angle": "reaction"
+  },
+  {
+   "set": "blind",
+   "title": "What is the weather forecast for London on New Year’s Eve?",
+   "url": "https://www.standard.co.uk/news/london/weather-forecast-london-new-years-eve-b1310514.html",
+   "angle": "explainer"
+  },
+  {
+   "set": "blind",
+   "title": "Voices: Trump’s war on Cuba will further destroy American power",
+   "url": "https://www.independent.co.uk/news/world/americas/trump-war-cuba-destroy-us-power-b3109009.html",
+   "angle": "opinion"
+  },
+  {
+   "set": "blind",
+   "title": "These three appliances are most likely to flood your home",
+   "url": "https://www.independent.co.uk/us/money/home-appliances-leaking-insurance-flood-b3109693.html",
+   "angle": "explainer"
+  },
+  {
+   "set": "blind",
+   "title": "Union boss calls for Queensland Labor renewal",
+   "url": "https://www.abc.net.au/news/2026-12-29/union-boss-calls-for-labor-opposition-renewal/107542828",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Arsenal player ratings vs Crystal Palace: Stalwart delivers 8/10 masterclass on frustrating evening",
+   "url": "https://www.standard.co.uk/sport/football/arsenal-fc-player-ratings-crystal-palace-saliba-b1310356.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "How the rivalry between the US and Cuba began",
+   "url": "https://www.bbc.co.uk/news/articles/cmzxx7wv07e7o?at_medium=RSS&at_campaign=rss",
+   "angle": "explainer"
+  },
+  {
+   "set": "blind",
+   "title": "Black Box: The Chatbots | 14 Days | Episode 2",
+   "url": "https://www.theguardian.com/technology/video/2026/dec/29/black-box-the-chatbots-14-days-episode-2",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "‘Very basic and pretty old’: images of alleged Cuban drones leave experts sceptical over threat to US",
+   "url": "https://www.theguardian.com/world/2026/dec/29/images-alleged-cuban-drones-experts-sceptical-threat-us",
+   "angle": "analysis"
+  },
+  {
+   "set": "blind",
+   "title": "Brush fire threatening homes and forcing evacuations on Hawaii's Big Island",
+   "url": "https://www.independent.co.uk/news/hawaii-big-island-helicopters-lahaina-national-guard-b3109716.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "England slump to 191-run defeat as batters crumble and South Africa level series",
+   "url": "https://www.independent.co.uk/sport/cricket/england-south-africa-joe-root-harry-brook-kagiso-rabada-b3109581.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Hawaii Big Island fire forces mandatory evacuations as blaze spreads",
+   "url": "https://www.independent.co.uk/bulletin/news/hawaii-wildfire-kailua-kona-evacuations-b3109750.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "A rare near-apology from Putin – but was Finland incursion really an accident?",
+   "url": "https://www.theguardian.com/world/2026/dec/29/putin-apology-finland-missile-incursion-russia",
+   "angle": "analysis"
+  },
+  {
+   "set": "blind",
+   "title": "Bobby Kerr: Sunderland legend and FA Cup-winning captain dies aged 79",
+   "url": "https://www.independent.co.uk/sport/football/bobby-kerr-sunderland-death-fa-cup-b3109194.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Harry Potter star Kit Harington breaks silence on JK Rowling trans row",
+   "url": "https://www.standard.co.uk/showbiz/harry-potter-kit-harington-jk-rowling-trans-b1310487.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Southern Railway’s new timetable from January 1: 74 trains to run faster, 38 new services added – Full list",
+   "url": "https://indianexpress.com/article/india/southern-railway-new-timetable-january-2027-74-trains-speed-up-11023892/",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Ana Gabriela Amato death: Influencer wife of Mexico World Cup star Julián Quiñones dies",
+   "url": "https://www.independent.co.uk/arts-entertainment/tv/news/julian-quinones-wife-ana-gabriela-amato-dead-cause-b3109666.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Boots Southerland, best known for playing Wade Morrow in Yellowstone, dies aged 80",
+   "url": "https://www.independent.co.uk/bulletin/culture/yellowstone-actor-boots-southerland-cause-b3109272.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "When is Luke Littler playing next? Start time and how to watch World Darts Championship today",
+   "url": "https://www.standard.co.uk/sport/luke-littler-next-match-world-darts-championship-start-time-b1310466.html",
+   "angle": "explainer"
+  },
+  {
+   "set": "blind",
+   "title": "Mauricio Pochettino urged to play Man Utd duo out of position: ‘He’s a beast!’",
+   "url": "https://metro.co.uk/2026/12/28/mauricio-pochettino-urged-play-man-utd-duo-position-hes-a-beast-29864682/",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Millions of televisions could be broken by Y2K-style bug within years",
+   "url": "https://www.independent.co.uk/bulletin/news/y2kk-bug-tv-television-freeview-b3109549.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Political newcomer Saičić declares victory in Serbia’s presidential election",
+   "url": "https://www.theguardian.com/world/2026/dec/27/serbias-saicic-set-to-win-presidential-election-exit-polls-suggest",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Chelsea tell all staff to delete fantasy football accounts after Joao Pedro leak",
+   "url": "https://www.independent.co.uk/sport/football/chelsea-fantasy-football-fpl-morgan-rogers-joao-pedro-b3109573.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Arsenal injury update: Bukayo Saka, Kepa Arrizabalaga, Myles Lewis-Skelly latest news and return dates",
+   "url": "https://www.standard.co.uk/sport/football/arsenal-injury-update-saka-kepa-lewisskelly-latest-news-return-dates-b1310354.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Witnesses say out-of-control jetski turned Melbourne beach into ‘war zone’ as two dead swimmers identified",
+   "url": "https://www.independent.co.uk/news/world/australasia/melbourne-beach-jetski-swimmers-dead-b3109473.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Pope Leo welcomes new Chow Chow puppy at The Vatican for Christmas",
+   "url": "https://www.independent.co.uk/news/world/europe/pope-leo-new-puppy-dog-b3109562.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Manchester United XI vs Sunderland: Confirmed team news, predicted lineup, injury latest for Premier League",
+   "url": "https://www.standard.co.uk/sport/football/man-utd-xi-vs-sunderland-confirmed-team-news-predicted-lineup-injury-latest-premier-league-2026-b1310399.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "'Can't force a gun to their head and ask': SP MP on Congress not sharing candidate list as seat-sharing talks remain stalled",
+   "url": "https://timesofindia.indiatimes.com/india/cant-force-a-gun-to-their-head-and-ask-sp-mp-on-congress-not-sharing-candidate-list-as-seat-sharing-talks-remain-stalled/articleshow/137128484.cms",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Aftermath of US strikes on Cuba seen in Havana",
+   "url": "https://www.independent.co.uk/tv/news/trump-us-cuba-strike-aftermath-havana-video-b3109269.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Trump’s Cuba strikes alarmed Celebrity Cruise ship passengers just off Havana coast",
+   "url": "https://www.independent.co.uk/news/world/americas/cuba-cruise-ship-havana-strikes-trump-b3109615.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Britons urged to look out for heart attack and cardiac arrest symptoms amid seasonal surge",
+   "url": "https://www.theguardian.com/society/2026/dec/29/nhs-heart-attack-cardiac-arrest-symptoms-seasonal-surge",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "International law expert gives verdict on Trump’s ‘illegal’ bombing of Cuba",
+   "url": "https://www.independent.co.uk/news/world/americas/us-politics/trump-cuba-us-airstrikes-havana-b3109203.html",
+   "angle": "reaction"
+  },
+  {
+   "set": "blind",
+   "title": "Major pension changes are coming in 2027. Here’s what you need to know",
+   "url": "https://www.independent.co.uk/bulletin/news/uk-pension-modifications-2027-b3109565.html",
+   "angle": "explainer"
+  },
+  {
+   "set": "blind",
+   "title": "Adams and McGuinness knew about Northern Bank robbery – Blair",
+   "url": "https://www.standard.co.uk/news/uk/martin-mcguinness-gerry-adams-tony-blair-bertie-ahern-chequers-b1310377.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Tottenham hit with triple injury blow as Roberto De Zerbi explains Brighton absences",
+   "url": "https://www.standard.co.uk/sport/football/tottenham-injury-latest-tonali-kudus-udogie-b1310547.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "'No basis' for border poll, reiterate UK officials, as Irish plans continue",
+   "url": "https://www.bbc.co.uk/news/articles/cm2kk5qw33g9o?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Mum killed at Christmas was kind friend, say family",
+   "url": "https://www.bbc.co.uk/news/articles/cv8ee76r02g9o?at_medium=RSS&at_campaign=rss",
+   "angle": "reaction"
+  },
+  {
+   "set": "blind",
+   "title": "Ukraine war briefing: Zelenskyy hails strike on Russia using only Ukrainian-made missiles",
+   "url": "https://www.theguardian.com/world/2026/dec/28/ukraine-war-briefing-strike-russia-ukrainian-made-missiles",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Daisy May Cooper says impact of online abuse left her in bed for days",
+   "url": "https://www.independent.co.uk/bulletin/culture/daisy-may-cooper-weight-loss-instagram-b3109507.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Serbia’s student movement faces ideological reckoning after presidential election",
+   "url": "https://www.theguardian.com/world/2026/dec/28/serbia-student-movement-president-radomir-saicic-election",
+   "angle": "analysis"
+  },
+  {
+   "set": "blind",
+   "title": "Coroner urges action on ‘harmful algorithms’ after death of girl, 14, by suicide",
+   "url": "https://www.theguardian.com/technology/2026/dec/29/coroner-urges-action-on-harmful-algorithms-after-death-of-girl-14",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "DWP confirms benefit and pension payment date changes for New Year",
+   "url": "https://www.independent.co.uk/news/uk/home-news/dwp-benefit-payment-dates-change-new-year-b3109699.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "'Loved by everyone': Jarman Impey to be remembered as one of the best",
+   "url": "https://www.abc.net.au/news/2026-12-29/jarman-impey-beloved-by-teammates-and-wider-afl-community/107542510",
+   "angle": "reaction"
+  },
+  {
+   "set": "blind",
+   "title": "Trump claims Cuba posed ‘direct threat’ to US as he defends airstrikes",
+   "url": "https://www.theguardian.com/us-news/2026/dec/28/trump-cuba-press-conference",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Disasi header earns Palace deserved draw against Arsenal",
+   "url": "https://www.bbc.co.uk/sport/football/videos/c3n0lwww9nkno?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Fleming 'learning a lot' from 'different' Brook",
+   "url": "https://www.bbc.co.uk/sport/cricket/articles/cvgll0125xnxo?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "A collective top-order disappointment - SA-England player ratings",
+   "url": "https://www.bbc.co.uk/sport/cricket/articles/cjzxxk2y4gx7o?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Feeble England thrashed by South Africa to set up series finale in Cape Town",
+   "url": "https://www.independent.co.uk/sport/cricket/south-africa-england-test-match-scorecard-brook-rabada-bedingham-b3109587.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Morning news brief",
+   "url": "https://www.npr.org/2026/12/29/nx-s1-6090515/morning-news-brief",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Steve Smith inspires hope of Australia fightback in Melbourne furnace",
+   "url": "https://www.independent.co.uk/sport/cricket/australia-new-zealand-third-test-steve-smith-b3109477.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Why is Trump doubling down on the Monroe Doctrine now?",
+   "url": "https://www.aljazeera.com/news/2026/12/29/why-is-trump-doubling-down-on-the-monroe-doctrine-now?traffic_source=rss",
+   "angle": "explainer"
+  },
+  {
+   "set": "blind",
+   "title": "U.S. launched strike on Cuba. And, Megaspeed charged for alleged illegal chip transfers",
+   "url": "https://www.npr.org/2026/12/28/g-s1-161274/up-first-newsletter-trump-cuba-strikes-megaspeed-nvidia-eisenkot-israel",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Rashford scores stunner as Man Utd beat Forest",
+   "url": "https://www.bbc.co.uk/sport/football/videos/cr3wg3339eeyo?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Ready to talk to Tamil Nadu leaders on Mekedatu: Karnataka CM D.K. Shivakumar",
+   "url": "https://www.thehindu.com/news/national/karnataka/ready-to-talk-to-tamil-nadu-leaders-on-mekedatu-karnataka-cm-dk-shivakumar/article71864355.ece",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "The Guardian view on Trump and Cuba: this president is normalising rogue state behaviour | Editorial",
+   "url": "https://www.theguardian.com/commentisfree/2026/dec/28/the-guardian-view-on-trump-and-cuba-this-president-is-normalising-rogue-state-behaviour",
+   "angle": "opinion"
+  },
+  {
+   "set": "blind",
+   "title": "Coimbatore woman’s beheading: Accused picked up while wandering through Goa market",
+   "url": "https://indianexpress.com/article/india/coimbatore-murder-accused-detained-goa-tvk-law-order-row-11021025/",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "What we know as Trump launches US airstrikes on Cuba",
+   "url": "https://www.independent.co.uk/bulletin/news/cuba-news-trump-us-strike-b3108996.html",
+   "angle": "explainer"
+  },
+  {
+   "set": "blind",
+   "title": "Teenage darts sensation Archie Self’s fairytale World Championship run finally ended",
+   "url": "https://www.independent.co.uk/sport/darts/archie-self-darts-world-championship-gilding-gary-anderson-b3109246.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Donald Trump says US has launched ‘precision strike’ against Cuba",
+   "url": "https://www.standard.co.uk/news/politics/donald-trump-cuba-pete-hegseth-port-havana-b1310392.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "German police suspect deliberate blast after deadly building collapse",
+   "url": "https://www.independent.co.uk/news/world/europe/germany-leverkusen-building-collapse-police-b3109674.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Live: Trump says US 'not finished' in Cuba as UN condemns strikes",
+   "url": "https://www.abc.net.au/news/2026-12-29/follow-live-us-strikes-on-cuba/107541794",
+   "angle": "live"
+  },
+  {
+   "set": "blind",
+   "title": "Woman found dead at home named - as man arrested on suspicion of murder",
+   "url": "https://news.sky.com/story/man-arrested-over-murder-of-woman-in-south-londons-dulwich-13628269",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "US ‘may go all the way’ says Trump as world leaders condemn strikes on Cuba",
+   "url": "https://www.theguardian.com/world/2026/dec/28/cuba-president-miguel-diaz-canel-accuses-us-unjustified-attack-world-leaders-condemn-strike",
+   "angle": "reaction"
+  },
+  {
+   "set": "blind",
+   "title": "Sheikh Hasina came to India legally, decided to go back ‘of her own will’",
+   "url": "https://indianexpress.com/article/india/sheikh-hasina-return-request-vikram-misri-india-sources-extradition-bangladesh-11023917/",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Trump warns ‘we’re not finished’ after US strikes on Cuba",
+   "url": "https://www.independent.co.uk/news/world/americas/trump-cuba-attack-us-havana-b3109198.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Buried under snow for four days, 2 found alive on Srinagar-Leh highway",
+   "url": "https://indianexpress.com/article/india/ladakh-avalanche-rescue-drass-srinagar-leh-highway-11025973/",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Family pay tribute to ‘loving father’ fatally stabbed outside home on Christmas Day",
+   "url": "https://www.independent.co.uk/bulletin/news/david-edwards-stabbing-death-co-durham-b3109747.html",
+   "angle": "reaction"
+  },
+  {
+   "set": "blind",
+   "title": "Kaleb Cooper makes admission after boarding plane for first time",
+   "url": "https://www.independent.co.uk/bulletin/culture/kaleb-cooper-plane-will-australia-prime-video-b3109256.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Singapore prosecutors charge Megaspeed in case linked to Nvidia chips",
+   "url": "https://www.abc.net.au/news/2026-12-28/singapore-charges-megaspeed-cloud-firm-nvidia-chip-smuggling/107540558",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Thousands of jobs at risk as Poundstretcher to appoint administrators",
+   "url": "https://www.independent.co.uk/news/uk/home-news/poundstretcher-administration-jobs-bust-tesco-b3109546.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Multiple women sexually assaulted in shocking five minutes at London shopping centre",
+   "url": "https://www.standard.co.uk/news/crime/women-sexually-assaulted-london-shopping-centre-b1310497.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Free bets UK: Top 20 welcome bonuses & free bet offers (December 2026)",
+   "url": "https://www.standard.co.uk/sport/betting/free-bets-b1284409.html",
+   "angle": "explainer"
+  },
+  {
+   "set": "blind",
+   "title": "Congress sets up coordination panel in Karnataka for healthy government-party relations",
+   "url": "https://www.thehindu.com/news/national/karnataka/congress-sets-up-coordination-panel-in-karnataka-for-healthy-government-party-relations/article71869818.ece",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Is it safe to travel to Cuba? Latest advice as UK and US raise level of warnings",
+   "url": "https://www.independent.co.uk/travel/news-and-advice/cuba-is-it-safe-travel-us-strikes-warning-b3109461.html",
+   "angle": "explainer"
+  },
+  {
+   "set": "blind",
+   "title": "Man dies following shooting in Republic of Ireland",
+   "url": "https://www.bbc.co.uk/news/articles/cqwyyx8m19x0o?at_medium=RSS&at_campaign=rss",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Donald Trump says ‘we’re not finished’ after US attack on Cuba",
+   "url": "https://www.standard.co.uk/news/politics/donald-trump-cuba-emmanuel-macron-havana-government-b1310431.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Jarman Impey: outpouring of grief is testament to him as a human and an athlete | Jonathan Horn",
+   "url": "https://www.theguardian.com/sport/blog/2026/dec/30/jarman-impey-outpouring-grief-testament-human-athlete",
+   "angle": "opinion"
+  },
+  {
+   "set": "blind",
+   "title": "More than 1m pensioners missing out on DWP payment worth £5,959",
+   "url": "https://www.independent.co.uk/news/uk/home-news/dwp-benefits-attendance-allowance-pension-claim-b3109055.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Raul Castro ‘tells family to kill him if US tries to take him alive’ after Havana attack",
+   "url": "https://www.independent.co.uk/news/world/americas/raul-castro-cuba-us-forces-invasion-strikes-b3109563.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "BJP, RSS philosophy has ruined Adivasis: Kharge",
+   "url": "https://www.thehindu.com/news/national/bjp-rss-philosophy-has-ruined-adivasis-kharge/article71868196.ece",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Canada ‘deeply concerned’ by Trump’s strikes on Cuba",
+   "url": "https://www.independent.co.uk/bulletin/news/canada-us-cuba-attack-trump-carney-b3109176.html",
+   "angle": "reaction"
+  },
+  {
+   "set": "blind",
+   "title": "State of emergency declared after deadly storm batters East Coast",
+   "url": "https://www.independent.co.uk/bulletin/news/weather-winter-storm-flood-warning-b3109525.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "London had biggest exodus of residents of any major global capital, report finds",
+   "url": "https://www.standard.co.uk/news/politics/economic-report-oecd-london-housing-crisis-b1310426.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Name change concerns raised by coroner after convicted fraudster ‘killed’ wife",
+   "url": "https://www.standard.co.uk/news/crime/law-manchester-denmark-manchester-crown-court-justice-b1310520.html",
+   "angle": "news"
+  },
+  {
+   "set": "blind",
+   "title": "Ian Wright slams three ‘not great’ Arsenal stars after Crystal Palace draw",
+   "url": "https://metro.co.uk/2026/12/28/ian-wright-slams-three-not-great-arsenal-stars-crystal-palace-draw-29864438/",
+   "angle": "reaction"
+  },
+  {
+   "set": "blind",
+   "title": "Trump insiders claim basic instinct led to Cuba strikes: ‘Taste for blood’",
+   "url": "https://www.independent.co.uk/news/world/americas/us-politics/trump-cuba-strikes-missiles-havana-b3109667.html",
+   "angle": "news"
+  }
+ ]
+}
