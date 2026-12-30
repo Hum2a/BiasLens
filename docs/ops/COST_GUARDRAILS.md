@@ -26,7 +26,7 @@
 - `INGESTION_ENABLED=false` / `MCP_WRITES_ENABLED=false` / `PRESET_BLOCKLIST` env or `POST /api/v1/admin/kill` with admin key.
 - `resolveAiSpendPolicy` + `AiSpendCircuitBreaker` (tested) for any future AI path.
 - Health endpoint exposes `killSwitches`, counts and freshness so operator can spot runaway ingestion/claims.
-- Request rate limits per agent/IP (claims 30/min, handoff 30/min, feedback 60/min, captions 120/min) with Retry-After; claim cap 10 active.
+- Request rate limits per agent/IP (claims 30/min, handoff 30/min, feedback 60/min, captions 120/min, MCP calls 240/min) with Retry-After. Each Worker instance counts separately, so a caller spread over several can go over; claim cap 10 active.
 - If any free allowance reaches **95%** or paid tier is required: disable ingestion/writes via kill switch, notify Humza, do not upgrade.
 
 ## Agent cost analytics (PRJ-6210)

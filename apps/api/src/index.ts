@@ -9,6 +9,7 @@ import { runWeeklyDigest } from "./digest";
 import { createDohHostResolver } from "@biaslens/ingestion";
 import { runBudgetedIngestion, type IngestionEnv } from "./ingestion-runner";
 import { answerFromEdge, edgeStore, sharedRows } from "./edge-cache";
+import { TokenBucketLimiter } from "./rate-limit";
 import { ReadCache } from "./read-cache";
 import { meterD1, type D1Meter } from "./usage-gate";
 
@@ -45,6 +46,9 @@ function meterEnv(env: WorkerEnv): { env: WorkerEnv; meter: D1Meter; rawDb?: D1L
   return { env: { ...env, DB: meterD1(rawDb, meter), ...(env.SEARCH_DB ? { SEARCH_DB: meterD1(env.SEARCH_DB, meter) } : {}) }, meter, rawDb };
 }
 
+/** Counts callers across requests. Each Worker instance has its own, so the real limit is per instance, not global. */
+const limiter = new TokenBucketLimiter();
+
 async function handleRequest(request: Request, env: WorkerEnv, ctx: unknown): Promise<Response> {
   const m = meterEnv(env);
   const registry = m.env.DB ? await registryCache.forReaders(new D1Store(m.env.DB)) : SOURCE_REGISTRY_SEED;
@@ -56,7 +60,7 @@ async function handleRequest(request: Request, env: WorkerEnv, ctx: unknown): Pr
     store.searchDb = m.env.SEARCH_DB;
   }
   const archiveBucket = env.RAW ? (env.RAW as RawArchiveBucket) : undefined;
-  const app = createApp({ store, registry, registryResolved: Boolean(m.env.DB), onRegistryChange: (r) => registryCache.set(r), env: env as Record<string, string | undefined>, archiveBucket, resolveHost: defaultResolveHost, workerEnv: m.env, meter: m.meter, rawDb: m.rawDb });
+  const app = createApp({ store, registry, registryResolved: Boolean(m.env.DB), onRegistryChange: (r) => registryCache.set(r), env: env as Record<string, string | undefined>, archiveBucket, resolveHost: defaultResolveHost, limiter, workerEnv: m.env, meter: m.meter, rawDb: m.rawDb });
   return app.fetch(request, env as never, ctx as never);
 }
 

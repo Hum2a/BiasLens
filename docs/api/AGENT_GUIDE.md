@@ -249,7 +249,7 @@ Errors are `application/problem+json` on REST and `{ error: problem }` in MCP `i
 | `UNSAFE_STORY` | 422 | Risk >=85, or 60–84 without `allowRisky` | Use `allowRisky: true` only with human approval; never bypass risk >=85 |
 | `CLAIM_QUOTA` | 429 | Active claim cap reached (default 10) | Release or complete existing claims |
 | `DAILY_QUOTA` | 429 | Daily per-agent quota reached (pick 200 / claim 50 / handoff 50 by default; resets 00:00 UTC) | Wait for UTC reset (`retryAfter` seconds) or ask operator to raise limit |
-| `RATE_LIMITED` | 429 | Token-bucket rate limit exceeded (claims 30/min, feedback 60/min, handoffs 30/min, captions 120/min defaults; env-configurable) | Back off per `Retry-After` / problem `retryAfter` |
+| `RATE_LIMITED` | 429 | Token-bucket rate limit exceeded (claims 30/min, feedback 60/min, handoffs 30/min, captions 120/min, MCP calls 240/min defaults; env-configurable) | Back off per `Retry-After` / problem `retryAfter` |
 | `KILL_SWITCH` | 503 | Operator disabled MCP writes / preset | Stop writes, retry later or use safe preset |
 | `NO_STORIES` | 404 | No story matches filters/exclusions | Relax filters or call `search_stories` |
 | `INTERNAL_ERROR` | 500 | Unexpected | Retry with backoff once; report with request id (`X-Request-Id`) |

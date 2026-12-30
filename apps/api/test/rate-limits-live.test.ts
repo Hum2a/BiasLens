@@ -17,4 +17,10 @@ describe("rate limits in the Worker", () => {
     await ask("192.0.2.3");
     expect(await ask("192.0.2.3", { "x-forwarded-for": "203.0.113.9" })).toBe(429);
   });
+
+  it("counts every call in an MCP batch", async () => {
+    const batch = (n: number) => worker.fetch(new Request("https://biaslens.test/api/v1/mcp", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.4" }, body: JSON.stringify(Array.from({ length: n }, (_, id) => ({ jsonrpc: "2.0", id, method: "ping" }))) }), { RATE_LIMIT_MCP_PER_MIN: "5" } as unknown as WorkerEnv, {}).then((r) => r.status);
+    expect(await batch(3)).toBe(200);
+    expect(await batch(3)).toBe(429);
+  });
 });
