@@ -23,6 +23,7 @@ import {
   type QueueColumn,
   pollWhileVisible
 } from "./lib";
+import { Tabs } from "./ui";
 import { Icon } from "./icons";
 import { AttributionBadge } from "./badges";
 
@@ -874,13 +875,20 @@ export function CollectionsPanel({ items, savedIds }: { items: any[]; savedIds: 
         </button>
       </div>
       {collections.length > 0 && (
-        <div className="collections__tabs" role="tablist" aria-label="Collections">
-          {collections.map((c) => (
-            <button key={c.id} type="button" role="tab" aria-selected={active?.id === c.id} className={`beat-btn ${active?.id === c.id ? "is-active" : ""}`} onClick={() => setActiveId(c.id)}>
-              {c.title} <span className="group-count">{c.items.length}</span> · {c.visibility === "public" ? "Public" : "Private"}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          label="Collections"
+          panelId="collection-panel"
+          active={active?.id}
+          onChange={setActiveId}
+          tabs={collections.map((c) => ({
+            id: c.id,
+            label: (
+              <>
+                {c.title} <span className="group-count">{c.items.length}</span> · {c.visibility === "public" ? "Public" : "Private"}
+              </>
+            ),
+          }))}
+        />
       )}
       {status && (
         <p className="panel__meta" role="status">
@@ -888,7 +896,7 @@ export function CollectionsPanel({ items, savedIds }: { items: any[]; savedIds: 
         </p>
       )}
       {active && (
-        <div className="collection-editor">
+        <div className="collection-editor" role="tabpanel" id="collection-panel" aria-label={active.title}>
           <label className="field">
             <span>Title</span>
             <input type="text" value={active.title} onChange={(e) => updateActive((c) => ({ ...c, title: e.target.value.slice(0, 80), updatedAt: new Date().toISOString() }))} />

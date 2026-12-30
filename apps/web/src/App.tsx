@@ -46,6 +46,7 @@ import {
 import { BriefDrawer, ClusterCompare, Methodology, Onboarding, RiverCard, SavedLibrary, SourceHealth, loadSharedStory } from "./components";
 import { ActivityFeed } from "./activity";
 import { ReviewInbox } from "./review";
+import { Gallery } from "./gallery";
 import { effectsOff } from "./effects";
 import { Insights } from "./insights";
 import { SharedQueuePage } from "./queue";
@@ -78,7 +79,7 @@ function store(key: string, value: string) {
 }
 
 export default function App() {
-  const [view, setView] = useState<"river" | "clusters" | "queue" | "methodology" | "sources" | "saved" | "insights" | "activity" | "review">(() => (window.location.hash === "#review" ? "review" : "river"));
+  const [view, setView] = useState<"river" | "clusters" | "queue" | "methodology" | "sources" | "saved" | "insights" | "activity" | "review" | "gallery">(() => (window.location.hash === "#review" ? "review" : window.location.hash === "#gallery" ? "gallery" : "river"));
   /** On phones the menu and the filters start folded away, so headlines come first (PRJ-6014). */
   const [menuOpen, setMenuOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -867,6 +868,8 @@ export default function App() {
           <ActivityFeed onBack={() => setView("river")} />
         ) : view === "review" ? (
           <ReviewInbox onBack={() => goTo("river")} />
+        ) : view === "gallery" ? (
+          <Gallery onBack={() => goTo("river")} />
         ) : view === "insights" ? (
           <Insights
             items={feed?.items ?? []}
