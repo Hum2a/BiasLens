@@ -23,7 +23,7 @@ export function SearchPalette({
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   /** The answer, and the search text it belongs to. */
-  const [answer, setAnswer] = useState<{ term: string; rows: StoryRow[]; failed: boolean }>({ term: "", rows: [], failed: false });
+  const [answer, setAnswer] = useState<{ term: string; rows: StoryRow[]; failed: boolean; corrected?: string }>({ term: "", rows: [], failed: false });
   const [active, setActive] = useState(0);
   const [moved, setMoved] = useState(false);
   /** Enter was pressed before the stories arrived. */
@@ -47,7 +47,7 @@ export function SearchPalette({
     const timer = setTimeout(() => {
       fetch(`/api/v1/stories?limit=8&q=${encodeURIComponent(term)}`, { signal: stop.signal })
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-        .then((body: { items: StoryRow[] }) => setAnswer({ term, rows: body.items, failed: false }))
+        .then((body: { items: StoryRow[]; correctedQuery?: string }) => setAnswer({ term, rows: body.items, failed: false, corrected: body.correctedQuery }))
         .catch(() => {
           if (!stop.signal.aborted) setAnswer({ term, rows: [], failed: true });
         });
@@ -87,7 +87,7 @@ export function SearchPalette({
     }
   };
 
-  const status = term.length < MIN_SEARCH ? "" : searching ? "Searching…" : answer.failed ? "Stories could not be searched. Try again." : hits.length === 0 ? "No results." : `${hits.length} result${hits.length === 1 ? "" : "s"}`;
+  const status = term.length < MIN_SEARCH ? "" : searching ? "Searching…" : answer.failed ? "Stories could not be searched. Try again." : hits.length === 0 ? "No results." : `${hits.length} result${hits.length === 1 ? "" : "s"}${answer.corrected ? `. No stories match “${term}”, so these are for “${answer.corrected}”.` : ""}`;
 
   return (
     <dialog

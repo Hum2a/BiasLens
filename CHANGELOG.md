@@ -6,6 +6,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Better search** (PRJ-6092): search matches whole words and the starts of words, so "rat" no longer finds "strategy". It ignores accents, and fixes one typing mistake when nothing matches. The API adds a language filter, `facets=true` counts, and pages that do not repeat stories when new ones arrive. `search-v2`
 - **Live window** (PRJ-6102, PRJ-6142): the site loads the last 3 days of stories, not all 30, so it will not run out of memory as stories build up. Search and related stories cover those 3 days, and links to older stories still work. `docs/ops/LIVE_WINDOW.md`
 - **Calibration set** (PRJ-5812, PRJ-5813, PRJ-5814, PRJ-5815): 144 headlines labelled twice for lean, meme potential, sensationalism and risk, with a blind sheet for new raters. `docs/ops/CALIBRATION_REPORT.md`
 - **Risk** (`risk-v3`): deaths described with "die", harm to children, animal attacks and more injuries now raise the risk score. Before, "Three children die in house fire" scored 0

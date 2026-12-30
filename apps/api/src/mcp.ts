@@ -50,7 +50,7 @@ export const MCP_TOOLS: McpToolDef[] = [
   {
     name: "search_stories",
     description: "Search story clusters by keyword/filters. Use when pick_for_meme is too narrow or you want to browse; returns cursor-paginated stories with scores.",
-    inputSchema: { type: "object", additionalProperties: false, properties: { ...filterSchema.properties, preset: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100, default: 20 }, cursor: { type: "string" }, mode: { type: "string", enum: ["compact", "full"], default: "compact" } } },
+    inputSchema: { type: "object", additionalProperties: false, properties: { ...filterSchema.properties, language: { type: "string", description: "Two-letter code, such as en" }, facets: { type: "boolean", description: "Also count matches by topic, outlet and language" }, sort: { type: "string", enum: ["relevance", "recency", "spread"] }, preset: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100, default: 20 }, cursor: { type: "string" }, mode: { type: "string", enum: ["compact", "full"], default: "compact" } } },
   },
   {
     name: "get_story",
