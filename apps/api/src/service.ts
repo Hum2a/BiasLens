@@ -159,6 +159,14 @@ import {
   REPORT_APPEAL_WINDOW_DAYS,
   REPORT_RETENTION_DAYS,
   REPORT_DAILY_LIMIT,
+  SOURCE_SUGGESTION_VERSION,
+  SUGGESTION_DAILY_LIMIT,
+  SUGGESTION_NOTES_KEPT,
+  SUGGESTION_REJECTIONS,
+  suggestionDomain,
+  type SourceSuggestionRecord,
+  type SourceSuggestionView,
+  type SuggestionRejection,
   addHours,
   contentReportStats,
   type ContentReportRecord,
@@ -8257,6 +8265,102 @@ export class BiasLensService {
       meta: { reason: rec.reason, outcome: decision.outcome, reasonCode: decision.reasonCode, overturned: isAppeal && decision.outcome !== rec.decision!.outcome, requestId: requestId ?? null },
     });
     return { ok: true, version: CONTENT_REPORT_VERSION, report: updated };
+  }
+
+  // ---------- Suggested outlets (PRJ-5981) ----------
+  /** What the outlet list already says about a website, which beats anything a suggestion says. */
+  private listedOutlet(domain: string): { sourceId: string; status: "added" | "rejected" } | null {
+    const outlets = this.registry.publishers.filter((p) => suggestionDomain(p.homepage) === domain);
+    const feeds = (id: string) => this.registry.feeds.filter((f) => f.sourceId === id);
+    const read = outlets.find((p) => feeds(p.id).some((f) => f.enabled));
+    if (read) return { sourceId: read.id, status: "added" };
+    const barred = outlets.find((p) => feeds(p.id).length > 0 && feeds(p.id).every((f) => f.licenceStatus === "terms_forbid"));
+    return barred ? { sourceId: barred.id, status: "rejected" } : null;
+  }
+
+  private suggestionView(rec: SourceSuggestionRecord): SourceSuggestionView {
+    const listed = this.listedOutlet(rec.domain);
+    const status = listed?.status ?? (rec.status === "added" ? "reviewing" : rec.status);
+    const rejection = status !== "rejected" ? null : rec.rejection ?? "terms_forbid";
+    return {
+      domain: rec.domain,
+      status,
+      times: rec.times,
+      createdAt: rec.createdAt,
+      updatedAt: rec.updatedAt,
+      reason: rejection && SUGGESTION_REJECTIONS[rejection],
+      comment: status === rec.status ? rec.comment : null,
+      sourceId: listed?.status === "added" ? listed.sourceId : null,
+    };
+  }
+
+  private newSuggestion(domain: string): SourceSuggestionRecord {
+    const at = this.now().toISOString();
+    return { domain, status: "pending", times: 0, createdAt: at, updatedAt: at, notes: [], rejection: null, comment: null, reviewer: null };
+  }
+
+  async suggestSource(raw: unknown) {
+    this.assertWritesEnabled();
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const domain = suggestionDomain(typeof body.url === "string" ? body.url : "");
+    if (!domain) throw new ApiError(400, "VALIDATION_ERROR", "Give the web address of a public website, such as example.com");
+    const country = typeof body.country === "string" ? body.country.trim() : "";
+    const why = typeof body.why === "string" ? body.why.trim() : "";
+    if (country && !/^[A-Za-z]{2}$/.test(country)) throw new ApiError(400, "VALIDATION_ERROR", "country must be a two-letter code, such as GB");
+    if (why.length > 500) throw new ApiError(400, "VALIDATION_ERROR", "why must be 500 characters or fewer");
+    const now = this.now().toISOString();
+    const existing = await this.store.getSourceSuggestion(domain);
+    const rec = existing ?? this.newSuggestion(domain);
+    // Nothing to vet, so nothing is stored.
+    if (!existing && this.listedOutlet(domain)) return { version: SOURCE_SUGGESTION_VERSION, merged: false, suggestion: this.suggestionView(rec) };
+    if (!existing && (await this.store.countSourceSuggestions(this.daysAgo(1))) >= SUGGESTION_DAILY_LIMIT)
+      throw new ApiError(429, "SUGGESTION_LIMIT", "We have received too many suggestions today", { hint: "Please try again tomorrow." });
+    rec.times += 1;
+    const open = rec.status === "pending" || rec.status === "reviewing";
+    if (open && (why || country)) rec.notes = [...rec.notes, { country: country.toUpperCase() || null, why, at: now }].slice(-SUGGESTION_NOTES_KEPT);
+    await this.store.saveSourceSuggestion(rec);
+    return { version: SOURCE_SUGGESTION_VERSION, merged: Boolean(existing), suggestion: this.suggestionView(rec) };
+  }
+
+  async sourceSuggestion(raw: string) {
+    const domain = suggestionDomain(raw);
+    const rec = domain ? ((await this.store.getSourceSuggestion(domain)) ?? (this.listedOutlet(domain) ? this.newSuggestion(domain) : undefined)) : undefined;
+    if (!rec) throw new ApiError(404, "NOT_FOUND", "Nobody has suggested this website yet");
+    return { version: SOURCE_SUGGESTION_VERSION, suggestion: this.suggestionView(rec) };
+  }
+
+  /** Names appear in public only after a person has looked at them. New ones are counted. */
+  async sourceSuggestions() {
+    const all = (await this.store.listSourceSuggestions()).map((r) => this.suggestionView(r));
+    return { version: SOURCE_SUGGESTION_VERSION, waiting: all.filter((s) => s.status === "pending").length, items: all.filter((s) => s.status !== "pending").slice(0, 100), endpoint: "GET /api/v1/source-suggestions" };
+  }
+
+  async adminSourceSuggestions(auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const all = await this.store.listSourceSuggestions();
+    const order = { pending: 0, reviewing: 1, added: 2, rejected: 2 } as const;
+    const items = all.map((r) => ({ ...this.suggestionView(r), notes: r.notes })).sort((a, b) => order[a.status] - order[b.status] || b.times - a.times || a.createdAt.localeCompare(b.createdAt));
+    return { version: SOURCE_SUGGESTION_VERSION, rejections: SUGGESTION_REJECTIONS, items };
+  }
+
+  /** An outlet becomes "added" when the outlet list reads it, never by a decision here. */
+  async decideSourceSuggestion(rawDomain: string, raw: unknown, auth: AuthContext | null, requestId?: string | null) {
+    const admin = this.requireAdmin(auth);
+    const domain = suggestionDomain(rawDomain);
+    const rec = domain ? await this.store.getSourceSuggestion(domain) : undefined;
+    if (!rec) throw new ApiError(404, "NOT_FOUND", "Nobody has suggested this website yet");
+    const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    if (body.status !== "reviewing" && body.status !== "rejected") throw new ApiError(400, "VALIDATION_ERROR", "status must be reviewing or rejected. An outlet shows as added once it is in the outlet list and being read.");
+    const reason = typeof body.reason === "string" && Object.hasOwn(SUGGESTION_REJECTIONS, body.reason) ? (body.reason as SuggestionRejection) : null;
+    if (body.status === "rejected" && !reason) throw new ApiError(400, "VALIDATION_ERROR", `reason must be one of ${Object.keys(SUGGESTION_REJECTIONS).join(", ")}`);
+    const comment = typeof body.comment === "string" ? body.comment.trim() : "";
+    if (comment.length > 500) throw new ApiError(400, "VALIDATION_ERROR", "comment must be 500 characters or fewer");
+    const at = this.now().toISOString();
+    const rejected = body.status === "rejected";
+    const updated: SourceSuggestionRecord = { ...rec, status: body.status, rejection: rejected ? reason : null, comment: comment || null, reviewer: admin.agent, updatedAt: at, notes: rejected ? [] : rec.notes };
+    await this.store.saveSourceSuggestion(updated);
+    await this.store.addAuditEvent({ ts: at, actor: admin.agent, actorProfile: admin.profile ?? null, action: "source_suggestion.decided", targetType: "source_suggestion", targetId: rec.domain, requestId: requestId ?? null, meta: { status: updated.status, reason: updated.rejection, requestId: requestId ?? null } });
+    return { version: SOURCE_SUGGESTION_VERSION, suggestion: this.suggestionView(updated) };
   }
 
   // ---------- Outlet correction & bias-label appeal process (PRJ-6192) ----------

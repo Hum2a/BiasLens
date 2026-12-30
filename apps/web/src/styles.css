@@ -1394,6 +1394,7 @@ select {
 }
 .field input[type="search"],
 .field select,
+.field textarea,
 .field input[type="text"] {
   padding: 0.45rem 0.55rem;
   border-radius: var(--radius-sm);
@@ -3548,4 +3549,25 @@ body {
 }
 .name-stories p {
   margin: 0.25rem 0 0.4rem;
+}
+
+/* Suggested outlets (PRJ-5981). */
+.suggest form {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 40rem;
+  justify-items: start;
+}
+.suggest form .field {
+  width: 100%;
+}
+.suggest__list {
+  list-style: none;
+  margin: 0.5rem 0 1rem;
+  padding: 0;
+}
+.suggest__list > li {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
 }

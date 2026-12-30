@@ -46,6 +46,7 @@ import {
 } from "./lib";
 import { BriefDrawer, ClusterCompare, Methodology, Onboarding, RiverCard, SavedLibrary, SourceHealth, loadSharedStory } from "./components";
 import { ActivityFeed } from "./activity";
+import { SuggestSource } from "./suggestSource";
 import { FOLLOWED_NAMES_KEY, NamePage, nameFromHash, namesFollowed, readFollowedNames, saveFollowedNames, toggleName } from "./namePage";
 import { ReviewInbox } from "./review";
 import { Gallery } from "./gallery";
@@ -1054,6 +1055,7 @@ export default function App() {
         ) : view === "sources" ? (
           <>
             <SourceDirectory />
+            <SuggestSource />
             <SourceHealth onBack={() => setView("river")} />
           </>
         ) : view === "activity" ? (

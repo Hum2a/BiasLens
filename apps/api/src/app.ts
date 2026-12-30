@@ -372,6 +372,17 @@ export function createApp(opts: CreateAppOptions) {
     c.header("Cache-Control", "no-store");
     return c.json(await service.appealContentReport(c.req.param("id"), await readJson(c)));
   });
+  // Suggested outlets (PRJ-5981).
+  app.get("/api/v1/source-suggestions", async (c) => sendCached(c, await service.sourceSuggestions(), { maxAge: 60, swr: 120 }));
+  app.post("/api/v1/source-suggestions", async (c) => {
+    rateLimit(c, null, "suggestions", 10);
+    c.header("Cache-Control", "no-store");
+    return c.json(await service.suggestSource(await readJson(c)), 201);
+  });
+  app.get("/api/v1/source-suggestions/:domain", async (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json(await service.sourceSuggestion(c.req.param("domain")));
+  });
   app.get("/api/v1/outlet-appeals/sla", async (c) => sendCached(c, service.outletAppealSla(), { maxAge: 300, swr: 600 }));
   app.post("/api/v1/outlet-appeals", async (c) => {
     rateLimit(c, null, "appeals", 30);
@@ -1156,6 +1167,11 @@ export function createApp(opts: CreateAppOptions) {
   app.post("/api/v1/admin/reports/:id/decide", async (c) => {
     const auth = await authOf(c);
     return c.json(await service.decideContentReport(c.req.param("id"), await readJson(c), auth, rid(c)));
+  });
+  app.get("/api/v1/admin/source-suggestions", async (c) => c.json(await service.adminSourceSuggestions(await authOf(c))));
+  app.post("/api/v1/admin/source-suggestions/:domain/decide", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.decideSourceSuggestion(c.req.param("domain"), await readJson(c), auth, rid(c)));
   });
   app.get("/api/v1/admin/outlet-appeals", async (c) => {
     const auth = await authOf(c);
