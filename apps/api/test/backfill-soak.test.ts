@@ -84,11 +84,11 @@ describe("Historical backfill strategy and per-licence import limits (PRJ-5605)"
     expect(capped).toMatchObject({ allowed: true, maxLookbackDays: 7, effectiveFrom: "2026-12-21T12:30:00.000Z", maxItems: 50 });
     expect(capped.reasons).toContain("lookback_clamped_to_licence_limit");
 
-    // Registry plan: all 33 enabled seed feeds are allowed; totals include capped global run budget.
+    // Registry plan: all 38 enabled seed feeds are allowed; totals include capped global run budget.
     const plan = planRegistryBackfill({ registry: SOURCE_REGISTRY_SEED, now: NOW });
     expect(plan.version).toBe(BACKFILL_POLICY_VERSION);
     const expectedAllowedItems = SOURCE_REGISTRY_SEED.feeds.filter((f) => f.enabled).reduce((sum, f) => sum + BACKFILL_LICENCE_RULES[f.licenceStatus].maxItemsPerFeed, 0);
-    expect(plan.totals).toMatchObject({ feedsConsidered: 33, allowed: 33, denied: 0, plannedItems: expectedAllowedItems, plannedItemsWithinRunCap: Math.min(expectedAllowedItems, 2000) });
+    expect(plan.totals).toMatchObject({ feedsConsidered: 38, allowed: 38, denied: 0, plannedItems: expectedAllowedItems, plannedItemsWithinRunCap: Math.min(expectedAllowedItems, 2000) });
     expect(plan.items.every((i) => i.allowed)).toBe(true);
     // Source filter and includeDisabled expose denied metadata-only records too.
     const guardian = planRegistryBackfill({ registry: SOURCE_REGISTRY_SEED, now: NOW, sourceId: "the-guardian", requestedItems: 100 });
@@ -108,7 +108,7 @@ describe("Historical backfill strategy and per-licence import limits (PRJ-5605)"
     expect(res.status).toBe(200);
     expect(res.json).toMatchObject({ ok: true, version: BACKFILL_POLICY_VERSION, endpoint: "GET /api/v1/admin/backfill/plan" });
     expect(res.json.policy).toMatchObject({ enabled: true, globalMaxItemsPerRun: 2000, version: BACKFILL_POLICY_VERSION });
-    expect(res.json.totals.feedsConsidered).toBe(33);
+    expect(res.json.totals.feedsConsidered).toBe(38);
     expect(res.json.totals.plannedItemsWithinRunCap).toBe(2000);
     expect(res.json.notes.join(" ")).toMatch(/metadata\/excerpt-only/);
     // Query validation and filtering.
@@ -134,7 +134,7 @@ describe("Historical backfill strategy and per-licence import limits (PRJ-5605)"
     const doc = readFileSync(path.join(root, "docs/ops/BACKFILL_STRATEGY.md"), "utf8");
     for (const term of ["PRJ-5605", "backfill-policy-v1", "GET /api/v1/admin/backfill/plan", "BACKFILL_LICENCE_RULES", "open_feed", "metadata_only", "licensed_wire", "unknown", "BACKFILL_ENABLED", "BACKFILL_MAX_LOOKBACK_DAYS", "BACKFILL_MAX_ITEMS_PER_RUN", "plannedItemsWithinRunCap", "backfill:plan", "lookback_clamped_to_licence_limit", "paywall_no_historical_backfill", "robots_not_approved"]) expect(doc).toContain(term);
     const report = readFileSync(path.join(root, "docs/ops/BACKFILL_PLAN_REPORT.md"), "utf8");
-    for (const term of ["PRJ-5605", "backfill-policy-v1", "plannedItemsWithinRunCap", "33 allowed", "2000 items within the global per-run cap", "Allowed feeds", "Denied feeds", "Strategy notes"]) expect(report).toContain(term);
+    for (const term of ["PRJ-5605", "backfill-policy-v1", "plannedItemsWithinRunCap", "38 allowed", "2000 items within the global per-run cap", "Allowed feeds", "Denied feeds", "Strategy notes"]) expect(report).toContain(term);
   });
 });
 

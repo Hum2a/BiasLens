@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+	xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+	>
+
+<channel>
+	<title>Pew Research Center</title>
+	<atom:link href="https://www.pewresearch.org/feed/" rel="self" type="application/rss+xml" />
+	<link>https://www.pewresearch.org</link>
+	<description>Numbers, Facts and Trends Shaping Your World</description>
+	<lastBuildDate>Wed, 23 Dec 2026 19:37:41 +0000</lastBuildDate>
+	<language>en-US</language>
+	<sy:updatePeriod>
+	hourly	</sy:updatePeriod>
+	<sy:updateFrequency>
+	1	</sy:updateFrequency>
+	<generator>https://wordpress.org/?v=7.2</generator>
+
+ 
+<site xmlns="com-wordpress:feed-additions:1">222456345</site>	<item>
+		<title>⚡Striking findings from 2026</title>
+		<link>https://www.pewresearch.org/newsletter/weekly-roundup/weekly-12-26-26-striking-findings/</link>
+		
+		<dc:creator><![CDATA[Anna Jackson]]></dc:creator>
+		<pubDate>Sat, 26 Dec 2026 12:00:00 +0000</pubDate>
+				<category><![CDATA[Uncategorized]]></category>
+		<guid isPermaLink="false">https://www.pewresearch.org/?post_type=prc_email_campaign&#038;p=786154</guid>
+
+					<description><![CDATA[Weekly Roundup The latest findings from Pew Research Center · Subscribe ↗ Pew Research Center data provided context for some of the biggest news stories of 2026, including the rapid advancement of AI, the rise of prediction markets and Democrats’ sweeping election victories. Here are five charts from our list of 15 striking findings from 2026. Be [&#8230;]]]></description>
+		
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">786154</post-id>	</item>
+<item>
+		<title>China’s Shrinking Population and the Global Religious Landscape</title>
+		<link>https://www.pewresearch.org/newsletter/religion-weekly/religion-weekly-update-dec-23-2026/</link>
+		
+		<dc:creator><![CDATA[Jeffrey Diamant]]></dc:creator>
+		<pubDate>Wed, 23 Dec 2026 19:50:00 +0000</pubDate>
+				<category><![CDATA[Uncategorized]]></category>
+		<guid isPermaLink="false">https://www.pewresearch.org/?post_type=prc_email_campaign&#038;p=786590</guid>
+
+					<description><![CDATA[Religion &#38; Public Life A weekly digest of the Center&#8217;s latest research on religion and public life in the U.S. and around the world ·&#160;Subscribe&#160;↗ Also read: Pew Research Center’s Striking Findings from 2026. Our religion newsletter will be on break until Jan. 6. Happy New Year! Media mentions College students may be bucking U.S. [&#8230;]]]></description>
+		
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">786590</post-id>	</item>
+</channel></rss>

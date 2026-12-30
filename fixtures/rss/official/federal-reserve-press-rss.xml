@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<rss version="2.0">
+    <channel>
+        <title>FRB: Press Release - All Releases</title>
+        <link><![CDATA[https://www.federalreserve.gov/feeds/feeds.htm]]></link>
+        <description><![CDATA[All recent press releases from the Federal Reserve Board]]></description>
+        <language>en</language>
+        <item>
+            <title>Agencies release annual asset-size thresholds under Community Reinvestment Act regulations</title>
+            <link><![CDATA[https://www.federalreserve.gov/newsevents/pressreleases/bcreg20261229a.htm]]></link>
+            <guid><![CDATA[https://www.federalreserve.gov/newsevents/pressreleases/bcreg20261229a.htm]]></guid>
+            <description><![CDATA[Agencies release annual asset-size thresholds under Community Reinvestment Act regulations]]></description>
+            <category>Banking and Consumer Regulatory Policy</category>
+            <pubDate><![CDATA[Tue, 29 Dec 2026 19:00:00 GMT]]></pubDate>    
+        </item>
+<item>
+            <title>Federal Reserve Board announces that its additional capital requirement for the largest and most complex banks will be maintained at 2026 levels through December 31, 2027, until its final rule revising the requirement takes effect</title>
+            <link><![CDATA[https://www.federalreserve.gov/newsevents/pressreleases/bcreg20261221a.htm]]></link>
+            <guid><![CDATA[https://www.federalreserve.gov/newsevents/pressreleases/bcreg20261221a.htm]]></guid>
+            <description><![CDATA[Federal Reserve Board announces that its additional capital requirement for the largest and most complex banks will be maintained at 2026 levels through December 31, 2027, until its final rule revising the requirement takes effect]]></description>
+            <category>Banking and Consumer Regulatory Policy</category>
+            <pubDate><![CDATA[Mon, 21 Dec 2026 21:00:00 GMT]]></pubDate>    
+        </item>
+</channel></rss>

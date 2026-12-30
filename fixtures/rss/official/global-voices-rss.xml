@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+	xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+	xmlns:media="http://search.yahoo.com/mrss/"
+xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
+xmlns:podcast="https://podcastindex.org/namespace/1.0"
+xmlns:rawvoice="https://blubrry.com/developer/rawvoice-rss/"
+xmlns:georss="http://www.georss.org/georss" >
+
+<channel>
+	<title>Global Voices</title>
+	<atom:link href="https://globalvoices.org/feed/" rel="self" type="application/rss+xml" />
+	<link>https://globalvoices.org</link>
+	<description>Citizen media stories from around the world</description>
+	<lastBuildDate>Wed, 23 Dec 2026 20:00:39 +0000</lastBuildDate>
+	<language>en-US</language>
+	<sy:updatePeriod>
+	hourly	</sy:updatePeriod>
+	<sy:updateFrequency>
+	1	</sy:updateFrequency>
+	<generator>https://wordpress.org/?v=7.0.2</generator>
+	<atom:link rel="hub" href="https://pubsubhubbub.appspot.com/" />
+	<itunes:author>Global Voices</itunes:author>
+	<itunes:explicit>false</itunes:explicit>
+	<itunes:image href="https://globalvoices.org/wp-content/uploads/2023/02/gv-podcast-logo-2022-icon-square-2400-GREEN.png" />
+	<itunes:owner>
+		<itunes:name>Global Voices</itunes:name>
+		<itunes:email>webmaster@globalvoices.org</itunes:email>
+	</itunes:owner>
+	<copyright>Creative Commons Attribution, see our Attribution Policy for details.</copyright>
+	<podcast:license>Creative Commons Attribution, see our Attribution Policy for details.</podcast:license>
+	<podcast:medium>podcast</podcast:medium>
+	
+	<itunes:category text="Society &amp; Culture" />
+	<podcast:podping usesPodping="true" />
+	<rawvoice:subscribe feed="https://globalvoices.org/feed/" itunes="https://itunes.apple.com/ca/podcast/global-voices-podcast-global/id74941523?mt=2" spotify="https://open.spotify.com/show/4oufL3s0zJxdF3H3clojym"></rawvoice:subscribe>
+	<item>
+		<title>Piecing Taiwan into the world, one puzzle at a time</title>
+		<link>https://globalvoices.org/2026/12/30/piecing-taiwan-into-the-world-one-puzzle-at-a-time/</link>
+		
+		<dc:creator><![CDATA[Yanne C.]]></dc:creator>
+		<pubDate>Wed, 30 Dec 2026 08:27:05 +0000</pubDate>
+				<category><![CDATA[Arts & Culture]]></category>
+		<category><![CDATA[Canada]]></category>
+		<category><![CDATA[East Asia]]></category>
+		<category><![CDATA[English]]></category>
+		<category><![CDATA[Feature]]></category>
+		<category><![CDATA[Ideas]]></category>
+		<category><![CDATA[North America]]></category>
+		<category><![CDATA[Politics]]></category>
+		<category><![CDATA[Taiwan (ROC)]]></category>
+		<category><![CDATA[U.S.A.]]></category>
+		<category><![CDATA[Weblog]]></category>
+		<guid isPermaLink="false">https://globalvoices.org/?p=861483</guid>
+
+					<description><![CDATA[Beyond politics and headlines, psychologist Hsiao-Wen Lo is introducing Taiwan to the world through jigsaw puzzles — sparking conversation, community, and agency.]]></description>
+										
+					
+		
+		
+			</item>
+<item>
+		<title>How romance author Kit Rocha turned a fandom into a force for change</title>
+		<link>https://globalvoices.org/2026/12/29/how-romance-author-kit-rocha-turned-a-fandom-into-a-force-for-change/</link>
+		
+		<dc:creator><![CDATA[Malka Older]]></dc:creator>
+		<pubDate>Tue, 29 Dec 2026 20:21:35 +0000</pubDate>
+				<category><![CDATA[Arts & Culture]]></category>
+		<category><![CDATA[Digital Activism]]></category>
+		<category><![CDATA[Feature]]></category>
+		<category><![CDATA[Governance]]></category>
+		<category><![CDATA[Human Rights]]></category>
+		<category><![CDATA[Literature]]></category>
+		<category><![CDATA[North America]]></category>
+		<category><![CDATA[Politics]]></category>
+		<category><![CDATA[U.S.A.]]></category>
+		<category><![CDATA[Weblog]]></category>
+		<category><![CDATA[Women & Gender]]></category>
+		<guid isPermaLink="false">https://globalvoices.org/?p=861805</guid>
+
+					<description><![CDATA[“When I’m trying to assess how effective my activism is, I ask myself a simple question: What action can someone take after reading this post, and will those actions make things better or worse?”]]></description>
+										
+					
+		
+		
+			</item>
+</channel></rss>

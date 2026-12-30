@@ -1,6 +1,7 @@
 import {
   SOURCE_REGISTRY_SEED,
   SourceRegistrySchema,
+  termsRefusal,
   type Feed,
   type Publisher,
   type SourceRegistry,
@@ -43,6 +44,8 @@ export function validateRegistry(registry: SourceRegistry, now: Date = new Date(
     if (f.licenceStatus === "unknown") errors.push(`enabled feed ${f.id} has unknown licence`);
     if (f.licenceStatus === "metadata_only" || f.licenceStatus === "licensed_wire") errors.push(`enabled feed ${f.id} has metadata-only/licensed_wire licence`);
     if (f.licenceStatus === "terms_forbid") errors.push(`enabled feed ${f.id} is ruled out by the publisher's terms; get written permission first`);
+    const refusal = termsRefusal(URL.canParse(f.url) ? new URL(f.url).hostname : "");
+    if (refusal) errors.push(`enabled feed ${f.id} belongs to ${refusal.name}, whose terms rule it out (${refusal.tosUrl})`);
     if (f.paywall) errors.push(`enabled feed ${f.id} is paywalled; must be disabled or metadata-only`);
     if (!f.tosUrl || !f.tosCheckedAt) errors.push(`enabled feed ${f.id} missing ToS check record`);
     if (!f.robotsStatus || f.robotsStatus === "pending") errors.push(`enabled feed ${f.id} robots status not checked`);

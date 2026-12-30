@@ -52,6 +52,11 @@ Before a feed can be `enabled: true`, the registry must record:
 | European Parliament (`european-parliament`) | government | Disabled | unknown | no | 280 | none | Terms would not load 2026-12-30; not polled | The feed works, but the legal notice refused to load (403). Off until someone reads it in a browser. |
 | Eurostat (`eurostat`) | government | Disabled | open_feed | no | 280 | none | Terms read 2026-12-30; not polled | Reuse is allowed (CC BY 4.0), but this feed lists dataset codes, not news. No news feed was found. |
 | Federal Register (`federal-register`) | government | Disabled | unknown | no | 280 | none | Terms would not load 2026-12-30; not polled | The feed works, but the terms page redirected to a page for blocked visitors. Off until someone reads it in a browser. |
+| Global Voices (`global-voices`) | nonprofit | **Enabled** | open_feed | no | 280 | none | Terms read 2026-12-30; robots checked | CC BY 3.0. Credit and link. No pictures. |
+| Electronic Frontier Foundation (`eff`) | nonprofit | **Enabled** | open_feed | no | 280 | none | Terms read 2026-12-30; robots checked | CC BY for its own writing. A campaign group, so it argues a case. |
+| Pew Research Center (`pew-research`) | nonprofit | **Enabled** | open_feed | no | 280 | none | Terms read 2026-12-30; robots checked | Terms allow use of content taken through RSS, with credit and no implied endorsement. |
+| US Federal Reserve (`federal-reserve`) | government | **Enabled** | open_feed | no | 280 | none | Terms read 2026-12-30; robots checked | Public domain unless marked. |
+| US SEC (`sec`) | government | **Enabled** | open_feed | no | 280 | none | Terms read 2026-12-30; robots checked | Free to copy with credit. No more than 10 requests a second. |
 | NOAA (`noaa`) | government | Disabled | unknown | no | 280 | none | Terms read 2026-12-30; not polled | The page has no statement about reuse. Off until one is found. |
 | CNN (`cnn`) | commercial | Disabled seed | unknown | no | 160 | none | robots pending | Legacy `rss.cnn.com` stale since Jan 2025; verify current feed |
 | NewsAPI.org | aggregator | Disabled seed | unknown | no | 160 | none | API | Free dev tier non-production/24h delayed; no API key stored |
@@ -63,6 +68,8 @@ Before a feed can be `enabled: true`, the registry must record:
 | The Economist | commercial | Disabled seed | metadata_only | yes | 160 | none | pending | Paywall: metadata-only, no scraping |
 | Reuters | commercial | Disabled seed | licensed_wire | no | 160 | none | API | No written licence; no scraping |
 | Associated Press | nonprofit | Disabled seed | licensed_wire | no | 160 | none | API | No written licence; no scraping |
+
+Outlets that were looked at and not added are in [SOURCE_DECISIONS.md](SOURCE_DECISIONS.md).
 
 Additional plan-ticket candidates (PRJ-5529–5560: AP/Reuters/AFP/PA/dpa, UK regional, international, primary sources) remain disabled seeds / future onboarding until checked; none are polled in v1.
 

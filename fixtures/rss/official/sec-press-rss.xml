@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0" xml:base="https://www.sec.gov/">
+  <channel>
+    <title>Press Releases</title>
+    <link>https://www.sec.gov/</link>
+    <description>Official announcements highlighting recent actions taken by the SEC and other newsworthy information.</description>
+    <language>en</language>
+    
+    <item>
+  <title>    SEC Charges Broad Street Capital Markets, Its CEO, and Head Trader, and SRN Advisors and Its Co-Founders in $68 Million Fraud Scheme
+</title>
+  <link>https://www.sec.gov/newsroom/press-releases/2026-137-sec-charges-broad-street-capital-markets-its-ceo-head-trader-srn-advisors-its-co-founders-68-million</link>
+  <description>The Securities and Exchange Commission today charged Holmdel, New Jersey-based Broad Street Capital Markets LLC, its founder and CEO Andrew Adderly, as well as registered Huntingdon Valley, Pennsylvania-based investment adviser SRN Advisors LLC and its…</description>
+  <pubDate>Mon, 21 Dec 2026 11:52:41 -0500</pubDate>
+    <dc:creator> </dc:creator>
+    <guid isPermaLink="false">fa667f8a-416c-4ba2-9a02-1f0ab26c5cf9</guid>
+    </item>
+<item>
+  <title>  SEC Rescinds Regulation NMS Rules 611 and 610(e)
+</title>
+  <link>https://www.sec.gov/newsroom/press-releases/2026-136-sec-rescinds-regulation-nms-rules-611-610e</link>
+  <description>The Securities and Exchange Commission today adopted amendments to rescind Rules 611 and 610(e) of Regulation NMS.Rule 611 of Regulation NMS restricted trade-throughs for all national market system stocks. Rule 610(e) contains restrictions on locking and…</description>
+  <pubDate>Fri, 18 Dec 2026 16:12:39 -0500</pubDate>
+    <dc:creator> </dc:creator>
+    <guid isPermaLink="false">cd140cd6-892c-42f4-bf5c-c23a41c2ab9f</guid>
+    </item>
+</channel></rss>
