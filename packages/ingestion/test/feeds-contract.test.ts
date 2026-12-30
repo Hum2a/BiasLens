@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { parseFeedXml, parseGdeltResponse, parseGuardianResponse, validateRegistry } from "../src/index";
-import { SOURCE_REGISTRY_SEED } from "@biaslens/shared";
+import { SOURCE_REGISTRY_SEED, TERMS_REFUSALS, termsRefusal } from "@biaslens/shared";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const fixture = (p: string) => readFileSync(path.join(root, "fixtures", p), "utf8");
@@ -63,6 +63,26 @@ describe("official sources (PRJ-5560, PRJ-5561, PRJ-5562, PRJ-5566)", () => {
       }
     });
   }
+});
+
+describe("sources whose terms were read on 30 December 2026", () => {
+  for (const id of ["global-voices-rss", "eff-updates-rss", "pew-research-rss"]) {
+    it(`reads a real sample of ${id}`, () => {
+      const items = parseFeedXml(fixture(`rss/official/${id}.xml`), "https://example.com");
+      expect(items).toHaveLength(2);
+      for (const i of items) {
+        expect(new Date(i.publishedAt!).toISOString()).toMatch(/^2026-/);
+        expect(i.excerpt ?? "").not.toMatch(/<[a-z]|&(nbsp|lt|amp);/i);
+      }
+    });
+  }
+  it("never lets a refused outlet be turned on", () => {
+    expect(SOURCE_REGISTRY_SEED.feeds.filter((f) => f.enabled && termsRefusal(new URL(f.url).hostname))).toEqual([]);
+    const feed = { ...SOURCE_REGISTRY_SEED.feeds.find((f) => f.enabled)!, id: "refused", url: "https://feeds.euronews.com/rss" };
+    expect(validateRegistry({ ...SOURCE_REGISTRY_SEED, feeds: [feed] }, NOW).errors.join()).toContain("Euronews");
+    expect(termsRefusal("noteuronews.com")).toBeNull();
+    for (const r of TERMS_REFUSALS) expect(r.tosUrl).toMatch(/^https:/);
+  });
 });
 
 describe("licence expiry workflow (PRJ-5491)", () => {

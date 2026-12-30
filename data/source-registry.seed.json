@@ -845,6 +845,82 @@
       "trustTier": 2,
       "attributionText": "NOAA",
       "notes": "The page has no statement about reuse. Off until one is found."
+    },
+    {
+      "id": "global-voices",
+      "name": "Global Voices",
+      "homepage": "https://globalvoices.org",
+      "ownership": "Stichting Global Voices",
+      "ownershipType": "nonprofit",
+      "region": "GLOBAL",
+      "language": "en",
+      "verticals": [
+        "world"
+      ],
+      "trustTier": 2,
+      "attributionText": "Global Voices",
+      "notes": "CC BY 3.0: credit the author and link to the story. Pictures by others are excluded and never used."
+    },
+    {
+      "id": "eff",
+      "name": "Electronic Frontier Foundation",
+      "homepage": "https://www.eff.org",
+      "ownership": "Electronic Frontier Foundation",
+      "ownershipType": "nonprofit",
+      "region": "US",
+      "language": "en",
+      "verticals": [
+        "technology"
+      ],
+      "trustTier": 3,
+      "attributionText": "Electronic Frontier Foundation",
+      "notes": "A campaign group for digital rights, so its posts argue a case. Its own writing is CC BY."
+    },
+    {
+      "id": "pew-research",
+      "name": "Pew Research Center",
+      "homepage": "https://www.pewresearch.org",
+      "ownership": "The Pew Charitable Trusts",
+      "ownershipType": "nonprofit",
+      "region": "US",
+      "language": "en",
+      "verticals": [
+        "world",
+        "politics"
+      ],
+      "trustTier": 2,
+      "attributionText": "Pew Research Center",
+      "notes": "Terms (2018) allow use of content taken through RSS, with credit and no implied endorsement."
+    },
+    {
+      "id": "federal-reserve",
+      "name": "US Federal Reserve",
+      "homepage": "https://www.federalreserve.gov",
+      "ownership": "US Government",
+      "ownershipType": "government",
+      "region": "US",
+      "language": "en",
+      "verticals": [
+        "business"
+      ],
+      "trustTier": 2,
+      "attributionText": "US Federal Reserve",
+      "notes": "Public domain unless marked. Name the Board as the source."
+    },
+    {
+      "id": "sec",
+      "name": "US Securities and Exchange Commission",
+      "homepage": "https://www.sec.gov",
+      "ownership": "US Government",
+      "ownershipType": "government",
+      "region": "US",
+      "language": "en",
+      "verticals": [
+        "business"
+      ],
+      "trustTier": 2,
+      "attributionText": "US Securities and Exchange Commission",
+      "notes": "Public information, free to copy with credit. At most 10 requests a second, and the reader must name itself."
     }
   ],
   "feeds": [
@@ -2108,6 +2184,111 @@
       "region": "US",
       "language": "en",
       "notes": "The page has no statement about reuse. Off until one is found."
+    },
+    {
+      "id": "global-voices-rss",
+      "sourceId": "global-voices",
+      "kind": "rss",
+      "url": "https://globalvoices.org/feed/",
+      "enabled": true,
+      "requiresKey": false,
+      "cadenceMinutes": 60,
+      "priority": 4,
+      "licenceStatus": "open_feed",
+      "paywall": false,
+      "excerptLimit": 280,
+      "imageRights": "none",
+      "attributionText": "Global Voices",
+      "tosUrl": "https://globalvoices.org/about/global-voices-attribution-policy/",
+      "tosCheckedAt": "2026-12-30",
+      "robotsStatus": "checked",
+      "region": "GLOBAL",
+      "language": "en",
+      "notes": "CC BY 3.0: credit the author and link to the story. Pictures by others are excluded and never used."
+    },
+    {
+      "id": "eff-updates-rss",
+      "sourceId": "eff",
+      "kind": "rss",
+      "url": "https://www.eff.org/rss/updates.xml",
+      "enabled": true,
+      "requiresKey": false,
+      "cadenceMinutes": 60,
+      "priority": 4,
+      "licenceStatus": "open_feed",
+      "paywall": false,
+      "excerptLimit": 280,
+      "imageRights": "none",
+      "attributionText": "Electronic Frontier Foundation",
+      "tosUrl": "https://www.eff.org/copyright",
+      "tosCheckedAt": "2026-12-30",
+      "robotsStatus": "checked",
+      "region": "US",
+      "language": "en",
+      "notes": "A campaign group for digital rights, so its posts argue a case. Its own writing is CC BY."
+    },
+    {
+      "id": "pew-research-rss",
+      "sourceId": "pew-research",
+      "kind": "rss",
+      "url": "https://www.pewresearch.org/feed/",
+      "enabled": true,
+      "requiresKey": false,
+      "cadenceMinutes": 60,
+      "priority": 4,
+      "licenceStatus": "open_feed",
+      "paywall": false,
+      "excerptLimit": 280,
+      "imageRights": "none",
+      "attributionText": "Pew Research Center",
+      "tosUrl": "https://www.pewresearch.org/about/terms-and-conditions/",
+      "tosCheckedAt": "2026-12-30",
+      "robotsStatus": "checked",
+      "region": "US",
+      "language": "en",
+      "notes": "Terms (2018) allow use of content taken through RSS, with credit and no implied endorsement."
+    },
+    {
+      "id": "federal-reserve-press-rss",
+      "sourceId": "federal-reserve",
+      "kind": "rss",
+      "url": "https://www.federalreserve.gov/feeds/press_all.xml",
+      "enabled": true,
+      "requiresKey": false,
+      "cadenceMinutes": 60,
+      "priority": 4,
+      "licenceStatus": "open_feed",
+      "paywall": false,
+      "excerptLimit": 280,
+      "imageRights": "none",
+      "attributionText": "US Federal Reserve",
+      "tosUrl": "https://www.federalreserve.gov/disclaimer.htm",
+      "tosCheckedAt": "2026-12-30",
+      "robotsStatus": "checked",
+      "region": "US",
+      "language": "en",
+      "notes": "Public domain unless marked. Name the Board as the source."
+    },
+    {
+      "id": "sec-press-rss",
+      "sourceId": "sec",
+      "kind": "rss",
+      "url": "https://www.sec.gov/news/pressreleases.rss",
+      "enabled": true,
+      "requiresKey": false,
+      "cadenceMinutes": 60,
+      "priority": 4,
+      "licenceStatus": "open_feed",
+      "paywall": false,
+      "excerptLimit": 280,
+      "imageRights": "none",
+      "attributionText": "US Securities and Exchange Commission",
+      "tosUrl": "https://www.sec.gov/privacy",
+      "tosCheckedAt": "2026-12-30",
+      "robotsStatus": "checked",
+      "region": "US",
+      "language": "en",
+      "notes": "Public information, free to copy with credit. At most 10 requests a second, and the reader must name itself."
     }
   ]
 }

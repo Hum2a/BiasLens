@@ -47,6 +47,8 @@ describe("suggested outlets (PRJ-5981)", () => {
     const { send, store } = await setup();
     expect((await send("/source-suggestions", { url: "bbc.co.uk" })).body.suggestion).toMatchObject({ status: "added", sourceId: "bbc-news" });
     expect((await send("/source-suggestions", { url: "https://metro.co.uk" })).body.suggestion).toMatchObject({ status: "rejected", reason: expect.stringContaining("terms") });
+    // Not in the outlet list, but its terms were read and rule us out.
+    expect((await send("/source-suggestions", { url: "https://www.euronews.com/news" })).body.suggestion).toMatchObject({ status: "rejected", reason: expect.stringContaining("terms"), sourceId: null });
     expect((await send("/source-suggestions/metro.co.uk")).body.suggestion.status).toBe("rejected");
     expect(await store.listSourceSuggestions()).toEqual([]);
   });

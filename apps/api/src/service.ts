@@ -166,6 +166,7 @@ import {
   SUGGESTION_NOTES_KEPT,
   SUGGESTION_REJECTIONS,
   suggestionDomain,
+  termsRefusal,
   type SourceSuggestionRecord,
   type SourceSuggestionView,
   type SuggestionRejection,
@@ -8731,13 +8732,14 @@ export class BiasLensService {
 
   // ---------- Suggested outlets (PRJ-5981) ----------
   /** What the outlet list already says about a website, which beats anything a suggestion says. */
-  private listedOutlet(domain: string): { sourceId: string; status: "added" | "rejected" } | null {
+  private listedOutlet(domain: string): { sourceId: string | null; status: "added" | "rejected" } | null {
     const outlets = this.registry.publishers.filter((p) => suggestionDomain(p.homepage) === domain);
     const feeds = (id: string) => this.registry.feeds.filter((f) => f.sourceId === id);
     const read = outlets.find((p) => feeds(p.id).some((f) => f.enabled));
     if (read) return { sourceId: read.id, status: "added" };
     const barred = outlets.find((p) => feeds(p.id).length > 0 && feeds(p.id).every((f) => f.licenceStatus === "terms_forbid"));
-    return barred ? { sourceId: barred.id, status: "rejected" } : null;
+    if (barred) return { sourceId: barred.id, status: "rejected" };
+    return termsRefusal(domain) ? { sourceId: null, status: "rejected" } : null;
   }
 
   private suggestionView(rec: SourceSuggestionRecord): SourceSuggestionView {
