@@ -1,7 +1,7 @@
 /** Names some outlets put in their headline or summary and others do not (PRJ-5949). */
 import { findNames, ordinaryWords } from "./names";
 
-export const OMISSIONS_VERSION = "omissions-v1";
+export const OMISSIONS_VERSION = "omissions-v2";
 
 export interface OmissionInput {
   storyId: string;

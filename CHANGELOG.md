@@ -11,6 +11,8 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Pages for people, places and organisations (PRJ-5987):** search a name to see everything current headlines report about it: stories, spread of lean, reports by day and names it appears with. People who share a surname are kept apart, and a shared surname asks which one you mean. Names can be followed. `GET /api/v1/names`, `GET /api/v1/names/:slug`, MCP `get_name_coverage`.
+- **Better name finding:** "Roberto De Zerbi", "South Africa" and similar names stay whole, and words such as "I've" no longer count as names (`omissions-v2`).
 - **Fixed: headline contrasts repeated themselves.** A headline now appears once, in its strongest pair, and shared words are shown as written ("series", not "seri").
 - **Who works on this (PRJ-6000):** the activity page shows a card for each automatic part and each public agent: what it does, whether it is paused and why, its last work, and how many of its reviewed calls a person overturned. `GET /api/v1/agents`, MCP `get_agents`.
 - **Fixed: the activity page and pipeline health stopped at 29 December.** Updates were recorded only in the working database, which the site does not read. Each update now also adds one row where it does.

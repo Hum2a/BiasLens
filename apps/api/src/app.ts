@@ -462,6 +462,8 @@ export function createApp(opts: CreateAppOptions) {
     const text = briefingMarkdown(await service.clusterBriefing(c.req.param("id")));
     return c.body(text, 200, { "Content-Type": "text/markdown; charset=utf-8", "Content-Disposition": `attachment; filename="biaslens-briefing.md"`, "Cache-Control": "public, max-age=60" });
   });
+  app.get("/api/v1/names", async (c) => sendCached(c, await service.listNames(c.req.query()), { maxAge: 120, swr: 600 }));
+  app.get("/api/v1/names/:slug", async (c) => sendCached(c, await service.nameCoverage(c.req.param("slug")), { maxAge: 120, swr: 600 }));
   app.get("/api/v1/contrasts", async (c) => sendCached(c, await service.headlineContrasts(c.req.query() as Record<string, unknown>), { maxAge: 60, swr: 300 }));
   app.get("/api/v1/clusters/:id/evidence", async (c) => sendCached(c, await service.clusterEvidence(c.req.param("id")), { maxAge: 60, swr: 120 }));
   app.get("/api/v1/clusters/:id/omissions", async (c) => sendCached(c, await service.clusterOmissions(c.req.param("id")), { maxAge: 60, swr: 120 }));

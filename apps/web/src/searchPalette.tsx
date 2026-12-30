@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { biasToPercent } from "./lib";
-import { MIN_SEARCH, groupHits, moveActive, type SearchHit, type StoryRow } from "./search";
+import { MIN_SEARCH, groupHits, moveActive, type NameRow, type SearchHit, type StoryRow } from "./search";
 
 const WAIT_MS = 200;
 
@@ -23,7 +23,7 @@ export function SearchPalette({
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   /** The answer, and the search text it belongs to. */
-  const [answer, setAnswer] = useState<{ term: string; rows: StoryRow[]; failed: boolean; corrected?: string }>({ term: "", rows: [], failed: false });
+  const [answer, setAnswer] = useState<{ term: string; rows: StoryRow[]; names: NameRow[]; failed: boolean; corrected?: string }>({ term: "", rows: [], names: [], failed: false });
   const [active, setActive] = useState(0);
   const [moved, setMoved] = useState(false);
   /** Enter was pressed before the stories arrived. */
@@ -31,7 +31,7 @@ export function SearchPalette({
 
   const term = text.trim();
   const searching = term.length >= MIN_SEARCH && answer.term !== term;
-  const groups = useMemo(() => groupHits(term, answer.term === term ? answer.rows : [], outlets, topics), [term, answer, outlets, topics]);
+  const groups = useMemo(() => groupHits(term, answer.term === term ? answer.rows : [], outlets, topics, answer.term === term ? answer.names : []), [term, answer, outlets, topics]);
   const hits = groups.flatMap((g) => g.hits);
 
   useEffect(() => {
@@ -45,11 +45,12 @@ export function SearchPalette({
     if (term.length < MIN_SEARCH) return;
     const stop = new AbortController();
     const timer = setTimeout(() => {
-      fetch(`/api/v1/stories?limit=8&q=${encodeURIComponent(term)}`, { signal: stop.signal })
-        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-        .then((body: { items: StoryRow[]; correctedQuery?: string }) => setAnswer({ term, rows: body.items, failed: false, corrected: body.correctedQuery }))
+      const get = (path: string) => fetch(`/api/v1/${path}&q=${encodeURIComponent(term)}`, { signal: stop.signal }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
+      // Stories still show when names could not be read.
+      Promise.all([get("stories?limit=8"), get("names?limit=4").catch(() => ({ items: [] }))])
+        .then(([body, names]: [{ items: StoryRow[]; correctedQuery?: string }, { items: NameRow[] }]) => setAnswer({ term, rows: body.items, names: names.items, failed: false, corrected: body.correctedQuery }))
         .catch(() => {
-          if (!stop.signal.aborted) setAnswer({ term, rows: [], failed: true });
+          if (!stop.signal.aborted) setAnswer({ term, rows: [], names: [], failed: true });
         });
     }, WAIT_MS);
     return () => {
@@ -115,8 +116,8 @@ export function SearchPalette({
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="Search stories, outlets and topics"
-            aria-label="Search stories, outlets and topics"
+            placeholder="Search stories, names, outlets and topics"
+            aria-label="Search stories, names, outlets and topics"
             role="combobox"
             aria-expanded={hits.length > 0}
             aria-controls="search-results"

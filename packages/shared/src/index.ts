@@ -65,6 +65,7 @@ export * from "./backfill";
 export * from "./headlineStyle";
 export * from "./wordingNotes";
 export * from "./names";
+export * from "./namePages";
 export * from "./storyVersions";
 export * from "./omissions";
 export * from "./gamingDetection";

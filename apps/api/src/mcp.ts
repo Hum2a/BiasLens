@@ -238,6 +238,11 @@ export const MCP_TOOLS: McpToolDef[] = [
     inputSchema: { type: "object", additionalProperties: false, properties: {} },
   },
   {
+    name: "get_name_coverage",
+    description: "Everything current headlines report about one person, place or organisation: story groups, lean spread, reports by day and names it appears with. Give a slug such as donald-trump, or q to find one (PRJ-5987).",
+    inputSchema: { type: "object", additionalProperties: false, properties: { slug: { type: "string", maxLength: 80 }, q: { type: "string", maxLength: 80 }, limit: { type: "integer", minimum: 1, maximum: 50 } } },
+  },
+  {
     name: "get_evidence",
     description: "Why BiasLens grouped, scored and flagged a story: shared names and words per headline, the signals behind each score, rule versions, and every change a person made (PRJ-6003).",
     inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string" } } },
@@ -351,6 +356,9 @@ export async function handleMcpRequest(body: unknown, service: BiasLensService, 
         break;
       case "get_agents":
         result = await service.agentProfileCards();
+        break;
+      case "get_name_coverage":
+        result = typeof args.slug === "string" && args.slug ? await service.nameCoverage(args.slug) : await service.listNames(args);
         break;
       case "get_evidence":
         result = await service.clusterEvidence(asString(args.id));
