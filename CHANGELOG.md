@@ -11,6 +11,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- A command that picks the headlines most worth labelling next, with a random third to keep accuracy figures fair. `active-learning-v1` (PRJ-5818).
 - Admins can replay a ranking preset over posted memes to see which of its weights helped. Changes are only put forward, and a person decides. `preset-replay-v1` (PRJ-5900).
 - **Fixed:** the claim graph took 2 to 4 seconds because it indexed the names in every story. It now looks up only the names in its claims (PRJ-5659).
 - UK inflation, unemployment, pay and GDP figures in headlines are compared with the ONS figure known on the day. Shown in story bundles and evidence packs, and at `GET /api/v1/official-figures` and MCP `official_figures`. `official-data-v1` (PRJ-5666).

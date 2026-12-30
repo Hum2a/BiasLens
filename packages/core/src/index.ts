@@ -42,6 +42,7 @@ export * from "./numericClaims";
 export * from "./checkWorthiness";
 export * from "./corroboration";
 export * from "./calibration";
+export * from "./activeLearning";
 export * from "./reliability";
 export * from "./fandomRelevance";
 export * from "./novelty";

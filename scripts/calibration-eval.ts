@@ -3,13 +3,14 @@
  *   tsx scripts/calibration-eval.ts --write docs/ops/CALIBRATION_REPORT.md
  *   tsx scripts/calibration-eval.ts --sheet labels.csv     blank sheet for a new rater, without the existing labels
  *   tsx scripts/calibration-eval.ts --sample stories.json 2027-01-10 2027-01-12   picks 50 headlines for a new period
+ *   tsx scripts/calibration-eval.ts --pick stories.json 72 round-2 outdir   picks the headlines most worth labelling next (docs/ops/ACTIVE_LEARNING.md)
  *   tsx scripts/calibration-eval.ts --compare labels.csv   that rater's agreement with the existing labels
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { evaluateCalibration, evaluateDrift, SCALES, scaleAgreement, RELIABILITY_THRESHOLD, type CalibrationItem, type CalibrationLabels } from "@biaslens/core";
+import { ACTIVE_LEARNING_VERSION, evaluateCalibration, evaluateDrift, pickForLabelling, SCALES, scaleAgreement, RELIABILITY_THRESHOLD, type CalibrationItem, type CalibrationLabels } from "@biaslens/core";
 import { RISK_MODEL_VERSION } from "@biaslens/shared";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -39,9 +40,24 @@ if (sample) {
   process.exit(0);
 }
 
+const cell = (s: string) => `"${s.replaceAll('"', '""')}"`;
+const pick = arg("--pick");
+if (pick) {
+  // Same export as --sample.
+  const [size, round, dir] = process.argv.slice(process.argv.indexOf("--pick") + 2);
+  const rows = JSON.parse(readFileSync(pick, "utf8"))[0].results as { id: string; source_id: string; title: string; published_at: string | null; language: string | null; duplicate_of: string | null }[];
+  const pool = rows.filter((r) => r.language === "en" && !r.duplicate_of && r.title.length > 20).map((r) => ({ id: r.id, title: r.title, source: r.source_id, date: (r.published_at ?? "").slice(0, 10) }));
+  const picks = pickForLabelling(pool, [...gold.items, ...temporal.items], Number(size), round!);
+  const dates = new Map(pool.map((p) => [p.id, p.date]));
+  // The sheet leaves out why each one was picked. That is in the key, which raters must not open.
+  writeFileSync(path.join(dir!, `${round}.csv`), ["id,lean,memeability,sensationalism,risk,title", ...picks.map((p, i) => `${i + 1},,,,,${cell(p.title)}`)].join("\n") + "\n");
+  writeFileSync(path.join(dir!, `${round}.key.json`), JSON.stringify({ version: ACTIVE_LEARNING_VERSION, round, items: picks.map((p, i) => ({ id: i + 1, source: p.source, date: dates.get(p.id), reason: p.reason, title: p.title })) }, null, 1));
+  console.log(`${picks.length} headlines picked from ${pool.length}`);
+  process.exit(0);
+}
+
 const sheet = arg("--sheet");
 if (sheet) {
-  const cell = (s: string) => `"${s.replaceAll('"', '""')}"`;
   writeFileSync(sheet, ["id,lean,memeability,sensationalism,risk,title", ...gold.items.map((i) => `${i.id},,,,,${cell(i.title)}`)].join("\n") + "\n");
   console.log(`${gold.rubric.join("\n")}\n\nFill in ${sheet}: lean is L, C or R, the others are 0, 1 or 2.`);
   process.exit(0);
