@@ -6,6 +6,8 @@ export * from "./scoring";
 export * from "./scoreStage";
 export * from "./cluster";
 export * from "./eventMatch";
+export * from "./eventFrame";
+export * from "./eventFrameEval";
 export * from "./eventConstraints";
 export * from "./angles";
 export * from "./sameEventEval";

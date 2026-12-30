@@ -1,0 +1,649 @@
+{
+ "version": "event-frames-gold-v1",
+ "labelledBy": "claude",
+ "labelledAt": "2026-12-30",
+ "note": "Every fifth headline of the unseen set in same-event-gold.json. Labelled before the extractor was written. who and where cover names in the headline only.",
+ "items": [
+  {
+   "id": "st_7mgbsyccxjwwszal",
+   "title": "Musk, Zuckerberg, Altman, Amodei to face US congressional hearing on AI",
+   "excerptWords": ", , Altman Democrats Elon February Five Hearing Mark Musk Sam US Zuckerberg amid and artificial as as… before comes concerns executives, in including intelligence its lawmakers most mounting of over prepare prominent regulate risks technology testify the to will world’s",
+   "type": "politics",
+   "who": [
+    "Musk",
+    "Zuckerberg",
+    "Altman",
+    "Amodei"
+   ],
+   "where": [
+    "US"
+   ]
+  },
+  {
+   "id": "st_qdvejtxb6ixtrbhs",
+   "title": "Love can be refashioned: what my parents’ divorce taught me about marriage",
+   "excerptWords": "10 Dad I I I’d Just Mum Skype. Their They a ago, and as asked called couple created deliver: divorce divorced. felt getting had in into life news over pride question randomly saw some that the the them them they they’d to to together unpicking until was, wasn’t… were years –",
+   "type": "none",
+   "who": [],
+   "where": []
+  },
+  {
+   "id": "st_0txdzymlpa2bokeb",
+   "title": "Man City drop Gianluigi Donnarumma for Everton clash",
+   "excerptWords": "Italian The a errors for goalkeeper has of paid price recent series the",
+   "type": "sport",
+   "who": [
+    "Man City",
+    "Gianluigi Donnarumma",
+    "Everton"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_dedffmcl32tdfvul",
+   "title": "San Francisco officials release autopsy of educator fatally shot by off-duty CBP officer",
+   "excerptWords": ", 50, Autopsy Francisco Kim Kim Olivia Olivia Quinn Quinn, San a an and autopsy by chest deadly earlier educator federal fired have hit in killed month, of off-duty officer officer officer… officials released revealing reveals shot shoulder single that the the the the the this",
+   "type": "crime",
+   "who": [
+    "CBP"
+   ],
+   "where": [
+    "San Francisco"
+   ]
+  },
+  {
+   "id": "st_nidjvfmav17dfx9t",
+   "title": "Empty shelves over festive period as Barra faces days without deliveries",
+   "excerptWords": "Bad and and cancellations ferry fresh get hold islanders leave milk of produce. struggling to weather",
+   "type": "travel",
+   "who": [],
+   "where": [
+    "Barra"
+   ]
+  },
+  {
+   "id": "st_nnnzokrgnkglz3kg",
+   "title": "Traitors hosts Claudia Winkleman and Alan Cumming ‘leave each other notes’",
+   "excerptWords": "Both Highlands. Scottish UK US and are at castle filmed game in of reality same show the the the the versions",
+   "type": "culture",
+   "who": [
+    "Claudia Winkleman",
+    "Alan Cumming"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_fhoywaziismfdctm",
+   "title": "Police renew appeal into woman's death as inquest opens",
+   "excerptWords": "CCTV Clare Hughes. North Police Wales alleged and attack for is looking night of on on the the witnesses",
+   "type": "death",
+   "who": [],
+   "where": []
+  },
+  {
+   "id": "st_pp6agsaidquf76eb",
+   "title": "Henry VIII’s former hunting estate on the market for £5.25m",
+   "excerptWords": "1541, Anne Boleyn Park Stoke acquired by have hunted in is monarch said the there to was who with",
+   "type": "business",
+   "who": [
+    "Henry VIII"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_qkmfc9xoimszcfuk",
+   "title": "What is happening with the Polar Vortex and how much snow will it bring to London?",
+   "excerptWords": "London Polar The UK Vortex across and plunging send set temperatures the to was",
+   "type": "weather",
+   "who": [],
+   "where": [
+    "London"
+   ]
+  },
+  {
+   "id": "st_qdwqhjvfj0dfeelu",
+   "title": "Macaulay Culkin reveals influence behind his reunion with Catherine O’Hara before her death",
+   "excerptWords": "71 Alone’ January aged died in star ‘Home",
+   "type": "culture",
+   "who": [
+    "Macaulay Culkin",
+    "Catherine O'Hara"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_gmq256mmhjhjw6px",
+   "title": "NI broadband firm Fibrus merges with Welsh company",
+   "excerptWords": "Fibrus Ogi. Welsh a announced company, has its merger sister smaller with",
+   "type": "business",
+   "who": [
+    "Fibrus"
+   ],
+   "where": [
+    "Northern Ireland",
+    "Wales"
+   ]
+  },
+  {
+   "id": "st_53xh6qve7m0ssb80",
+   "title": "Will implement UCC, Vande Mataram mandatory in all schools says W.B. CM",
+   "excerptWords": "(Gita 10 An Bhagwat Brigade Chief Gita Gitapath Grounds Kolkata Mohan Parade Parishad RSS Sanatan Sanskriti Utsav among at by event in in konthe lakh lakh o of organised others. participation recitation saw the voices)’ was which ‘10",
+   "type": "politics",
+   "who": [],
+   "where": [
+    "West Bengal"
+   ]
+  },
+  {
+   "id": "st_a8vtxipwzo0ijyos",
+   "title": "In Havana neighborhood, doors pocked by shrapnel and a sleepless night after the US strike",
+   "excerptWords": "Christ Fear Havana a fishing former grips of of shadow statue the the under village",
+   "type": "attack",
+   "who": [],
+   "where": [
+    "US",
+    "Havana"
+   ]
+  },
+  {
+   "id": "st_fovhbhfcwb5tyrv8",
+   "title": "Lewandowski and Noem got his-and-hers DHS badges before they got fired: report",
+   "excerptWords": "DHS Homeland Security The according badges been before, have not offered or report secretaries staff the to to",
+   "type": "politics",
+   "who": [
+    "Lewandowski",
+    "Noem",
+    "DHS"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_nt3onwuwzn2hs3zh",
+   "title": "Cubans tell of anxiety and fears over what could follow US strikes",
+   "excerptWords": "Cubans Havana The US a about feeling happen has left next. on shipyard strike uncertain what will",
+   "type": "attack",
+   "who": [],
+   "where": [
+    "US",
+    "Cuba"
+   ]
+  },
+  {
+   "id": "st_0ome0epbuxvtibwn",
+   "title": "Steps star Ian 'H' Watkins says bad joke books get his kids reading",
+   "excerptWords": "\"H\" Ian Singer Watkins a bad book. bought get he he his joke kids read says struggled them to to until",
+   "type": "culture",
+   "who": [
+    "Ian 'H' Watkins",
+    "Steps"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_ijpi4c2fe6rl0fp6",
+   "title": "Could Havana invoke Cuba’s ‘War of the Whole People’ doctrine?",
+   "excerptWords": "After Cuban Havana, US a a as at back centre citizen defender doctrine every is of on policy. strikes that the treats",
+   "type": "none",
+   "who": [],
+   "where": [
+    "Havana",
+    "Cuba"
+   ]
+  },
+  {
+   "id": "st_sr4rhnyacg0hzlko",
+   "title": "First woman to reach fourth round of World Darts Championship knocked out",
+   "excerptWords": "Beau Championship Darts Greaves World after becoming crashed ever first fourth of out reach round. the the the to woman",
+   "type": "sport",
+   "who": [],
+   "where": []
+  },
+  {
+   "id": "st_rmdedgmd6pdxsnhh",
+   "title": "Inside the Roberto De Zerbi managerial masterclass that unleashed Omar Marmoush",
+   "excerptWords": "Brighton Egyptian after before being down draw dressed his in in kick-off media of out played skin the",
+   "type": "sport",
+   "who": [
+    "Roberto De Zerbi",
+    "Omar Marmoush"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_y9sluyqtvfoa5hew",
+   "title": "Elizabeth Holmes' new court fight rests on 'repackaged' failed arguments, prosecutor says",
+   "excerptWords": "Elizabeth Federal Holmes’ Theranos and are attempt conviction forward founder fraud her move not prosecutors say should to untimely vacate",
+   "type": "court",
+   "who": [
+    "Elizabeth Holmes"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_udjzyo1hkvv2fuq6",
+   "title": "'Giant of Northern Soul' DJ Russ Winstanley dies",
+   "excerptWords": "1973. Casino Russ Wigan Winstanley all-nighters founded in legendary the",
+   "type": "death",
+   "who": [
+    "Russ Winstanley"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_ixkte5rxfpphxrjf",
+   "title": "Andy Robertson questions Tottenham referee after controversial Brighton equaliser in hilarious interview",
+   "excerptWords": "N17 Scot Tensions boiled but funny in over saw side the",
+   "type": "sport",
+   "who": [
+    "Andy Robertson",
+    "Tottenham",
+    "Brighton"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_bnlnacn4nysqlxng",
+   "title": "Marmoush scores but Tottenham held at home by Brighton",
+   "excerptWords": "1-1 Brighton De League. Marmoush Omar Premier Roberto Tottenham, Zerbi a are as but by criticism draw enough for for from held his home in it's manager not recent responds scoring side the the to to victory, with",
+   "type": "sport",
+   "who": [
+    "Marmoush",
+    "Tottenham",
+    "Brighton"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_swai2drq0xa2qqc9",
+   "title": "We did not need to lose our cool - Parkinson",
+   "excerptWords": "1-0 Blackburn Parkinson Phil Rovers Wrexham a cool defeat disappointed ends home in is lost narrow run. six-game that that their their to unbeaten",
+   "type": "sport",
+   "who": [
+    "Parkinson"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_d7mprfxuigefubyx",
+   "title": "Zara Larsson reflects on ‘best year of my life’ as New Year’s Eve nears",
+   "excerptWords": "29-year-old Life Lush Symphony. The and for hits including is known singer",
+   "type": "culture",
+   "who": [
+    "Zara Larsson"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_wfuuhcfrlv2daapo",
+   "title": "Person dies after reported stabbing in southwest London",
+   "excerptWords": "Air Ambulance Battersea Emergency London’s Tuesday address afternoon in including on scrambled services the to",
+   "type": "crime",
+   "who": [],
+   "where": [
+    "London"
+   ]
+  },
+  {
+   "id": "st_ujfnzaqramijifks",
+   "title": "How to get around London on New Year’s Eve and New Year’s Day",
+   "excerptWords": "Everything New Year about and buses capital’s know need over the the to trains you",
+   "type": "travel",
+   "who": [],
+   "where": [
+    "London"
+   ]
+  },
+  {
+   "id": "st_qdupgbbur7vuqykg",
+   "title": "There could be more over-65s in UK than children next year, study says",
+   "excerptWords": "",
+   "type": "science",
+   "who": [],
+   "where": [
+    "UK"
+   ]
+  },
+  {
+   "id": "st_3fzkyfkom4jddf8j",
+   "title": "Tributes paid to tennis chairperson found dead as man, 43, arrested on suspicion of murder",
+   "excerptWords": "",
+   "type": "crime",
+   "who": [],
+   "where": []
+  },
+  {
+   "id": "st_gvnbr8leqq3scqbm",
+   "title": "Rival demonstrators ‘come to blows’ at protest over US airstrike on Cuba",
+   "excerptWords": "Footage and between breaking coming counter-protesters online out posted protesters scuffles showed",
+   "type": "protest",
+   "who": [],
+   "where": [
+    "US",
+    "Cuba"
+   ]
+  },
+  {
+   "id": "st_rzlhipqvdtpckkkw",
+   "title": "QPR draw like a punch in the face - Alexandersson",
+   "excerptWords": "\"like Alexandersson City's Freyr Hoops' Park Queens Rangers Swansea a after beat equaliser. face\" failure feels in punch says stoppage-time the the to",
+   "type": "sport",
+   "who": [
+    "QPR",
+    "Alexandersson"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_e8g8dhxxaeqyjbsb",
+   "title": "Rob Cross ends Beau Greaves’ record-breaking World Championship run to set up Luke Littler quarter-final",
+   "excerptWords": "2018 Ally Pally The at champion in outstanding touch was world",
+   "type": "sport",
+   "who": [
+    "Rob Cross",
+    "Beau Greaves",
+    "Luke Littler"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_0uzyj7lt0lmj9cyk",
+   "title": "Parliament passes Railways (Amendment) Bill, Minister Ashwini Vaishnaw rejects privatisation concern",
+   "excerptWords": "",
+   "type": "politics",
+   "who": [
+    "Ashwini Vaishnaw"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_peaidvapi6aocm0m",
+   "title": "In Jharkhand, over 45 lakh names deleted in SIR, ruling JMM raises questions",
+   "excerptWords": "",
+   "type": "politics",
+   "who": [
+    "JMM"
+   ],
+   "where": [
+    "Jharkhand"
+   ]
+  },
+  {
+   "id": "st_a5bexnlfvlyroza4",
+   "title": "OM Birla pulls up Rahul Gandhi, Congress stages walkout",
+   "excerptWords": "",
+   "type": "politics",
+   "who": [
+    "OM Birla",
+    "Rahul Gandhi",
+    "Congress"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_e3xfipitzwyvm50p",
+   "title": "Government forced to defend subsidising cost of George Best’s funeral",
+   "excerptWords": "(NIO) Hain Ireland Northern Office Peter Then and central funds funeral gone government had ministers of of said secretary state the towards £120,000",
+   "type": "politics",
+   "who": [
+    "George Best"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_6cbtfyvihkzidzhk",
+   "title": "Team behind Sesame Street spin-off made in NI faced ‘challenges’",
+   "excerptWords": "2008 Sesame The Tree aired first in series",
+   "type": "culture",
+   "who": [
+    "Sesame Street"
+   ],
+   "where": [
+    "Northern Ireland"
+   ]
+  },
+  {
+   "id": "st_vzv42jqv94rewynz",
+   "title": "NI nationalist footballers told to have a British passport to play for province",
+   "excerptWords": "Comments Fifa alarmed body by football government officials the world",
+   "type": "sport",
+   "who": [],
+   "where": [
+    "Northern Ireland"
+   ]
+  },
+  {
+   "id": "st_augbm2i3pcvk4mmm",
+   "title": "Case for domestic oil production ‘overwhelming’, says head of industry group",
+   "excerptWords": "A Rosebank according be decision due early field in is made new oil on reports. the the to to year,",
+   "type": "business",
+   "who": [],
+   "where": []
+  },
+  {
+   "id": "st_0z7yxgtjg4vtskwr",
+   "title": "Loyalist said McAleese outreach was ‘stunt to aid wife’s re-election’",
+   "excerptWords": "2004 Barr Declassified Glen Martin McAleese a and attack’ in initiative mounted on papers reveal that the ‘associates’ ‘sustained",
+   "type": "politics",
+   "who": [
+    "McAleese"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_p3nhtgwdt2tpwlsi",
+   "title": "France sets up new police unit to intercept migrant boats launching from remote beaches",
+   "excerptWords": "2026 25,636 Channel The UK annual arriving as comes crossings fall far in in in lowest migrants move six so the their to total with years,",
+   "type": "politics",
+   "who": [],
+   "where": [
+    "France"
+   ]
+  },
+  {
+   "id": "st_iczrs54uhxp2yvjl",
+   "title": "Owners of 203-year-old family business reveal secret to longevity as son prepares to take over",
+   "excerptWords": "& 27, Andrew Barlee, Hewit J Scotland’s Sons, become family family-run firms generation his of of oldest one run seventh the to will",
+   "type": "business",
+   "who": [],
+   "where": []
+  },
+  {
+   "id": "st_ab7ibzsz2lwted4x",
+   "title": "‘Adivasi vs Vanvasi’ divide work of Dimaagi Naxals: Nadda slams Congress",
+   "excerptWords": "",
+   "type": "politics",
+   "who": [
+    "Nadda",
+    "Congress"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_hez7ag8t0idr9fyt",
+   "title": "Ukraine war briefing: Russian air strikes hit Kyiv ahead of New Year ceasefire",
+   "excerptWords": "1,771 Continue Fresh Ukrainian What a and attack before capital comes day holiday know on on planned prisoner reading... swap. truce we",
+   "type": "attack",
+   "who": [],
+   "where": [
+    "Russia",
+    "Ukraine",
+    "Kyiv"
+   ]
+  },
+  {
+   "id": "st_qropxx53a2mlwiky",
+   "title": "Cuba backlash puts distance between US and European allies",
+   "excerptWords": "BBC's Bateman European The Tom UN US allies. and between distance emergency explains how its meeting put seemed the to",
+   "type": "politics",
+   "who": [],
+   "where": [
+    "US",
+    "Cuba",
+    "Europe"
+   ]
+  },
+  {
+   "id": "st_ytc0cualh7i8wrs7",
+   "title": "Family of capsized kayakers rescued after drifting from shore",
+   "excerptWords": "A a after been boatie by conditions describing drifting efforts family four hampered has help. how kilometres local of out police rescued rough sea to to with yesterday,",
+   "type": "accident",
+   "who": [],
+   "where": []
+  },
+  {
+   "id": "st_8waieuskqynkc11d",
+   "title": "WNBL insists it is not affected by recent refereeing controversies",
+   "excerptWords": "A WNBL affected approach been believes bigwig branding by can club game. has him how improve league's not officiating, on over personnel renewed the the they to uproar urging",
+   "type": "sport",
+   "who": [
+    "WNBL"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_h7c6dm5ppkce1tbl",
+   "title": "Priest shot outside Goa rehab centre, out of danger",
+   "excerptWords": "",
+   "type": "crime",
+   "who": [],
+   "where": [
+    "Goa"
+   ]
+  },
+  {
+   "id": "st_qodc4mew5hhbmwmk",
+   "title": "Netflix just revealed its biggest new reality show of the year",
+   "excerptWords": "2026 6.6 The any in last million more new other reality series show than times was watched week,",
+   "type": "culture",
+   "who": [
+    "Netflix"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_kjfpxp6z67sdd0fr",
+   "title": "Google says cutting-edge AI code stolen in Christmas hack",
+   "excerptWords": "AI The a adds advanced been breach cyber-attacks have linked new of of rise systems. that the to to wave",
+   "type": "crime",
+   "who": [
+    "Google"
+   ],
+   "where": []
+  },
+  {
+   "id": "st_ouq9p6gavdwcnhem",
+   "title": "Two F-16 fighter jets collide on tarmac at US airport in Arizona",
+   "excerptWords": "Air F-16 Force US after another apparent both escaped ground. injuries no on one pilots rear-ended says the with",
+   "type": "accident",
+   "who": [],
+   "where": [
+    "US",
+    "Arizona"
+   ]
+  },
+  {
+   "id": "st_6yo3konxolnq9qpi",
+   "title": "Railways upgrades Renigunta Junction in Andhra Pradesh to ease congestion on Chennai-Mumbai, Kerala-Delhi routes",
+   "excerptWords": "",
+   "type": "travel",
+   "who": [],
+   "where": [
+    "Renigunta",
+    "Andhra Pradesh",
+    "Chennai",
+    "Mumbai",
+    "Kerala",
+    "Delhi"
+   ]
+  },
+  {
+   "id": "st_hyplok1xf61f3kui",
+   "title": "Bird flu confirmed in Kozhikode; officials begin containment steps",
+   "excerptWords": "The Union action containment government in line national of officials plan said steps that the the the were with",
+   "type": "health",
+   "who": [],
+   "where": [
+    "Kozhikode"
+   ]
+  },
+  {
+   "id": "st_uddaxwgs3wynu9w6",
+   "title": "North Korea stole record $7bn in crypto in 2026, Seoul spy agency says",
+   "excerptWords": "AI-driven Binance Korea's October’s South The agency as attacks haul heist, includes next of record spy warns year.",
+   "type": "crime",
+   "who": [],
+   "where": [
+    "North Korea",
+    "Seoul"
+   ]
+  },
+  {
+   "id": "st_ndwk9mljlhzta4ht",
+   "title": "‘I didn’t want to join a war’: claims of trafficking as Russian military enlists record numbers of foreign fighters",
+   "excerptWords": "16,000 America, As Asia Latin Russia’s Ukraine Ukraine With against an and end especially fifth fight fighters foreign from from… in increasing into its many more nears non-Russians number of of recruited recruits say signing than the they this to tricked up war were year, year,",
+   "type": "crime",
+   "who": [],
+   "where": [
+    "Russia"
+   ]
+  },
+  {
+   "id": "st_gtqjfolbgd3yeble",
+   "title": "Singapore charges man with assaulting elderly stall owner who patted his daughter's head",
+   "excerptWords": "A August alleged assault elderly for in noodle of owner. sparking stall sympathy the the video viral, went",
+   "type": "court",
+   "who": [],
+   "where": [
+    "Singapore"
+   ]
+  },
+  {
+   "id": "st_mcgltdeyjphhdwqz",
+   "title": "Trump suggests Iran could have supplied weaponry to Cuba after US faces criticism at UN",
+   "excerptWords": "Cuba, Monday's The UN US chief has international justify law. on president says sought strike the to violated which",
+   "type": "politics",
+   "who": [
+    "Trump",
+    "UN"
+   ],
+   "where": [
+    "Iran",
+    "Cuba",
+    "US"
+   ]
+  },
+  {
+   "id": "st_7rhn2aumfiqy0ka5",
+   "title": "Man who allegedly lit fire on total fire ban day likely to face jail time",
+   "excerptWords": "A Melbourne Mornington Peninsula, Victoria's a a a a bail. ban been court day deliberately fire fire has heard it knowing lit man, on refused total was who",
+   "type": "court",
+   "who": [],
+   "where": []
+  },
+  {
+   "id": "st_xwcylsofsn8e55a4",
+   "title": "Dune: Part Three gets China release despite row over Dalai Lama remarks",
+   "excerptWords": "Chalamet China Dune: Early Part Screenings Three Thursday, Tibetan Timothée a a after ahead an and as by cancelled cited costume designer despite for from go in inspiration leader notice of official platforms recent… robe screenings showed, spiritual the the ticket will worn",
+   "type": "culture",
+   "who": [
+    "Dalai Lama"
+   ],
+   "where": [
+    "China"
+   ]
+  },
+  {
+   "id": "st_j0w4prvvazpoihp7",
+   "title": "Cadibarra wins line honours in revised Melbourne to Hobart yacht race",
+   "excerptWords": "Cadibarra, Hobart Melbourne Paul Race. Roberts, Yacht at by has honours line secured skippered the to",
+   "type": "sport",
+   "who": [
+    "Cadibarra"
+   ],
+   "where": [
+    "Melbourne",
+    "Hobart"
+   ]
+  }
+ ]
+}

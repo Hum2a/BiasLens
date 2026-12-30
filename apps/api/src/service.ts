@@ -519,6 +519,7 @@ import {
   groupEvidence,
   settledPoint,
   storyAngles,
+  eventFrame,
   GROUP_EVIDENCE_VERSION,
   HEADLINE_CONTRAST_VERSION,
   sensitiveTermsIn,
@@ -5472,6 +5473,7 @@ export class BiasLensService {
         keptApart: await this.keptApart(cluster),
         note: "Worked out again now with the same rule that groups stories. Headlines and short summaries only.",
       },
+      event: { ...eventFrame(story), note: "Read from the headline by rules. Can be wrong, most often about names." },
       variety: this.variety(cluster, members, line),
       scores: s
         ? {

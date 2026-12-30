@@ -6,10 +6,11 @@
 import { pairKeyFor, type Story } from "@biaslens/shared";
 import { NEWS_WORD_COUNTS, NEWS_WORD_STORIES } from "./newsWords";
 import { cannotLink, everydayWords, readEventFacts, type ConstraintFiring, type EventFacts } from "./eventConstraints";
+import { strikeKey } from "./eventFrame";
 import { extractEntitiesFromTexts, tokenize } from "./text";
 
 /** Recorded on every group. Bump it when a rule or a number below changes. */
-export const CLUSTERING_VERSION = "same-event-v3";
+export const CLUSTERING_VERSION = "same-event-v4";
 
 export const EVENT_MATCH = {
   /** The closest story in the group must be at least this similar... */
@@ -22,6 +23,8 @@ export const EVENT_MATCH = {
   /** Two stories must share this many specific words. "Man", "court" and "murder" are not specific. */
   minSharedSpecific: 2,
   windowHours: 72,
+  /** Two headlines that only report the same strike join when they came out within this many hours of each other. */
+  sameStrikeHours: 12,
 } as const;
 
 /** Common news words. Two stories that share only these are about the same kind of thing, not the same event. */
@@ -75,6 +78,8 @@ export interface EventFeatures {
   norm: number;
   titleWeights: Map<string, number>;
   titleNorm: number;
+  /** Same key, same event: see strikeKey. */
+  sameAs: string | null;
   /** Read on first use: only stories alike enough to join are checked for constraints. */
   facts: () => EventFacts;
   /** Shared by every story read together. */
@@ -101,6 +106,7 @@ export function buildEventFeatures(stories: Pick<Story, "title" | "excerpt">[], 
       norm: 1,
       titleWeights: new Map(),
       titleNorm: 1,
+      sameAs: strikeKey(s.title),
       facts: once(() => readEventFacts(s.title, s.excerpt ?? "", singular)),
       ordinary,
     };
@@ -160,6 +166,9 @@ export function rareWordSimilarity(a: EventFeatures, b: EventFeatures): number {
 
 /** How well a story fits a group, or null if it does not belong. */
 export function fitToGroup(story: EventFeatures, group: EventFeatures[], minBest: number = EVENT_MATCH.minBest): number | null {
+  if (story.sameAs && group.some((m) => m.sameAs === story.sameAs && Math.abs(m.ms - story.ms) <= EVENT_MATCH.sameStrikeHours * 3600_000)) return 2;
+  // A report of a strike and one country's reaction to it are separate events.
+  if (story.sameAs && group.some((m) => m.sameAs && m.sameAs !== story.sameAs)) return null;
   let best = 0;
   let sum = 0;
   let bestRare = 0;
@@ -195,7 +204,7 @@ export class GroupIndex {
 
   add(group: number, features: EventFeatures): void {
     const entry = { group, member: this.nextMember++ };
-    for (const w of features.specific) {
+    for (const w of features.sameAs ? [...features.specific, `=${features.sameAs}`] : features.specific) {
       const list = this.byWord.get(w);
       if (list) list.push(entry);
       else this.byWord.set(w, [entry]);
@@ -212,6 +221,7 @@ export class GroupIndex {
         if (n >= EVENT_MATCH.minSharedSpecific) groups.add(group);
       }
     }
+    if (features.sameAs) for (const { group } of this.byWord.get(`=${features.sameAs}`) ?? []) groups.add(group);
     return [...groups].sort((a, b) => a - b);
   }
 }
@@ -232,7 +242,7 @@ export interface MergeCandidate {
  * When two whole groups are worth joining (PRJ-5631). Chosen on the tuning headlines, where it helps. The check set is unchanged by it.
  * On 1,837 real stories grouped from scratch it finds 10 pairs, about 7 of them right: good enough to suggest, not to apply.
  */
-export const MERGE_SUGGEST = { version: "group-repair-v1", minClosest: 0.4, minAverage: 0.25 } as const;
+export const MERGE_SUGGEST = { version: "group-repair-v2", minClosest: 0.4, minAverage: 0.25 } as const;
 
 /**
  * Separate groups that may be about one event, best match first. For a person to judge, never merged from here (PRJ-5956).
@@ -253,12 +263,15 @@ export function mergeCandidates(
     if (members) members.push(i);
     else groups.set(s.clusterId!, [i]);
   });
+  const keys = new Map([...groups].map(([id, members]) => [id, new Set(members.flatMap((i) => features[i]!.sameAs ?? []))]));
+  // A strike and a reaction to it are never offered as one event, nor are two countries' reactions.
+  const differ = (a: string, b: string) => [...keys.get(a)!].some((k) => [...keys.get(b)!].some((other) => other !== k));
   const index = new GroupIndex();
   const closest = new Map<string, { a: number; b: number; similarity: number }>();
   recent.forEach((story, i) => {
     for (const j of index.candidates(features[i]!)) {
       const other = recent[j]!;
-      if (other.clusterId === story.clusterId) continue;
+      if (other.clusterId === story.clusterId || differ(story.clusterId!, other.clusterId!)) continue;
       const key = pairKeyFor(story.clusterId!, other.clusterId!);
       if (opts.apart?.has(key)) continue;
       const alike = similarity(i, j);

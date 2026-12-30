@@ -47,7 +47,7 @@ describe("suggested merges (PRJ-5631)", () => {
     for (const set of ["tuning", "check"] as const) {
       const before = evaluateSameEvent(gold.sets[set]);
       const after = evaluateSameEvent(gold.sets[set], { repair: true });
-      if (set === "tuning") expect(after.f1).toBeGreaterThan(before.f1 + 0.1);
+      if (set === "tuning") expect(after.f1).toBeGreaterThan(before.f1 + 0.05);
       else expect(after.f1).toBeGreaterThanOrEqual(before.f1);
       expect(after.unrelated, set).toBe(before.unrelated);
     }

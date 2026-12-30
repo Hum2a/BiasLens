@@ -11,6 +11,9 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- Event frames (`event-frame-v1`): what happened, who, where and when, read from each headline by rules, with a confidence for each. In `GET /api/v1/clusters/:id/evidence` and the `get_evidence` MCP tool. Scored on 60 labelled headlines in `docs/ops/EVENT_FRAMES.md` (PRJ-5633).
+- **Fixed:** reports of the same strike ("US strikes Cuba: what we know") were split across several groups and mixed with countries' reactions. Grouping is now `same-event-v4` (PRJ-5633).
+
 - **Fixed: some feeds would never have been read once more than 50 were on** (PRJ-6143). An update reads at most 50 feeds and took the highest priorities first every time. A feed's priority now rises one level for each day it waits (`fair-fetch-queue-v2`). There are 38 feeds today, so none was missed.
 - **Capacity report and exit triggers** (PRJ-6145, PRJ-6143): `docs/ops/CAPACITY_REPORT.md` has the live load test and what breaks first with more readers or more feeds. ADR 0017 lists what would make us move each part, and where to.
 - Brookings is recorded as an outlet whose terms rule out our use.
