@@ -45,6 +45,7 @@ import {
 } from "./lib";
 import { BriefDrawer, ClusterCompare, Methodology, Onboarding, RiverCard, SavedLibrary, SourceHealth, loadSharedStory } from "./components";
 import { ActivityFeed } from "./activity";
+import { ReviewInbox } from "./review";
 import { effectsOff } from "./effects";
 import { Insights } from "./insights";
 import { SharedQueuePage } from "./queue";
@@ -77,7 +78,7 @@ function store(key: string, value: string) {
 }
 
 export default function App() {
-  const [view, setView] = useState<"river" | "clusters" | "queue" | "methodology" | "sources" | "saved" | "insights" | "activity">("river");
+  const [view, setView] = useState<"river" | "clusters" | "queue" | "methodology" | "sources" | "saved" | "insights" | "activity" | "review">(() => (window.location.hash === "#review" ? "review" : "river"));
   /** On phones the menu and the filters start folded away, so headlines come first (PRJ-6014). */
   const [menuOpen, setMenuOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -359,6 +360,8 @@ export default function App() {
         setBriefItem(null);
         return;
       }
+      // The river keeps its place while another page is showing, but must not answer keys meant for that page.
+      if (view !== "river" && view !== "clusters") return;
       if (!shortcutsOn || items.length === 0) return;
       const current = Math.min(Math.max(focusedIndex, 0), items.length - 1);
       if (key === "j") {
@@ -383,7 +386,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [focusedIndex, shortcutsOn, sendToMeme]);
+  }, [focusedIndex, shortcutsOn, sendToMeme, view]);
 
   useEffect(() => store("biaslens_shortcuts", shortcutsOn ? "on" : "off"), [shortcutsOn]);
 
@@ -862,6 +865,8 @@ export default function App() {
           <SourceHealth onBack={() => setView("river")} />
         ) : view === "activity" ? (
           <ActivityFeed onBack={() => setView("river")} />
+        ) : view === "review" ? (
+          <ReviewInbox onBack={() => goTo("river")} />
         ) : view === "insights" ? (
           <Insights
             items={feed?.items ?? []}
@@ -1649,7 +1654,10 @@ export default function App() {
           <a href="/api/v1/openapi.json" target="_blank" rel="noopener noreferrer">
             API/OpenAPI
           </a>{" "}
-          · <a href="/api/v1/quickstart" target="_blank" rel="noopener noreferrer">Agent quickstart</a> · <a href="/accessibility.html">Accessibility</a>
+          · <a href="/api/v1/quickstart" target="_blank" rel="noopener noreferrer">Agent quickstart</a> · <a href="/accessibility.html">Accessibility</a> ·{" "}
+          <button type="button" className="link-btn" onClick={() => goTo("review")}>
+            Reviewers
+          </button>
         </p>
       </footer>
     </SourcePrefsContext.Provider>

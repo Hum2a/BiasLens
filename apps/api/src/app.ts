@@ -1033,6 +1033,14 @@ export function createApp(opts: CreateAppOptions) {
     const auth = await authOf(c);
     return c.json(await service.reviewQueue(auth));
   });
+  // Registered before /admin/review/:clusterId, which would otherwise take these paths.
+  app.get("/api/v1/admin/review/inbox", async (c) => c.json(await service.reviewInbox(c.req.query(), await authOf(c))));
+  app.post("/api/v1/admin/review/inbox/:itemId", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.decideReview(c.req.param("itemId"), await readJson(c), auth, rid(c)));
+  });
+  /** How often people agreed with each automatic scorer (PRJ-6001). */
+  app.get("/api/v1/scorers/accuracy", async (c) => sendCached(c, await service.scorerAccuracyReport(), { maxAge: 300, swr: 600 }));
   app.post("/api/v1/admin/review/:clusterId", async (c) => {
     const auth = await authOf(c);
     const body = await readJson(c);

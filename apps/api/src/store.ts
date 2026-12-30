@@ -21,7 +21,7 @@ import type {
   IncidentUpdateRecord,
   ReputationReset,
   SourceQuarantineRecord,
-  ContentReportRecord,
+  ContentReportRecord, ReviewDecisionRecord,
   OutletAppealRecord,
   MemeFingerprintRecord,
   CaptionVersion,
@@ -206,6 +206,10 @@ export interface Store {
   getSourceQuarantine(sourceId: string): Promise<SourceQuarantineRecord | undefined>;
   listSourceQuarantines(activeOnly?: boolean): Promise<SourceQuarantineRecord[]>;
 
+  // Review inbox decisions (PRJ-6001). Saving returns false when the call was already decided.
+  saveReviewDecision(rec: ReviewDecisionRecord): Promise<boolean>;
+  listReviewDecisions(): Promise<ReviewDecisionRecord[]>;
+  deleteReviewDecision(decisionId: string): Promise<void>;
   // Reader reports (PRJ-6183)
   saveContentReport(rec: ContentReportRecord): Promise<void>;
   getContentReport(reportId: string): Promise<ContentReportRecord | undefined>;
@@ -400,6 +404,7 @@ export class MemoryStore implements Store {
   private incidentUpdates = new Map<string, IncidentUpdateRecord>();
   private reputationResets = new Map<string, ReputationReset>();
   private sourceQuarantines = new Map<string, SourceQuarantineRecord>();
+  private reviewDecisions = new Map<string, ReviewDecisionRecord>();
   private contentReports = new Map<string, ContentReportRecord>();
   private outletAppeals = new Map<string, OutletAppealRecord>();
   private memeFingerprints: MemeFingerprintRecord[] = [];
@@ -760,6 +765,20 @@ export class MemoryStore implements Store {
       .filter((q) => !activeOnly || q.releasedAt === null)
       .sort((a, b) => b.quarantinedAt.localeCompare(a.quarantinedAt) || a.sourceId.localeCompare(b.sourceId))
       .map((q) => ({ ...q }));
+  }
+
+  async saveReviewDecision(rec: ReviewDecisionRecord): Promise<boolean> {
+    if (this.reviewDecisions.has(rec.callKey)) return false;
+    this.reviewDecisions.set(rec.callKey, structuredClone(rec));
+    return true;
+  }
+
+  async listReviewDecisions(): Promise<ReviewDecisionRecord[]> {
+    return [...this.reviewDecisions.values()].sort((a, b) => b.decidedAt.localeCompare(a.decidedAt)).map((r) => structuredClone(r));
+  }
+
+  async deleteReviewDecision(decisionId: string): Promise<void> {
+    for (const [key, r] of this.reviewDecisions) if (r.decisionId === decisionId) this.reviewDecisions.delete(key);
   }
 
   async saveContentReport(rec: ContentReportRecord): Promise<void> {
