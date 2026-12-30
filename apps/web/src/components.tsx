@@ -13,6 +13,7 @@ import { asLoadError, Failure, getJson, type LoadError } from "./load";
 import { useSwipe } from "./swipe";
 import { AttributionBadge, AttributionLegend } from "./badges";
 import { CollectionsPanel, MemeQueueBoard } from "./queue";
+import { ReaderDataPanel } from "./readerDataPanel";
 import {
   biasPlainLabel,
   biasSpectrumAria,
@@ -1263,6 +1264,7 @@ export function SavedLibrary({
           </ul>
         </>
       )}
+      <ReaderDataPanel onDownload={download} />
     </section>
     </>
   );

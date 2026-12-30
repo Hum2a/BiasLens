@@ -23,11 +23,23 @@ Full detail: [PRIVACY_DATA_MAP.md](PRIVACY_DATA_MAP.md), [RETENTION_POLICY.md](R
 ## Cookies and local storage (PECR)
 
 - No advertising or analytics cookies. No third-party trackers.
-- Necessary local storage in the reader UI only stores preferences on your device: colour theme (`biaslens_theme`) and onboarding-dismissed flag (`biaslens_onboarding_seen`). These are strictly necessary for requested UI preferences, not shared with anyone, and can be cleared in browser settings. No consent banner required for these under PECR; if non-essential analytics is added later, we will add prior consent.
-- Your last 8 searches are kept in this browser (`biaslens_search_history`). You can clear them in the search window.
-- Turning keyboard shortcuts off is remembered in this browser (`biaslens_shortcuts`).
-- If you report a problem, your browser stores the tracking code and the headline (`biaslens_reports`) so you can see the outcome. You can remove them on the Saved page.
+- BiasLens has no reader accounts. Your choices are kept in your own browser, and we do not store them. The page sends us the ids of saved stories to load them, and your words when you search. Our logs keep neither. The choices are there only to do what you asked for, so no consent banner is needed. If we ever add analytics that is not essential, we will ask first.
+- You can download or delete all of it on the Saved page, under "Your data in this browser".
 - Server/API uses no cookies; authentication uses explicit `Authorization: Bearer` headers, not cookies.
+
+What your browser keeps:
+
+| What | Names in browser storage |
+| --- | --- |
+| Stories you saved, with your order, notes, collections and meme board | `biaslens_saved`, `biaslens_reading_order`, `biaslens_collections`, `biaslens_queue_board`, `biaslens_queue_notes` |
+| Stories you marked as read | `biaslens_read_ids` |
+| Alerts you turned on for saved stories, and how those stories looked last time | `biaslens_saved_alert_opts`, `biaslens_saved_alert_batched`, `biaslens_saved_snapshots` |
+| Outlets you follow, hide or trust more, and names you follow | `biaslens_followed_sources`, `biaslens_hidden_sources`, `biaslens_source_trust`, `biaslens_followed_names` |
+| Your last 8 searches, and searches you saved | `biaslens_search_history`, `biaslens_saved_searches` |
+| Codes for problems you reported, outlets you suggested and tasks you gave to agents | `biaslens_reports`, `biaslens_suggested_sources`, `biaslens_given_tasks` |
+| How the page looks and sorts: theme, text size, spacing, order, grouping and shortcuts | `biaslens_theme`, `biaslens_text_size`, `biaslens_density`, `biaslens_sort`, `biaslens_group_by`, `biaslens_chrono`, `biaslens_legacy_profile`, `biaslens_shortcuts`, `biaslens_status_open` |
+| Which welcome messages you have closed | `biaslens_onboarding_seen`, `biaslens_feed_setup`, `biaslens_compare_tour`, `biaslens_ranking_changelog_seen_v…` |
+| A copy of the last headlines, shown when you are offline | `biaslens_feed_copy` |
 
 ## If you are named in a headline
 

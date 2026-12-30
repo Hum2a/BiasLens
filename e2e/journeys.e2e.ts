@@ -115,6 +115,21 @@ test("report a problem, then find the report on the Saved page", async ({ page }
   await expect(page.locator("li", { hasText: headline }).first()).toBeVisible();
 });
 
+test("see, download and delete what the browser keeps", async ({ page }) => {
+  await page.goto("/");
+  await cards(page).first().getByRole("button", { name: /^Save: / }).click();
+  const saved = page.getByRole("button", { name: /^Saved( \(\d+\))?$/ });
+  if (!(await saved.first().isVisible())) await page.getByRole("button", { name: "Menu" }).click();
+  await saved.filter({ visible: true }).first().click();
+  await page.getByText("Your data in this browser").click();
+  const file = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download my data" }).click();
+  expect(JSON.parse(readFileSync(await (await file).path(), "utf8")).data.biaslens_saved).toHaveLength(1);
+  await page.getByRole("button", { name: "Delete my data" }).click();
+  await page.getByRole("button", { name: "Delete everything" }).click();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("biaslens_saved") ?? "[]").length)).toBe(0);
+});
+
 test("set up the feed, reload, and the choice is kept", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Set up my feed" }).first().click();
