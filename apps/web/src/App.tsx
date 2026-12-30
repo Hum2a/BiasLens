@@ -1901,7 +1901,7 @@ export default function App() {
           <a href="/api/v1/openapi.json" target="_blank" rel="noopener noreferrer">
             API/OpenAPI
           </a>{" "}
-          · <a href="/api/v1/quickstart" target="_blank" rel="noopener noreferrer">Agent quickstart</a> · <a href="/accessibility.html">Accessibility</a> ·{" "}
+          · <a href="/api/v1/quickstart" target="_blank" rel="noopener noreferrer">Agent quickstart</a> · <a href="/accessibility.html">Accessibility</a> · <a href="https://github.com/Hum2a/BiasLens/blob/master/docs/legal/PRIVACY_NOTICE.md">Privacy</a> ·{" "}
           <button type="button" className="link-btn" onClick={() => goTo("review")}>
             Reviewers
           </button>

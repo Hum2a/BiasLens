@@ -11,6 +11,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Privacy assessment (PRJ-6176, PRJ-6175, PRJ-6221):** `docs/legal/DPIA.md`, a full list of processors (`PROCESSORS.md`) and an advertising policy (`ADVERTISING_POLICY.md`). A person can have their name page removed with the `HIDDEN_NAMES` secret. The site footer links to the privacy notice.
 - **Moderator role, second step and access reviews (PRJ-6201):** the new `moderate` scope can review calls, reports, appeals and memes, but not keys, sources or switches. Admin and moderator keys can be set up with an authenticator app and then need a one-hour session (`/api/v1/admin/mfa/enrol`, `/api/v1/admin/session`). `GET /api/v1/admin/access` lists who has access. Audit records can no longer be rewritten. See `docs/ops/ADMIN_ACCESS.md`.
 - **Threat model (PRJ-6198):** `docs/ops/THREAT_MODEL.md` lists the ways in, the defences checked in the code, what is left over, and the top gaps with tickets. Build actions are now pinned to exact commits.
 - **Fixed: requests without a key no longer use up the daily write budget (PRJ-6198):** only a sample of them is stored (all stay in the log), and requests that only read are counted together. `/rank` and `/pick` allow 120 requests a minute per caller, and requests over 1 MB are refused.
