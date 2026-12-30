@@ -101,4 +101,6 @@ D1 migrations run automatically from `migrations/*.sql` during `deploy.yml` (`wr
 | `0051_admin_mfa` | New table `admin_mfa` and trigger `audit_events_no_rewrite` | `/api/v1`, MemeBrief 1.0 | Additive: a second step for admin and moderator keys (`admin-mfa-v1`). Audit records can no longer be changed, except to erase a name. Old Worker ignores the table and never breaks the rule. |
 | `0052_agent_strikes` | New table `agent_strikes` | `/api/v1`, MemeBrief 1.0 | Additive: strikes, pauses, suspensions and appeals for agents (`strikes-v1`). New error codes `AGENT_PAUSED` and `AGENT_SUSPENDED` (403) on calls that change something. Old Worker ignores the table. |
 
+**Without a migration:** `taxonomy-v2` (PRJ-6061) adds the topics `crime` and `emergencies`. Clients that list topics by hand should accept new values; nothing was removed or renamed.
+
 **Pending/upcoming migrations:** record each new migration here in the same PR (CI enforces `docs/api/VERSIONING.md` changes alongside `migrations/*.sql`).

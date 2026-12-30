@@ -28,7 +28,7 @@ On registry entry changes, `invalidateCacheForEntryChange(previous, next)` compa
 
 Recovery: after the provider health check/circuit reset, `recoverBackfillQueue({queue, cache, registry, execute, circuit, now})` processes queued jobs in order with idempotency-key deduplication (duplicate entries mark `status:"duplicate"`), caches the primary result, marks jobs `completed` with output hash/attempt count, and skips already-completed jobs on re-run. Failures stay queued with incremented attempts. ## Limitations
 
-Queue/cache state is in-memory in tests (not yet wired to a persistent D1/Queue table); circuit state is per-process; live staging canary/shadow verification and real provider outage drills remain external deployment follow-ups.
+Queue/cache state is in-memory in tests (not yet wired to a persistent D1/Queue table); circuit state is per-process; shadow and canary runs exist for topics only (`docs/ops/MODEL_ROLLOUT.md`), and real provider outage drills remain external deployment follow-ups.
 
 ## Verification
 

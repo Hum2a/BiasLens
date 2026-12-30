@@ -524,6 +524,17 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           responses: { "200": { description: "Estimate, comparison or saved result", content: json({ type: "object" }) }, "400": errResp, "401": errResp, "403": errResp, "409": errResp, "503": errResp },
         },
       },
+      "/api/v1/admin/model-rollout": {
+        get: { tags: ["System"], summary: "The model version on trial, its comparison reports and whether it may move on (admin scope, PRJ-5715)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Stage, reports and limits", content: json({ type: "object" }) }, "401": errResp, "403": errResp } },
+        post: {
+          tags: ["System"],
+          summary: "Try, widen or stop a model version (admin scope, PRJ-5715)",
+          description: "shadow only compares. canary uses it for a share of new stories and needs enough shadow reports first. full needs enough canary reports. off stops it at once. Versions that cost money are refused. A canary that misbehaves is stopped automatically. Recorded in the audit log.",
+          security: [{ bearerAuth: [] }],
+          requestBody: { required: true, content: json({ type: "object", required: ["stage", "reason"], properties: { stage: { type: "string", enum: ["off", "shadow", "canary", "full"] }, candidate: { type: "string" }, percent: { type: "integer", minimum: 1, maximum: 100 }, reason: { type: "string", minLength: 5, maxLength: 300 } } }) },
+          responses: { "200": { description: "New state", content: json({ type: "object" }) }, "400": errResp, "401": errResp, "403": errResp, "409": errResp },
+        },
+      },
       "/api/v1/admin/archive/purge": {
         post: { tags: ["System"], summary: "Retention sweep: delete expired archive objects from R2 and metadata from D1 (admin scope, PRJ-6089)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Purge result", content: json({ type: "object" }) }, "403": errResp, "503": errResp } },
       },

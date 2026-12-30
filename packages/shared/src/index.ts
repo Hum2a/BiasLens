@@ -86,6 +86,7 @@ export * from "./factCheck";
 export * from "./evalHarness";
 export * from "./pipelineQueue";
 export * from "./modelRegistry";
+export * from "./modelRollout";
 export * from "./timelineUpdates";
 export * from "./aiCostAccounting";
 export * from "./feedbackDataset";

@@ -231,6 +231,7 @@ export async function runBudgetedIngestion(opts: {
       archiveBucket: env.RAW ? (env.RAW as RawArchiveBucket) : undefined,
     });
     result.summary = summary;
+    if (summary.modelStopped) await recordAlert(db, "model_rolled_back", { runId, reason: summary.modelStopped });
     if (summary.scoresStale) await recordAlert(db, "scoring_failed", { runId, stories: summary.scoresStale });
 
     const captured = store.captured ?? { stories: [], clusters: [] };

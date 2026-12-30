@@ -1309,6 +1309,13 @@ export function createApp(opts: CreateAppOptions) {
     return c.json(await service.getArchive(c.req.param("hash"), { raw: c.req.query("raw") === "1" }, auth));
   });
 
+  // ---------- Trying new model versions on live stories (PRJ-5715) ----------
+  app.get("/api/v1/admin/model-rollout", async (c) => c.json(await service.modelRollout(await authOf(c))));
+  app.post("/api/v1/admin/model-rollout", async (c) => {
+    const auth = await authOf(c);
+    return c.json(await service.setModelRollout(await readJson(c), auth, rid(c)));
+  });
+
   // ---------- Agent cost analytics + runaway-job kill switch (PRJ-6210) ----------
   app.post("/api/v1/agents/cost/events", async (c) => {
     const auth = await authOf(c);
