@@ -151,6 +151,16 @@ export const MCP_TOOLS: McpToolDef[] = [
     },
   },
   {
+    name: "source_profile",
+    description: "Profile of one outlet: owner, ownership history, BiasLens lean estimates over time, recorded corrections, top topics and recent headlines. Values that are not recorded are null (PRJ-5975).",
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: { id: { type: "string", description: "Source id, e.g. bbc-news" } },
+    },
+  },
+  {
     name: "activity_feed",
     description: "Recent actions by agents, human editors and the BiasLens pipeline: ingested, clustered, meme_flagged, feedback, corrected, edited or source_changed. Each links to the story, source or run it was about. Filters combine (PRJ-5999).",
     inputSchema: {
@@ -352,6 +362,9 @@ export async function handleMcpRequest(body: unknown, service: BiasLensService, 
         break;
       case "compare_presets":
         result = await service.comparePresets(args);
+        break;
+      case "source_profile":
+        result = await service.sourceProfile(asString(args.id));
         break;
       case "activity_feed":
         result = await service.activityFeed(args);

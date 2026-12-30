@@ -43,7 +43,7 @@ import {
   type TextSize,
   pollWhileVisible
 } from "./lib";
-import { BriefDrawer, ClusterCompare, Methodology, Onboarding, RiverCard, SavedLibrary, SourceHealth } from "./components";
+import { BriefDrawer, ClusterCompare, Methodology, Onboarding, RiverCard, SavedLibrary, SourceHealth, loadSharedStory } from "./components";
 import { ActivityFeed } from "./activity";
 import { effectsOff } from "./effects";
 import { Insights } from "./insights";
@@ -117,6 +117,31 @@ export default function App() {
 
   const [compareItem, setCompareItem] = useState<FeedItem | null>(null);
   const [briefItem, setBriefItem] = useState<FeedItem | null>(null);
+  const [sharedMissing, setSharedMissing] = useState(false);
+  const sharedRef = useRef<HTMLDivElement | null>(null);
+  const scrollToShared = useRef(false);
+  useEffect(() => {
+    if (!compareItem || !scrollToShared.current) return;
+    scrollToShared.current = false;
+    sharedRef.current?.scrollIntoView({ block: "start" });
+  }, [compareItem]);
+  // Open the story a shared link points at (PRJ-5975).
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("cluster");
+    if (!id) return;
+    let cancelled = false;
+    loadSharedStory(id)
+      .catch(() => null)
+      .then((item) => {
+        if (cancelled) return;
+        if (!item) return setSharedMissing(true);
+        scrollToShared.current = true;
+        setCompareItem(item);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [focusedIndex, setFocusedIndex] = useState(0);
 
   const saveDataPreferred = typeof navigator !== "undefined" && (navigator as unknown as { connection?: { saveData?: boolean } }).connection?.saveData === true;
@@ -595,6 +620,7 @@ export default function App() {
   };
   const sourcePrefsApi = {
     prefs: sourcePrefs,
+    idByName: Object.fromEntries(sources.map((s) => [s.name, s.id])),
     onMute: muteSource,
     onFollow: (name: string) => {
       setMuteUndo(null);
@@ -1276,7 +1302,15 @@ export default function App() {
             </section>
 
             {briefItem && <BriefDrawer item={briefItem} onClose={() => setBriefItem(null)} />}
-            {compareItem && <ClusterCompare item={compareItem} onClose={() => setCompareItem(null)} />}
+            {sharedMissing && (
+              <div className="banner" role="status">
+                The shared story is no longer available.{" "}
+                <button type="button" className="btn btn--ghost" onClick={() => setSharedMissing(false)}>
+                  Dismiss
+                </button>
+              </div>
+            )}
+            <div ref={sharedRef} className="shared-anchor">{compareItem && <ClusterCompare item={compareItem} onClose={() => setCompareItem(null)} />}</div>
 
             {catchUp && (
               <div className="banner banner--update" role="status">
