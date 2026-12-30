@@ -65,7 +65,7 @@
       ],
       "trustTier": 2,
       "attributionText": "GDELT Project",
-      "notes": "DOC 2.0 API, no key, fair-use throttling, 15-min cadence. GDELT tone/themes used only as enrichment, never sole truth. Source domain displayed when available."
+      "notes": "Off since 2026-12-30: the service rarely answers and it lists outlets that refuse us (ADR 0019). DOC 2.0 API, no key, one request every 5 seconds. GDELT tone/themes used only as enrichment, never sole truth. Source domain displayed when available."
     },
     {
       "id": "al-jazeera-english",
@@ -1092,7 +1092,7 @@
       "sourceId": "gdelt",
       "kind": "gdelt",
       "url": "https://api.gdeltproject.org/api/v2/doc/doc",
-      "enabled": true,
+      "enabled": false,
       "cadenceMinutes": 15,
       "priority": 2,
       "licenceStatus": "api_free",

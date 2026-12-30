@@ -6,7 +6,7 @@
 ## Freshness SLO
 
 - Polled RSS/Atom feeds: p95 lag from publisher timestamp to available ≤ **30 min** (breaking feeds ≤ 10 min; standard ≤ 60 min).
-- GDELT: ≤ 30 min after GDELT publishes (poll every 15 min).
+- GDELT: off (ADR 0019).
 - Guardian: ≤ 15 min (poll every 10 min).
 - Staleness alarm: any enabled feed with no successful fetch > 2× cadence (min 1 h) is `stale`; > 6 h `down`.
 

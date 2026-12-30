@@ -20,5 +20,6 @@
 | ADR-0016 | 2026-12-30 | Stay on Cloudflare; 12-month cost against four alternatives | Accepted | PRJ-6104 |
 | ADR-0017 | 2026-12-30 | What would make us leave each part of the current hosting, and where to | Accepted | PRJ-6145, PRJ-6143 |
 | ADR-0018 | 2026-12-30 | No reader accounts; choices stay in the browser | Accepted | PRJ-6057 |
+| ADR-0019 | 2026-12-30 | GDELT is off, and its data files are not read | Accepted | PRJ-5517, PRJ-5518 |
 
 Future ADRs use `docs/adr/NNNN-slug.md`. Supersede, never delete. Humza-only decisions (domain, spend, legal contacts, public launch) are listed in [docs/product/OPEN_DECISIONS.md](../product/OPEN_DECISIONS.md).

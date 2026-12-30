@@ -44,7 +44,7 @@
 | The Guardian | `GUARDIAN_KEY` | Open Platform free key for non-commercial; attribution required | **Enabled with key; keyless RSS fallback** | `guardian` + `guardian-rss`; PRJ-5519 |
 | MediaStack | `MEDIASTACK_KEY` | HTTP endpoint, licence unclear | **Disabled seed** | PRJ-5526 |
 | Currents | hard-coded key | Key exposed; Freemium limits | **Disabled; key must be revoked** | PRJ-5525 |
-| GDELT | none | Public DOC 2.0 API, 15-min cadence, fair use | **Enabled** | `gdelt`; PRJ-5516 |
+| GDELT | none | Public DOC 2.0 API, 15-min cadence, fair use | Off (ADR 0019) | `gdelt`; PRJ-5516 |
 | Google News RSS | none | Aggregator; links redirect; terms | **Disabled seed** | Terms review before enabling |
 | CNN RSS | none | Legacy feed stale since Jan 2025 | **Disabled seed** | Verify current feed before enabling |
 | (new) BBC News RSS | none | Public feeds, robots/ToS check | **Enabled** | PRJ-5527 |

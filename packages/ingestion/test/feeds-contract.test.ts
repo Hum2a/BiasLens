@@ -14,7 +14,7 @@ describe("source feed contract tests (PRJ-6150)", () => {
   it("has at least one contract fixture for every enabled feed kind", () => {
     const kinds = new Set(enabled.map((f) => f.kind));
     expect(kinds.has("rss")).toBe(true);
-    expect(kinds.has("gdelt")).toBe(true);
+    expect(kinds.has("gdelt")).toBe(false); // off, see ADR 0019
     expect(kinds.has("guardian")).toBe(true);
   });
 
