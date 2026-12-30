@@ -6,7 +6,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
-- **Faster replies:** the Worker now runs beside its database, so a request no longer crosses the Atlantic for every query. Replies that can be cached say `X-BiasLens-Cache: miss` when they were made fresh. (PRJ-6049, PRJ-6043)
+- Replies that can be cached say `X-BiasLens-Cache: miss` when they were made fresh. (PRJ-6043)
 - **Scores for every story:** an article carried by two feeds of one outlet could be saved without scores. It is now scored, and stored ones are scored at the next update.
 - **Search older stories** (PRJ-6046, PRJ-6091): when nothing from the last 3 days matches, search looks through every story kept, up to 30 days. `older=true` always does. Related stories reach that far back too. `docs/adr/0011-search.md`
 - **Better search** (PRJ-6092): search matches whole words and the starts of words, so "rat" no longer finds "strategy". It ignores accents, and fixes one typing mistake when nothing matches. The API adds a language filter, `facets=true` counts, and pages that do not repeat stories when new ones arrive. `search-v2`
