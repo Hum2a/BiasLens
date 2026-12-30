@@ -1,5 +1,5 @@
 import { inferOwnershipGroup, inferSourceRole, type ScoreObject, type Story, type StoryCluster, type ClusterLifecycle } from "@biaslens/shared";
-import { buildEventFeatures, CLUSTERING_VERSION, EVENT_MATCH, fitToGroup, GroupIndex, plainSimilarity, type EventFeatures } from "./eventMatch";
+import { buildEventFeatures, CLUSTERING_VERSION, EVENT_MATCH, fitToGroup, GroupIndex, plainSimilarity, ruledOut, type EventFeatures } from "./eventMatch";
 import { idFromHash, clamp, round2, sha256Hex } from "./hash";
 import { scoreStory, type ScoreInput } from "./scoring";
 import { scoreOrFlag, type Scorer } from "./scoreStage";
@@ -66,6 +66,9 @@ export interface ClusterOptions {
   /** Last known scores by story id, used when scoring fails. */
   previousScores?: ReadonlyMap<string, ScoreObject>;
 }
+
+/** A group records at most this many others it was kept apart from. */
+const MAX_KEPT_APART = 5;
 
 interface WorkCluster {
   /** Set when the group exists already. */
@@ -222,7 +225,7 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
       const c = work[g];
       if (f.ms < c.firstMs - windowMs || f.ms > c.lastMs + windowMs) continue;
       const fit = fitToGroup(f, c.features, opts.threshold);
-      if (fit !== null && (!best || fit > best.fit)) best = { group: g, fit };
+      if (fit !== null && (!best || fit > best.fit) && !ruledOut(f, c.features)) best = { group: g, fit };
     }
     place(s, f, best ? best.group : work.length);
   });
@@ -245,6 +248,23 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
   }
 
   const score = (m: Story, input: ScoreInput) => scoreOrFlag(opts.scorer ?? scoreStory, input, m.scores ?? opts.previousScores?.get(m.id), now);
+
+  /** Groups this one would have joined but for a constraint. Worked out afresh, so a rebuilt group keeps its record. */
+  const blockedMerges = (c: WorkCluster, memberFeatures: EventFeatures[]) => {
+    const out = new Map<string, NonNullable<NonNullable<StoryCluster["grouping"]>["keptApart"]>[number]>();
+    c.members.forEach((m, i) => {
+      const f = memberFeatures[i]!;
+      for (const g of index.candidates(f)) {
+        const other = work[g]!;
+        const clusterId = other.members[0]!.clusterId!;
+        if (other === c || out.has(clusterId) || out.size >= MAX_KEPT_APART) continue;
+        if (f.ms < other.firstMs - windowMs || f.ms > other.lastMs + windowMs || fitToGroup(f, other.features, opts.threshold) === null) continue;
+        const firing = ruledOut(f, other.features);
+        if (firing) out.set(clusterId, { clusterId, storyId: m.id, ...firing });
+      }
+    });
+    return [...out.values()];
+  };
 
   // Score each cluster with spread & distinct sources, then members with final spread.
   const clusters: StoryCluster[] = [];
@@ -337,11 +357,13 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
     }
     const cohesion = pairCount ? pairSum / pairCount : 0.5;
     const weakest = memberSums.indexOf(Math.min(...memberSums));
-    const grouping = {
+    const grouping: NonNullable<StoryCluster["grouping"]> = {
       version: CLUSTERING_VERSION,
       cohesion: pairCount ? round2(cohesion) : null,
       weakest: pairCount ? { storyId: c.members[weakest].id, fit: round2(memberSums[weakest] / (c.members.length - 1)) } : null,
     };
+    const keptApart = blockedMerges(c, memberFeatures);
+    if (keptApart.length) grouping.keptApart = keptApart;
     const confidence = round2(clamp(0.35 + 0.12 * (c.members.length - 1) + (distinctSourceIds.length > 1 ? 0.15 : 0) + cohesion * 0.2, 0.3, 0.95));
 
     const sourceNames = distinctSourceIds.map((id) => opts.sourceNameBySource?.[id] ?? opts.sourceNameBySource?.[c.members.find((m) => m.sourceId === id)!.sourceId] ?? id);
