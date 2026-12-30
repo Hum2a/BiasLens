@@ -1,5 +1,7 @@
 # Cache strategy matrix, HTTP ETags, KV config/flags, semantic AI cache and image handling (PRJ-6086, PRJ-6087, PRJ-6088, PRJ-6090, PRJ-6097)
 
+> **How it works today** is in [ADR 0013](../adr/0013-caching.md). This page describes a policy, and KV and the semantic AI cache in it are not in use.
+
 - **Versions:** `cache-strategy-v1`, `kv-config-v1`, `semantic-ai-cache-v1`, `image-handling-policy-v1` (`packages/shared/src/cachingStrategy.ts`).
 - **Exposure:** `GET /api/v1/cache/strategy` returns matrix, HTTP/KV/semantic/image policies. Offline/deterministic, $0.
 

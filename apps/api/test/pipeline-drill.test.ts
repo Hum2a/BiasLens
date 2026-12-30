@@ -71,6 +71,18 @@ describe("pipeline drill (PRJ-6068)", () => {
     expect(edited.clusters).toHaveLength(1);
   });
 
+  it("runs one update at a time (PRJ-6047)", async () => {
+    const { db, d1 } = database();
+    const run = (ms: number) => runBudgetedIngestion({ env: { DB: d1 } as never, trigger: "admin", feedIds: [], maxFeeds: 0, now: () => new Date(Date.parse(SANDBOX_NOW_ISO) + ms) });
+    const statuses = (await Promise.all([run(0), run(1)])).map((r) => r.status);
+    expect(statuses.sort()).toEqual(["ok", "skipped_running"]);
+    expect((await run(2)).status).toBe("ok");
+    // A run that died is given up after 20 minutes, so it cannot block updates for good.
+    db.prepare("UPDATE usage_runs SET status = 'running', started_at = ? WHERE run_id = (SELECT max(run_id) FROM usage_runs)").run(new Date(Date.parse(SANDBOX_NOW_ISO)).toISOString());
+    expect((await run(19 * 60_000)).status).toBe("skipped_running");
+    expect((await run(21 * 60_000)).status).toBe("ok");
+  });
+
   it("notices a run that was killed, and fetches its feeds in full again", async () => {
     const { db, d1 } = database();
     const base = SOURCE_REGISTRY_SEED.feeds[0];

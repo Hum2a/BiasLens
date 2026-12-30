@@ -3205,7 +3205,8 @@ export class BiasLensService {
     const { records: overrideRecords } = expireOverrides((await this.store.listLabelOverrides?.()) ?? [], this.now());
     const election = await this.activeElection();
     const items = [];
-    for (const item of ranked.ranked.items.slice(0, 60)) {
+    const limit = Math.min(60, Math.max(1, Math.floor(Number(raw.limit)) || 60));
+    for (const item of ranked.ranked.items.slice(0, limit)) {
       const rawCluster = clusterById.get(item.clusterId);
       if (!rawCluster) continue;
       const members = rawCluster.articleIds.map((id) => storyById.get(id)).filter((s): s is Story => Boolean(s));
