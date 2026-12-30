@@ -50,6 +50,7 @@ export * from "./emotionRanking";
 export * from "./entityGeo";
 export * from "./leanGovernance";
 export * from "./burstDetection";
+export * from "./coordination";
 export * from "./clusterQuality";
 export * from "./dedupeMaintenance";
 export * from "./languageBoundaries";

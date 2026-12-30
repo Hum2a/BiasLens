@@ -502,6 +502,10 @@ import {
   CALIBRATION_DATASET_CARD,
   LEAN_AUDIT_VERSION,
   evaluateBreakingBursts,
+  COORDINATION,
+  detectSyndication,
+  findCoordination,
+  type CoordinationReport,
   resolveBurstPolicy,
   BURST_DETECTION_VERSION,
   findHeadlineContrast,
@@ -8102,6 +8106,7 @@ export class BiasLensService {
       entitySalience,
       geoScope,
       linkedNames: await this.linkedNames(allMembers.map((m) => m.id)),
+      coordination: await this.clusterCoordination(allMembers),
       contractVersion: STORY_BUNDLE_CONTRACT_VERSION,
       bundleVersion: STORY_BUNDLE_VERSION,
       bundleId,
@@ -8183,6 +8188,23 @@ export class BiasLensService {
     };
   }
 
+  // ---------- The same text at the same time (PRJ-5673) ----------
+  private coordination(stories: Story[]): CoordinationReport {
+    return findCoordination(
+      stories.map((s) => {
+        const p = this.registry.publishers.find((x) => x.id === s.sourceId);
+        const copy = s.syndication ?? detectSyndication({ title: s.title, excerpt: s.excerpt, author: s.author, sourceId: s.sourceId });
+        return { id: s.id, sourceId: s.sourceId, title: s.title, excerpt: s.excerpt, at: s.publishedAt ?? s.fetchedAt, url: s.canonicalUrl || s.url, trustTier: p?.trustTier ?? COORDINATION.littleKnownTier, ownership: p?.ownership ?? null, agency: copy.originAgency };
+      }),
+    );
+  }
+
+  /** For one group. Copies are usually set aside as duplicates, so those are looked at as well. */
+  private async clusterCoordination(members: Story[]): Promise<CoordinationReport> {
+    const mine = new Set(members.map((m) => m.id));
+    return this.coordination([...members, ...(await this.store.listStories()).filter((s) => s.duplicateOf && mine.has(s.duplicateOf) && !mine.has(s.id))]);
+  }
+
   // ---------- Headline gaming detection (PRJ-5833) ----------
   /** Public: explainable keyword-stuffing/outrage-bait/synthetic-flooding signals for one story cluster. */
   async storyGamingRisk(id: string) {
@@ -8205,6 +8227,7 @@ export class BiasLensService {
       assessment,
       memberAssessments,
       flooding,
+      coordination: await this.clusterCoordination(members),
       notes: [
         "Signals are heuristic review prompts, not verdicts on intent, truth or political lean.",
         "Cluster flooding uses a 72h window and minSimilar=2 for small clusters; admin report defaults to 24h/minSimilar=3.",
@@ -8254,6 +8277,7 @@ export class BiasLensService {
       window: { windowHours, minSimilar },
       topHeadlines,
       flooding,
+      coordination: this.coordination(stories),
       notes: [
         "Heuristic detection only: keyword stuffing, outrage bait and repeated template flooding are review signals, not proof of manipulation.",
         "Generic lexicons/template normalisation are public in packages/shared/src/headlineStyle.ts and gamingDetection.ts.",
