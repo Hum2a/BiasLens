@@ -5614,13 +5614,13 @@ export class BiasLensService {
     };
   }
 
-  private async linkRelated(cluster: StoryCluster, story: Story | undefined, raw: Record<string, unknown> = {}): Promise<{ links: (HistoricalLink & { story: { headline: string; page: string; firstSeenAt: string; outletCount: number; wordingDifference: number | null } })[]; threshold: number; includeWeak: boolean }> {
+  private async linkRelated(cluster: StoryCluster, story: Story | undefined, raw: Record<string, unknown> = {}, headlines = this.store.listLiveHeadlines()): Promise<{ links: (HistoricalLink & { story: { headline: string; page: string; firstSeenAt: string; outletCount: number; wordingDifference: number | null } })[]; threshold: number; includeWeak: boolean }> {
     const minRaw = Number(raw.minConfidence ?? 0.55);
     const minConfidence = Number.isFinite(minRaw) ? Math.max(0, Math.min(1, minRaw)) : 0.55;
     const includeWeak = raw.includeWeak !== "false" && raw.includeWeak !== false;
     const maxRaw = Number(raw.limit ?? 10);
     const maxLinks = Number.isFinite(maxRaw) ? Math.max(1, Math.min(50, Math.floor(maxRaw))) : 10;
-    const [live, liveStories] = await Promise.all([this.store.listClusters(), this.store.listStories()]);
+    const { clusters: live, stories: liveStories } = await headlines;
     // The longest words say most about the story. Common short ones would fill the limit with unrelated news.
     const words = queryTerms(cluster.representativeHeadline).filter((w) => w.length > 4).sort((a, b) => b.length - a.length).slice(0, 6);
     const older = await this.olderMatches(words.join(" "), "any", live);
@@ -5629,10 +5629,15 @@ export class BiasLensService {
       .filter((c) => c.id !== cluster.id)
       .map((c) => this.historicalInput(c, storyById.get(c.representativeArticleId)));
     const clusterById = new Map([...live, ...(older?.clusters ?? [])].map((c) => [c.id, c]));
+    const found = linkHistoricalContext(this.historicalInput(cluster, story), candidates, { minConfidence, includeWeak, maxLinks });
+    // Scores are read only for the few groups shown.
+    const full = found.length ? await this.store.listClusters({ ids: found.map((l) => l.toClusterId) }) : [];
+    const scored = new Map((full.length ? await this.store.listStories({ ids: [cluster, ...full].flatMap((c) => c.articleIds) }) : []).map((s) => [s.id, s]));
     // Compared only when both sides have wording of their own; otherwise it would just compare outlets.
-    const middleOf = (c: StoryCluster) => (leanBasis(c.articleIds.flatMap((id) => storyById.get(id) ?? [])) === "words" ? c.bias.median : null);
+    const middleOf = (c: StoryCluster) => (leanBasis(c.articleIds.flatMap((id) => scored.get(id) ?? [])) === "words" ? c.bias.median : null);
     const middle = middleOf(cluster);
-    const links = linkHistoricalContext(this.historicalInput(cluster, story), candidates, { minConfidence, includeWeak, maxLinks }).map((l) => {
+    for (const c of full) clusterById.set(c.id, c);
+    const links = found.map((l) => {
       const c = clusterById.get(l.toClusterId)!;
       const theirs = middleOf(c);
       return { ...l, story: { headline: c.representativeHeadline, page: `/?cluster=${encodeURIComponent(c.id)}`, firstSeenAt: c.firstSeenAt, outletCount: c.sourceIds.length, wordingDifference: middle === null || theirs === null ? null : theirs - middle } };
@@ -5807,6 +5812,10 @@ export class BiasLensService {
   /** Reading every headline for names takes a moment, so the result is kept until the stories change. */
   private async nameIndex() {
     const [stories, clusters] = await Promise.all([this.store.listStories(), this.store.listClusters()]);
+    return this.indexNames(stories, clusters);
+  }
+
+  private indexNames(stories: Story[], clusters: StoryCluster[]) {
     const shown = new Map(clusters.filter((c) => !["takedown", "quarantined"].includes(c.lifecycle)).map((c) => [c.id, c]));
     const visible = stories.filter((s) => !s.duplicateOf && (s.lifecycle === "active" || s.lifecycle === "ingested") && s.clusterId && shown.has(s.clusterId));
     const key = visible.map((s) => `${s.id} ${s.title} ${s.excerpt?.length ?? 0}`).join("\n");
@@ -5837,8 +5846,9 @@ export class BiasLensService {
   }
 
   /** The names in these stories and the record each is linked to (PRJ-5689). */
-  private async linkedNames(storyIds: string[]) {
-    const { index } = await this.nameIndex();
+  private async linkedNames(storyIds: string[], headlines = this.store.listLiveHeadlines()) {
+    const { stories, clusters } = await headlines;
+    const { index } = this.indexNames(stories, clusters);
     const mine = new Set(storyIds);
     const items = [...index.entries.values()]
       .map((e) => ({ slug: e.slug, name: e.name, stories: e.storyIds.filter((id) => mine.has(id)).length, entity: e.entity }))
@@ -8520,9 +8530,15 @@ export class BiasLensService {
     const bundleId = stableBundleId(cluster.id);
     const nextOffset = offset + page.length;
     const timelineEvents = extractTimelineEvents({ clusterId: cluster.id, members: this.timelineMembers(allMembers) });
-    const related = await this.linkRelated(cluster, story);
-    const officialFigures = await this.officialChecks(allMembers.slice(0, 20));
-    const pictures = await this.pictureChecks(allMembers.slice(0, 50), allMembers);
+    const headlines = this.store.listLiveHeadlines();
+    const [related, linkedNames, officialFigures, pictures, costEvents, withCopies] = await Promise.all([
+      this.linkRelated(cluster, story, {}, headlines),
+      this.linkedNames(allMembers.map((m) => m.id), headlines),
+      this.officialChecks(allMembers.slice(0, 20)),
+      this.pictureChecks(allMembers.slice(0, 50), allMembers),
+      this.store.listAiCostEvents({ clusterId: cluster.id, limit: 1000 }),
+      this.withCopies(allMembers),
+    ]);
     const publisher = this.registry.publishers.find((p) => p.id === story.sourceId) ?? null;
     const feed = this.registry.feeds.find((f) => f.id === story.feedId) ?? null;
     const irony = detectIrony(story);
@@ -8530,7 +8546,6 @@ export class BiasLensService {
     const valenceArousal = withToneCheck(computeValenceArousal(story.title, story.excerpt ?? null, { now: this.now(), env: this.env }), irony);
     const entitySalience = computeEntitySalience({ title: story.title, excerpt: story.excerpt ?? null });
     const geoScope = extractStoryGeoScope({ title: story.title, excerpt: story.excerpt ?? null, publisher, feed });
-    const costEvents = await this.store.listAiCostEvents({ clusterId: cluster.id, limit: 1000 });
     const aiCost = {
       version: AI_COST_ACCOUNTING_VERSION,
       events: costEvents.length,
@@ -8549,8 +8564,9 @@ export class BiasLensService {
       valenceArousal,
       entitySalience,
       geoScope,
-      linkedNames: await this.linkedNames(allMembers.map((m) => m.id)),
-      ...(await this.withCopies(allMembers).then((all) => ({ coordination: this.coordination(all), repeatedClaims: this.repeatedClaims(cluster, all) }))),
+      linkedNames,
+      coordination: this.coordination(withCopies),
+      repeatedClaims: this.repeatedClaims(cluster, withCopies),
       contractVersion: STORY_BUNDLE_CONTRACT_VERSION,
       bundleVersion: STORY_BUNDLE_VERSION,
       bundleId,

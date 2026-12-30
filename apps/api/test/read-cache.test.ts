@@ -100,6 +100,13 @@ describe("live window", () => {
     expect((await live.listClusters({ ids: [old.clusterId!] }))[0].articleIds).toEqual([old.id]);
     expect((await live.listStories({ outline: true })).map((s) => s.id)).toContain(old.id);
     expect((await live.listClusters({ outline: true })).find((c) => c.id === old.clusterId)?.articleIds).toEqual([old.id]);
+    // The light list holds the same stories and groups, with everything needed to match wording.
+    const light = await live.listLiveHeadlines();
+    const [fullStories, fullClusters] = [await live.listStories(), await live.listClusters()];
+    const wording = (list: typeof fullStories) => list.map((s) => [s.id, s.sourceId, s.title, s.excerpt, s.publishedAt, s.clusterId, s.duplicateOf, s.lifecycle, s.language].join("|")).sort();
+    const group = (list: typeof fullClusters) => list.map((c) => [c.id, c.representativeHeadline, c.representativeArticleId, c.firstSeenAt, c.lastSeenAt, c.lifecycle, c.topics, c.sourceIds, c.articleIds].join("|")).sort();
+    expect(wording(light.stories)).toEqual(wording(fullStories));
+    expect(group(light.clusters)).toEqual(group(fullClusters));
     // A group with a new report keeps its older ones.
     const pair = (await live.listClusters()).find((c) => c.articleIds.length > 1)!;
     db.prepare("UPDATE articles SET published_at = ? WHERE id = ?").run(past, pair.articleIds[1]);
