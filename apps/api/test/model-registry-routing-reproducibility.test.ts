@@ -52,10 +52,14 @@ describe("Model registry, routing and provenance (PRJ-5711)", () => {
     const registry = buildModelRegistry();
     expect(registry.version).toBe(MODEL_REGISTRY_VERSION);
     expect(registry.policy).toEqual({ paidAiEnabledV1: false, routingRequiresRegistryEntry: true, zeroCostDefaults: true });
-    expect(registry.entries).toHaveLength(5);
+    const active = registry.entries.filter((e) => e.rolloutState !== "disabled");
+    expect(active).toHaveLength(5);
     expect(registry.entries.map((e) => e.entryId)).toEqual(DEFAULT_REGISTRY_ENTRIES.map((e) => e.entryId));
     expect(registry.tasks).toEqual(["bias_scoring", "clustering", "meme_safety", "summarisation", "verification"]);
-    for (const e of registry.entries) {
+    // A benchmarked model waits for approval and cannot be routed to.
+    expect(registry.entries.filter((e) => e.rolloutState === "disabled").map((e) => e.entryId)).toEqual(["clustering-qwen3-embedding"]);
+    expect(applyRoutingChange(DEFAULT_TASK_ROUTES, { task: "clustering", entryId: "clustering-qwen3-embedding", reason: "not approved" }, registry, NOW)).toMatchObject({ ok: false, error: { code: "ROUTE_ENTRY_INACTIVE" } });
+    for (const e of active) {
       expect(e.rolloutState).toBe("active");
       expect(e.provider).toBe("deterministic-core");
       expect(e.costRates).toEqual({ inputPer1kUsd: 0, outputPer1kUsd: 0 });

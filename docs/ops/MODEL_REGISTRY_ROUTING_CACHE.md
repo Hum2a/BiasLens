@@ -2,7 +2,7 @@
 
 - **Versions:** `model-registry-v1`, `reproducibility-cache-v1`, `fallback-ladder-v1`, `intelligence-backfill-queue-v1` (`packages/shared/src/modelRegistry.ts`).
 - **Exposure:** `GET /api/v1/model-registry` and MCP tool `get_model_registry` return registry entries, default routes, routing validation, provenance rules and fallback ladders (ETag/304 cached).
-- **Cost policy:** production v1 registry contains only `deterministic-core` entries with zero cost rates. No paid AI/API calls are made or enabled ($0); any future paid entry requires explicit approval, registration and a reviewed routing change.
+- **Cost policy:** production v1 routes only to `deterministic-core` entries with zero cost rates. `clustering-qwen3-embedding` is listed as `disabled` until it is approved (ADR 0010). No paid AI/API calls are made or enabled ($0); any future paid entry requires explicit approval, registration and a reviewed routing change.
 
 ## Registry and routing (`buildModelRegistry`, `validateRoutingTable`, `applyRoutingChange`)
 

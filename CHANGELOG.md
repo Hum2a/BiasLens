@@ -6,6 +6,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Embedding benchmark** (PRJ-5628): five models compared with word matching for grouping stories. The best is listed as disabled in `GET /api/v1/model-registry` until it is approved (ADR 0010)
 - **Sentiment** (PRJ-5679): `sentiment-divergence-v2` reads headline tone better than VADER (macro-F1 0.605 against 0.487 on 150 held-out headlines) with no AI calls. `npm run eval:sentiment` runs the comparison
 
 - **Review inbox** (PRJ-5719) shows every story behind a call, with links, claims and why it got its lean and risk scores, and a call cannot be decided until that has loaded
