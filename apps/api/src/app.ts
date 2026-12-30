@@ -9,7 +9,7 @@ import { QueueShareService } from "./queue-share";
 import { BiasLensService } from "./service";
 import { runIngestion } from "./ingest";
 import { runBudgetedIngestion, type IngestionEnv } from "./ingestion-runner";
-import { addLedgerUsage, evaluateGate, gateStatus, meterD1, type D1Meter } from "./usage-gate";
+import { addLedgerUsage, evaluateGate, gateStatus, meterD1, type D1Meter, type LedgerBuffer } from "./usage-gate";
 import type { D1Like } from "./d1";
 import { MCP_SERVER_INFO, MCP_TOOLS, handleMcpRequest } from "./mcp";
 import { buildOpenApi } from "./openapi";
@@ -44,6 +44,8 @@ export interface CreateAppOptions {
   rawDb?: D1Like;
   /** The Worker makes an app for every request, so it must pass one that outlives them. */
   limiter?: TokenBucketLimiter;
+  /** Saves up read-only usage between requests. Without it, usage is saved after every request. */
+  ledger?: LedgerBuffer;
   /** Keeps the Worker running for work that can finish after the reply. */
   waitUntil?: (work: Promise<unknown>) => void;
 }
@@ -62,8 +64,13 @@ function sendCached(c: Context, data: unknown, opts: { maxAge: number; swr?: num
   return c.body(body, 200, { "Content-Type": "application/json; charset=utf-8" });
 }
 
+/** The biggest real request is a registry import, well under this. */
+const MAX_BODY_BYTES = 1_000_000;
+const tooLarge = () => new ApiError(413, "PAYLOAD_TOO_LARGE", "The request body is over 1 MB");
+
 async function readJson(c: Context): Promise<unknown> {
   const text = await c.req.text();
+  if (text.length > MAX_BODY_BYTES) throw tooLarge();
   if (!text || !text.trim()) return {};
   try {
     return JSON.parse(text);
@@ -160,6 +167,9 @@ export function createApp(opts: CreateAppOptions) {
       const headers: Record<string, string> = { ...cors, ...securityHeaders(), "X-Request-Id": requestId };
       return new Response(null, { status: 204, headers });
     }
+    if (Number(c.req.header("content-length") ?? 0) > MAX_BODY_BYTES) throw tooLarge();
+    // Before anything is read or written, whatever key or address the caller sends (PRJ-6198).
+    if (!["GET", "HEAD"].includes(c.req.method)) rateLimit(c, null, "changes", 600);
     // Load the active admin registry revision unless the caller already resolved it (PRJ-5487).
     await service.ensureRegistryLoaded();
     // Hard free-tier gate: refuse writes (public API, admin, MCP writes) when the D1 usage ledger is over budget.
@@ -217,7 +227,8 @@ export function createApp(opts: CreateAppOptions) {
         const agent = (c.get("authAgent" as never) as unknown as string | null) ?? null;
         const status = c.res?.status ?? 0;
         try {
-          await service.recordApiCall({ requestId, method, path: pathname, status, agent });
+          // Anyone can send a request without a key, so only a sample is stored. All of them are in the log below.
+          if (agent || limiter.consume("anonymous-audit", "all", { capacity: 30, refillPerSecond: 30 / 3600 }).allowed) await service.recordApiCall({ requestId, method, path: pathname, status, agent });
         } catch {
           // Audit write failure must never break the API response.
         }
@@ -228,9 +239,10 @@ export function createApp(opts: CreateAppOptions) {
         if (m.rowsRead || m.rowsWritten) {
           const rr = m.rowsRead, rw = m.rowsWritten;
           m.rowsRead = 0; m.rowsWritten = 0;
-          try {
+          const due = opts.ledger ? opts.ledger.add(rr, rw) : { rowsRead: rr, rowsWritten: rw };
+          if (due) try {
             // +1 counts the usage_ledger upsert itself so ledger writes are never unmetered.
-            await addLedgerUsage(opts.rawDb, new Date().toISOString().slice(0, 10), { d1RowsRead: rr, d1RowsWritten: rw + 1 });
+            await addLedgerUsage(opts.rawDb, new Date().toISOString().slice(0, 10), { d1RowsRead: due.rowsRead, d1RowsWritten: due.rowsWritten + 1 });
           } catch {
             // Ledger write failure must never break the API response.
           }
@@ -576,12 +588,14 @@ export function createApp(opts: CreateAppOptions) {
   });
 
   app.post("/api/v1/rank", async (c) => {
+    rateLimit(c, await authOf(c), "rank", 120);
     const body = await readJson(c);
     return c.json(await service.rankStories(body));
   });
 
   app.post("/api/v1/pick", async (c) => {
     const auth = await authOf(c);
+    rateLimit(c, auth, "pick", 120);
     const body = await readJson(c);
     return c.json(await service.pickForMeme(body, auth, rid(c)));
   });

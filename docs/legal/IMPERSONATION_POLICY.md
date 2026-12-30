@@ -35,7 +35,7 @@ Automated captions still may not name people at all, so satire in practice uses 
 | --- | --- |
 | Caption drafts in a brief | Drafts that break rule 1 are dropped |
 | `POST /api/v1/captions/validate` | Returns the problems, and the label to use. Send `storyId` so real quotes are recognised |
-| `POST /api/v1/handoffs/:id/caption` | 400 `CAPTION_INVALID` |
+| `PATCH /api/v1/handoffs/:id/caption` | 400 `CAPTION_INVALID` |
 | `POST /api/v1/meme-artifacts` | 400 `IMPERSONATION`. Send `depiction: { aiGenerated, realPerson, altered }` |
 
 Each registered meme keeps its `disclosure`: `satire`, `aiGenerated`, `label` and the rule version. That is the record of where it came from. Anyone can report a meme that slips through with the "Report" form, and a moderator can withdraw it.
