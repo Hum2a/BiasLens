@@ -397,7 +397,7 @@ export function createApp(opts: CreateAppOptions) {
     }
   });
   app.get("/sitemap.xml", (c) => c.text(renderSitemap(service.sourceIds()), 200, { "Content-Type": "application/xml; charset=utf-8" }));
-  app.get("/robots.txt", (c) => c.text("User-agent: *\nAllow: /\nDisallow: /api/v1/admin/\nSitemap: https://biaslens.humza.website/sitemap.xml\n", 200, { "Content-Type": "text/plain; charset=utf-8" }));
+  app.get("/robots.txt", (c) => env.ENVIRONMENT && env.ENVIRONMENT !== "production" ? c.text("User-agent: *\nDisallow: /\n") : c.text("User-agent: *\nAllow: /\nDisallow: /api/v1/admin/\nSitemap: https://biaslens.humza.website/sitemap.xml\n", 200, { "Content-Type": "text/plain; charset=utf-8" }));
 
   // ---------- Reader ----------
   app.get("/api/v1/feed", async (c) => {

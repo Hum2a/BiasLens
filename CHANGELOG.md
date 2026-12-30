@@ -5,6 +5,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 ## [Unreleased]
 
 ### Added
+- Staging and preview environments with their own databases and made-up stories. See `docs/ops/ENVIRONMENTS.md`.
 - Phone layout: the menu and filters fold away so headlines come first, the bottom bar opens River, Clusters, Meme queue, Saved and Search, and stories can be swiped right to save or left to send to the meme queue. Sending a story to the meme queue now also saves it, so it appears on the meme queue board.
 - Search window for stories, outlets and topics. Open it with Ctrl+K or Command+K, the Search button, or the bottom bar on phones.
 - Every chart on the Insights page can be opened as a table.
