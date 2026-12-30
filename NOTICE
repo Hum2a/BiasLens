@@ -29,7 +29,7 @@ BiasLens itself is licensed under the MIT License (see LICENSE).
 - scheduler@0.23.2 — MIT — https://github.com/facebook/react
 - split2@4.2.0 — ISC — https://github.com/mcollina/split2
 - xtend@4.0.2 — MIT — https://github.com/Raynos/xtend
-- zod@3.24.1 — MIT — https://github.com/colinhacks/zod
+- zod@4.6.7 — MIT — https://github.com/colinhacks/zod
 
 ## Development / build tooling (125)
 - @babel/helper-string-parser@7.29.20 — MIT — https://github.com/babel/babel

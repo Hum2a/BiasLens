@@ -3898,9 +3898,9 @@
     },
     {
       "type": "library",
-      "bom-ref": "zod@3.24.1",
+      "bom-ref": "zod@4.6.7",
       "name": "zod",
-      "version": "3.24.1",
+      "version": "4.6.7",
       "scope": "required",
       "licenses": [
         {
@@ -3909,7 +3909,7 @@
           }
         }
       ],
-      "purl": "pkg:npm/zod@3.24.1",
+      "purl": "pkg:npm/zod@4.6.7",
       "externalReferences": [
         {
           "type": "vcs",
@@ -3950,7 +3950,7 @@
         "scheduler@0.23.2",
         "split2@4.2.0",
         "xtend@4.0.2",
-        "zod@3.24.1"
+        "zod@4.6.7"
       ]
     },
     {
@@ -4542,7 +4542,7 @@
       "dependsOn": []
     },
     {
-      "ref": "zod@3.24.1",
+      "ref": "zod@4.6.7",
       "dependsOn": []
     }
   ]

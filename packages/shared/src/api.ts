@@ -25,7 +25,7 @@ export const SearchQuerySchema = z.object({
 });
 export type SearchQuery = z.infer<typeof SearchQuerySchema>;
 
-export const WeightsSchema = z.record(z.number().min(0).max(1));
+export const WeightsSchema = z.record(z.string(), z.number().min(0).max(1));
 
 export const RankRequestSchema = z.object({
   preset: z.enum(PRESET_NAMES).optional(),
