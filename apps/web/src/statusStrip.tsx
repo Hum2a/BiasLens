@@ -57,8 +57,9 @@ export function StatusLine({ health, outlets, nowMs = Date.now() }: { health: He
     <>
       <span className={`status-strip__dot${health.freshness.stale || paused || missing.length ? " is-warn" : ""}`} aria-hidden="true" />
       Headlines updated {formatRelativeTime(health.freshness.latestFetchedAt, nowMs)}
-      {paused ? " · updates paused" : health.updates?.nextAt ? ` · next ${formatClock(health.updates.nextAt)}` : ""}
+      {paused && " · updates paused"}
       {missing.length > 0 && ` · missing: ${names}`}
+      {!paused && health.updates?.nextAt && ` · next ${formatClock(health.updates.nextAt)}`}
     </>
   );
 }

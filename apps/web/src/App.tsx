@@ -19,6 +19,7 @@ import {
   removeSavedSearch,
   restoreSavedSearch,
   savedSearchAlertPreview,
+  savedSearchQuery,
   setSavedSearchAlert,
   textSizeStep,
   chronologicalSort,
@@ -948,7 +949,7 @@ export default function App() {
           </button>
         </div>
       )}
-      {health && showsRiver && <StatusStrip health={health} />}
+      {showsRiver && (health ? <StatusStrip health={health} /> : <p className="status-strip status-strip--waiting">{healthError ? "Update times are not available right now." : "Checking when headlines were updated…"}</p>)}
       {sharedRanking && showsRiver && (
         <div className="banner" role="status">
           <strong>You opened a shared ranking.</strong> It uses the {presetConfig.label} preset with changed weights. The link says nothing about you or the sender.{" "}
@@ -960,7 +961,7 @@ export default function App() {
               if (more instanceof HTMLDetailsElement) more.open = true;
               setFiltersOpen(true);
               setSavingSearchName(`Shared ${presetConfig.label}`);
-              requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".saved-search-save input")?.focus());
+              setTimeout(() => document.querySelector<HTMLInputElement>(".saved-search-save input")?.focus());
             }}
           >
             Save it as a view
@@ -1704,7 +1705,7 @@ export default function App() {
                   )}
                   <p>
                     Showing <strong>{feed.items.length}</strong> ranked {feed.items.length === 1 ? "story" : "stories"} for <strong>{presetConfig.label}</strong> · updated {formatClock(feed.generatedAt)} ·{" "}
-                    {feed.excludedCount} excluded by risk/policy · personalisation off
+                    {feed.excludedCount} excluded by risk/policy · {rankedItems === feed.items ? "personalisation off" : "your outlet trust is on"}
                   </p>
                   <p className="swipe-hint">{memes ? "Swipe a story right to save it, or left to send it to the meme queue. The buttons do the same." : "Swipe a story right to save it. The button does the same."}</p>
                 </div>

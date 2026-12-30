@@ -3293,3 +3293,124 @@ body {
   margin: 0.5rem 0;
   padding-left: 1.1rem;
 }
+
+/* One column, like the river, because movement is only measured up and down. */
+.gallery__stack {
+  display: grid;
+  gap: 0.8rem;
+  max-width: 34rem;
+}
+
+/* Status line, ranking preview and outlet trust (PRJ-6002, PRJ-5963, PRJ-5964). */
+.status-strip {
+  max-width: 1120px;
+  margin: 0.5rem auto 0;
+  padding: 0 1rem;
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+}
+/* One line of fixed height while closed, so nothing below it moves when the details arrive. */
+.status-strip--waiting,
+.status-strip > summary {
+  height: 24px;
+  line-height: 24px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status-strip > summary {
+  cursor: pointer;
+}
+.status-strip[open] > summary {
+  height: auto;
+  white-space: normal;
+}
+.status-strip ul {
+  list-style: none;
+  margin: 0.4rem 0;
+  padding: 0;
+  columns: 17rem;
+}
+.status-strip li {
+  break-inside: avoid;
+  padding: 0.15rem 0;
+}
+.status-strip li.is-warn {
+  font-weight: 600;
+  color: var(--ink);
+}
+.status-strip__dot {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-right: 0.35rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.status-strip__dot.is-warn {
+  border-radius: 0;
+  background: var(--warn);
+}
+.rank-preview {
+  margin: 0.8rem 0;
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.rank-preview__lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: 0.5rem 1.5rem;
+  margin: 0.6rem 0;
+}
+.rank-preview__lists[aria-busy="true"] {
+  opacity: 0.6;
+}
+.rank-preview__lists ol {
+  margin: 0.3rem 0;
+  padding-left: 1.6rem;
+}
+.rank-preview__lists li {
+  padding: 0.25rem 0.3rem;
+}
+.rank-preview__lists li.is-moved {
+  background: var(--accent-soft);
+  border-radius: 4px;
+}
+.rank-link {
+  overflow-wrap: anywhere;
+}
+.trust-list {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+}
+.trust-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, 13rem) auto;
+  align-items: center;
+  gap: 0.3rem 1rem;
+  padding: 0.4rem 0;
+  border-top: 1px solid var(--line);
+}
+.trust-list small {
+  display: block;
+  color: var(--ink-soft);
+}
+.trust-list input {
+  width: 100%;
+}
+.why__yours {
+  margin: 0.5rem 0 0;
+  padding: 0.4rem 0.6rem;
+  border-left: 3px solid var(--accent);
+  font-size: 0.85rem;
+}
+@media (max-width: 560px) {
+  .trust-list li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .trust-list li > span {
+    grid-column: 1 / -1;
+  }
+}

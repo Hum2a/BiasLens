@@ -129,7 +129,7 @@ export function WhyOrder({ item }: { item: FeedItem }) {
         </p>
       )}
       <p className="why__meta">
-        Preset <strong>{item.preset}</strong> ({item.presetVersion}) · composite {item.composite.toFixed(1)} · personalisation off · computed {formatClock(item.computedAt)}.
+        Preset <strong>{item.preset}</strong> ({item.presetVersion}) · composite {item.composite.toFixed(1)} · {item.yourTrust ? "your outlet trust is on" : "personalisation off"} · computed {formatClock(item.computedAt)}.
         {item.riskAdjustment.multiplier < 1 ? ` Risk demotion ×${item.riskAdjustment.multiplier}.` : ""}
       </p>
       <button type="button" className="link-btn" onClick={() => window.dispatchEvent(new CustomEvent("biaslens:navigate", { detail: "methodology" }))}>
@@ -1485,7 +1485,8 @@ export function Methodology({ onBack, onTour }: { onBack: () => void; onTour: ((
       <h3>Ranking and "Why this order?"</h3>
       <p>
         Each preset (Balanced, Breaking, Meme hunt, Lore drop, Shitpost, Wholesome, Safe viral, Deep dive) combines these factors with fixed, versioned weights (shown in "Why this order?" with
-        every contribution). Ranking is non-personalised by default. You can tune the sliders; custom weights are clamped and normalised, and safe presets always keep a risk floor.
+        every contribution). Ranking is non-personalised by default. You can tune the sliders; custom weights are clamped and normalised, and safe presets always keep a risk floor. Outlet trust
+        that you set is added in your browser, moves stories in your list only, and is named as yours in every explanation.
       </p>
       <h3>Sources, rights and honesty</h3>
       <p>
