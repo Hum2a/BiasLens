@@ -4,6 +4,11 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ## [Unreleased]
 
+- **Shared account-wide D1 usage gate, pre-save interestingness filter, and safe database wipe command**:
+  - Account-wide D1 gate (`apps/api/src/usage-gate.ts`): combines the local `usage_ledger` with Cloudflare GraphQL `d1AnalyticsAdaptiveGroups` across every D1 database on the account (taking `Math.max(local, account)`), fails closed if analytics is unavailable, meters all Worker routes and `usage_ledger` self-writes, adds `scripts/check-d1-budget.mjs` to non-prod/prod CI and seed flows, and adds `npm run rotate:cloudflare-analytics-token` for the scoped `CLOUDFLARE_ANALYTICS_TOKEN` secret.
+  - Pre-save interestingness filter (`packages/core/src/interestFilter.ts`): scores incoming stories in memory before writing using existing local sentiment, UK relevance, topic, memeability, check-worthiness, controversy, and multi-outlet corroboration signals; drops obvious filler (lottery results, horoscopes, Wordle hints, deals, routine listings) while protecting neutral hard news and multi-outlet stories for bias comparison; configurable via `INTEREST_FILTER_ENABLED`, `INTEREST_MIN_SCORE`, and `INTEREST_MAX_STORIES_PER_RUN`; logs aggregate counts only.
+  - Safe database wipe command (`npm run db:wipe`, `apps/api/src/db-wipe.ts`, `scripts/db-wipe.ts`, `docs/ops/DB_WIPE.md`): empties D1 and Neon (with optional `--include-r2` preserving `backups/`), leaves schema and migrations intact, reseeds the essential source registry, defaults to dry run, requires explicit `--target` + `--yes` + typed `WIPE <target>` confirmation, and warns on D1 write-limit impact.
+
 ### Added
 
 - **Look at the wording** (PRJ-5951): in a comparison, headlines with words that judge, or that leave out who acted or who spoke, are marked, explained and shown beside a plainer version. The original always stays. Fixed rules (`wording-notes-v1`), English only, and quoted words are never changed.

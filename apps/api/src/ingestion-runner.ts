@@ -10,7 +10,7 @@
 import type { RankingRun } from "./ranking-snapshot";
 import { SOURCE_REGISTRY_SEED, type SourceRegistry, type Story, type StoryCluster } from "@biaslens/shared";
 import type { FeedFetchResult, FeedSyncState, HostResolver, SafeFetcher } from "@biaslens/ingestion";
-import type { Scorer } from "@biaslens/core";
+import { filterStoriesByInterest, resolveInterestFilterOptions, type InterestFilterStats, type Scorer } from "@biaslens/core";
 import { D1Store, type D1Like } from "./d1";
 import { runIngestion, type IngestionRunSummary } from "./ingest";
 import type { RawArchiveBucket } from "./archive";
@@ -38,6 +38,7 @@ export interface BudgetedRunResult {
   d1RowsWritten: number;
   neonActiveMs: number;
   neonQueries?: number;
+  interestFilter?: InterestFilterStats;
   stories?: { incoming: number; new: number; changed: number; unchanged: number; writtenToD1: number };
   clusters?: { incoming: number; writtenToD1: number; remapped: number };
   retention?: Record<string, unknown>;
@@ -166,7 +167,7 @@ export async function runBudgetedIngestion(opts: {
   const day = startedAt.toISOString().slice(0, 10);
   const budgets = resolveBudgets(envVars);
 
-  const gate = await evaluateGate(db, envVars, startedAt);
+  const gate = await evaluateGate(db, envVars, startedAt, { bypassCache: true });
   if (!gate.allowed) {
     await recordAlert(db, "ingestion_skipped_budget", { runId, trigger: opts.trigger, reasons: gate.reasons });
     await addLedgerUsage(db, day, { skippedRuns: 1, d1RowsRead: meter.rowsRead, d1RowsWritten: meter.rowsWritten });
@@ -232,7 +233,13 @@ export async function runBudgetedIngestion(opts: {
     if (summary.scoresStale) await recordAlert(db, "scoring_failed", { runId, stories: summary.scoresStale });
 
     const captured = store.captured ?? { stories: [], clusters: [] };
-    const stats = await syncChangedToD1({ d1, neon, incoming: captured, meter, budgets, day, db, envVars, runId, now: nowFn });
+    const interestOpts = resolveInterestFilterOptions(envVars);
+    const filtered = filterStoriesByInterest(captured.stories, captured.clusters, interestOpts);
+    result.interestFilter = filtered.stats;
+    if (filtered.stats.dropped > 0) {
+      console.log(JSON.stringify({ event: "interest_filter", runId, ...filtered.stats }));
+    }
+    const stats = await syncChangedToD1({ d1, neon, incoming: { stories: filtered.stories, clusters: filtered.clusters }, meter, budgets, day, db, envVars, runId, now: nowFn });
     // Stories over the write limit are fetched again too.
     if (!stats.stories.capped) await store.markFeedsRead();
     result.stories = stats.stories;
@@ -291,11 +298,11 @@ export async function runBudgetedIngestion(opts: {
        ON CONFLICT(run_id) DO UPDATE SET finished_at = excluded.finished_at, status = excluded.status, d1_rows_read = excluded.d1_rows_read, d1_rows_written = excluded.d1_rows_written, neon_active_ms = excluded.neon_active_ms,
          stories_new = excluded.stories_new, stories_changed = excluded.stories_changed, stories_unchanged = excluded.stories_unchanged, detail_json = excluded.detail_json`,
     )
-    .bind(runId, startedAt.toISOString(), finishedAt, opts.trigger, result.status, meter.rowsRead, meter.rowsWritten, neonActiveMs, result.stories?.new ?? 0, result.stories?.changed ?? 0, result.stories?.unchanged ?? 0, JSON.stringify({ stories: result.stories, clusters: result.clusters, retention: result.retention, searchIndex: result.searchIndex, summary: result.summary ? { feedsAttempted: result.summary.feedsAttempted, feedsOk: result.summary.feedsOk, rawItems: result.summary.rawItems, stories: result.summary.stories, clusters: result.summary.clusters } : null, neonQueries: neon?.queries ?? 0, error: result.error ?? null }))
+    .bind(runId, startedAt.toISOString(), finishedAt, opts.trigger, result.status, meter.rowsRead, meter.rowsWritten, neonActiveMs, result.stories?.new ?? 0, result.stories?.changed ?? 0, result.stories?.unchanged ?? 0, JSON.stringify({ interestFilter: result.interestFilter, stories: result.stories, clusters: result.clusters, retention: result.retention, searchIndex: result.searchIndex, summary: result.summary ? { feedsAttempted: result.summary.feedsAttempted, feedsOk: result.summary.feedsOk, rawItems: result.summary.rawItems, stories: result.summary.stories, clusters: result.summary.clusters } : null, neonQueries: neon?.queries ?? 0, error: result.error ?? null }))
     .run();
   await addLedgerUsage(db, day, {
     d1RowsRead: meter.rowsRead,
-    d1RowsWritten: meter.rowsWritten,
+    d1RowsWritten: meter.rowsWritten + 1,
     neonActiveMs,
     neonCuMs: neon ? (neonActiveMs + NEON_SUSPEND_TAIL_MS) * NEON_CU : 0,
     r2Ops: r2Counter.ops,

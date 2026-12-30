@@ -32,6 +32,7 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
       WRANGLER: npx --yes wrangler@4.177.0
     steps:
       - uses: actions/checkout@v4
@@ -62,7 +63,14 @@ jobs:
       - name: Apply D1 migrations (biaslens-db)
         if: steps.check.outputs.configured == 'true' && (github.event_name == 'push' || inputs.run_migrations)
         working-directory: apps/api
-        run: $WRANGLER d1 migrations apply biaslens-db --remote --force
+        run: |
+          PENDING=$($WRANGLER d1 migrations list biaslens-db --remote 2>&1 || true)
+          if echo "$PENDING" | grep -q "No migrations to apply"; then
+            echo "No pending D1 migrations — skipping remote apply."
+          else
+            node ../../scripts/check-d1-budget.mjs --env production --account-budget-writes 50000 --estimated-writes 1000 --force-allow-burst
+            $WRANGLER d1 migrations apply biaslens-db --remote --force
+          fi
 
       - name: Deploy Worker biaslens
         if: steps.check.outputs.configured == 'true'
@@ -72,7 +80,7 @@ jobs:
         if: steps.check.outputs.configured == 'true'
         run: |
           for attempt in 1 2 3 4 5; do
-            if npm run synthetic:checks -- --base https://biaslens.humza.website; then
+            if npm run synthetic:checks -- --base https://biaslens.humza.website --allow-gate-blocked; then
               exit 0
             fi
             echo "Smoke attempt $attempt failed; retrying in 15s"

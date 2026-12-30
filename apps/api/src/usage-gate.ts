@@ -1,12 +1,17 @@
 /**
- * Hard free-tier gate.
+ * Hard free-tier gate (account-wide).
  *
- * Keeps a D1 usage ledger (usage_ledger per UTC day, usage_runs per ingestion run, usage_alerts) built from the
- * actual D1 `meta.rows_read` / `meta.rows_written` counters, plus Neon active time and R2 operations.
- * Before each ingestion run, and before public/admin/MCP writes, the day's and month's usage is compared with
- * budgets set well under the free limits. Over budget => ingestion is skipped / writes are refused, and an alert is recorded.
+ * Combines two sources of truth for D1 usage:
+ *   1. Local D1 usage_ledger (updated by Worker requests & ingestion runs).
+ *   2. Cloudflare GraphQL account-wide D1 analytics (d1AnalyticsAdaptiveGroups across EVERY D1
+ *      database on the account — production, staging, preview, search, scratch, other apps).
  *
- * Budgets (env vars, safe defaults):
+ * Effective D1 reads/writes today = Math.max(localLedger, accountAnalytics).
+ * If Cloudflare analytics is required (CLOUDFLARE_ANALYTICS_TOKEN configured or
+ * REQUIRE_ACCOUNT_ANALYTICS === "true") and the analytics query fails or the token is missing,
+ * the gate FAILS CLOSED (blocks writes & ingestion) so uncounted bursts cannot slip through.
+ *
+ * Budgets (env vars, safe defaults under free limits even on Workers Paid):
  *   BUDGET_D1_ROWS_WRITTEN_PER_DAY   default 50000    (D1 free: 100,000 rows written/day)
  *   BUDGET_D1_ROWS_READ_PER_DAY      default 2500000  (D1 free: 5,000,000 rows read/day)
  *   BUDGET_D1_ROWS_WRITTEN_PER_RUN   default 15000    (cap on rows written by one ingestion run)
@@ -14,6 +19,9 @@
  *   BUDGET_NEON_STORAGE_GB           default 0.4      (Neon Free: 0.5 GB)
  *   BUDGET_R2_OPS_PER_DAY            default 5000
  *   FREE_TIER_GATE_ENABLED           default true ("false" disables the gate; not recommended)
+ *   CLOUDFLARE_ACCOUNT_ID            Cloudflare account tag for GraphQL D1 analytics
+ *   CLOUDFLARE_ANALYTICS_TOKEN       Scoped read-only Account Analytics Read token (secret)
+ *   REQUIRE_ACCOUNT_ANALYTICS        "true" in deployed envs so missing token fails closed
  */
 import type { D1Like, D1Stmt } from "./d1";
 
@@ -43,6 +51,9 @@ export const FREE_LIMITS = {
   neonCuHoursPerMonth: 100,
   neonStorageGb: 0.5,
 };
+
+const CLOUDFLARE_GRAPHQL_URL = "https://api.cloudflare.com/client/v4/graphql";
+const ANALYTICS_CACHE_TTL_MS = 60_000;
 
 function num(env: Record<string, string | undefined>, key: string, fallback: number): number {
   const n = Number(env[key] ?? "");
@@ -101,29 +112,22 @@ export function meterD1(db: D1Like, meter: D1Meter): D1Like {
   };
   if (db.batch) {
     wrappedDb.batch = async (statements: D1Stmt[]) => {
-      // Statements created through the wrapped prepare() are wrappers; unwrap not possible, so run individually
-      // through the original batch when the originals are known. Fall back to per-statement run.
       const originals = statements.map((s) => (s as unknown as { __orig?: D1Stmt }).__orig ?? s);
       const res = (await db.batch!(originals)) as unknown[];
       for (const r of res ?? []) add(r);
       return res;
     };
   }
-  // tag wrappers with original statement so batch() can pass originals
-  const origPrepare = wrappedDb.prepare;
   wrappedDb.prepare = (sql: string) => {
     const orig = db.prepare(sql);
     const build = (o: D1Stmt): D1Stmt => {
       const w = wrapStmt(o) as D1Stmt & { __orig?: D1Stmt };
       w.__orig = o;
-      const bound = w.bind;
       w.bind = (...values: unknown[]) => build(o.bind(...values));
-      void bound;
       return w;
     };
     return build(orig);
   };
-  void origPrepare;
   return wrappedDb;
 }
 
@@ -138,16 +142,220 @@ export interface LedgerDay {
   skippedRuns: number;
 }
 
+export interface AccountD1DatabaseUsage {
+  databaseId: string;
+  rowsRead: number;
+  rowsWritten: number;
+}
+
+export interface AccountD1Analytics {
+  status: "ok" | "unconfigured" | "error";
+  day: string;
+  d1RowsRead: number;
+  d1RowsWritten: number;
+  byDatabase: AccountD1DatabaseUsage[];
+  fetchedAt: string | null;
+  cached: boolean;
+  error?: string;
+}
+
 export interface GateDecision {
   allowed: boolean;
   reasons: string[];
+  /** Effective day usage (max of local ledger and account-wide Cloudflare D1 analytics). */
   day: LedgerDay;
+  /** Local D1 ledger usage for this database only. */
+  localDay: LedgerDay;
+  /** Account-wide Cloudflare GraphQL D1 analytics across all databases on the account. */
+  accountAnalytics: AccountD1Analytics;
   month: { d1RowsRead: number; d1RowsWritten: number; neonCuHours: number; neonActiveHours: number };
   budgets: UsageBudgets;
   neonStorageGb: number | null;
 }
 
 const emptyDay = (day: string): LedgerDay => ({ day, d1RowsRead: 0, d1RowsWritten: 0, neonActiveMs: 0, neonCuMs: 0, r2Ops: 0, ingestionRuns: 0, skippedRuns: 0 });
+
+interface AnalyticsCacheEntry {
+  key: string;
+  expiresAt: number;
+  value: AccountD1Analytics;
+}
+let analyticsCache: AnalyticsCacheEntry | null = null;
+
+export function resetAccountAnalyticsCache(): void {
+  analyticsCache = null;
+}
+
+function nextUtcDay(day: string): string {
+  const d = new Date(`${day}T00:00:00.000Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+/**
+ * Fetches today's actual D1 rows read and written across ALL databases on the Cloudflare account
+ * using Cloudflare's GraphQL Analytics API (d1AnalyticsAdaptiveGroups).
+ */
+export async function fetchAccountD1Analytics(
+  env: Record<string, string | undefined>,
+  day: string,
+  opts: { fetcher?: FetchLike; bypassCache?: boolean; nowMs?: number } = {},
+): Promise<AccountD1Analytics> {
+  const token = env.CLOUDFLARE_ANALYTICS_TOKEN?.trim();
+  const accountId = env.CLOUDFLARE_ACCOUNT_ID?.trim();
+  const required = env.REQUIRE_ACCOUNT_ANALYTICS === "true";
+
+  if (!token || !accountId) {
+    if (required) {
+      return {
+        status: "error",
+        day,
+        d1RowsRead: 0,
+        d1RowsWritten: 0,
+        byDatabase: [],
+        fetchedAt: null,
+        cached: false,
+        error: !token ? "CLOUDFLARE_ANALYTICS_TOKEN secret is not set" : "CLOUDFLARE_ACCOUNT_ID var is not set",
+      };
+    }
+    return {
+      status: "unconfigured",
+      day,
+      d1RowsRead: 0,
+      d1RowsWritten: 0,
+      byDatabase: [],
+      fetchedAt: null,
+      cached: false,
+    };
+  }
+
+  const nowMs = opts.nowMs ?? Date.now();
+  const cacheKey = `${accountId}:${day}`;
+  if (!opts.bypassCache && analyticsCache && analyticsCache.key === cacheKey && analyticsCache.expiresAt > nowMs) {
+    return { ...analyticsCache.value, cached: true };
+  }
+
+  const startIso = `${day}T00:00:00Z`;
+  const endIso = `${nextUtcDay(day)}T00:00:00Z`;
+  const query = `query($accountTag: string!, $start: Time!, $end: Time!) {
+    viewer {
+      accounts(filter: { accountTag: $accountTag }) {
+        d1AnalyticsAdaptiveGroups(
+          limit: 500
+          filter: { datetimeHour_geq: $start, datetimeHour_lt: $end }
+        ) {
+          dimensions { databaseId }
+          sum { rowsRead rowsWritten }
+        }
+      }
+    }
+  }`;
+
+  const doFetch = opts.fetcher ?? (globalThis.fetch as FetchLike);
+  try {
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 8000) : null;
+    let res: Response;
+    try {
+      res = await doFetch(CLOUDFLARE_GRAPHQL_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ query, variables: { accountTag: accountId, start: startIso, end: endIso } }),
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+
+    if (!res.ok) {
+      return {
+        status: "error",
+        day,
+        d1RowsRead: 0,
+        d1RowsWritten: 0,
+        byDatabase: [],
+        fetchedAt: null,
+        cached: false,
+        error: `Cloudflare GraphQL HTTP ${res.status}`,
+      };
+    }
+
+    const payload = (await res.json()) as {
+      errors?: { message?: string }[] | null;
+      data?: {
+        viewer?: {
+          accounts?: {
+            d1AnalyticsAdaptiveGroups?: {
+              dimensions?: { databaseId?: string };
+              sum?: { rowsRead?: number; rowsWritten?: number };
+            }[];
+          }[];
+        };
+      };
+    };
+
+    if (payload.errors && payload.errors.length > 0) {
+      return {
+        status: "error",
+        day,
+        d1RowsRead: 0,
+        d1RowsWritten: 0,
+        byDatabase: [],
+        fetchedAt: null,
+        cached: false,
+        error: payload.errors.map((e) => e.message ?? "GraphQL error").join("; ").slice(0, 300),
+      };
+    }
+
+    const groups = payload.data?.viewer?.accounts?.[0]?.d1AnalyticsAdaptiveGroups ?? [];
+    const byDbMap = new Map<string, { rowsRead: number; rowsWritten: number }>();
+    let totalRead = 0;
+    let totalWritten = 0;
+    for (const g of groups) {
+      const dbId = g.dimensions?.databaseId ?? "unknown";
+      const rr = Number(g.sum?.rowsRead ?? 0);
+      const rw = Number(g.sum?.rowsWritten ?? 0);
+      totalRead += rr;
+      totalWritten += rw;
+      const cur = byDbMap.get(dbId) ?? { rowsRead: 0, rowsWritten: 0 };
+      cur.rowsRead += rr;
+      cur.rowsWritten += rw;
+      byDbMap.set(dbId, cur);
+    }
+
+    const byDatabase: AccountD1DatabaseUsage[] = [...byDbMap.entries()]
+      .map(([databaseId, v]) => ({ databaseId, rowsRead: v.rowsRead, rowsWritten: v.rowsWritten }))
+      .sort((a, b) => b.rowsWritten - a.rowsWritten || b.rowsRead - a.rowsRead);
+
+    const value: AccountD1Analytics = {
+      status: "ok",
+      day,
+      d1RowsRead: totalRead,
+      d1RowsWritten: totalWritten,
+      byDatabase,
+      fetchedAt: new Date(nowMs).toISOString(),
+      cached: false,
+    };
+    analyticsCache = { key: cacheKey, expiresAt: nowMs + ANALYTICS_CACHE_TTL_MS, value };
+    return value;
+  } catch (err) {
+    return {
+      status: "error",
+      day,
+      d1RowsRead: 0,
+      d1RowsWritten: 0,
+      byDatabase: [],
+      fetchedAt: null,
+      cached: false,
+      error: String((err as Error)?.message ?? err).slice(0, 300),
+    };
+  }
+}
 
 export async function readLedgerDay(db: D1Like, day: string): Promise<LedgerDay> {
   const r = await db.prepare(`SELECT * FROM usage_ledger WHERE day = ?`).bind(day).all<Record<string, unknown>>();
@@ -216,25 +424,68 @@ export async function recordAlert(db: D1Like, kind: string, detail: Record<strin
   await db.prepare(`INSERT INTO usage_alerts (ts, kind, detail) VALUES (?,?,?)`).bind(new Date().toISOString(), kind, JSON.stringify(detail).slice(0, 2000)).run();
 }
 
-/** Evaluate the gate from the D1 ledger only (never touches Neon). */
-export async function evaluateGate(db: D1Like, env: Record<string, string | undefined>, now = new Date(), opts: { neonStorageBytes?: number | null; reserveWrites?: number } = {}): Promise<GateDecision> {
+/**
+ * Evaluate the gate from the D1 ledger AND Cloudflare account-wide D1 analytics (never touches Neon).
+ * Takes Math.max(localLedger, accountAnalytics) for D1 reads and writes, and fails closed if
+ * account analytics is configured/required but unavailable.
+ */
+export async function evaluateGate(
+  db: D1Like,
+  env: Record<string, string | undefined>,
+  now = new Date(),
+  opts: { neonStorageBytes?: number | null; reserveWrites?: number; fetcher?: FetchLike; bypassCache?: boolean } = {},
+): Promise<GateDecision> {
   const budgets = resolveBudgets(env);
   const day = now.toISOString().slice(0, 10);
-  const [d, m] = await Promise.all([readLedgerDay(db, day), readLedgerMonth(db, day.slice(0, 7))]);
+  const [localDay, m, accountAnalytics] = await Promise.all([
+    readLedgerDay(db, day),
+    readLedgerMonth(db, day.slice(0, 7)),
+    fetchAccountD1Analytics(env, day, { fetcher: opts.fetcher, bypassCache: opts.bypassCache, nowMs: now.getTime() }),
+  ]);
+
+  const effectiveDay: LedgerDay = {
+    ...localDay,
+    d1RowsRead: accountAnalytics.status === "ok" ? Math.max(localDay.d1RowsRead, accountAnalytics.d1RowsRead) : localDay.d1RowsRead,
+    d1RowsWritten: accountAnalytics.status === "ok" ? Math.max(localDay.d1RowsWritten, accountAnalytics.d1RowsWritten) : localDay.d1RowsWritten,
+  };
+
   const reasons: string[] = [];
   const reserve = opts.reserveWrites ?? 0;
   if (budgets.enabled) {
-    if (d.d1RowsWritten + reserve >= budgets.d1RowsWrittenPerDay) reasons.push(`D1 rows written today ${d.d1RowsWritten} (+reserve ${reserve}) >= budget ${budgets.d1RowsWrittenPerDay}`);
-    if (d.d1RowsRead >= budgets.d1RowsReadPerDay) reasons.push(`D1 rows read today ${d.d1RowsRead} >= budget ${budgets.d1RowsReadPerDay}`);
+    if (accountAnalytics.status === "error") {
+      reasons.push(`Cloudflare account D1 analytics unavailable (fail-safe): ${accountAnalytics.error ?? "unknown error"}`);
+    }
+    if (effectiveDay.d1RowsWritten + reserve >= budgets.d1RowsWrittenPerDay) {
+      const src = accountAnalytics.status === "ok" && accountAnalytics.d1RowsWritten > localDay.d1RowsWritten ? "account-wide" : "local";
+      reasons.push(`D1 rows written today (${src}) ${effectiveDay.d1RowsWritten} (+reserve ${reserve}) >= budget ${budgets.d1RowsWrittenPerDay}`);
+    }
+    if (effectiveDay.d1RowsRead >= budgets.d1RowsReadPerDay) {
+      const src = accountAnalytics.status === "ok" && accountAnalytics.d1RowsRead > localDay.d1RowsRead ? "account-wide" : "local";
+      reasons.push(`D1 rows read today (${src}) ${effectiveDay.d1RowsRead} >= budget ${budgets.d1RowsReadPerDay}`);
+    }
     if (m.neonCuHours >= budgets.neonCuHoursPerMonth) reasons.push(`Neon CU-hours this month ${m.neonCuHours.toFixed(2)} >= budget ${budgets.neonCuHoursPerMonth}`);
-    if (d.r2Ops >= budgets.r2OpsPerDay) reasons.push(`R2 ops today ${d.r2Ops} >= budget ${budgets.r2OpsPerDay}`);
+    if (effectiveDay.r2Ops >= budgets.r2OpsPerDay) reasons.push(`R2 ops today ${effectiveDay.r2Ops} >= budget ${budgets.r2OpsPerDay}`);
     if (opts.neonStorageBytes != null && opts.neonStorageBytes / 1e9 >= budgets.neonStorageGb) reasons.push(`Neon storage ${(opts.neonStorageBytes / 1e9).toFixed(3)} GB >= budget ${budgets.neonStorageGb} GB`);
   }
-  return { allowed: reasons.length === 0, reasons, day: d, month: m, budgets, neonStorageGb: opts.neonStorageBytes != null ? opts.neonStorageBytes / 1e9 : null };
+  return {
+    allowed: reasons.length === 0,
+    reasons,
+    day: effectiveDay,
+    localDay,
+    accountAnalytics,
+    month: m,
+    budgets,
+    neonStorageGb: opts.neonStorageBytes != null ? opts.neonStorageBytes / 1e9 : null,
+  };
 }
 
-export async function gateStatus(db: D1Like, env: Record<string, string | undefined>, now = new Date()) {
-  const g = await evaluateGate(db, env, now);
+export async function gateStatus(
+  db: D1Like,
+  env: Record<string, string | undefined>,
+  now = new Date(),
+  opts: { fetcher?: FetchLike; bypassCache?: boolean } = {},
+) {
+  const g = await evaluateGate(db, env, now, opts);
   const alerts = await db.prepare(`SELECT ts, kind, detail FROM usage_alerts ORDER BY id DESC LIMIT 10`).all<Record<string, unknown>>();
   const runs = await db.prepare(`SELECT * FROM usage_runs ORDER BY started_at DESC LIMIT 6`).all<Record<string, unknown>>();
   return {
@@ -244,9 +495,11 @@ export async function gateStatus(db: D1Like, env: Record<string, string | undefi
     budgets: g.budgets,
     freeLimits: FREE_LIMITS,
     today: g.day,
+    todayLocal: g.localDay,
+    accountAnalytics: g.accountAnalytics,
     month: { ...g.month, neonCuHours: Math.round(g.month.neonCuHours * 1000) / 1000 },
     recentRuns: runs.results,
     recentAlerts: alerts.results,
-    source: "d1-usage-ledger",
+    source: g.accountAnalytics.status === "ok" ? "d1-usage-ledger+cloudflare-account-analytics" : "d1-usage-ledger",
   };
 }

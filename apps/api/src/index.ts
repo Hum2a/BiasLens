@@ -11,7 +11,7 @@ import { runBudgetedIngestion, type IngestionEnv } from "./ingestion-runner";
 import { answerFromEdge, edgeStore, sharedRows } from "./edge-cache";
 import { TokenBucketLimiter } from "./rate-limit";
 import { ReadCache } from "./read-cache";
-import { meterD1, type D1Meter } from "./usage-gate";
+import { addLedgerUsage, meterD1, type D1Meter } from "./usage-gate";
 
 /** Default production DNS resolver (DoH JSON; free, Workers-compatible) for SSRF/DNS-rebinding guards (PRJ-5613). */
 const defaultResolveHost = createDohHostResolver();
@@ -114,6 +114,16 @@ export default {
         if (!digest.skipped) console.log(JSON.stringify({ event: "weekly_digest", weekStart: digest.digest.weekStart, empty: digest.digest.empty, deliveries: digest.deliveries }));
       } catch (err) {
         console.error(JSON.stringify({ event: "weekly_digest_error", errorName: (err as Error)?.name ?? "Error", errorMessage: String((err as Error)?.message ?? err).slice(0, 500) }));
+      }
+    }
+    if (m.rawDb && (m.meter.rowsRead || m.meter.rowsWritten)) {
+      try {
+        await addLedgerUsage(m.rawDb, new Date().toISOString().slice(0, 10), {
+          d1RowsRead: m.meter.rowsRead,
+          d1RowsWritten: m.meter.rowsWritten + 1,
+        });
+      } catch {
+        // Ledger flush failure must never fail scheduled handler.
       }
     }
   },

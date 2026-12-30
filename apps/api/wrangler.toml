@@ -36,6 +36,12 @@ BUDGET_D1_ROWS_WRITTEN_PER_RUN = "15000"
 BUDGET_NEON_CU_HOURS_PER_MONTH = "60"
 BUDGET_NEON_STORAGE_GB = "0.4"
 BUDGET_R2_OPS_PER_DAY = "5000"
+CLOUDFLARE_ACCOUNT_ID = "e6d408ebc85e159e6e22ee963641d342"
+REQUIRE_ACCOUNT_ANALYTICS = "true"
+# In-memory interestingness filter before saving (reuses local scoring, zero AI spend).
+INTEREST_FILTER_ENABLED = "true"
+INTEREST_MIN_SCORE = "40"
+INTEREST_MAX_STORIES_PER_RUN = "400"
 # Retention: ingestion logs/fetch attempts/raw archive links (days) and D1 read-model stories (days).
 LOG_RETENTION_DAYS = "7"
 READ_MODEL_RETENTION_DAYS = "30"
@@ -66,6 +72,7 @@ crons = ["0 6,13,20 * * *"]
 #   GUARDIAN_API_KEY   Guardian Open Platform key (optional; API feed skipped if absent)
 #   API_KEYS_JSON      JSON array of {id,agent,hash,scopes,expiresAt?} (hashed keys only)
 #   ADMIN_TOKEN        optional admin token (sha256 hash compared) for kill switches
+#   CLOUDFLARE_ANALYTICS_TOKEN  scoped read-only Account Analytics Read token (rotate: npm run rotate:cloudflare-analytics-token)
 
 # Neon Free working store via Hyperdrive (connection string stored in the Hyperdrive config only).
 # Rotate with: npm run rotate:neon-connection
@@ -100,6 +107,8 @@ INGESTION_ENABLED = "false"
 WEEKLY_DIGEST_ENABLED = "false"
 BUDGET_D1_ROWS_WRITTEN_PER_DAY = "5000"
 BUDGET_D1_ROWS_READ_PER_DAY = "250000"
+CLOUDFLARE_ACCOUNT_ID = "e6d408ebc85e159e6e22ee963641d342"
+REQUIRE_ACCOUNT_ANALYTICS = "true"
 
 [[env.staging.d1_databases]]
 binding = "DB"
@@ -130,6 +139,8 @@ INGESTION_ENABLED = "false"
 WEEKLY_DIGEST_ENABLED = "false"
 BUDGET_D1_ROWS_WRITTEN_PER_DAY = "5000"
 BUDGET_D1_ROWS_READ_PER_DAY = "250000"
+CLOUDFLARE_ACCOUNT_ID = "e6d408ebc85e159e6e22ee963641d342"
+REQUIRE_ACCOUNT_ANALYTICS = "true"
 
 [[env.preview.d1_databases]]
 binding = "DB"

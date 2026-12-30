@@ -80,3 +80,66 @@ describe("free-tier gate", () => {
     expect((await evaluateGate(d1, { BUDGET_D1_ROWS_WRITTEN_PER_DAY: "90000" }, nowDate)).allowed).toBe(true);
   });
 });
+
+describe("shared account-wide D1 usage gate", () => {
+  it("uses the higher of local ledger and Cloudflare account-wide analytics across all databases", async () => {
+    const { d1 } = createSqliteD1();
+    const { resetAccountAnalyticsCache } = await import("../src/usage-gate");
+    resetAccountAnalyticsCache();
+    const nowDate = new Date("2026-12-30T08:00:00Z");
+    await addLedgerUsage(d1, "2026-12-30", { d1RowsWritten: 9_110, d1RowsRead: 651_752 });
+
+    const mockFetcher = async () =>
+      new Response(
+        JSON.stringify({
+          data: {
+            viewer: {
+              accounts: [
+                {
+                  d1AnalyticsAdaptiveGroups: [
+                    { dimensions: { databaseId: "prod-db" }, sum: { rowsRead: 1_010_893, rowsWritten: 12_267 } },
+                    { dimensions: { databaseId: "preview-db" }, sum: { rowsRead: 291_895, rowsWritten: 43_028 } },
+                    { dimensions: { databaseId: "staging-db" }, sum: { rowsRead: 32_547, rowsWritten: 4_463 } },
+                  ],
+                },
+              ],
+            },
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+
+    const env = { CLOUDFLARE_ACCOUNT_ID: "acct-1", CLOUDFLARE_ANALYTICS_TOKEN: "tok-test", REQUIRE_ACCOUNT_ANALYTICS: "true" };
+    const decision = await evaluateGate(d1, env, nowDate, { fetcher: mockFetcher, bypassCache: true });
+    expect(decision.allowed).toBe(false);
+    expect(decision.localDay.d1RowsWritten).toBe(9_110);
+    expect(decision.accountAnalytics.status).toBe("ok");
+    expect(decision.accountAnalytics.d1RowsWritten).toBe(59_758);
+    expect(decision.day.d1RowsWritten).toBe(59_758);
+    expect(decision.day.d1RowsRead).toBe(1_335_335);
+    expect(decision.reasons.join(" ")).toContain("account-wide");
+  });
+
+  it("fails closed when Cloudflare analytics is unavailable or token is missing while required", async () => {
+    const { d1 } = createSqliteD1();
+    const { resetAccountAnalyticsCache } = await import("../src/usage-gate");
+    resetAccountAnalyticsCache();
+    const nowDate = new Date("2026-12-30T08:00:00Z");
+
+    const missing = await evaluateGate(d1, { CLOUDFLARE_ACCOUNT_ID: "acct-1", REQUIRE_ACCOUNT_ANALYTICS: "true" }, nowDate, { bypassCache: true });
+    expect(missing.allowed).toBe(false);
+    expect(missing.accountAnalytics.status).toBe("error");
+    expect(missing.reasons.join(" ")).toContain("fail-safe");
+
+    const failingFetcher = async () => new Response("upstream error", { status: 502 });
+    const failed = await evaluateGate(
+      d1,
+      { CLOUDFLARE_ACCOUNT_ID: "acct-1", CLOUDFLARE_ANALYTICS_TOKEN: "tok-test", REQUIRE_ACCOUNT_ANALYTICS: "true" },
+      nowDate,
+      { fetcher: failingFetcher, bypassCache: true },
+    );
+    expect(failed.allowed).toBe(false);
+    expect(failed.accountAnalytics.status).toBe("error");
+    expect(failed.reasons.join(" ")).toContain("HTTP 502");
+  });
+});
