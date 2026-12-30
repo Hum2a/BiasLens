@@ -472,6 +472,7 @@ import {
   buildEvidencePack,
   extractClaims,
   usableClaims,
+  canonicalClaims,
   matchStoryFactChecks,
   groundSummary,
   composeClusterSummary,
@@ -623,6 +624,9 @@ const IDEMPOTENCY_TTL_HOURS = 24;
 const ACTIVITY_WINDOW = 300;
 
 const storyTexts = (story: Story | null | undefined): string[] => (story ? [story.title, story.excerpt ?? ""] : []);
+
+/** Enough for the largest groups seen, while keeping one request under about 0.1 s of work. */
+const CANONICAL_CLAIM_STORIES = 60;
 
 export class BiasLensService {
   readonly store: Store;
@@ -4003,6 +4007,7 @@ export class BiasLensService {
       storiesChecked: scope.length,
       claims,
       quarantined: extracted.flatMap(({ m, e }) => e.quarantined.map((q) => ({ ...q, storyId: m.id }))),
+      canonical: this.canonicalClaims(cluster, await this.withCopies(members.length ? members : [story])),
       minConfidence: CLAIM_MIN_CONFIDENCE,
       provenance: { ...extracted[0].e.provenance, computedAt: this.now().toISOString() },
       note: "Claims are what the text says, not what is true. Act only on usable claims, and name the speaker when there is one.",
@@ -8107,7 +8112,7 @@ export class BiasLensService {
       entitySalience,
       geoScope,
       linkedNames: await this.linkedNames(allMembers.map((m) => m.id)),
-      coordination: await this.clusterCoordination(allMembers),
+      ...(await this.withCopies(allMembers).then((all) => ({ coordination: this.coordination(all), repeatedClaims: this.repeatedClaims(cluster, all) }))),
       contractVersion: STORY_BUNDLE_CONTRACT_VERSION,
       bundleVersion: STORY_BUNDLE_VERSION,
       bundleId,
@@ -8200,10 +8205,27 @@ export class BiasLensService {
     );
   }
 
-  /** For one group. Copies are usually set aside as duplicates, so those are looked at as well. */
-  private async clusterCoordination(members: Story[]): Promise<CoordinationReport> {
+  /** Copies are usually set aside as duplicates, so checks on who repeats what have to add them back. */
+  private async withCopies(members: Story[]): Promise<Story[]> {
     const mine = new Set(members.map((m) => m.id));
-    return this.coordination([...members, ...(await this.store.listStories()).filter((s) => s.duplicateOf && mine.has(s.duplicateOf) && !mine.has(s.id))]);
+    return [...members, ...(await this.store.listStories()).filter((s) => s.duplicateOf && mine.has(s.duplicateOf) && !mine.has(s.id))];
+  }
+
+  private async clusterCoordination(members: Story[]): Promise<CoordinationReport> {
+    return this.coordination(await this.withCopies(members));
+  }
+
+  /** Each claim once, with how many independent outlets make it (PRJ-5654). */
+  private canonicalClaims(cluster: StoryCluster, stories: Story[]) {
+    const scope = stories.slice(0, CANONICAL_CLAIM_STORIES);
+    return canonicalClaims({ stories: scope, syndicationGroups: cluster.syndicationGroups ?? [], sourceNameBySource: Object.fromEntries(scope.map((s) => [s.sourceId, this.sourceName(s.sourceId)])) });
+  }
+
+  /** The short form in a bundle: only claims that more than one outlet makes. */
+  private repeatedClaims(cluster: StoryCluster, stories: Story[]) {
+    const { version, claims } = this.canonicalClaims(cluster, stories);
+    const items = claims.filter((c) => c.outletCount > 1).slice(0, 10).map(({ mentions, ...c }) => ({ ...c, sourceNames: [...new Set(mentions.map((m) => m.sourceName))] }));
+    return { version, items, note: "independentMentions leaves out shared copy, owners and wording. When soleSpeaker is set, the outlets agree on who said it, not that it is true." };
   }
 
   // ---------- Headline gaming detection (PRJ-5833) ----------

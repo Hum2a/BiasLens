@@ -475,5 +475,13 @@ describe("Evidence pack for MCP agents (PRJ-5668)", () => {
     expect(mcp.json.result.isError).toBe(false);
     expect(mcp.json.result.structuredContent.claims).toEqual(rest.json.claims);
     expect((await req("GET", "/api/v1/stories/st_missing/claims")).status).toBe(404);
+    // Each claim once, with copies set aside as duplicates counted back in (PRJ-5654).
+    await store.upsertStoriesAndClusters([{ ...story, id: "st_copy", sourceId: "sky-news", duplicateOf: story.id }], []);
+    const again = await req("GET", `/api/v1/stories/${story.id}/claims`);
+    expect(again.json.canonical).toMatchObject({ version: "claim-dedup-v1", storiesChecked: 2 });
+    expect(again.json.canonical.claims[0]).toMatchObject({ mentionCount: 2, outletCount: 2, independentMentions: 1 });
+    const bundle = await req("GET", "/api/v1/clusters/cl_claims_api/bundle");
+    expect(bundle.json.repeatedClaims.items[0]).toMatchObject({ outletCount: 2, independentMentions: 1 });
+    expect(bundle.json.repeatedClaims.items[0].mentions).toBeUndefined();
   });
 });

@@ -11,6 +11,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Each claim listed once (PRJ-5654, `claim-dedup-v1`):** `story_claims` and story bundles now show a repeated claim once, with its first source and how many independent outlets make it. Twelve copies of one wire story count as one.
 - **Better topics for Guardian stories (PRJ-5520, `topics-v2`):** the section the Guardian filed a story under is now its main topic. "UK news" no longer counts as world news, and adverts in summaries are ignored.
 - **Weather warnings stay off (PRJ-5583):** the Met Office robots file blocks the feed, and US alerts link only to raw data. Every enabled feed was checked against its robots file.
 - **Ten more outlets ruled out by their own terms (PRJ-5537, PRJ-5577, PRJ-5569):** ABC News (US), Premier League, UEFA, Scientific American, Nintendo, Microsoft, Apple, OpenAI, NOS and MyJoyOnline cannot be switched on. See `docs/legal/SOURCE_DECISIONS.md`.
