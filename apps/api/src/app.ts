@@ -173,7 +173,7 @@ export function createApp(opts: CreateAppOptions) {
           try {
             const body = (await c.req.raw.clone().json()) as { method?: string; params?: { name?: string } } | { method?: string; params?: { name?: string } }[];
             const calls = Array.isArray(body) ? body : [body];
-            const writeTools = new Set(["claim_story", "reserve_story", "claim_batch", "release_story", "heartbeat_claim", "submit_feedback"]);
+            const writeTools = new Set(["claim_story", "reserve_story", "claim_batch", "release_story", "heartbeat_claim", "submit_feedback", "assign_task", "update_task"]);
             isWrite = calls.some((b) => b?.method === "tools/call" && writeTools.has(String(b?.params?.name ?? "")));
           } catch {
             isWrite = false;
@@ -371,6 +371,22 @@ export function createApp(opts: CreateAppOptions) {
     rateLimit(c, null, "reports", 10);
     c.header("Cache-Control", "no-store");
     return c.json(await service.appealContentReport(c.req.param("id"), await readJson(c)));
+  });
+  // Work given to agents (PRJ-6004).
+  app.get("/api/v1/tasks", async (c) => sendCached(c, await service.publicTasks(), { maxAge: 15, swr: 30 }));
+  app.get("/api/v1/tasks/mine", async (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json(await service.myTasks(await authOf(c)));
+  });
+  app.post("/api/v1/tasks", async (c) => {
+    const auth = await authOf(c);
+    rateLimit(c, auth, "tasks", 20);
+    return c.json(await service.createTask(await readJson(c), auth, rid(c)), 201);
+  });
+  app.post("/api/v1/tasks/:taskId", async (c) => {
+    const auth = await authOf(c);
+    rateLimit(c, auth, "tasks", 20);
+    return c.json(await service.updateTask(c.req.param("taskId"), await readJson(c), auth, rid(c)));
   });
   // Suggested outlets (PRJ-5981).
   app.get("/api/v1/source-suggestions", async (c) => sendCached(c, await service.sourceSuggestions(), { maxAge: 60, swr: 120 }));

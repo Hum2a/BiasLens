@@ -1,3 +1,4 @@
+import { CardTasks } from "./tasks";
 import { EvidenceButton } from "./evidence";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MEMEABILITY_RISK_BLOCK_SCORE, MEMEABILITY_RISK_DEMOTE_SCORE, MEMEABILITY_RISK_DEMOTION, MEMEABILITY_WEIGHTS, PRESET_VERSION, wordingNotes } from "@biaslens/shared";
@@ -340,6 +341,7 @@ export function RiverCard({
       </div>
       <SourceControls name={item.sourceName} />
       <WhyOrder item={item} />
+      <CardTasks clusterId={item.clusterId} storyId={item.storyId} headline={item.headline} />
       <ReportStory storyId={item.storyId} headline={item.headline} />
     </article>
   );

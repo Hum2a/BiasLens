@@ -21,7 +21,7 @@ import type {
   IncidentUpdateRecord,
   ReputationReset,
   SourceQuarantineRecord,
-  ContentReportRecord, ReviewDecisionRecord, SourceSuggestionRecord,
+  ContentReportRecord, ReviewDecisionRecord, SourceSuggestionRecord, AgentTask,
   OutletAppealRecord,
   MemeFingerprintRecord,
   CaptionVersion,
@@ -39,7 +39,7 @@ import type {
   SourceRegistryRevisionSummary,
   SourceRegistryRevisionFilter,
 } from "@biaslens/shared";
-import { summariseRegistryRevision, type StoryVersion } from "@biaslens/shared";
+import { isActiveTask, summariseRegistryRevision, type StoryVersion } from "@biaslens/shared";
 
 export interface AuditEventRecord {
   ts: string;
@@ -240,6 +240,13 @@ export interface Store {
   /** Newest change first. */
   listSourceSuggestions(): Promise<SourceSuggestionRecord[]>;
   countSourceSuggestions(since: string): Promise<number>;
+
+  // Agent tasks (PRJ-6004)
+  /** Saves revision n only over revision n - 1. False means someone changed the task first. */
+  saveAgentTask(rec: AgentTask): Promise<boolean>;
+  getAgentTask(taskId: string): Promise<AgentTask | undefined>;
+  /** Every unfinished task, and those changed since the given time. */
+  listAgentTasks(since: string): Promise<AgentTask[]>;
   saveContentReport(rec: ContentReportRecord): Promise<void>;
   getContentReport(reportId: string): Promise<ContentReportRecord | undefined>;
   listContentReports(since: string): Promise<ContentReportRecord[]>;
@@ -435,6 +442,7 @@ export class MemoryStore implements Store {
   private sourceQuarantines = new Map<string, SourceQuarantineRecord>();
   private reviewDecisions = new Map<string, ReviewDecisionRecord>();
   private sourceSuggestions = new Map<string, SourceSuggestionRecord>();
+  private agentTasks = new Map<string, AgentTask>();
   private contentReports = new Map<string, ContentReportRecord>();
   private outletAppeals = new Map<string, OutletAppealRecord>();
   private memeFingerprints: MemeFingerprintRecord[] = [];
@@ -834,6 +842,20 @@ export class MemoryStore implements Store {
     for (const [key, r] of this.reviewDecisions) if (r.decisionId === decisionId) this.reviewDecisions.delete(key);
   }
 
+  async saveAgentTask(rec: AgentTask): Promise<boolean> {
+    if ((this.agentTasks.get(rec.taskId)?.revision ?? 0) !== rec.revision - 1) return false;
+    this.agentTasks.set(rec.taskId, structuredClone(rec));
+    return true;
+  }
+
+  async getAgentTask(taskId: string): Promise<AgentTask | undefined> {
+    return structuredClone(this.agentTasks.get(taskId));
+  }
+
+  async listAgentTasks(since: string): Promise<AgentTask[]> {
+    return structuredClone([...this.agentTasks.values()].filter((t) => isActiveTask(t) || t.updatedAt >= since).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.taskId.localeCompare(b.taskId)));
+  }
+
   async saveSourceSuggestion(rec: SourceSuggestionRecord): Promise<void> {
     this.sourceSuggestions.set(rec.domain, structuredClone(rec));
   }
@@ -963,6 +985,9 @@ export class MemoryStore implements Store {
     counts.apiKeys = n;
     n = this.costEvents.filter((e) => e.agent === agent).length;
     this.costEvents = this.costEvents.filter((e) => e.agent !== agent);
+    n = 0;
+    for (const [id, t] of [...this.agentTasks]) if (t.assigner === agent || t.assignee === agent) { this.agentTasks.delete(id); n++; }
+    counts.tasks = n;
     counts.costEvents = n;
     counts.reputationResets = this.reputationResets.has(agent) ? 1 : 0;
     this.reputationResets.delete(agent);

@@ -46,6 +46,7 @@ import {
 } from "./lib";
 import { BriefDrawer, ClusterCompare, Methodology, Onboarding, RiverCard, SavedLibrary, SourceHealth, loadSharedStory } from "./components";
 import { ActivityFeed } from "./activity";
+import { TaskNews, TasksProvider } from "./tasks";
 import { SuggestSource } from "./suggestSource";
 import { FOLLOWED_NAMES_KEY, NamePage, nameFromHash, namesFollowed, readFollowedNames, saveFollowedNames, toggleName } from "./namePage";
 import { ReviewInbox } from "./review";
@@ -879,6 +880,7 @@ export default function App() {
 
   return (
     <SourcePrefsContext.Provider value={sourcePrefsApi}>
+    <TasksProvider>
       <a className="skip-link" href={showsRiver && feed ? "#headlines" : "#river"}>
         {showsRiver && feed ? "Skip to headlines" : "Skip to content"}
       </a>
@@ -976,6 +978,7 @@ export default function App() {
           </button>
         </div>
       )}
+      {showsRiver && <TaskNews onOpen={() => setView("activity")} />}
       {showsRiver && (health ? <StatusStrip health={health} /> : <p className="status-strip status-strip--waiting">{healthError ? "Update times are not available right now." : "Checking when headlines were updated…"}</p>)}
       {sharedRanking && showsRiver && (
         <div className="banner" role="status">
@@ -1904,6 +1907,7 @@ export default function App() {
           </button>
         </p>
       </footer>
+    </TasksProvider>
     </SourcePrefsContext.Provider>
   );
 }

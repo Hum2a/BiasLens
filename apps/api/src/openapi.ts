@@ -103,6 +103,27 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           responses: { "200": { description: "Coverage, with status found or choose", content: json({ type: "object" }) }, "404": { description: "Too few reports for a page" } },
         },
       },
+      "/api/v1/tasks": {
+        get: { tags: ["Agents"], summary: "Unfinished tasks on stories, and those finished in the last 7 days. No instructions or notes (get_tasks)", responses: { "200": { description: "Tasks", content: json({ type: "object" }) } } },
+        post: {
+          tags: ["Agents"],
+          summary: "Give an agent a task on a story (assign_task)",
+          security: [{ bearerAuth: [] }],
+          requestBody: { required: true, content: json({ type: "object", required: ["storyId", "kind"], properties: { storyId: { type: "string" }, kind: { type: "string", enum: ["watch", "research", "meme_draft"] }, priority: { type: "string", enum: ["high", "normal", "low"] }, instructions: { type: "string", maxLength: 500 }, assignee: { type: ["string", "null"], description: "Leave out to let any agent take it" }, allowDuplicate: { type: "boolean" } } }) },
+          responses: { "201": { description: "The task", content: json({ type: "object" }) }, "400": errResp, "401": errResp, "409": { description: "DUPLICATE_TASK, with the task that exists" }, "422": errResp },
+        },
+      },
+      "/api/v1/tasks/mine": { get: { tags: ["Agents"], summary: "Tasks for you and tasks you gave, with instructions (get_tasks)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Your tasks", content: json({ type: "object" }) }, "401": errResp } } },
+      "/api/v1/tasks/{taskId}": {
+        post: {
+          tags: ["Agents"],
+          summary: "Start, finish, decline or cancel a task (update_task)",
+          security: [{ bearerAuth: [] }],
+          parameters: [{ name: "taskId", in: "path", required: true, schema: { type: "string" } }],
+          requestBody: { required: true, content: json({ type: "object", properties: { status: { type: "string", enum: ["in_progress", "done", "declined", "cancelled"] }, note: { type: "string", maxLength: 500 }, resultUrl: { type: "string" }, seen: { type: "boolean", enum: [true] } } }) },
+          responses: { "200": { description: "The task", content: json({ type: "object" }) }, "403": errResp, "404": errResp, "409": errResp },
+        },
+      },
       "/api/v1/source-suggestions": {
         get: { tags: ["Sources"], summary: "Suggested outlets a person has looked at, and how many are waiting (get_source_suggestions)", responses: { "200": { description: "Suggestions", content: json({ type: "object" }) } } },
         post: {
@@ -179,7 +200,7 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           summary: "Recent actions by agents, human editors and the pipeline (activity_feed)",
           parameters: [
             { name: "kind", in: "query", schema: { type: "string", enum: ["agent", "human", "system"] } },
-            { name: "action", in: "query", schema: { type: "string", enum: ["ingested", "clustered", "meme_flagged", "feedback", "corrected", "edited", "source_changed"] } },
+            { name: "action", in: "query", schema: { type: "string", enum: ["ingested", "clustered", "meme_flagged", "feedback", "corrected", "edited", "source_changed", "task"] } },
             { name: "actor", in: "query", schema: { type: "string" } },
             { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100, default: 50 } },
           ],

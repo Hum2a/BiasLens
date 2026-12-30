@@ -8,7 +8,7 @@ export const ACTIVITY_VERSION = "activity-v1";
 
 export const ACTIVITY_KINDS = ["agent", "human", "system"] as const;
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
-export const ACTIVITY_ACTIONS = ["ingested", "clustered", "meme_flagged", "feedback", "corrected", "edited", "source_changed"] as const;
+export const ACTIVITY_ACTIONS = ["ingested", "clustered", "meme_flagged", "feedback", "corrected", "edited", "source_changed", "task"] as const;
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
 
 type TargetType = "cluster" | "source" | "run";
@@ -37,6 +37,9 @@ export const PUBLIC_AUDIT_ACTIONS: Record<string, Rule> = {
   "review.decided": { action: "edited", kind: "human", summary: "Checked an automatic call" },
   "moderation.decision": { action: "edited", kind: "human", summary: "Reviewed this story" },
   "source.quarantined": { action: "source_changed", kind: "human", summary: "Paused this source for review" },
+  "task.created": { action: "task", kind: "agent", summary: "Gave an agent a task on this story" },
+  "task.done": { action: "task", kind: "agent", summary: "Finished a task on this story" },
+  "task.declined": { action: "task", kind: "agent", summary: "Declined a task on this story" },
   "source.quarantine_released": { action: "source_changed", kind: "human", summary: "Restored this source" },
 };
 
@@ -99,7 +102,7 @@ export function activityStoryRef(e: ActivityAuditEvent): string | null {
 
 function actorOf(e: ActivityAuditEvent, rule: Rule): ActivityItem["actor"] {
   if (e.action === "cluster.merged" && (e.meta?.actorType === "rule" || e.meta?.actorType === "model")) return { kind: "system", name: "BiasLens" };
-  if (rule.kind === "human") return { kind: "human", name: "Editor" };
+  if (rule.kind === "human" || (rule.action === "task" && e.meta?.byAdmin === true)) return { kind: "human", name: "Editor" };
   return { kind: "agent", name: e.actor === "erased_subject" ? "Deleted agent" : e.actor };
 }
 
