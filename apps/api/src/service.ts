@@ -572,7 +572,7 @@ import { buildRankingSnapshot, RANKING_SNAPSHOT_ITEMS, RANKING_SNAPSHOT_MAX_AGE_
 import { EXPERIMENT_CACHE_MS, RANKING_EXPERIMENT_KEY, activeExperiment, archive, experimentView, loadExperiment, registerPlan, type ActiveExperiment, type ExperimentState } from "./ranking-experiment";
 import type { HandoffRecord, Store } from "./store";
 import { ModelRolloutRequestSchema, RankingExperimentRequestSchema, SOURCE_REGISTRY_SEED, TOPIC_DEFINITIONS } from "@biaslens/shared";
-import { RANKING_EXPERIMENT_VERSION, TOPIC_CLASSIFIER_VERSION, compareExposure, exposureShares, type FairnessReadout } from "@biaslens/core";
+import { RANKING_EXPERIMENT_VERSION, TOPIC_CLASSIFIER_VERSION, compareExposure, exposureShares, PICTURE_VERSION, checkPicture, type FairnessReadout, type PictureCheck } from "@biaslens/core";
 import { MODEL_ROLLOUT_KEY, MODEL_ROLLOUT_VERSION, ROLLOUT_LIMITS, TOPIC_CANDIDATES, loadRollout, promotionBlock } from "./model-rollout";
 import { resolveActiveSourceRegistry } from "./source-registry";
 import { WebhookService, type FetchLike, type HostResolver } from "./webhooks";
@@ -4335,6 +4335,15 @@ export class BiasLensService {
     };
   }
 
+  // ---------- Dates of the pictures feeds give (PRJ-5665) ----------
+  /** Never fails a page: a picture that cannot be checked is unknown. */
+  private async pictureChecks(stories: Story[], group: Story[]): Promise<(PictureCheck & { sourceName: string })[]> {
+    const prints = [...new Set(stories.flatMap((s) => s.provenance?.picture?.fingerprint ?? []))];
+    const first = new Map((prints.length ? await this.store.listPicturesFirstSeen(prints).catch(() => []) : []).map((p) => [p.fingerprint, p]));
+    const ids = new Set(group.map((s) => s.id));
+    return stories.map((s) => ({ ...checkPicture(s, first.get(s.provenance?.picture?.fingerprint ?? ""), ids), sourceName: this.sourceName(s.sourceId) }));
+  }
+
   async evidencePack(id: string, raw: Record<string, unknown> = {}) {
     const { story, cluster, members } = await this.resolve(id);
     const corrections = await this.store.listCorrections({ clusterId: cluster.id, limit: 20 });
@@ -4344,9 +4353,11 @@ export class BiasLensService {
     const ov = await this.applyStoryOverrides(story, cluster, records);
     const primarySources = findPrimarySources(story, await this.officialItems([story]));
     const officialFigures = { version: OFFICIAL_DATA_VERSION, checks: (await this.officialChecks([story])).map(({ storyId: _, ...c }) => c) };
-    // The size asked for covers both, so what is found here comes out of the pack's share.
-    const share = Math.max(300, budgetTokens - estimateTokens({ primarySources, officialFigures }));
-    return { ...this.buildPackWithOverrides(ov.story, ov.cluster ?? cluster, members, corrections, records, share, ov.applied), primarySources, officialFigures };
+    const [check] = await this.pictureChecks([story], members);
+    const picture = { version: PICTURE_VERSION, ...check };
+    // The size asked for covers these too, so what is found here comes out of the pack's share.
+    const share = Math.max(300, budgetTokens - estimateTokens({ primarySources, officialFigures, picture }));
+    return { ...this.buildPackWithOverrides(ov.story, ov.cluster ?? cluster, members, corrections, records, share, ov.applied), primarySources, officialFigures, picture };
   }
 
   private async applyStoryOverrides(story: Story, cluster: StoryCluster | undefined, records?: LabelOverrideRecord[]) {
@@ -8509,6 +8520,7 @@ export class BiasLensService {
     const timelineEvents = extractTimelineEvents({ clusterId: cluster.id, members: this.timelineMembers(allMembers) });
     const related = await this.linkRelated(cluster, story);
     const officialFigures = await this.officialChecks(allMembers.slice(0, 20));
+    const pictures = await this.pictureChecks(allMembers.slice(0, 50), allMembers);
     const publisher = this.registry.publishers.find((p) => p.id === story.sourceId) ?? null;
     const feed = this.registry.feeds.find((f) => f.id === story.feedId) ?? null;
     const irony = detectIrony(story);
@@ -8529,6 +8541,7 @@ export class BiasLensService {
       aiCost,
       irony,
       ...(officialFigures.length ? { officialFigures: { version: OFFICIAL_DATA_VERSION, checks: officialFigures } } : {}),
+      pictures: { version: PICTURE_VERSION, checked: pictures.length, unknown: pictures.filter((p) => p.status === "unknown").length, flagged: pictures.filter((p) => p.status === "older_than_story" || p.status === "seen_before") },
       coverageAngles: { version: COVERAGE_ANGLE_VERSION, angles: angleGroups(allMembers) },
       emotionRanking,
       valenceArousal,

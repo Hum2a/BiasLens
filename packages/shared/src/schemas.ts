@@ -569,6 +569,8 @@ export const StorySchema = z.object({
       republicationSuspected: z.boolean(),
       republicationReason: z.string().nullable(),
       clockSkewSuspected: z.boolean(),
+      /** Fingerprint and upload date of the feed's picture, read from its address. Never the picture or the address (PRJ-5665). */
+      picture: z.object({ version: z.string(), fingerprint: z.string(), uploadedAt: z.string().nullable(), datedBy: z.enum(["file_id", "file_name", "address_day", "address_month"]).nullable() }).optional(),
     })
     .optional(),
   /** Publisher country vs story location (PRJ-5596). */

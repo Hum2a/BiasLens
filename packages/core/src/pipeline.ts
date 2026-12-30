@@ -32,6 +32,7 @@ import { buildIndependentCorroboration } from "./corroboration";
 import { computeFandomRelevance } from "./fandomRelevance";
 import { computeVisualPotential } from "@biaslens/shared";
 import { scoreCorpusNovelty } from "./novelty";
+import { readPicture } from "./pictures";
 import { classifyAngleNovelty } from "./angleNovelty";
 
 export interface PipelineItem {
@@ -124,6 +125,7 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
   const republicationSuspected =
     (publishedAt && updatedAt ? Date.parse(updatedAt) - Date.parse(publishedAt) > 7 * 86400_000 : false) || (!publishedAt && Boolean(updatedAt || guid));
   const republicationReason = !publishedAt && (updatedAt || guid) ? "missing_published_at" : republicationSuspected ? "updated_after_publication" : null;
+  const picture = readPicture(item.image?.url, now);
   const provenance = {
     version: "provenance-v1",
     rule: "earliest_credible_published_at; clock-skew > now+2d quarantined; republication flagged separately",
@@ -131,6 +133,7 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
     republicationSuspected,
     republicationReason,
     clockSkewSuspected,
+    ...(picture ? { picture } : {}),
   };
   // Multi-label topics with confidence/evidence (PRJ-5687); legacy topics = top 2 labels.
   const topicsOf: TopicInput = { url: canonicalUrl, title, excerpt, categories: item.categories ?? [] };

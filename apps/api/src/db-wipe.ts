@@ -38,6 +38,7 @@ export const NEON_DATA_TABLES = [
  * are wiped before publishers/feeds.
  */
 export const PREFERRED_DELETE_ORDER = [
+  "picture_first_seen",
   "story_versions",
   "ranking_snapshot_parts",
   "ranking_snapshots",

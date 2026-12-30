@@ -1,3 +1,4 @@
+import { picturesOf, type PictureFirstSeen } from "@biaslens/core";
 import type {
   Claim,
   Feedback,
@@ -161,6 +162,8 @@ export interface Store {
   getStories(ids: string[]): Promise<Story[]>;
   /** Headlines and excerpts an outlet has since replaced, oldest first (PRJ-5625). */
   listStoryVersions(storyIds: string[]): Promise<StoryVersion[]>;
+  /** The first story seen with each of these pictures (PRJ-5665). */
+  listPicturesFirstSeen(fingerprints: string[]): Promise<PictureFirstSeen[]>;
   /** Recent updates that can be undone, newest first (PRJ-6082). Only the D1 store keeps them. */
   listEditions?(): Promise<EditionRecord[]>;
   rollbackEditions?(editionIds: string[], by: string, atIso: string): Promise<void>;
@@ -505,6 +508,12 @@ export class MemoryStore implements Store {
     return (await Promise.all(ids.map((id) => this.getStory(id)))).filter((s): s is Story => s !== undefined);
   }
 
+  private pictures = new Map<string, PictureFirstSeen>();
+
+  async listPicturesFirstSeen(fingerprints: string[]) {
+    return fingerprints.flatMap((f) => this.pictures.get(f) ?? []);
+  }
+
   private storyVersions: StoryVersion[] = [];
 
   async listStoryVersions(storyIds: string[]) {
@@ -513,6 +522,7 @@ export class MemoryStore implements Store {
   }
 
   async upsertStoriesAndClusters(stories: Story[], clusters: StoryCluster[]) {
+    for (const p of picturesOf(stories)) if (!this.pictures.has(p.fingerprint)) this.pictures.set(p.fingerprint, p);
     for (const s of stories) {
       const old = this.stories.get(s.id);
       if (s.lifecycle === "takedown") this.storyVersions = this.storyVersions.filter((v) => v.storyId !== s.id);
