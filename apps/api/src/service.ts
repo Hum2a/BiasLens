@@ -501,7 +501,8 @@ import {
 import { SafeFetcher, buildSourceMaps, checkSafeUrl, discoverFeedsFromHomepage, redactUrlSecrets, resolveAdaptiveCadence, resolveAdaptiveCadencePolicy, validateRegistry } from "@biaslens/ingestion";
 import { clusterStories, CLUSTERING_VERSION, EVENT_MATCH, mergeCandidates, sha256Hex, idFromHash } from "@biaslens/core";
 import { ApiError, validationError } from "./errors";
-import { ALL_SCOPES, makeApiKeyRecord, requireAuth, requireScope, type AuthContext } from "./auth";
+import { ADMIN_MFA_VERSION, PRIVILEGED_SCOPES, makeAdminSession, matchTotp, newMfaSecret, otpauthUri, validAdminSession } from "./admin-mfa";
+import { ALL_SCOPES, loadApiKeysFromEnv, makeApiKeyRecord, requireAdminScope, requireAuth, requireScope, type AuthContext } from "./auth";
 import type { RankResult } from "@biaslens/core";
 import type { ScoreSignal } from "@biaslens/shared";
 import { leanBasis, wordingDrift, wordingScore } from "@biaslens/core";
@@ -3429,9 +3430,105 @@ export class BiasLensService {
   }
 
   private requireAdmin(auth: AuthContext | null): AuthContext {
+    return requireAdminScope(auth);
+  }
+
+  /** Reviewing calls, reports, appeals and memes. Admins can do this too. */
+  private requireModerator(auth: AuthContext | null): AuthContext {
+    return requireScope(auth, "moderate");
+  }
+
+  /**
+   * Holds back the scopes that change what others see until the caller has done the second step (PRJ-6201). Applies to
+   * keys that have it set up, or to every such key when ADMIN_MFA is "required".
+   */
+  async applySecondStep(auth: AuthContext | null, session: string | null): Promise<AuthContext | null> {
+    if (!auth || !auth.scopes.some((s) => PRIVILEGED_SCOPES.includes(s))) return auth;
+    const mfa = await this.store.getAdminMfa(auth.keyId);
+    const set = Boolean(mfa?.confirmedAt);
+    if (!set && this.env.ADMIN_MFA !== "required") return auth;
+    if (set && session && (await validAdminSession(mfa!, session, this.now()))) return auth;
+    return { ...auth, scopes: auth.scopes.filter((s) => !PRIVILEGED_SCOPES.includes(s)), secondStep: set ? "code" : "enrol" };
+  }
+
+  private async privilegedKey(auth: AuthContext | null) {
     const a = requireAuth(auth);
-    if (!a.scopes.includes("admin")) throw new ApiError(403, "FORBIDDEN_SCOPE", "admin scope required");
+    if (!a.secondStep && !a.scopes.some((s) => PRIVILEGED_SCOPES.includes(s))) throw new ApiError(403, "FORBIDDEN_SCOPE", "Only admin and moderator keys use a second step");
     return a;
+  }
+
+  /** Starts setting up an authenticator app. Nothing changes until the first code is checked. */
+  async enrolSecondStep(auth: AuthContext | null, requestId?: string | null) {
+    const a = await this.privilegedKey(auth);
+    if ((await this.store.getAdminMfa(a.keyId))?.confirmedAt) throw new ApiError(409, "ALREADY_SET_UP", "This key already has an authenticator app", { hint: "Another admin can reset it with DELETE /api/v1/admin/mfa/:keyId." });
+    const ts = this.now().toISOString();
+    const secret = newMfaSecret();
+    await this.store.saveAdminMfa({ keyId: a.keyId, secret, createdAt: ts, confirmedAt: null, lastStep: 0 });
+    await this.store.addAuditEvent({ ts, actor: a.agent, actorProfile: null, action: "mfa.enrol", targetType: "api_key", targetId: a.keyId, requestId: requestId ?? null, meta: {} });
+    return { version: ADMIN_MFA_VERSION, secret, uri: otpauthUri(secret, a.agent), next: "Add this to an authenticator app, then POST its code to /api/v1/admin/session. The secret is shown once." };
+  }
+
+  async startAdminSession(raw: unknown, auth: AuthContext | null, requestId?: string | null) {
+    const a = await this.privilegedKey(auth);
+    const mfa = await this.store.getAdminMfa(a.keyId);
+    if (!mfa) throw new ApiError(409, "NOT_SET_UP", "This key has no authenticator app yet", { hint: "POST to /api/v1/admin/mfa/enrol first." });
+    const now = this.now();
+    const ts = now.toISOString();
+    const step = await matchTotp(mfa.secret, String((raw as { code?: unknown } | null)?.code ?? ""), now, mfa.lastStep);
+    const audit = (action: string) => this.store.addAuditEvent({ ts, actor: a.agent, actorProfile: null, action, targetType: "api_key", targetId: a.keyId, requestId: requestId ?? null, meta: {} });
+    if (step === null || !(await this.store.useAdminMfaStep(a.keyId, step, ts))) {
+      await audit("mfa.code_refused");
+      throw new ApiError(401, "WRONG_CODE", "That code is wrong, too old or already used", { hint: "Wait for the next code and try again." });
+    }
+    await audit(mfa.confirmedAt ? "mfa.session" : "mfa.confirmed");
+    return { version: ADMIN_MFA_VERSION, ...(await makeAdminSession(mfa, now)), use: "Send it as X-BiasLens-Session with the same key." };
+  }
+
+  /** For a lost phone. An admin cannot reset their own, so a stolen session is not enough to replace it. */
+  async resetSecondStep(keyId: string, auth: AuthContext | null, requestId?: string | null) {
+    const a = this.requireAdmin(auth);
+    if (a.keyId === keyId) throw new ApiError(403, "NEEDS_ANOTHER_ADMIN", "Another admin must reset this", { hint: "If you are the only admin, see docs/ops/ADMIN_ACCESS.md." });
+    if (!(await this.store.deleteAdminMfa(keyId))) throw new ApiError(404, "NOT_FOUND", `Key ${keyId} has no authenticator app`);
+    await this.store.addAuditEvent({ ts: this.now().toISOString(), actor: a.agent, actorProfile: null, action: "mfa.reset", targetType: "api_key", targetId: keyId, requestId: requestId ?? null, meta: {} });
+    return { keyId, reset: true };
+  }
+
+  /** Every key that can change what others see, with what to question about each. To be read monthly. */
+  async accessReview(auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const now = this.now().getTime();
+    const day = 86_400_000;
+    const [stored, mfa, usage, events] = await Promise.all([this.store.listApiKeys(), this.store.listAdminMfa(), this.store.listKeyUsage?.({ limit: 5000 }) ?? [], this.store.listAuditEventsByActions(["access.reviewed"], 1)]);
+    const fromSecret = await loadApiKeysFromEnv(this.env as Record<string, string | undefined>).catch(() => []);
+    const stores = new Set(stored.map((k) => k.id));
+    const keys = [...stored, ...fromSecret.filter((k) => !stores.has(k.id))].filter((k) => !k.revokedAt && (!k.expiresAt || Date.parse(k.expiresAt) > now) && k.scopes.some((s) => PRIVILEGED_SCOPES.includes(s)));
+    const last = events[0] ?? null;
+    const dueAt = last ? new Date(Date.parse(last.ts) + 31 * day).toISOString() : null;
+    return {
+      version: ADMIN_MFA_VERSION,
+      secondStepRequired: this.env.ADMIN_MFA === "required",
+      lastReview: last ? { at: last.ts, by: last.actor } : null,
+      dueAt,
+      overdue: !dueAt || Date.parse(dueAt) <= now,
+      keys: keys.map((k) => {
+        const lastUsedAt = summariseApiKeyUsage(usage.filter((u) => u.keyId === k.id)).lastUsedAt ?? null;
+        const secondStep = Boolean(mfa.find((m) => m.keyId === k.id)?.confirmedAt);
+        const questions: string[] = [];
+        if (!secondStep) questions.push("No second step");
+        if (!k.expiresAt) questions.push("Never expires");
+        if (!lastUsedAt || now - Date.parse(lastUsedAt) > 30 * day) questions.push("Not used in the last 30 days");
+        return { id: k.id, agent: k.agent, prefix: k.prefix, scopes: k.scopes, createdAt: k.createdAt ?? null, expiresAt: k.expiresAt ?? null, storedIn: stores.has(k.id) ? "database" : "secret", lastUsedAt, secondStep, questions };
+      }),
+    };
+  }
+
+  async recordAccessReview(raw: unknown, auth: AuthContext | null, requestId?: string | null) {
+    const a = this.requireAdmin(auth);
+    const note = String((raw as { note?: unknown } | null)?.note ?? "").trim().slice(0, 500);
+    const { keys } = await this.accessReview(auth);
+    const ts = this.now().toISOString();
+    await this.store.addAuditEvent({ ts, actor: a.agent, actorProfile: null, action: "access.reviewed", targetType: "access", targetId: "privileged_keys", requestId: requestId ?? null, meta: { keyIds: keys.map((k) => k.id), note } });
+    return { reviewedAt: ts, by: a.agent, keys: keys.length };
   }
 
   /** Admin API key management (PRJ-6108): issue a scoped, expiring key; plaintext returned once. */
@@ -3880,7 +3977,7 @@ export class BiasLensService {
 
   // ---------- Editorial label overrides (PRJ-5720) ----------
   async listLabelOverrides(raw: Record<string, unknown> = {}, auth: AuthContext | null = null) {
-    this.requireAdmin(auth);
+    this.requireModerator(auth);
     const records = (await this.store.listLabelOverrides?.()) ?? [];
     const { records: updated, newlyExpired } = expireOverrides(records, this.now());
     for (const r of newlyExpired) {
@@ -3900,7 +3997,7 @@ export class BiasLensService {
   }
 
   async createLabelOverride(raw: unknown, auth: AuthContext | null) {
-    const admin = this.requireAdmin(auth);
+    const admin = this.requireModerator(auth);
     const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
     const targetType = body.targetType;
     if (typeof targetType !== "string" || !(OVERRIDE_TARGET_TYPES as readonly string[]).includes(targetType)) {
@@ -3956,7 +4053,7 @@ export class BiasLensService {
   }
 
   async revokeLabelOverride(overrideId: string, raw: unknown, auth: AuthContext | null) {
-    const admin = this.requireAdmin(auth);
+    const admin = this.requireModerator(auth);
     const records = (await this.store.listLabelOverrides?.()) ?? [];
     const existing = records.find((r) => r.overrideId === overrideId);
     if (!existing) throw new ApiError(404, "NOT_FOUND", `Override ${overrideId} not found`);
@@ -3971,7 +4068,7 @@ export class BiasLensService {
 
   // ---------- Reversible cluster merges + cannot-links (PRJ-5622) ----------
   async listClusterMerges(auth: AuthContext | null) {
-    this.requireAdmin(auth);
+    this.requireModerator(auth);
     const merges = (await this.store.listClusterMerges?.()) ?? [];
     const cannotLinks = (await this.store.listCannotLinks?.()) ?? [];
     return {
@@ -3983,7 +4080,7 @@ export class BiasLensService {
   }
 
   async mergeClusters(raw: unknown, auth: AuthContext | null) {
-    const admin = this.requireAdmin(auth);
+    const admin = this.requireModerator(auth);
     const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
     const fromClusterId = typeof body.fromClusterId === "string" ? body.fromClusterId.trim() : "";
     const toClusterId = typeof body.toClusterId === "string" ? body.toClusterId.trim() : "";
@@ -4051,7 +4148,7 @@ export class BiasLensService {
 
   /** Recent groups most likely to hold a story about something else, worst first (PRJ-6079). */
   async listDoubtfulClusters(raw: Record<string, unknown>, auth: AuthContext | null) {
-    this.requireAdmin(auth);
+    this.requireModerator(auth);
     const limit = Math.min(100, Math.max(1, Math.floor(Number(raw.limit ?? 20)) || 20));
     const since = new Date(this.now().getTime() - EVENT_MATCH.windowHours * 3600_000).toISOString();
     const [clusters, stories] = await Promise.all([this.store.listClusters(), this.store.listStories()]);
@@ -4190,7 +4287,7 @@ export class BiasLensService {
   }
 
   async reviewInbox(raw: Record<string, unknown>, auth: AuthContext | null) {
-    this.requireAdmin(auth);
+    this.requireModerator(auth);
     const limit = Math.min(100, Math.max(1, Math.floor(Number(raw.limit ?? 50)) || 50));
     const kind = typeof raw.kind === "string" && raw.kind ? raw.kind : null;
     if (kind && !(REVIEW_KINDS as readonly string[]).includes(kind)) throw new ApiError(400, "VALIDATION_ERROR", `kind must be one of ${REVIEW_KINDS.join(", ")}`);
@@ -4211,7 +4308,7 @@ export class BiasLensService {
   /** Records what a person decided about one automatic call, and carries it out. */
   /** The stories, label explanations and claims behind one call, so a reviewer never decides blind (PRJ-5719). */
   async reviewEvidence(itemId: string, auth: AuthContext | null): Promise<ReviewEvidence> {
-    this.requireAdmin(auth);
+    this.requireModerator(auth);
     const item = (await this.inboxItems(auth)).find((i) => i.itemId === itemId);
     if (!item) throw new ApiError(404, "NOT_FOUND", `Nothing to review at ${itemId}`);
     const ids = item.groups?.map((g) => g.clusterId) ?? [item.clusterId];
@@ -4253,7 +4350,7 @@ export class BiasLensService {
   }
 
   async decideReview(itemId: string, raw: unknown, auth: AuthContext | null, requestId?: string | null) {
-    const admin = this.requireAdmin(auth);
+    const admin = this.requireModerator(auth);
     const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
     const decision = body.decision as ReviewDecisionType;
     if (!REVIEW_DECISIONS.includes(decision)) throw new ApiError(400, "VALIDATION_ERROR", `decision must be one of ${REVIEW_DECISIONS.join(", ")}`);
@@ -4348,7 +4445,7 @@ export class BiasLensService {
 
   /** Takes back one of the reviewer's own recent decisions and puts things as they were (PRJ-5956). */
   async undoReview(decisionId: string, auth: AuthContext | null, requestId?: string | null) {
-    const admin = this.requireAdmin(auth);
+    const admin = this.requireModerator(auth);
     const rec = (await this.store.listReviewDecisions()).find((d) => d.decisionId === decisionId);
     if (!rec) throw new ApiError(404, "NOT_FOUND", "That decision was not found, or was already undone");
     if (rec.reviewer !== admin.agent) throw new ApiError(403, "FORBIDDEN", "Only the reviewer who made a decision can undo it");
@@ -4381,7 +4478,7 @@ export class BiasLensService {
 
   /** Moves stories out of a group into one of their own. Later updates keep them apart; a merge puts them back. */
   async splitCluster(clusterId: string, raw: unknown, auth: AuthContext | null) {
-    const admin = this.requireAdmin(auth);
+    const admin = this.requireModerator(auth);
     const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
     const storyIds = Array.isArray(body.storyIds) ? [...new Set(body.storyIds.filter((x): x is string => typeof x === "string"))] : [];
     const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : "";
@@ -4410,7 +4507,7 @@ export class BiasLensService {
   }
 
   async unmergeClusters(mergeId: string, raw: unknown, auth: AuthContext | null) {
-    const admin = this.requireAdmin(auth);
+    const admin = this.requireModerator(auth);
     if (!this.store.getClusterMerge || !this.store.updateClusterMerge || !this.store.saveCannotLink) throw new ApiError(500, "INTERNAL_ERROR", "Store does not support cluster unmerge");
     const record = await this.store.getClusterMerge(mergeId);
     if (!record) throw new ApiError(404, "NOT_FOUND", `Merge ${mergeId} not found`);
@@ -4818,7 +4915,7 @@ export class BiasLensService {
 
   /** Human review queue for flagged stories/captions (PRJ-5903): risk >= 60 clusters + unsafe/rejected feedback. */
   async reviewQueue(auth: AuthContext | null) {
-    const admin = this.requireAdmin(auth);
+    const admin = this.requireModerator(auth);
     void admin;
     const [clusters, stories, feedback] = await Promise.all([this.store.listClusters(), this.store.listStories(), this.store.listFeedback()]);
     const storyById = new Map(stories.map((s) => [s.id, s]));
@@ -4960,7 +5057,7 @@ export class BiasLensService {
 
   /** Apply a human moderation decision to a cluster (admin scope): clear | quarantine | takedown. */
   async reviewCluster(clusterId: string, raw: unknown, auth: AuthContext | null, requestId?: string | null) {
-    const admin = this.requireAdmin(auth);
+    const admin = this.requireModerator(auth);
     const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
     const action = body.action;
     const reason = typeof body.reason === "string" ? body.reason.trim() : "";
@@ -7559,7 +7656,7 @@ export class BiasLensService {
 
   /** Admin: moderate an artifact (approved/rejected/quarantined/pending) with reason + audit trail. */
   async moderateMemeArtifact(artifactId: string, raw: Record<string, unknown>, auth: AuthContext | null, requestId?: string | null) {
-    const admin = this.requireAdmin(auth);
+    const admin = this.requireModerator(auth);
     const artifact = await this.store.getMemeArtifact(artifactId);
     if (!artifact) throw new ApiError(404, "NOT_FOUND", `Meme artifact ${artifactId} not found`);
     const status = typeof raw.status === "string" ? raw.status.trim() : "";
@@ -8219,7 +8316,7 @@ export class BiasLensService {
 
   /** Admin: full moderation transparency report including reviewer actor names. */
   async moderationReportAdmin(raw: Record<string, unknown> = {}, auth: AuthContext | null = null) {
-    this.requireAdmin(auth);
+    this.requireModerator(auth);
     const report = await this.buildModerationReport(Number(raw.days ?? 90));
     return { ...report, version: MODERATION_REPORT_VERSION };
   }
@@ -8301,7 +8398,7 @@ export class BiasLensService {
 
   /** Admin queue: reports and appeals waiting for a decision, most urgent first, with figures for the last 90 days. */
   async listContentReports(auth: AuthContext | null) {
-    const admin = this.requireAdmin(auth);
+    const admin = this.requireModerator(auth);
     await this.store.pruneContentReports(this.daysAgo(REPORT_RETENTION_DAYS));
     const all = await this.store.listContentReports(this.daysAgo(90));
     const due = (r: ContentReportRecord) => r.appeal?.dueAt ?? r.dueAt;
@@ -8314,7 +8411,7 @@ export class BiasLensService {
   }
 
   async decideContentReport(reportId: string, raw: unknown, auth: AuthContext | null, requestId?: string | null) {
-    const admin = this.requireAdmin(auth);
+    const admin = this.requireModerator(auth);
     const rec = await this.contentReport(reportId);
     if (rec.status !== "open" && rec.status !== "appealed") throw new ApiError(409, "ALREADY_DECIDED", "This report has already been decided");
     const isAppeal = rec.status === "appealed";
@@ -8640,7 +8737,7 @@ export class BiasLensService {
   }
 
   async listOutletAppeals(raw: Record<string, unknown> = {}, auth: AuthContext | null = null) {
-    this.requireAdmin(auth);
+    this.requireModerator(auth);
     let items = await this.store.listOutletAppeals();
     if (typeof raw.status === "string" && raw.status) items = items.filter((a) => a.status === raw.status);
     if (typeof raw.sourceId === "string" && raw.sourceId) items = items.filter((a) => a.sourceId === raw.sourceId);
@@ -8653,7 +8750,7 @@ export class BiasLensService {
   }
 
   async decideOutletAppeal(appealId: string, raw: unknown, auth: AuthContext | null, requestId?: string | null) {
-    const admin = this.requireAdmin(auth);
+    const admin = this.requireModerator(auth);
     const rec = await this.store.getOutletAppeal(appealId);
     if (!rec) throw new ApiError(404, "NOT_FOUND", `Appeal ${appealId} not found`);
     if (rec.status !== "submitted") throw new ApiError(409, "ALREADY_DECIDED", `Appeal ${appealId} is already ${rec.status}`);

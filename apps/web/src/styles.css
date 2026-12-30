@@ -2913,6 +2913,14 @@ body {
   gap: 0.75rem;
   align-items: end;
 }
+.review__key.review__code {
+  margin-top: 1rem;
+}
+.review__code p {
+  flex-basis: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .review__key .field {
   flex: 1 1 18rem;
 }

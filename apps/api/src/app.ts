@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import { SOURCE_REGISTRY_SEED, corsHeaders, securityHeaders, type SourceRegistry } from "@biaslens/shared";
 import { ApiError, validationError } from "./errors";
-import { authenticateRequest, loadApiKeysFromEnv, type ApiKeyRecord, type AuthContext } from "./auth";
+import { authenticateRequest, requireAdminScope, loadApiKeysFromEnv, type ApiKeyRecord, type AuthContext } from "./auth";
 import { sha256Hex } from "@biaslens/core";
 import { registryToOpml, type SafeFetcher } from "@biaslens/ingestion";
 import type { FetchLike, HostResolver } from "./webhooks";
@@ -112,6 +112,8 @@ const WORKS_OVER_BUDGET = new RegExp(
     "admin/dsar(?:/[^/]+/complete)?",
     "admin/incidents(?:/.+)?",
     "admin/keys/[^/]+(?:/rotate)?",
+    "admin/session",
+    "admin/mfa/.+",
   ].join("|")})$`,
 );
 
@@ -272,7 +274,7 @@ export function createApp(opts: CreateAppOptions) {
   });
 
   async function authOf(c: Context): Promise<AuthContext | null> {
-    const auth = await authenticateRequest(c, lookup, service.now());
+    const auth = await service.applySecondStep(await authenticateRequest(c, lookup, service.now()), c.req.header("x-biaslens-session") ?? null);
     c.set("authAgent" as never, (auth?.agent ?? null) as never);
     c.set("authKeyId" as never, (auth?.keyId ?? null) as never);
     return auth;
@@ -961,7 +963,7 @@ export function createApp(opts: CreateAppOptions) {
   app.post("/api/v1/admin/ingest", async (c) => {
     const auth = await authOf(c);
     if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Admin token required");
-    if (!auth.scopes.includes("admin")) throw new ApiError(403, "FORBIDDEN_SCOPE", "admin scope required");
+    requireAdminScope(auth);
     if (!service.kill.ingestionEnabled) throw new ApiError(503, "KILL_SWITCH", "Ingestion is disabled by kill switch");
     const body = (await readJson(c)) as { forceAll?: boolean; maxFeeds?: number };
     if (!opts.workerEnv?.DB) {
@@ -1010,9 +1012,24 @@ export function createApp(opts: CreateAppOptions) {
   app.post("/api/v1/admin/webhooks/process", async (c) => {
     const auth = await authOf(c);
     if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Admin token required");
-    if (!auth.scopes.includes("admin")) throw new ApiError(403, "FORBIDDEN_SCOPE", "admin scope required");
+    requireAdminScope(auth);
     return c.json({ ok: true, ...(await service.webhooks.processDue()) });
   });
+
+  /** Second step for admin and moderator keys, and the monthly look at who has access (PRJ-6201). */
+  app.post("/api/v1/admin/mfa/enrol", async (c) => {
+    const auth = await authOf(c);
+    rateLimit(c, auth, "second-step", 5);
+    return c.json(await service.enrolSecondStep(auth, rid(c)), 201);
+  });
+  app.post("/api/v1/admin/session", async (c) => {
+    const auth = await authOf(c);
+    rateLimit(c, auth, "second-step", 5);
+    return c.json(await service.startAdminSession(await readJson(c), auth, rid(c)), 201);
+  });
+  app.delete("/api/v1/admin/mfa/:keyId", async (c) => c.json(await service.resetSecondStep(c.req.param("keyId"), await authOf(c), rid(c))));
+  app.get("/api/v1/admin/access", async (c) => c.json(await service.accessReview(await authOf(c))));
+  app.post("/api/v1/admin/access/reviewed", async (c) => c.json(await service.recordAccessReview(await readJson(c), await authOf(c), rid(c)), 201));
 
   app.post("/api/v1/admin/keys", async (c) => {
     const auth = await authOf(c);
@@ -1126,7 +1143,7 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/admin/analytics/taxonomy", async (c) => {
     const auth = await authOf(c);
     if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Admin token required");
-    if (!auth.scopes.includes("admin")) throw new ApiError(403, "FORBIDDEN_SCOPE", "admin scope required");
+    requireAdminScope(auth);
     return c.json(service.analyticsTaxonomy());
   });
   app.post("/api/v1/admin/analytics/aggregate", async (c) => {
@@ -1223,13 +1240,13 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/api/v1/admin/experiments/template", async (c) => {
     const auth = await authOf(c);
     if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Admin token required");
-    if (!auth.scopes.includes("admin")) throw new ApiError(403, "FORBIDDEN_SCOPE", "admin scope required");
+    requireAdminScope(auth);
     return c.json(service.rankingQualitySpec());
   });
   app.post("/api/v1/admin/experiments/validate", async (c) => {
     const auth = await authOf(c);
     if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Admin token required");
-    if (!auth.scopes.includes("admin")) throw new ApiError(403, "FORBIDDEN_SCOPE", "admin scope required");
+    requireAdminScope(auth);
     const body = await readJson(c);
     return c.json(service.validateExperimentTemplate(body));
   });

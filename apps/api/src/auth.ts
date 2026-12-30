@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import type { AgentProfile } from "@biaslens/shared";
 import { ApiError } from "./errors";
 
-export const ALL_SCOPES = ["stories:read", "stories:claim", "feedback:write", "handoff:write", "subscriptions:write", "admin"] as const;
+export const ALL_SCOPES = ["stories:read", "stories:claim", "feedback:write", "handoff:write", "subscriptions:write", "moderate", "admin"] as const;
 
 export interface ApiKeyRecord {
   id: string;
@@ -23,7 +23,10 @@ export interface ApiKeyRecord {
 
 export interface AuthContext {
   agent: string;
+  /** What this request may do. Without the second step it lacks the scopes that need it (PRJ-6201). */
   scopes: string[];
+  /** Set when those scopes were held back, saying what to do about it. */
+  secondStep?: "enrol" | "code";
   keyId: string;
   profile?: AgentProfile | null;
 }
@@ -162,9 +165,27 @@ export function requireAuth(auth: AuthContext | null): AuthContext {
   return auth;
 }
 
+function needSecondStep(a: AuthContext): void {
+  if (!a.secondStep) return;
+  throw new ApiError(401, "SECOND_STEP_REQUIRED", a.secondStep === "code" ? "This key needs a code from your authenticator app" : "This key must be set up with an authenticator app first", {
+    hint: a.secondStep === "code" ? "POST the code to /api/v1/admin/session, then send the session as X-BiasLens-Session." : "POST to /api/v1/admin/mfa/enrol.",
+  });
+}
+
+/** Admin only: keys, sources, switches, privacy requests. */
+export function requireAdminScope(auth: AuthContext | null): AuthContext {
+  const a = requireAuth(auth);
+  if (!a.scopes.includes("admin")) {
+    needSecondStep(a);
+    throw new ApiError(403, "FORBIDDEN_SCOPE", "admin scope required");
+  }
+  return a;
+}
+
 export function requireScope(auth: AuthContext | null, scope: string): AuthContext {
   const a = requireAuth(auth);
   if (!a.scopes.includes("admin") && !a.scopes.includes(scope)) {
+    needSecondStep(a);
     throw new ApiError(403, "FORBIDDEN_SCOPE", `API key lacks required scope: ${scope}`, { hint: `Request a key with scope ${scope}.` });
   }
   return a;

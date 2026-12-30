@@ -98,5 +98,6 @@ D1 migrations run automatically from `migrations/*.sql` during `deploy.yml` (`wr
 | `0048_source_suggestions` | New table `source_suggestions` | `/api/v1`, MemeBrief 1.0 | Additive: outlets readers asked for (`source-suggestions-v1`). Old Worker ignores it. |
 | `0049_agent_tasks` | New table `agent_tasks` | `/api/v1`, MemeBrief 1.0 | Additive: tasks given to agents (`agent-tasks-v1`). Old Worker ignores it. |
 | `0050_meme_disclosure` | New column `meme_artifacts.disclosure_json` | `/api/v1`, MemeBrief 1.0 | Additive: the AI or satire label for an exported meme (`impersonation-v1`). Old rows work it out from the caption. Old Worker ignores it. |
+| `0051_admin_mfa` | New table `admin_mfa` and trigger `audit_events_no_rewrite` | `/api/v1`, MemeBrief 1.0 | Additive: a second step for admin and moderator keys (`admin-mfa-v1`). Audit records can no longer be changed, except to erase a name. Old Worker ignores the table and never breaks the rule. |
 
 **Pending/upcoming migrations:** record each new migration here in the same PR (CI enforces `docs/api/VERSIONING.md` changes alongside `migrations/*.sql`).

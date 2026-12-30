@@ -50,6 +50,7 @@ import type {
 import { memeDisclosure } from "@biaslens/shared";
 import type { ReadCache } from "./read-cache";
 import { buildDedupeKeys } from "@biaslens/core";
+import type { AdminMfaRecord } from "./admin-mfa";
 import type { ApiKeyRecord } from "./auth";
 import { searchIndex } from "./search-index";
 import type { ActivityStoryRow, AuditEventRecord, EditionRecord, HandoffRecord, IdempotencyRecord, RankingStore, Store, StoryFilter } from "./store";
@@ -1224,6 +1225,32 @@ export class D1Store implements Store {
   async listApiKeys() {
     const { results } = await this.db.prepare(`SELECT * FROM api_keys`).all<any>();
     return results.map((r: any) => ({ id: r.key_id, agent: r.agent, hash: r.key_hash, prefix: r.key_prefix, scopes: JSON.parse(r.scopes_json ?? "[]"), createdAt: r.created_at, expiresAt: r.expires_at ?? null, revokedAt: r.revoked_at ?? null, profile: r.profile_json ? JSON.parse(r.profile_json) : null, label: r.label ?? null }) as ApiKeyRecord);
+  }
+
+  private adminMfaRow = (r: any): AdminMfaRecord => ({ keyId: r.key_id, secret: r.secret, createdAt: r.created_at, confirmedAt: r.confirmed_at ?? null, lastStep: Number(r.last_step) });
+
+  async getAdminMfa(keyId: string) {
+    const r = await this.db.prepare(`SELECT * FROM admin_mfa WHERE key_id = ?`).bind(keyId).first<any>();
+    return r ? this.adminMfaRow(r) : undefined;
+  }
+
+  async listAdminMfa() {
+    const { results } = await this.db.prepare(`SELECT * FROM admin_mfa`).all<any>();
+    return results.map(this.adminMfaRow);
+  }
+
+  async saveAdminMfa(rec: AdminMfaRecord) {
+    await this.db.prepare(`INSERT OR REPLACE INTO admin_mfa (key_id,secret,created_at,confirmed_at,last_step) VALUES (?,?,?,?,?)`).bind(rec.keyId, rec.secret, rec.createdAt, rec.confirmedAt, rec.lastStep).run();
+  }
+
+  async useAdminMfaStep(keyId: string, step: number, atIso: string) {
+    const r: any = await this.db.prepare(`UPDATE admin_mfa SET last_step = ?, confirmed_at = COALESCE(confirmed_at, ?) WHERE key_id = ? AND last_step < ?`).bind(step, atIso, keyId, step).run();
+    return Number(r?.meta?.changes ?? 0) > 0;
+  }
+
+  async deleteAdminMfa(keyId: string) {
+    const r: any = await this.db.prepare(`DELETE FROM admin_mfa WHERE key_id = ?`).bind(keyId).run();
+    return Number(r?.meta?.changes ?? 0) > 0;
   }
 
   async recordKeyUsage(keyId: string, agent: string, atIso: string, isWrite: boolean): Promise<void> {

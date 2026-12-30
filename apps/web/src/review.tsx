@@ -170,14 +170,57 @@ export function ReviewInbox({ onBack }: { onBack: () => void }) {
   const evidenceError = typeof found === "string" ? found : null;
   const asked = useRef(new Set<string>());
 
+  /** Set when the server wants a code from an authenticator app, or wants one set up (PRJ-6201). */
+  const [secondStep, setSecondStep] = useState<"code" | { secret: string; uri: string } | null>(null);
+  const [session, setSession] = useState("");
+  const [code, setCode] = useState("");
+  const signedIn: Record<string, string> = { Authorization: `Bearer ${apiKey.trim()}`, ...(session ? { "X-BiasLens-Session": session } : {}) };
+
+  const post = async (path: string, body: unknown) => {
+    const r = await fetch(`/api/v1/admin${path}`, { method: "POST", headers: { Authorization: signedIn.Authorization!, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(j?.detail ?? `The server answered ${r.status}`);
+    return j;
+  };
+  const startSession = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setSession((await post("/session", { code })).session);
+      setSecondStep(null);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setCode("");
+      setBusy(false);
+    }
+  };
+  const setUp = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setSecondStep(await post("/mfa/enrol", {}));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const call = async (path: string, body?: unknown) => {
     const r = await fetch(`/api/v1/admin/review${path}`, {
       method: body ? "POST" : "GET",
-      headers: { Authorization: `Bearer ${apiKey.trim()}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+      headers: { ...signedIn, ...(body ? { "Content-Type": "application/json" } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     const j = await r.json().catch(() => null);
-    if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "This key cannot review. Use a key with the admin scope." : (j?.detail ?? j?.title ?? `The server answered ${r.status}`));
+    if (j?.code === "SECOND_STEP_REQUIRED") {
+      if (/set up/.test(j.detail)) await setUp();
+      else setSecondStep("code");
+      // The form below says what to do, so this is only an error when it interrupts someone.
+      throw new Error(session || body ? "Enter a new code to carry on. Nothing was saved." : "");
+    }
+    if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "This key cannot review. Use a key with the moderate or admin scope." : (j?.detail ?? j?.title ?? `The server answered ${r.status}`));
     return j;
   };
 
@@ -209,6 +252,10 @@ export function ReviewInbox({ onBack }: { onBack: () => void }) {
     }
   };
 
+  // Once the code is accepted, carry on with what the reader asked for.
+  useEffect(() => {
+    if (session) void load();
+  }, [session]);
   useEffect(() => {
     if (focusList) listRef.current?.focus({ preventScroll: true });
   }, [focusList]);
@@ -315,12 +362,43 @@ export function ReviewInbox({ onBack }: { onBack: () => void }) {
       >
         <label className="field">
           <span>Reviewer key (kept until you leave this page, never stored)</span>
-          <input type="password" autoComplete="off" value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
+          <input
+            type="password"
+            autoComplete="off"
+            value={apiKey}
+            onChange={(e) => {
+              setApiKey(e.target.value);
+              setSession("");
+              setSecondStep(null);
+            }}
+          />
         </label>
         <button type="submit" className="btn" disabled={!apiKey.trim() || busy}>
           {inbox ? "Load again" : "Open inbox"}
         </button>
       </form>
+      {secondStep && (
+        <form
+          className="review__key review__code"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void startSession();
+          }}
+        >
+          {typeof secondStep === "object" && (
+            <p>
+              Add this key to an authenticator app: <a href={secondStep.uri}>open the app on this device</a>, or type in <code>{secondStep.secret}</code>. It is shown once.
+            </p>
+          )}
+          <label className="field">
+            <span>Six-digit code from your authenticator app</span>
+            <input inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code} onChange={(e) => setCode(e.target.value)} />
+          </label>
+          <button type="submit" className="btn" disabled={!/^\d{3}\s?\d{3}$/.test(code.trim()) || busy}>
+            Check code
+          </button>
+        </form>
+      )}
       {error && (
         <div className="state state--error" role="alert">
           {error}
@@ -479,7 +557,7 @@ export function ReviewInbox({ onBack }: { onBack: () => void }) {
               ))}
             </ul>
           )}
-          <SuggestionReview apiKey={apiKey} />
+          <SuggestionReview signedIn={signedIn} />
           <h3>Scorer accuracy</h3>
           <p className="panel__meta">Reviewers see the most doubtful calls first, so these figures are lower than accuracy across all stories.</p>
           <ul className="review__evidence">

@@ -386,6 +386,21 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
       "/api/v1/admin/reports/{id}/decide": {
         post: { tags: ["Admin"], summary: "Decide a report or its appeal", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: json({ type: "object", required: ["outcome", "reasonCode"], properties: { outcome: { type: "string", enum: ["upheld", "rejected"] }, reasonCode: { type: "string" }, note: { type: "string", maxLength: 1000 } } }) }, responses: { "200": { description: "Decided", content: json({ type: "object" }) }, "400": errResp, "401": errResp, "403": errResp, "404": errResp, "409": errResp } },
       },
+      "/api/v1/admin/mfa/enrol": {
+        post: { tags: ["System"], summary: "Start setting up an authenticator app for this admin or moderator key (secret shown once)", security: [{ bearerAuth: [] }], responses: { "201": { description: "Secret and otpauth address", content: json({ type: "object" }) }, "409": errResp } },
+      },
+      "/api/v1/admin/session": {
+        post: { tags: ["System"], summary: "Swap an authenticator code for a one-hour session, sent as X-BiasLens-Session", security: [{ bearerAuth: [] }], requestBody: { required: true, content: json({ type: "object", required: ["code"], properties: { code: { type: "string", pattern: "^\\d{6}$" } } }) }, responses: { "201": { description: "Session", content: json({ type: "object" }) }, "401": errResp, "409": errResp } },
+      },
+      "/api/v1/admin/mfa/{keyId}": {
+        delete: { tags: ["System"], summary: "Reset another key's authenticator app (admin scope)", security: [{ bearerAuth: [] }], parameters: [{ name: "keyId", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Reset", content: json({ type: "object" }) }, "403": errResp, "404": errResp } },
+      },
+      "/api/v1/admin/access": {
+        get: { tags: ["System"], summary: "Every admin and moderator key, with what to question about each, and when the last review was (admin scope)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Access list", content: json({ type: "object" }) }, "403": errResp } },
+      },
+      "/api/v1/admin/access/reviewed": {
+        post: { tags: ["System"], summary: "Record that the access list was reviewed (admin scope)", security: [{ bearerAuth: [] }], requestBody: { required: false, content: json({ type: "object", properties: { note: { type: "string", maxLength: 500 } } }) }, responses: { "201": { description: "Recorded", content: json({ type: "object" }) }, "403": errResp } },
+      },
       "/api/v1/admin/keys": {
         get: { tags: ["System"], summary: "List API key metadata (admin scope; never hashes/plaintext)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Keys", content: json({ type: "object" }) }, "403": errResp } },
         post: { tags: ["System"], summary: "Issue scoped API key (admin scope; plaintext returned once)", security: [{ bearerAuth: [] }], requestBody: { required: true, content: json({ type: "object", required: ["agent", "scopes"], properties: { agent: { type: "string" }, scopes: { type: "array", items: { type: "string" } }, expiresInDays: { type: "integer", minimum: 1, maximum: 3650 }, label: { type: "string" } } }) }, responses: { "201": { description: "Created key (plaintext once)", content: json({ type: "object" }) }, "403": errResp } },

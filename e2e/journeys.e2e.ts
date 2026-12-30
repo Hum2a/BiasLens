@@ -189,3 +189,30 @@ for (const reducedMotion of ["no-preference", "reduce"] as const)
     if (reducedMotion === "reduce") expect(ran).toEqual([]);
     else expect(ran).toEqual(["insert", "reorder"]);
   });
+
+test("a reviewer key with a second step asks for a code, then opens the inbox", async ({ page }) => {
+  const sent: string[] = [];
+  await page.route("**/api/v1/admin/**", (r) => {
+    const req = r.request();
+    if (req.url().endsWith("/admin/session")) {
+      const ok = req.postDataJSON().code === "123456";
+      return r.fulfill(ok ? { status: 201, json: { session: "s1" } } : { status: 401, json: { detail: "That code is wrong, too old or already used" } });
+    }
+    const session = req.headers()["x-biaslens-session"];
+    if (!session) return r.fulfill({ status: 401, json: { code: "SECOND_STEP_REQUIRED", detail: "This key needs a code from your authenticator app" } });
+    sent.push(session);
+    return r.fulfill({ json: { total: 0, late: 0, byKind: { lean: 0, safety: 0, merge: 0 }, items: [], accuracy: [] } });
+  });
+  await page.goto("/#review");
+  await page.getByLabel(/^Reviewer key/).fill("test");
+  await page.getByRole("button", { name: "Open inbox" }).click();
+  const code = page.getByLabel(/^Six-digit code/);
+  await code.fill("000000");
+  await page.getByRole("button", { name: "Check code" }).click();
+  await expect(page.getByRole("alert")).toHaveText(/already used/);
+  await code.fill("123456");
+  await page.getByRole("button", { name: "Check code" }).click();
+  await expect(code).toBeHidden();
+  await expect(page.getByRole("button", { name: "Load again" })).toBeVisible();
+  expect(sent[0]).toBe("s1");
+});
