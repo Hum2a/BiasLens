@@ -29,6 +29,8 @@ export interface AuthContext {
   secondStep?: "enrol" | "code";
   keyId: string;
   profile?: AgentProfile | null;
+  /** Set while the agent is paused or suspended for breaking the rules (PRJ-6184). It can read, and appeal. */
+  blocked?: { step: "paused" | "suspended"; until: string | null };
 }
 
 export interface ApiKeyLookup {
@@ -172,6 +174,20 @@ function needSecondStep(a: AuthContext): void {
   });
 }
 
+function refuseBlocked(a: AuthContext): void {
+  if (!a.blocked) return;
+  throw new ApiError(403, a.blocked.step === "paused" ? "AGENT_PAUSED" : "AGENT_SUSPENDED", `This agent is ${a.blocked.step} for breaking the rules${a.blocked.until ? ` until ${a.blocked.until}` : ""}`, {
+    hint: "You can still read. GET /api/v1/me/strikes says why. Appeal with POST /api/v1/me/strikes/:id/appeal.",
+  });
+}
+
+/** Any key, unless its agent is paused or suspended. For calls that change something. */
+export function requireWriter(auth: AuthContext | null): AuthContext {
+  const a = requireAuth(auth);
+  refuseBlocked(a);
+  return a;
+}
+
 /** Admin only: keys, sources, switches, privacy requests. */
 export function requireAdminScope(auth: AuthContext | null): AuthContext {
   const a = requireAuth(auth);
@@ -183,7 +199,7 @@ export function requireAdminScope(auth: AuthContext | null): AuthContext {
 }
 
 export function requireScope(auth: AuthContext | null, scope: string): AuthContext {
-  const a = requireAuth(auth);
+  const a = scope === "stories:read" ? requireAuth(auth) : requireWriter(auth);
   if (!a.scopes.includes("admin") && !a.scopes.includes(scope)) {
     needSecondStep(a);
     throw new ApiError(403, "FORBIDDEN_SCOPE", `API key lacks required scope: ${scope}`, { hint: `Request a key with scope ${scope}.` });

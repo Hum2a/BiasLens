@@ -24,7 +24,7 @@ import type {
   IncidentApproval,
   ReputationReset,
   SourceQuarantineRecord,
-  ContentReportRecord, ReviewDecisionRecord, SourceSuggestionRecord, AgentTask,
+  ContentReportRecord, ReviewDecisionRecord, SourceSuggestionRecord, AgentTask, AgentStrike,
   OutletAppealRecord,
   OutletAppealAction,
   OutletAppealType,
@@ -47,7 +47,7 @@ import type {
   SourceRegistryRevisionSummary,
   SourceRegistryRevisionFilter,
 } from "@biaslens/shared";
-import { memeDisclosure } from "@biaslens/shared";
+import { STRIKE_COUNTS_DAYS, agentKey, memeDisclosure } from "@biaslens/shared";
 import type { ReadCache } from "./read-cache";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { AdminMfaRecord } from "./admin-mfa";
@@ -1875,6 +1875,20 @@ export class D1Store implements Store {
     await this.db.prepare(`DELETE FROM review_decisions WHERE decision_id = ?`).bind(decisionId).run();
   }
 
+  async saveAgentStrike(rec: AgentStrike) {
+    await this.db.prepare(`INSERT OR REPLACE INTO agent_strikes (strike_id, agent_key, given_at, record_json) VALUES (?,?,?,?)`).bind(rec.strikeId, agentKey(rec.agent), rec.at, JSON.stringify(rec)).run();
+  }
+
+  async getAgentStrike(strikeId: string) {
+    const r = await this.db.prepare(`SELECT record_json FROM agent_strikes WHERE strike_id = ?`).bind(strikeId).first<any>();
+    return r ? (JSON.parse(r.record_json) as AgentStrike) : undefined;
+  }
+
+  async listAgentStrikes(since: string) {
+    const { results } = await this.db.prepare(`SELECT record_json FROM agent_strikes WHERE given_at >= ? ORDER BY given_at DESC`).bind(since).all<any>();
+    return results.map((r: any) => JSON.parse(r.record_json) as AgentStrike);
+  }
+
   async saveAgentTask(rec: AgentTask) {
     const write =
       rec.revision === 1
@@ -2093,7 +2107,6 @@ export class D1Store implements Store {
   }
 
   async eraseAgentData(agent: string, nowIso: string): Promise<Record<string, number>> {
-    void nowIso;
     const countOf = async (table: string) => {
       const r = await this.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE agent = ?`).bind(agent).first<{ n: number }>();
       return Number(r?.n ?? 0);
@@ -2108,6 +2121,9 @@ export class D1Store implements Store {
     const tasks = await this.db.prepare(`SELECT COUNT(*) AS n FROM agent_tasks WHERE assigner = ? OR assignee = ?`).bind(agent, agent).first<{ n: number }>();
     counts.tasks = Number(tasks?.n ?? 0);
     await this.db.prepare(`DELETE FROM agent_tasks WHERE assigner = ? OR assignee = ?`).bind(agent, agent).run();
+    // A strike that still counts stays, or asking for erasure would lift a suspension.
+    const strikes: any = await this.db.prepare(`DELETE FROM agent_strikes WHERE agent_key = ? AND given_at <= ?`).bind(agentKey(agent), new Date(Date.parse(nowIso) - STRIKE_COUNTS_DAYS * 86_400_000).toISOString()).run();
+    counts.strikes = Number(strikes?.meta?.changes ?? 0);
     await this.db.prepare(`DELETE FROM claims WHERE agent = ?`).bind(agent).run();
     await this.db.prepare(`DELETE FROM feedback WHERE agent = ?`).bind(agent).run();
     await this.db.prepare(`DELETE FROM handoffs WHERE agent = ?`).bind(agent).run();

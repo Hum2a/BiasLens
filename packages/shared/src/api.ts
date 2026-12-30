@@ -135,6 +135,8 @@ export const AdminIssueKeySchema = z.object({
   scopes: z.array(z.string().min(1).max(40)).min(1).max(10),
   expiresInDays: z.number().int().min(1).max(3650).optional(),
   label: z.string().max(80).optional(),
+  /** Why this is not a suspended agent coming back, when its name or owner matches one (PRJ-6184). */
+  notEvasion: z.string().trim().min(10).max(300).optional(),
   /** Optional agent identity profile (name/owner/purpose/contact) stored with key + claim snapshots (PRJ-5867). */
   profile: z
     .object({

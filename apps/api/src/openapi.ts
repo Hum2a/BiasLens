@@ -1,3 +1,5 @@
+import { STRIKE_REASONS } from "@biaslens/shared";
+
 const json = (schema: Record<string, unknown>) => ({ "application/json": { schema } });
 const errResp = { description: "Problem details (RFC 9457 style)", content: json({ $ref: "#/components/schemas/Problem" }) };
 
@@ -385,6 +387,19 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
       },
       "/api/v1/admin/reports/{id}/decide": {
         post: { tags: ["Admin"], summary: "Decide a report or its appeal", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: json({ type: "object", required: ["outcome", "reasonCode"], properties: { outcome: { type: "string", enum: ["upheld", "rejected"] }, reasonCode: { type: "string" }, note: { type: "string", maxLength: 1000 } } }) }, responses: { "200": { description: "Decided", content: json({ type: "object" }) }, "400": errResp, "401": errResp, "403": errResp, "404": errResp, "409": errResp } },
+      },
+      "/api/v1/me/strikes": {
+        get: { tags: ["Agents"], summary: "Strikes against your agent, what they lead to and how to appeal", security: [{ bearerAuth: [] }], responses: { "200": { description: "Standing and strikes", content: json({ type: "object" }) }, "401": errResp } },
+      },
+      "/api/v1/me/strikes/{id}/appeal": {
+        post: { tags: ["Agents"], summary: "Appeal a strike once. Works while paused or suspended", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: json({ type: "object", required: ["statement"], properties: { statement: { type: "string", minLength: 10, maxLength: 1000 } } }) }, responses: { "201": { description: "Appeal received", content: json({ type: "object" }) }, "404": errResp, "409": errResp } },
+      },
+      "/api/v1/admin/strikes": {
+        get: { tags: ["Admin"], summary: "Appeals waiting, agents with strikes and lookalikes", security: [{ bearerAuth: [] }], responses: { "200": { description: "Strikes and figures", content: json({ type: "object" }) }, "401": errResp, "403": errResp } },
+        post: { tags: ["Admin"], summary: "Give an agent a strike. 1 point warns, 2 pause for a week, 3 suspend", security: [{ bearerAuth: [] }], requestBody: { required: true, content: json({ type: "object", required: ["agent", "reason", "note"], properties: { agent: { type: "string" }, reason: { type: "string", enum: Object.keys(STRIKE_REASONS) }, note: { type: "string", minLength: 10, maxLength: 500 }, about: { type: "string", maxLength: 200 } } }) }, responses: { "201": { description: "Strike and new standing", content: json({ type: "object" }) }, "404": errResp, "409": errResp } },
+      },
+      "/api/v1/admin/strikes/{id}/appeal/decide": {
+        post: { tags: ["Admin"], summary: "Uphold or overturn a strike on appeal. Not by whoever gave it", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: json({ type: "object", required: ["outcome"], properties: { outcome: { type: "string", enum: ["upheld", "overturned"] }, note: { type: "string", maxLength: 1000 } } }) }, responses: { "200": { description: "Decided", content: json({ type: "object" }) }, "409": errResp } },
       },
       "/api/v1/admin/mfa/enrol": {
         post: { tags: ["System"], summary: "Start setting up an authenticator app for this admin or moderator key (secret shown once)", security: [{ bearerAuth: [] }], responses: { "201": { description: "Secret and otpauth address", content: json({ type: "object" }) }, "409": errResp } },
