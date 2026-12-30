@@ -183,7 +183,7 @@ export const ScoreObjectSchema = z.object({
   emotions: z
     .object({
       dominant: z.enum(["outrage", "fear", "joy", "disgust", "awe", "schadenfreude"]).nullable(),
-      scores: z.record(z.number().min(0).max(100)),
+      scores: z.record(z.string(), z.number().min(0).max(100)),
       confidence: z.number().min(0).max(1),
       cappedForUncertainty: z.boolean().optional(),
       rubricVersion: z.string(),
@@ -421,7 +421,7 @@ export const SyndicationGraphEdgeSchema = z.object({
 export const SyndicationGraphSchema = z.object({
   version: z.string(),
   edges: z.array(SyndicationGraphEdgeSchema),
-  agencyOutlets: z.record(z.array(z.string())),
+  agencyOutlets: z.record(z.string(), z.array(z.string())),
   provenance: z.object({ version: z.string(), rule: z.string() }),
 });
 export type SyndicationGraph = z.infer<typeof SyndicationGraphSchema>;
@@ -703,7 +703,7 @@ export const StoryClusterSchema = z.object({
     min: z.number().min(-100).max(100),
     max: z.number().min(-100).max(100),
     spread: z.number().min(0).max(100),
-    bySource: z.record(z.number()),
+    bySource: z.record(z.string(), z.number()),
   }),
   scores: z.object({
     virality: z.number().min(0).max(100),
@@ -1316,7 +1316,7 @@ export const RankedItemSchema = z.object({
   }),
   computedAt: z.string().datetime(),
   presetVersion: z.string(),
-  weights: z.record(z.number()),
+  weights: z.record(z.string(), z.number()),
   /** Propagated composite confidence interval + rank range (PRJ-5733). */
   uncertainty: z
     .object({

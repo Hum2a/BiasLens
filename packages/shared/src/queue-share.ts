@@ -28,7 +28,7 @@ export const CreateQueueShareSchema = z.object({
   title: z.string().min(1).max(100),
   permission: z.enum(QUEUE_SHARE_PERMISSIONS).optional(),
   instructions: z.string().max(1000).optional(),
-  board: z.record(QueueShareCardSchema).default({}),
+  board: z.record(z.string(), QueueShareCardSchema).default({}),
   expiresInHours: z.number().int().min(1).max(720).optional(),
 });
 export type CreateQueueShareRequest = z.infer<typeof CreateQueueShareSchema>;
