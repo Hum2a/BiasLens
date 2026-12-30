@@ -19,7 +19,7 @@ Each page below was opened and read on 30 December 2026. Nothing here is from me
 | Outlet | Why not |
 | --- | --- |
 | arXiv | Titles and abstracts are CC0, but one subject posts about 360 papers a day. That would bury the news. |
-| US National Weather Service | Public domain. Warnings must disappear when they expire, which is PRJ-5583. |
+| US National Weather Service | Public domain, but each alert links only to raw data, not a page a person can read. About 290 serious alerts are active at once. |
 | Wikinews | CC BY 4.0, but the feed address we tried no longer works |
 
 ## Ruled out by their terms
@@ -59,6 +59,7 @@ Ask first. Off until there is an answer.
 
 | Outlet | What is missing |
 | --- | --- |
+| Met Office warnings | Its feed page invites reuse with credit and a direct link, but its robots file blocks bots from the folder the feed is in. Ask them. |
 | FactCheck.org | Free to reprint with credit, a link and notice to them. Someone has to send the notice. |
 | ESPN | The feed may be shown with a link, but not changed, and Disney's terms bar heavy automated use |
 | Anime News Network | Offers feeds to news readers and allows quoting an excerpt, but asks republishers to rewrite in their own words |
@@ -83,6 +84,10 @@ Off until a person reads the terms in a browser.
 
 - **The page refused or did not load:** DW, RTÉ, Le Monde, CBC, Straits Times, Bangkok Post, Condé Nast (Ars Technica, Wired), Vox Media (The Verge, Polygon), Penske (Variety, Hollywood Reporter, Deadline), IGN and Eurogamer, Kotaku, Crunchyroll, AniList, Snopes, The New Humanitarian, PLOS, Nature, USGS, ICIJ, IFS, Institute for Government, YouGov, Ipsos, Sky Sports, Irish Independent, El País, Der Spiegel, Corriere della Sera, Globe and Mail, Toronto Star, Folha, Clarín, Nation Africa, GhanaWeb, Japan Times, CNA, Jakarta Post, MarketWatch, Billboard, New Scientist, Science, bioRxiv, Formula 1, the Olympics.
 - **We could not find the terms page:** Daily Maverick, News24, Premium Times, Korea Herald, Taipei Times, Dawn, Daily Star, Ada Derana, Arab News, Jerusalem Post, Haaretz, Gulf News, London Stock Exchange, Official Charts.
+
+## Robots files
+
+Every enabled feed was checked against its site's robots file on 30 December 2026. All are allowed, except GDELT, which did not answer. The reader also checks before each fetch and skips a feed that is blocked.
 
 ## State media
 
