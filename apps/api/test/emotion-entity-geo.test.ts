@@ -123,7 +123,7 @@ describe("Emotion multi-label features and valence/arousal ranking (PRJ-5681, PR
     expect(skew.errorRate).toBeGreaterThan(0.25);
     expect(audit.knownSkews.some((k) => k.dimension === "source" && k.key === "skew-wire")).toBe(true);
     expect(audit.caveats.join(" ")).toContain("Known skew");
-    expect(audit.provenance).toMatchObject({ version: SENTIMENT_AUDIT_VERSION, modelVersion: "sentiment-divergence-v1" });
+    expect(audit.provenance).toMatchObject({ version: SENTIMENT_AUDIT_VERSION, modelVersion: "sentiment-divergence-v2" });
     // Raising ceiling removes breach; tiny subset with minSample 10 yields provisional caveats, no block.
     const clean = auditSentimentCalibration({ cases: fixture.cases.slice(0, 4), ceiling: 1, now: NOW });
     expect(clean.rolloutBlocked).toBe(false);

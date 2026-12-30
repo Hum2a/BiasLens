@@ -247,7 +247,7 @@ describe("Headline versus body sentiment divergence (PRJ-5680)", () => {
     let correct = 0;
     for (const c of data.cases) {
       const res = computeSentimentDivergence(c.title, c.excerpt);
-      expect(res.version).toBe("sentiment-divergence-v1");
+      expect(res.version).toBe("sentiment-divergence-v2");
       expect(typeof res.headline.score).toBe("number");
       expect(typeof res.body.score).toBe("number");
       expect(res.headline.intensity).toBeGreaterThanOrEqual(0);
@@ -272,7 +272,7 @@ describe("Headline versus body sentiment divergence (PRJ-5680)", () => {
     const pipeline = fixturePipeline();
     for (const s of pipeline.stories) {
       expect(s.sentiment).toBeTruthy();
-      expect(s.sentiment!.version).toBe("sentiment-divergence-v1");
+      expect(s.sentiment!.version).toBe("sentiment-divergence-v2");
       expect(StorySchema.safeParse(s).success).toBe(true);
     }
     const store = new MemoryStore({ stories: pipeline.stories, clusters: pipeline.clusters, apiKeys: [] });
@@ -282,10 +282,10 @@ describe("Headline versus body sentiment divergence (PRJ-5680)", () => {
     expect(doss.json.story.sentiment.headline).toBeTruthy();
     expect(doss.json.story.sentiment.body).toBeTruthy();
     const feed = await req("GET", "/api/v1/feed?preset=balanced");
-    expect(feed.json.items[0].sentiment.version).toBe("sentiment-divergence-v1");
+    expect(feed.json.items[0].sentiment.version).toBe("sentiment-divergence-v2");
     const brief = await req("GET", `/api/v1/stories/${story.id}/brief?preset=meme-hunt`);
     expect(brief.json.brief.sentiment.divergence).toBeGreaterThanOrEqual(0);
-    expect(brief.json.sentiment.version).toBe("sentiment-divergence-v1");
+    expect(brief.json.sentiment.version).toBe("sentiment-divergence-v2");
   });
 });
 

@@ -37,6 +37,7 @@
     "queue:drill": "tsx scripts/queue-drill.ts --write docs/ops/PIPELINE_QUEUE_DRILL_REPORT.md",
     "eval:summaries": "tsx scripts/summary-eval.ts --write docs/ops/SUMMARY_EVAL_REPORT.md",
     "cnt:backfill": "tsx scripts/projects-cnt-backfill.ts --write docs/ops/PROJECTS_CNT_BACKFILL_REPORT.md",
+    "eval:sentiment": "tsx scripts/sentiment-eval.ts --write docs/ops/SENTIMENT_BENCHMARK.md",
     "eval:same-event": "tsx scripts/same-event-eval.ts --write docs/ops/SAME_EVENT_REPORT.md",
     "eval:clusters": "tsx scripts/cluster-quality.ts --write docs/ops/CLUSTER_QUALITY_REPORT.md",
     "cf:bootstrap": "tsx scripts/cf-bootstrap.ts --env staging",
@@ -69,6 +70,7 @@
     "ajv-formats": "3.0.1",
     "tsx": "4.23.16",
     "typescript": "5.7.2",
+    "vader-sentiment": "1.1.3",
     "vite": "8.4.6",
     "vitest": "5.1.2"
   },

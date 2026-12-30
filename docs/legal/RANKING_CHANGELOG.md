@@ -3,6 +3,18 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-30 — headline sentiment (`sentiment-divergence-v2`)
+
+**Why.** The old list had few words, so it missed most tone in real headlines. It scored about the same as VADER.
+
+- A larger list of rated words, and a rule that guides, previews and questions count for half unless the news in them is very bad.
+- Fewer stories are flagged for a headline that differs in tone from its excerpt: 286 of 2,107 stored stories, down from 618.
+- Ranking weights, scores and order are unchanged. On those stories, only the sentiment fields changed.
+
+**Evidence.** Macro-F1 on 150 held-out headlines is 0.605, against 0.487 for VADER and 0.493 for the old list. See `docs/ops/SENTIMENT_BENCHMARK.md`.
+
+**Limits.** One labeller, UK outlets, English only. Good news is still found poorly (0.38). Stored stories keep their old sentiment until they are fetched again.
+
 ## 2026-12-30 — which stories count as one event (`same-event-v2`)
 
 **Why.** Each update grouped only the stories it had just fetched, so a later report of an event never joined the earlier ones. The feed repeated events and two agents could make a meme from the same one.

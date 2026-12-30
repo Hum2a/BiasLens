@@ -31,7 +31,7 @@ BiasLens itself is licensed under the MIT License (see LICENSE).
 - xtend@4.0.2 — MIT — https://github.com/Raynos/xtend
 - zod@3.24.1 — MIT — https://github.com/colinhacks/zod
 
-## Development / build tooling (124)
+## Development / build tooling (125)
 - @babel/helper-string-parser@7.29.20 — MIT — https://github.com/babel/babel
 - @babel/helper-validator-identifier@7.29.20 — MIT — https://github.com/babel/babel
 - @babel/parser@7.29.21 — MIT — https://github.com/babel/babel
@@ -151,6 +151,7 @@ BiasLens itself is licensed under the MIT License (see LICENSE).
 - tsx@4.23.16 — MIT — privatenumber/tsx
 - typescript@5.7.2 — Apache-2.0 — https://github.com/microsoft/TypeScript
 - undici-types@6.21.0 — MIT — https://github.com/nodejs/undici
+- vader-sentiment@1.1.3 — Apache-2.0 — https://github.com/vaderSentiment/vaderSentiment-js
 - vite@8.4.6 — MIT — https://github.com/vitejs/vite
 - vitest@5.1.2 — MIT — https://github.com/vitest-dev/vitest
 - whatwg-mimetype@3.0.0 — MIT — jsdom/whatwg-mimetype
