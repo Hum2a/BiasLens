@@ -44,7 +44,7 @@ describe("nearest copy of the database (PRJ-6049)", () => {
     }
   });
 
-  it("replies before the audit record is written, and keeps the usage of a read for later", async () => {
+  it("writes nothing for a read without a key, and keeps its usage for later", async () => {
     const { d1, db, release } = database();
     const work: Promise<unknown>[] = [];
     const res = await worker.fetch(list(), { DB: d1 } as unknown as WorkerEnv, { waitUntil: (p: Promise<unknown>) => work.push(p) });
@@ -54,6 +54,6 @@ describe("nearest copy of the database (PRJ-6049)", () => {
     release();
     await Promise.all(work);
     // A request that only reads is counted with later ones (PRJ-6198).
-    expect(count()).toEqual([0, 1]);
+    expect(count()).toEqual([0, 0]);
   });
 });
