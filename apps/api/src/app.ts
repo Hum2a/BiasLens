@@ -352,9 +352,9 @@ export function createApp(opts: CreateAppOptions) {
     const body = await readJson(c);
     return c.json(await service.importPostPerformance(body, auth, rid(c)));
   });
-  app.get("/api/v1/admin/post-performance/report", async (c) => c.json(await service.performanceReport(await authOf(c))));
+  app.get("/api/v1/admin/post-performance/report", async (c) => c.json(await service.performanceReport(await authOf(c), c.req.query() as Record<string, unknown>)));
   app.get("/api/v1/admin/weight-proposals", async (c) => c.json(await service.listWeightProposals(await authOf(c))));
-  app.post("/api/v1/admin/weight-proposals", async (c) => c.json(await service.proposeWeights(await authOf(c), rid(c)), 201));
+  app.post("/api/v1/admin/weight-proposals", async (c) => c.json(await service.proposeWeights(await authOf(c), rid(c), await c.req.json().catch(() => ({}))), 201));
   app.post("/api/v1/admin/weight-proposals/:id/decide", async (c) => {
     const auth = await authOf(c);
     return c.json(await service.decideWeights(c.req.param("id"), await readJson(c), auth, rid(c)));

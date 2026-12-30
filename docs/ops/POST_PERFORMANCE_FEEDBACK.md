@@ -48,6 +48,18 @@ Scores are saved with the result, as they are at the time of import, because sto
 
 There is no suggestion below 40 usable posts, or without 3 formats of 5 or more posts. No weight moves by more than a fifth of itself at a time.
 
+## Replaying a ranking preset (PRJ-5900)
+
+`preset-replay-v1`. `GET /api/v1/admin/post-performance/report?preset=meme-hunt` does the same for the weights that rank stories. Add `{"preset":"meme-hunt"}` when putting them forward.
+
+- `ordering` is how well the preset's order matches how the posts did, from -1 to 1. 0 is no better than chance.
+- `lift` for each weight is how much worse that order gets without it. Below zero, the order is better without it.
+- `verdict` is `helps` or `hurts` only when the effect is clear. Go by this, not by a small lift.
+- Each result is saved with the ranking inputs at the time of posting, because freshness falls every hour. Results saved before 30 December 2026 have none and are left out.
+- The risk penalty and safety limits are not replayed and must never be tuned this way.
+
+On 200 made-up accounts of 60 posts where no weight matters, 11 suggested a change. With one weight that matters (1.5 times better per spread), 182 of 200 found it with 60 posts and all 200 with 150.
+
 ## What was tested
 
 Made-up accounts, where the right answer is known (400 for each line, `apps/api/test/performance-loop.test.ts` keeps the main cases):

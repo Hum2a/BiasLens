@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { MEMEABILITY_VERSION, MEMEABILITY_WEIGHTS, SUBSCALES, buildAttributionReport, buildWeightProposal, parsePostPerformanceCsv, type StoredPerformance } from "@biaslens/shared";
+import { PRESETS, buildPresetReplay, MEMEABILITY_VERSION, MEMEABILITY_WEIGHTS, SUBSCALES, buildAttributionReport, buildWeightProposal, parsePostPerformanceCsv, type StoredPerformance } from "@biaslens/shared";
 import { D1Store } from "../src/d1";
 import { createSandbox } from "../src/sandbox";
 
@@ -85,6 +85,38 @@ describe("what meme results say about the scores (PRJ-5830, PRJ-5831)", () => {
   });
 });
 
+/** The same made-up account, with ranking inputs that move the result by the effects given. */
+function ranked(seed: number, n: number, effect: Record<string, number> = {}): StoredPerformance[] {
+  let s = seed * 31 + 7;
+  const u = () => (s = (s * 48271) % 2147483647) / 2147483647;
+  const g = () => Math.sqrt(-2 * Math.log(u())) * Math.cos(2 * Math.PI * u());
+  return account(seed, n).map((r) => {
+    const factors = Object.fromEntries(Object.keys(PRESETS["meme-hunt"].weights).map((k) => [k, Math.max(0, Math.min(100, 50 + 20 * g()))]));
+    const up = Object.entries(effect).reduce((t, [k, e]) => t + (e * (factors[k]! - 50)) / 20, 0);
+    return { ...r, metrics: { ...r.metrics, likes: Math.round(r.metrics.likes * Math.exp(up)) }, scores: { ...r.scores!, factors } };
+  });
+}
+
+describe("replaying a ranking preset over posted memes (PRJ-5900)", () => {
+  it("shows which weights help and which do not, and moves only the clear ones", () => {
+    const r = buildPresetReplay(ranked(9, 150, { freshness: 0.4, virality: -0.4 }), "meme-hunt", NOW);
+    const of = (f: string) => r.weights.find((w) => w.factor === f)!;
+    expect([of("freshness").verdict, of("virality").verdict]).toEqual(["helps", "hurts"]);
+    expect(of("freshness").lift!).toBeGreaterThan(0);
+    expect(of("virality").lift!).toBeLessThan(0);
+    expect(r.suggestion!.weights.freshness!).toBeGreaterThan(0.2);
+    expect(r.suggestion!.weights.virality!).toBeLessThan(0.15);
+  });
+
+  it("rarely suggests a change when no weight matters", () => {
+    expect(Array.from({ length: 40 }, (_, k) => buildPresetReplay(ranked(2000 + k * 77, 60), "meme-hunt", NOW)).filter((r) => r.suggestion).length).toBeLessThanOrEqual(5);
+  });
+
+  it("leaves out posts saved before the ranking inputs were kept", () => {
+    expect(buildPresetReplay(account(9, 60), "meme-hunt", NOW)).toMatchObject({ posts: { noScores: 60, used: 0 }, ordering: null, suggestion: null });
+  });
+});
+
 describe("saving results and deciding on weights (PRJ-5829, PRJ-5832)", () => {
   const setup = async () => {
     const box = await createSandbox({ now: () => NOW });
@@ -107,6 +139,28 @@ describe("saving results and deciding on weights (PRJ-5829, PRJ-5832)", () => {
     expect(saved.metrics).toEqual({ reach: 500, likes: 10, comments: 1, shares: 2, saves: 3, follows: 1 });
     expect(JSON.stringify(saved)).not.toContain("opencode");
     expect((await call("GET", "post-performance/report")).json).toMatchObject({ posts: { stored: 2 }, suggestion: null, currentWeights: MEMEABILITY_WEIGHTS });
+  });
+
+  it("saves the ranking inputs as they were when the meme was posted, and replays a preset", async () => {
+    const { call, store } = await setup();
+    const story = (await store.listStories({})).filter((s) => s.clusterId && s.publishedAt).sort((a, b) => b.publishedAt!.localeCompare(a.publishedAt!))[0]!;
+    const row = (postId: string, hours: number) => ({ postId, storyId: story.id, formatId: "quote-card", postedAt: new Date(Date.parse(story.publishedAt!) + hours * 3_600_000).toISOString(), measuredAt: NOW.toISOString(), likes: 1, comments: 0, shares: 0, saves: 0, reach: 100 });
+    const later = (NOW.getTime() - Date.parse(story.publishedAt!)) / 3_600_000 - 0.1;
+    await call("POST", "post-performance/import", { save: true, rows: [row("soon", 0), row("late", later)] });
+    const fresh = Object.fromEntries((await store.listPerformance(10)).map((r) => [r.postKey.split(":").pop(), r.scores!.factors!.freshness!]));
+    expect(fresh.soon!).toBeGreaterThan(fresh.late!);
+    expect((await call("GET", "post-performance/report?preset=meme-hunt")).json).toMatchObject({ preset: "meme-hunt", currentWeights: PRESETS["meme-hunt"].weights, suggestion: null });
+    expect((await call("GET", "post-performance/report?preset=toString")).status).toBe(400);
+  });
+
+  it("puts preset weights forward the same way, and approval changes no preset", async () => {
+    const { call, store } = await setup();
+    await store.addPerformance(ranked(9, 150, { freshness: 0.4 }));
+    const before = structuredClone(PRESETS["meme-hunt"]);
+    const made = await call("POST", "weight-proposals", { preset: "meme-hunt" });
+    expect(made.status).toBe(201);
+    expect((await call("POST", `weight-proposals/${made.json.proposal.proposalId}/decide`, { outcome: "approved", reason: "Fresher posts did better" })).json.proposal.status).toBe("approved");
+    expect(PRESETS["meme-hunt"]).toEqual(before);
   });
 
   it("refuses results from the future, too many at once, bad numbers, and anyone but an admin", async () => {
