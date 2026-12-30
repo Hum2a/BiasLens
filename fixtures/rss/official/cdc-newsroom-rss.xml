@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xmlns:googleplay="http://www.google.com/schemas/play-podcasts/1.0">
+<channel>
+<title>CDC Online Newsroom</title>
+<description>Welcome to the CDC Online Newsroom, a one-stop source for journalists seeking public health information. Global media and the general public can access current and archived press releases, media advis</description>
+<language>en</language>
+<pubDate>Sat, 21 Nov 2015 04:09:00 GMT</pubDate>
+<lastBuildDate>Thu, 03 Aug 2023 22:50:26 GMT</lastBuildDate>
+<link>https://www.cdc.gov/media/index.html</link>
+<atom:link href="https://www.cdc.gov/media/index.html" rel="self" type="application/rss+xml" />
+<image>
+<title>CDC Online Newsroom</title>
+<url>https://www.cdc.gov/images/newsroom.jpg</url>
+<link>https://www.cdc.gov/media/index.html</link>
+<width>144</width>
+<height>154</height>
+</image>
+<copyright>CDC</copyright>
+<category>CDC Newsroom</category>
+<category>MobileApp Newsroom</category>
+<category>Whats New</category>
+<category>poxvirus-730339-1</category>
+<category>wcms-730836-1</category>
+<item>
+<title>CDC Releases Plan to Regain U.S. Measles Elimination Status</title>
+<description>Learn about CDC's plan to regain measles elimination in the U.S. and stop outbreaks.</description>
+<link>https://tools.cdc.gov/api/embed/downloader/download.asp?m=132608&amp;c=767280</link>
+<guid isPermaLink="true">https://tools.cdc.gov/api/embed/downloader/download.asp?m=132608&amp;c=767280&amp;_=D46B3BCA0F8F6CE31BF3BB867378A49FD2387E81EFDE317678B0FC8A2F5181C4</guid>
+<pubDate>Tue, 22 Dec 2026 10:00:00 GMT</pubDate>
+<category>CDC Newsroom</category>
+</item>
+<item>
+<title>CDC Announces Expansion Updates to Traveler-based Genomic Surveillance Program</title>
+<description>Learn about CDC's expanded airport genomic surveillance and how it detects travel-linked threats.</description>
+<link>https://tools.cdc.gov/api/embed/downloader/download.asp?m=132608&amp;c=767201</link>
+<guid isPermaLink="true">https://tools.cdc.gov/api/embed/downloader/download.asp?m=132608&amp;c=767201&amp;_=BA21D416B2480813E9F845A54F3F3850EC4F560A09BF806CF0FD497AE0692AA3</guid>
+<pubDate>Fri, 18 Dec 2026 10:00:00 GMT</pubDate>
+<category>CDC Newsroom</category>
+</item>
+</channel>
+</rss>

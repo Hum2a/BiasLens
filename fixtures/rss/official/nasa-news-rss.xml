@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+	xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+	xmlns:media="http://search.yahoo.com/mrss/" >
+<channel>
+	<title>NASA</title>
+	<atom:link href="https://www.nasa.gov/feed/" rel="self" type="application/rss+xml" />
+	<link>https://www.nasa.gov</link>
+	<description>Official National Aeronautics and Space Administration Website</description>
+	<lastBuildDate>Wed, 30 Dec 2026 05:05:00 +0000</lastBuildDate>
+	<language>en-US</language>
+	<sy:updatePeriod>
+	hourly	</sy:updatePeriod>
+	<sy:updateFrequency>
+	1	</sy:updateFrequency>
+	<generator>https://wordpress.org/?v=7.1.5</generator>
+	<item>
+		<title>APOD: 2026 December 30 – Geminids Above the Road to a New Year</title>
+		<link>https://science.nasa.gov/image-article/apod-2026-december-30-geminids-above-the-road-to-a-new-year/</link>
+		<pubDate>Wed, 30 Dec 2026 05:05:00 +0000</pubDate>
+				<category><![CDATA[APOD]]></category>
+		<guid isPermaLink="false">https://science.nasa.gov/image-article/apod-2026-december-30-geminids-above-the-road-to-a-new-year/</guid>
+					<description><![CDATA[APOD Science APOD APOD: 2026 December 30 –… Today’s APOD Archive Submissions Search APOD Calendar RSS Education About Discuss   APOD Astronomy Picture of the Day Discover the cosmos! Each day a different image or photograph of our fascinating universe is featured, along with a brief explanation written by a professional astronomer. Geminids Above the [&#8230;]]]></description>
+			</item>
+		<item>
+		<title>Counting Down to 2027: Two</title>
+		<link>https://science.nasa.gov/earth/earth-observatory/counting-down-to-2027-two/</link>
+		<pubDate>Wed, 30 Dec 2026 05:00:00 +0000</pubDate>
+				<category><![CDATA[Earth Observatory]]></category>
+		<category><![CDATA[Surface Water]]></category>
+		<guid isPermaLink="false">https://science.nasa.gov/earth/earth-observatory/counting-down-to-2027-two/</guid>
+					<description><![CDATA[A plume of sediment swirls into the shape of the number “2” in Lake Skadar on the Balkan Peninsula.]]></description>
+			</item>
+	</channel>
+</rss>

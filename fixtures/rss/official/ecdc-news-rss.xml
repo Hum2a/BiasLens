@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0" xml:base="https://www.ecdc.europa.eu/en">
+  <channel>
+    <title>News content</title>
+    <link>https://www.ecdc.europa.eu/en</link>
+    <description/>
+    <language>en</language>
+    <item>
+  <title>Risk to general population remains low following Shamonda virus antibody detections in blood donations</title>
+  <link>https://www.ecdc.europa.eu/en/news-events/risk-general-population-remains-low-following-shamonda-virus-antibody-detections-blood</link>
+  <description>&lt;p&gt;Researchers have&amp;nbsp;detected Shamonda virus (SHAV) antibodies in five samples from healthy blood donors in Bavaria, Germany, where the virus circulated in livestock in summer 2026.&amp;nbsp;&lt;/p&gt;
+</description>
+  <pubDate>Wed, 16 Dec 2026 17:59:42 +0100</pubDate>
+    <guid isPermaLink="true">https://www.ecdc.europa.eu/en/news-events/risk-general-population-remains-low-following-shamonda-virus-antibody-detections-blood</guid>
+    </item>
+<item>
+  <title>Multi-agency report emphasises need for sustained action on antimicrobial use to tackle resistance</title>
+  <link>https://www.ecdc.europa.eu/en/news-events/multi-agency-report-emphasises-need-sustained-action-antimicrobial-use-tackle</link>
+  <description>&lt;p&gt;Lower antimicrobial consumption is linked to lower resistance; latest findings reinforce the importance of prudent antimicrobial use in both people and animals.&lt;/p&gt;
+</description>
+  <pubDate>Tue, 15 Dec 2026 10:59:35 +0100</pubDate>
+    <guid isPermaLink="true">https://www.ecdc.europa.eu/en/news-events/multi-agency-report-emphasises-need-sustained-action-antimicrobial-use-tackle</guid>
+    </item>
+  </channel>
+</rss>

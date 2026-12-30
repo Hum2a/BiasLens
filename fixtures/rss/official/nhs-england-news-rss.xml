@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+	xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+	>
+<channel>
+	<title>NHS England</title>
+	<atom:link href="https://www.england.nhs.uk/feed/" rel="self" type="application/rss+xml" />
+	<link>https://www.england.nhs.uk</link>
+	<description></description>
+	<lastBuildDate>Tue, 29 Dec 2026 15:58:43 +0000</lastBuildDate>
+	<language>en-US</language>
+	<sy:updatePeriod>
+	hourly	</sy:updatePeriod>
+	<sy:updateFrequency>
+	1	</sy:updateFrequency>
+	<item>
+		<title>Thousands set to benefit from new NHS-funded specialist problem gambling support</title>
+		<link>https://www.england.nhs.uk/2026/12/thousands-set-to-benefit-from-new-nhs-funded-specialist-problem-gambling-support/</link>
+		<pubDate>Wed, 30 Dec 2026 00:01:31 +0000</pubDate>
+				<category><![CDATA[Mental health]]></category>
+		<guid isPermaLink="false">https://www.england.nhs.uk/?p=297372</guid>
+					<description><![CDATA[Women, sportspeople and those with poor mental health are among thousands of people affected by problem gambling set to benefit from new NHS-funded specialist support. A £20 million NHS funding package will support 25 voluntary and community organisations to expand their services and treatment for people experiencing gambling-related harm, helping more people access support which [&#8230;]]]></description>
+			</item>
+		<item>
+		<title>Surge in hospital care for alcohol-related liver disease among baby boomers</title>
+		<link>https://www.england.nhs.uk/2026/12/surge-in-hospital-care-for-alcohol-related-liver-disease-among-baby-boomers/</link>
+		<pubDate>Wed, 30 Dec 2026 00:01:06 +0000</pubDate>
+				<category><![CDATA[Long term conditions]]></category>
+		<category><![CDATA[Older people]]></category>
+		<guid isPermaLink="false">https://www.england.nhs.uk/?p=297368</guid>
+					<description><![CDATA[Hospital care for serious alcohol-related liver disease among the over 60s has surged by more than a third since before the pandemic, new NHS England analysis reveals. There were 12,395 episodes of hospital care for alcoholic cirrhosis of the liver among people aged 60 to 79 in 2025/26, up from 9,167 in 2019/20. The analysis, [&#8230;]]]></description>
+			</item>
+	</channel>
+</rss>

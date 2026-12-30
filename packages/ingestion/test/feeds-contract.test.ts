@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { parseFeedXml, parseGdeltResponse, parseGuardianResponse, validateRegistry } from "../src/index";
@@ -21,7 +21,9 @@ describe("source feed contract tests (PRJ-6150)", () => {
   for (const feed of enabled) {
     it(`parses a fixture for enabled feed ${feed.id} (${feed.kind})`, () => {
       let items;
-      if (feed.sourceId === "bbc-news") items = parseFeedXml(feed.id === "bbc-news-world-rss" ? fixture("rss/bbc-world.xml") : fixture("rss/generic-rss.xml"), feed.url);
+      const official = `rss/official/${feed.id}.xml`;
+      if (existsSync(path.join(root, "fixtures", official))) items = parseFeedXml(fixture(official), feed.url);
+      else if (feed.sourceId === "bbc-news") items = parseFeedXml(feed.id === "bbc-news-world-rss" ? fixture("rss/bbc-world.xml") : fixture("rss/generic-rss.xml"), feed.url);
       else if (feed.kind === "rss" && feed.sourceId === "the-guardian") items = parseFeedXml(fixture("rss/guardian-atom.xml"), feed.url);
       else if (feed.kind === "guardian") items = parseGuardianResponse(fixture("guardian-api.json")).items;
       else if (feed.kind === "gdelt") items = parseGdeltResponse(fixture("gdelt.json"));
@@ -32,6 +34,32 @@ describe("source feed contract tests (PRJ-6150)", () => {
         expect(it.title.length).toBeGreaterThan(0);
         expect(it.url).toMatch(/^https?:\/\//);
         expect((it.excerpt ?? "").length).toBeLessThanOrEqual(280);
+      }
+    });
+  }
+});
+
+describe("official sources (PRJ-5560, PRJ-5561, PRJ-5562, PRJ-5566)", () => {
+  const official = SOURCE_REGISTRY_SEED.publishers.filter((p) => p.ownershipType === "government");
+  const feeds = SOURCE_REGISTRY_SEED.feeds.filter((f) => official.some((p) => p.id === f.sourceId));
+  it("records where the terms are and never uses pictures", () => {
+    expect(feeds.length).toBe(official.length);
+    for (const f of feeds) {
+      expect(f.tosUrl, f.id).toMatch(/^https:/);
+      expect(f.imageRights, f.id).toBe("none");
+      if (f.enabled) expect([f.licenceStatus, f.tosCheckedAt], f.id).toEqual(["open_feed", "2026-12-30"]);
+    }
+  });
+  it("leaves a source off when its terms could not be read", () => {
+    for (const f of feeds.filter((x) => x.licenceStatus === "unknown")) expect(f.enabled, f.id).toBe(false);
+  });
+  for (const f of feeds.filter((x) => x.enabled)) {
+    it(`reads a real sample of ${f.id}`, () => {
+      const items = parseFeedXml(fixture(`rss/official/${f.id}.xml`), f.url);
+      expect(items).toHaveLength(2);
+      for (const i of items) {
+        expect(new Date(i.publishedAt!).toISOString()).toMatch(/^2026-1[0-2]-/);
+        expect(i.excerpt ?? "").not.toMatch(/<[a-z]|&(nbsp|lt|amp);/i);
       }
     });
   }

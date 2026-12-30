@@ -6,6 +6,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Official sources:** GOV.UK, ONS, NHS England, the European Commission, ECDC, the White House, the US Bureau of Labor Statistics, NASA, CDC and FDA. Six more are listed but off, each with its reason. (PRJ-5560, PRJ-5561, PRJ-5562, PRJ-5566)
 - **One update at a time:** an update that starts while another is running is skipped. (PRJ-6047)
 - `GET /api/v1/feed` accepts `limit`, from 1 to 60.
 - Decisions on placement, caching, vector databases, Durable Objects and hosting cost: ADR 0012 to 0016. (PRJ-6049, 6043, 6044, 6047, 6104)

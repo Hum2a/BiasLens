@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0" xml:base="http://www.fda.gov/">
+  <channel>
+    <title>FDA Press Releases RSS Feed</title>
+    <link>http://www.fda.gov/</link>
+    <description/>
+    <language>en</language>
+    <item>
+  <title>FDA Grants First Authorizations for Xylazine Detection Tests for Human Use</title>
+  <link>http://www.fda.gov/news-events/press-announcements/fda-grants-first-authorizations-xylazine-detection-tests-human-use</link>
+  <description>FDA granted the first FDA marketing authorizations for drugs of abuse tests intended for the preliminary detection of xylazine. </description>
+  <pubDate>Fri, 18 Dec 2026 17:34:36 EST</pubDate>
+    <guid isPermaLink="true">http://www.fda.gov/news-events/press-announcements/fda-grants-first-authorizations-xylazine-detection-tests-human-use</guid>
+    </item>
+<item>
+  <title>FDA Proposes First Major Clinical Trial Regulatory Overhaul in 40 Years, Advances Operation TrialBlazer</title>
+  <link>http://www.fda.gov/news-events/press-announcements/fda-proposes-first-major-clinical-trial-regulatory-overhaul-40-years-advances-operation-trialblazer</link>
+  <description>Today, the U.S. Food and Drug Administration took two significant actions to further advance the Trump Administration’s Operation TrialBlazer, an initiative announced six months ago to help accelerate and modernize U.S. clinical trials, from early first-in-human studies through late-stage developmen</description>
+  <pubDate>Fri, 18 Dec 2026 11:47:26 EST</pubDate>
+    <guid isPermaLink="true">http://www.fda.gov/news-events/press-announcements/fda-proposes-first-major-clinical-trial-regulatory-overhaul-40-years-advances-operation-trialblazer</guid>
+    </item>
+  </channel>
+</rss>
