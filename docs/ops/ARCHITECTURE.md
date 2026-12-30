@@ -27,7 +27,7 @@
 - `apps/api`: Hono Worker (REST + MCP + static assets), auth/keys, service orchestration, MemoryStore/D1Store, OpenAPI. No direct scraping.
 - `apps/web`: React SPA reading `/api/v1/feed`, `/sources`, `/brief`, `/health`.
 - `scripts`: demo, live smoke, snapshots, key issuance.
-- `migrations`: D1 SQL schema (23 tables incl. FTS5, partial unique claim index).
+- `migrations`: D1 SQL schema (partial unique claim index).
 
 ## Data flow & lineage
 
@@ -35,7 +35,7 @@
 - Article ids deterministic (`st_` = hash(sourceId|canonicalUrl)); cluster ids deterministic from earliest member id; brief/handoff/claim ids hashed + random where needed.
 - Raw payload archive (R2) content-addressed, 30-day expiry (`raw_archive` table tracks key/expiresAt); never served publicly.
 - Takedown/corrections: lifecycle states (`takedown`, `quarantined`, `archived`) + audit events; 410/omission from feeds; retention sweep hooks per RETENTION_POLICY.
-- Indexes: unique `(source_id, canonical_url)`, indexes on content_hash, cluster_id, published_at, lifecycle, claims unique active per story, agent/status, expires_at, feedback, handoffs, API keys prefix, idempotency expiry, FTS5 triggers (see `migrations/0001_init.sql`).
+- Indexes: unique `(source_id, canonical_url)`, indexes on content_hash, cluster_id, published_at, lifecycle, claims unique active per story and per cluster, agent/status, expires_at, feedback, handoffs, API keys prefix, idempotency expiry (see `migrations/0001_init.sql`).
 
 ## Timestamp semantics (PRJ-6063)
 

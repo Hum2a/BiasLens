@@ -273,7 +273,7 @@ const EDITIONS_KEPT = 6;
 
 /** The columns an update can change, from the upserts below. publish-editions.test.ts checks that none is missing. */
 const STORY_UNDO_COLUMNS = "title excerpt content_hash simhash updated_at cluster_id duplicate_of lifecycle scores_json explanation_json updated_at_ts last_seen_at language_confidence language_low_confidence language_method provenance_json geo_json translation_json uk_relevance_json entities_json topic_labels_json sentiment_json satire_json syndication_json uk_calendar_hooks_json personas_json numeric_claims_json fandom_json novelty_json ownership_json visual_json raw_hash".split(" ");
-const CLUSTER_UNDO_COLUMNS = "representative_headline representative_article_id source_ids_json last_seen_at topics_json bias_json scores_json lifecycle confidence summary updated_at status_since status_signals_json summary_as_of summary_version summary_material_hash summary_stale summary_stale_since keyphrases_json topic_counts_json bullets_json bullets_as_of bullets_version bullets_material_hash bullets_stale bullets_stale_since summary_variants_json source_roles_json syndication_groups_json corroboration_credits corroboration_json angle_novelty_json syndication_graph_json".split(" ");
+const CLUSTER_UNDO_COLUMNS = "representative_headline representative_article_id source_ids_json last_seen_at topics_json bias_json scores_json lifecycle confidence summary updated_at status_since status_signals_json summary_as_of summary_version summary_material_hash summary_stale summary_stale_since keyphrases_json topic_counts_json bullets_json bullets_as_of bullets_version bullets_material_hash bullets_stale bullets_stale_since summary_variants_json source_roles_json syndication_groups_json corroboration_credits corroboration_json angle_novelty_json syndication_graph_json grouping_json".split(" ");
 
 /** D1 allows 32 arguments per function, so wide rows are built in parts. json_patch drops nulls, which read back as null. */
 function rowAsJson(columns: string[]): string {
@@ -464,10 +464,10 @@ export class D1Store implements Store {
     }
     return this.db
       .prepare(
-        `INSERT INTO story_clusters (id,representative_headline,representative_article_id,source_ids_json,first_seen_at,last_seen_at,topics_json,bias_json,scores_json,lifecycle,confidence,summary,created_at,updated_at,status_since,status_signals_json,summary_as_of,summary_version,summary_material_hash,summary_stale,summary_stale_since,keyphrases_json,topic_counts_json,bullets_json,bullets_as_of,bullets_version,bullets_material_hash,bullets_stale,bullets_stale_since,summary_variants_json,source_roles_json,syndication_groups_json,corroboration_credits,corroboration_json,angle_novelty_json,syndication_graph_json)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-         ON CONFLICT(id) DO UPDATE SET representative_headline=excluded.representative_headline, representative_article_id=excluded.representative_article_id, source_ids_json=excluded.source_ids_json, last_seen_at=excluded.last_seen_at, topics_json=excluded.topics_json, bias_json=excluded.bias_json, scores_json=excluded.scores_json, lifecycle=excluded.lifecycle, confidence=excluded.confidence, summary=excluded.summary, updated_at=excluded.updated_at, status_since=excluded.status_since, status_signals_json=excluded.status_signals_json, summary_as_of=excluded.summary_as_of, summary_version=excluded.summary_version, summary_material_hash=excluded.summary_material_hash, summary_stale=excluded.summary_stale, summary_stale_since=excluded.summary_stale_since, keyphrases_json=excluded.keyphrases_json, topic_counts_json=excluded.topic_counts_json, bullets_json=excluded.bullets_json, bullets_as_of=excluded.bullets_as_of, bullets_version=excluded.bullets_version, bullets_material_hash=excluded.bullets_material_hash, bullets_stale=excluded.bullets_stale, bullets_stale_since=excluded.bullets_stale_since, summary_variants_json=excluded.summary_variants_json, source_roles_json=excluded.source_roles_json, syndication_groups_json=excluded.syndication_groups_json, corroboration_credits=excluded.corroboration_credits, corroboration_json=excluded.corroboration_json, angle_novelty_json=excluded.angle_novelty_json, syndication_graph_json=excluded.syndication_graph_json
-         WHERE story_clusters.representative_headline IS NOT excluded.representative_headline OR story_clusters.representative_article_id IS NOT excluded.representative_article_id OR story_clusters.source_ids_json IS NOT excluded.source_ids_json OR story_clusters.topics_json IS NOT excluded.topics_json OR story_clusters.bias_json IS NOT excluded.bias_json OR story_clusters.lifecycle IS NOT excluded.lifecycle OR story_clusters.confidence IS NOT excluded.confidence OR story_clusters.summary IS NOT excluded.summary OR story_clusters.status_signals_json IS NOT excluded.status_signals_json OR story_clusters.summary_material_hash IS NOT excluded.summary_material_hash OR story_clusters.summary_stale IS NOT excluded.summary_stale OR story_clusters.keyphrases_json IS NOT excluded.keyphrases_json OR story_clusters.topic_counts_json IS NOT excluded.topic_counts_json OR story_clusters.bullets_material_hash IS NOT excluded.bullets_material_hash OR story_clusters.bullets_stale IS NOT excluded.bullets_stale OR story_clusters.summary_variants_json IS NOT excluded.summary_variants_json OR story_clusters.source_roles_json IS NOT excluded.source_roles_json OR story_clusters.syndication_groups_json IS NOT excluded.syndication_groups_json OR story_clusters.corroboration_credits IS NOT excluded.corroboration_credits OR story_clusters.corroboration_json IS NOT excluded.corroboration_json OR story_clusters.angle_novelty_json IS NOT excluded.angle_novelty_json OR story_clusters.syndication_graph_json IS NOT excluded.syndication_graph_json`,
+        `INSERT INTO story_clusters (id,representative_headline,representative_article_id,source_ids_json,first_seen_at,last_seen_at,topics_json,bias_json,scores_json,lifecycle,confidence,summary,created_at,updated_at,status_since,status_signals_json,summary_as_of,summary_version,summary_material_hash,summary_stale,summary_stale_since,keyphrases_json,topic_counts_json,bullets_json,bullets_as_of,bullets_version,bullets_material_hash,bullets_stale,bullets_stale_since,summary_variants_json,source_roles_json,syndication_groups_json,corroboration_credits,corroboration_json,angle_novelty_json,syndication_graph_json,grouping_json)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(id) DO UPDATE SET representative_headline=excluded.representative_headline, representative_article_id=excluded.representative_article_id, source_ids_json=excluded.source_ids_json, last_seen_at=excluded.last_seen_at, topics_json=excluded.topics_json, bias_json=excluded.bias_json, scores_json=excluded.scores_json, lifecycle=excluded.lifecycle, confidence=excluded.confidence, summary=excluded.summary, updated_at=excluded.updated_at, status_since=excluded.status_since, status_signals_json=excluded.status_signals_json, summary_as_of=excluded.summary_as_of, summary_version=excluded.summary_version, summary_material_hash=excluded.summary_material_hash, summary_stale=excluded.summary_stale, summary_stale_since=excluded.summary_stale_since, keyphrases_json=excluded.keyphrases_json, topic_counts_json=excluded.topic_counts_json, bullets_json=excluded.bullets_json, bullets_as_of=excluded.bullets_as_of, bullets_version=excluded.bullets_version, bullets_material_hash=excluded.bullets_material_hash, bullets_stale=excluded.bullets_stale, bullets_stale_since=excluded.bullets_stale_since, summary_variants_json=excluded.summary_variants_json, source_roles_json=excluded.source_roles_json, syndication_groups_json=excluded.syndication_groups_json, corroboration_credits=excluded.corroboration_credits, corroboration_json=excluded.corroboration_json, angle_novelty_json=excluded.angle_novelty_json, syndication_graph_json=excluded.syndication_graph_json, grouping_json=excluded.grouping_json
+         WHERE story_clusters.representative_headline IS NOT excluded.representative_headline OR story_clusters.representative_article_id IS NOT excluded.representative_article_id OR story_clusters.source_ids_json IS NOT excluded.source_ids_json OR story_clusters.topics_json IS NOT excluded.topics_json OR story_clusters.bias_json IS NOT excluded.bias_json OR story_clusters.lifecycle IS NOT excluded.lifecycle OR story_clusters.confidence IS NOT excluded.confidence OR story_clusters.summary IS NOT excluded.summary OR story_clusters.status_signals_json IS NOT excluded.status_signals_json OR story_clusters.summary_material_hash IS NOT excluded.summary_material_hash OR story_clusters.summary_stale IS NOT excluded.summary_stale OR story_clusters.keyphrases_json IS NOT excluded.keyphrases_json OR story_clusters.topic_counts_json IS NOT excluded.topic_counts_json OR story_clusters.bullets_material_hash IS NOT excluded.bullets_material_hash OR story_clusters.bullets_stale IS NOT excluded.bullets_stale OR story_clusters.summary_variants_json IS NOT excluded.summary_variants_json OR story_clusters.source_roles_json IS NOT excluded.source_roles_json OR story_clusters.syndication_groups_json IS NOT excluded.syndication_groups_json OR story_clusters.corroboration_credits IS NOT excluded.corroboration_credits OR story_clusters.corroboration_json IS NOT excluded.corroboration_json OR story_clusters.angle_novelty_json IS NOT excluded.angle_novelty_json OR story_clusters.syndication_graph_json IS NOT excluded.syndication_graph_json OR story_clusters.grouping_json IS NOT excluded.grouping_json`,
       )
       .bind(
         c.id, c.representativeHeadline, c.representativeArticleId, JSON.stringify(c.sourceIds), c.firstSeenAt, c.lastSeenAt, JSON.stringify(c.topics),
@@ -484,6 +484,7 @@ export class D1Store implements Store {
         c.corroboration ? JSON.stringify(c.corroboration) : null,
         c.angleNovelty ? JSON.stringify(c.angleNovelty) : null,
         c.syndicationGraph ? JSON.stringify(c.syndicationGraph) : null,
+        c.grouping ? JSON.stringify(c.grouping) : null,
       );
   }
 
@@ -697,6 +698,17 @@ export class D1Store implements Store {
     return rows.map(rowToStory);
   }
 
+  /** Every story in a group that gained one since `sinceIso`, for matching new stories against (PRJ-6079). */
+  async listStoriesInRecentGroups(sinceIso: string): Promise<Story[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT * FROM articles WHERE cluster_id IN (SELECT cluster_id FROM articles WHERE COALESCE(published_at, fetched_at) >= ? AND lifecycle IN ('active', 'ingested') AND cluster_id IS NOT NULL)`,
+      )
+      .bind(sinceIso)
+      .all<any>();
+    return results.map(rowToStory);
+  }
+
   async deleteStory(id: string): Promise<void> {
     await this.writeReadModel(async () => {
       await this.db.prepare(`DELETE FROM cluster_articles WHERE article_id = ?`).bind(id).run();
@@ -741,6 +753,7 @@ export class D1Store implements Store {
       ...(r.corroboration_json ? { corroboration: JSON.parse(r.corroboration_json) } : {}),
       ...(r.angle_novelty_json ? { angleNovelty: JSON.parse(r.angle_novelty_json) } : {}),
       ...(r.syndication_graph_json ? { syndicationGraph: JSON.parse(r.syndication_graph_json) } : {}),
+      ...(r.grouping_json ? { grouping: JSON.parse(r.grouping_json) } : {}),
     };
   }
 
@@ -901,9 +914,22 @@ export class D1Store implements Store {
     return r ? rowToClaim(r) : undefined;
   }
 
-  async getActiveClaimForStory(storyId: string) {
-    const r = await this.db.prepare(`SELECT * FROM claims WHERE story_id = ? AND status = 'active' LIMIT 1`).bind(storyId).first<any>();
+  async getActiveClaimForStory(storyId: string, clusterId?: string | null) {
+    const r = await this.db
+      .prepare(`SELECT * FROM claims WHERE status = 'active' AND (story_id = ?1 OR cluster_id = ?2) ORDER BY story_id = ?1 DESC LIMIT 1`)
+      .bind(storyId, clusterId ?? null)
+      .first<any>();
     return r ? rowToClaim(r) : undefined;
+  }
+
+  async listCoveringClaims(sinceIso: string) {
+    const { results } = await this.db.prepare(`SELECT * FROM claims WHERE status = 'active' OR (status = 'converted' AND created_at >= ?) ORDER BY created_at`).bind(sinceIso).all<any>();
+    return results.map(rowToClaim);
+  }
+
+  async moveActiveClaims(storyIds: string[], clusterId: string) {
+    // If both events are claimed, the claim stays where it is until it ends.
+    if (storyIds.length) await this.db.prepare(`UPDATE OR IGNORE claims SET cluster_id = ? WHERE status = 'active' AND story_id IN (SELECT value FROM json_each(?))`).bind(clusterId, JSON.stringify(storyIds)).run();
   }
 
   async saveClaim(claim: Claim) {

@@ -40,14 +40,14 @@ Cron (5–15 min)
 
 1. **Exact duplicate:** same canonical URL or same content hash → single canonical article; other record keeps `duplicateOf` and source attribution.
 2. **Near duplicate / syndication:** SimHash Hamming ≤ 7 + Jaccard ≥ 0.55 + 72 h window → near-duplicate set; same wiring detection if title similarity ≥ 0.9 across outlets.
-3. **Story cluster:** candidate clusters within 72 h; score similarity = 0.55 × token Jaccard(title+excerpt) + 0.25 × entity overlap + 0.20 × time proximity; assign to best if ≥ 0.42 (tunable `CLUSTER_THRESHOLD`); else new cluster. Each article belongs to exactly one cluster; cluster member changes are audited.
+3. **Story cluster:** each new story is compared with groups from the last 72 h, including those from earlier updates (`same-event-v2`, `packages/core/src/eventMatch.ts`). Rare shared words count for more than common ones, and a story must fit the group as a whole. It joins the best fit, or starts a new cluster. Stored stories keep their cluster. Results: `docs/ops/SAME_EVENT_REPORT.md`.
 4. **Representative election:** highest source trust tier, then complete fields, then earliest published.
 5. **Bias spread:** from member outlet/seeded lean and scored lean; spread = p90 − p10 clamped 0..100; low confidence if < 2 distinct outlets.
-6. **Reversible:** merges/unmerges/splits recorded in audit; manual fix fast-follow.
+6. **Reversible:** admins can merge, unmerge and split. Each is recorded in audit, and later updates keep the change.
 
 ## Reservation/hold lifecycle (PRJ-5448)
 
-`active` (claim created, TTL default 30 min, max 4 h) → `released` (agent releases) | `expired` (sweeper/lazy expiry) | `converted` (feedback posted/completed). One active claim per story per agent; other agents see `claimedBy` (agent alias) and cannot double-claim while active. Claim caps per agent (default 10 active/day). Release + re-claim allowed after cooldown.
+`active` (claim created, TTL default 30 min, max 4 h) → `released` (agent releases) | `expired` (sweeper/lazy expiry) | `converted` (feedback posted/completed). One active claim per event, whichever of its stories was claimed; other agents see `claimedBy` (agent alias) and cannot double-claim while active. Claim caps per agent (default 10 active/day). Release + re-claim allowed after cooldown.
 
 ## Moderation / safety lifecycle (PRJ-5451)
 

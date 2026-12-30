@@ -125,7 +125,12 @@ export interface Store {
   rollbackEditions?(editionIds: string[], by: string, atIso: string): Promise<void>;
 
   getClaim(claimId: string): Promise<Claim | undefined>;
-  getActiveClaimForStory(storyId: string): Promise<Claim | undefined>;
+  /** With a cluster id, also finds a claim on another story about the same event. The story's own claim comes first. */
+  getActiveClaimForStory(storyId: string, clusterId?: string | null): Promise<Claim | undefined>;
+  /** Active claims, plus those created since `sinceIso` that were turned into a meme. */
+  listCoveringClaims(sinceIso: string): Promise<Claim[]>;
+  /** Moves active claims with their stories when stories change group. */
+  moveActiveClaims(storyIds: string[], clusterId: string): Promise<void>;
   saveClaim(claim: Claim): Promise<void>;
   updateClaim(claim: Claim): Promise<void>;
   listClaimsByAgent(agent: string, includeInactive: boolean): Promise<Claim[]>;
@@ -486,16 +491,26 @@ export class MemoryStore implements Store {
     return c ? { ...c } : undefined;
   }
 
-  async getActiveClaimForStory(storyId: string) {
-    for (const c of this.claims.values()) {
-      if (c.storyId === storyId && c.status === "active") return { ...c };
-    }
-    return undefined;
+  async getActiveClaimForStory(storyId: string, clusterId?: string | null) {
+    const active = [...this.claims.values()].filter((c) => c.status === "active");
+    const c = active.find((x) => x.storyId === storyId) ?? (clusterId ? active.find((x) => x.clusterId === clusterId) : undefined);
+    return c ? { ...c } : undefined;
+  }
+
+  async listCoveringClaims(sinceIso: string) {
+    return [...this.claims.values()].filter((c) => c.status === "active" || (c.status === "converted" && c.createdAt >= sinceIso)).map((c) => ({ ...c }));
+  }
+
+  async moveActiveClaims(storyIds: string[], clusterId: string) {
+    const active = [...this.claims.values()].filter((c) => c.status === "active");
+    if (active.some((c) => c.clusterId === clusterId)) return;
+    const claim = active.find((c) => storyIds.includes(c.storyId));
+    if (claim) this.claims.set(claim.claimId, { ...claim, clusterId });
   }
 
   async saveClaim(claim: Claim) {
     for (const c of this.claims.values()) {
-      if (c.storyId === claim.storyId && c.status === "active") throw new Error("CLAIM_CONFLICT");
+      if (c.status === "active" && (c.storyId === claim.storyId || (claim.clusterId && c.clusterId === claim.clusterId))) throw new Error("CLAIM_CONFLICT");
     }
     this.claims.set(claim.claimId, { ...claim });
   }

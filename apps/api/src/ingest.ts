@@ -1,6 +1,6 @@
 import { SOURCE_REGISTRY_SEED, createDeadLetterRecord, assessFeedLifecycle, DEFAULT_FEED_AUTO_DISABLE_FAILURES, type FeedItem, type Publisher, type SourceRegistry, type Story, type StoryCluster } from "@biaslens/shared";
 import { SafeFetcher, fetchFeed, resolveAdaptiveCadencePolicy, selectDueFeeds, type FeedFetchResult, type FeedSyncState, type HostResolver } from "@biaslens/ingestion";
-import { runPipeline } from "@biaslens/core";
+import { EVENT_MATCH, runPipeline } from "@biaslens/core";
 import type { Store } from "./store";
 import { archiveRawPayload, archiveRetentionDays, type RawArchiveBucket } from "./archive";
 
@@ -9,6 +9,7 @@ export interface IngestionStoreExtensions {
   saveFeedResult?(feedId: string, result: FeedFetchResult): Promise<void>;
   saveIngestionRun?(run: IngestionRunSummary): Promise<void>;
   linkRawArchives?(links: { contentHash: string; articleId: string }[]): Promise<void>;
+  listStoriesInRecentGroups?(sinceIso: string): Promise<Story[]>;
 }
 
 export interface IngestionRunSummary {
@@ -172,8 +173,10 @@ export async function runIngestion(opts: RunIngestionOptions): Promise<Ingestion
     }
   }
   // Disabled/not-due feeds are not polled; skipped keyless feeds counted from results.
+  // New stories are matched against stored ones too, so a report that arrives hours later joins the right event (PRJ-6079).
+  const recent = items.length ? await ext.listStoriesInRecentGroups?.(new Date(nowFn().getTime() - EVENT_MATCH.windowHours * 3600_000).toISOString()) : undefined;
   const pipeline = items.length
-    ? runPipeline(items, { now: nowFn(), publishers: registry.publishers, feeds: registry.feeds })
+    ? runPipeline(items, { recent, now: nowFn(), publishers: registry.publishers, feeds: registry.feeds })
     : { stories: [], clusters: [], duplicateGroups: [], normalizationRejected: 0 };
   let newClusters: StoryCluster[] = [];
   if (pipeline.stories.length || pipeline.clusters.length) {

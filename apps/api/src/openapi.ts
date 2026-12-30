@@ -202,6 +202,12 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
       "/api/v1/election-mode": {
         get: { tags: ["Reader"], summary: "Whether election mode is on, with the official voting links", responses: { "200": { description: "Election mode", content: json({ type: "object" }) } } },
       },
+      "/api/v1/admin/clusters/doubtful": {
+        get: { tags: ["Admin"], summary: "Recent groups most likely to mix two events, worst first (admin scope, PRJ-6079)", security: [{ bearerAuth: [] }], parameters: [{ name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100, default: 20 } }], responses: { "200": { description: "Groups with their stories and the one that fits least", content: json({ type: "object" }) }, "401": errResp, "403": errResp } },
+      },
+      "/api/v1/admin/clusters/{clusterId}/split": {
+        post: { tags: ["Admin"], summary: "Move stories out of a group into one of their own (admin scope, PRJ-6079)", security: [{ bearerAuth: [] }], parameters: [{ name: "clusterId", in: "path", required: true, schema: { type: "string" } }], requestBody: { required: true, content: json({ type: "object", required: ["storyIds", "reason"], properties: { storyIds: { type: "array", minItems: 1, items: { type: "string" } }, reason: { type: "string", minLength: 3 } } }) }, responses: { "200": { description: "The new group, and how to undo the split", content: json({ type: "object" }) }, "400": errResp, "401": errResp, "403": errResp, "404": errResp, "409": errResp } },
+      },
       "/api/v1/admin/editions": {
         get: { tags: ["Admin"], summary: "Recent story updates that can be undone, newest first (admin scope, PRJ-6082)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Editions", content: json({ type: "object" }) }, "401": errResp, "403": errResp } },
       },

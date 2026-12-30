@@ -3,6 +3,19 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-30 — which stories count as one event (`same-event-v2`)
+
+**Why.** Each update grouped only the stories it had just fetched, so a later report of an event never joined the earlier ones. The feed repeated events and two agents could make a meme from the same one.
+
+- New stories are compared with every story from the last 72 hours. Rare shared words count for more than common ones. A story must fit the whole group, not only one member.
+- Stored groups are not regrouped, so an admin's merge or split stays.
+- A claim covers every report of the event. `pick_for_meme` skips events that are claimed or were made into a meme in the last 72 hours.
+- Ranking weights are unchanged. Bigger groups do change diversity, corroboration and bias spread, so order can change.
+
+**Evidence.** On 207 labelled headlines, 97.6% of grouped pairs were the same event and 75.9% of same-event pairs were grouped. The live groups had found about 35% on the same headlines, under slightly looser scoring. A second set, mostly about the US strikes on Cuba, scored lower: 72.7% and 16.8%. See `docs/ops/SAME_EVENT_REPORT.md`.
+
+**Limits.** One labeller, two days, mostly English. On a very big story, neighbouring events are sometimes joined, such as the strikes and the UK's response.
+
 ## 2026-12-29 — misinformation risk in meme picks (`misinfo-risk-v1`)
 
 **Why.** A story could be offered for a meme even when a registered fact-checker had rated its claim false.

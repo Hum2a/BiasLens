@@ -750,6 +750,14 @@ export const StoryClusterSchema = z.object({
       derivedFrom: z.string(),
     })
     .optional(),
+  /** How the group was formed. `weakest` is the story that fits least; a low `fit` is worth a check (PRJ-6079). */
+  grouping: z
+    .object({
+      version: z.string(),
+      cohesion: z.number().min(0).max(1).nullable(),
+      weakest: z.object({ storyId: z.string(), fit: z.number().min(0).max(1) }).nullable(),
+    })
+    .optional(),
   /** Summary provenance + staleness tracking (PRJ-5649). */
   summaryAsOf: z.string().datetime().optional(),
   summaryVersion: z.string().optional(),
