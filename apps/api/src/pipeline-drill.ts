@@ -74,8 +74,10 @@ export async function runPipelineDrill(opts: { db: D1Like; call: DrillCall; now?
       resolveHost: async () => ["93.184.216.34"],
       publishRankings: (metered) => new BiasLensService({ store: new D1Store(metered, SOURCE_REGISTRY_SEED), registry: SOURCE_REGISTRY_SEED, registryResolved: true, now }).publishRankings(),
     });
+  let lookups = 0;
   const find = async (r: number) => {
-    const { json } = await call("GET", `/api/v1/stories?q=${encodeURIComponent(`${tag} ${r === 1 ? "badger" : "accordion"}`)}`);
+    // The number makes each address new, because pages are cached for 2 minutes.
+    const { json } = await call("GET", `/api/v1/stories?q=${encodeURIComponent(`${tag} ${r === 1 ? "badger" : "accordion"}`)}&drill=${tag}${lookups++}`);
     return (json.items ?? []) as any[];
   };
   const ranking = async () => (await call("POST", "/api/v1/rank", { preset: "balanced", limit: 50 })).json;
