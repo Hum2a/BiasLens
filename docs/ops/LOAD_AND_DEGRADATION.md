@@ -18,13 +18,13 @@
 | --- | --- | --- | --- |
 | p95 ranking latency | > `DEGRADE_P95_WARN_MS` (500 ms) | > `DEGRADE_P95_CRITICAL_MS` (900 ms) | degraded / overload |
 | queue depth | > `DEGRADE_QUEUE_WARN` (100) | > `DEGRADE_QUEUE_CRITICAL` (250) | degraded / overload |
-| data staleness | > `DEGRADE_STALE_WARN_MINUTES` (30) | > `DEGRADE_STALE_CRITICAL_MINUTES` (60) | degraded / overload |
+| data staleness | > `DEGRADE_STALE_WARN_MINUTES` (default `FRESHNESS_STALE_MINUTES`, 780 live, 30 if unset) | > `DEGRADE_STALE_CRITICAL_MINUTES` (twice that) | degraded, with only the stale notice. Old data alone never sheds load |
 | error rate | > `DEGRADE_ERROR_WARN_RATE` (2%) | > `DEGRADE_ERROR_CRITICAL_RATE` (5%) | degraded / overload |
 
 Outputs:
 
 - `mode`: `normal` | `degraded` | `overload`
-- `banners`: `stale_data` ("Data is N minutes old … showing latest available headlines") and/or `overload` ("High demand … smaller, cached feed") with severity
+- `banners`: `stale_data` ("These headlines were last updated N hours ago") and/or `overload` ("High demand … smaller, cached feed") with severity
 - `actions`: `feedLimit` (60 normal / 40 degraded / 20 overload), `disableNonEssential`, `preferCachedFeed`, `shedLoad`
 
 `GET /api/v1/feed` computes staleness from the newest member `fetchedAt` and includes `degradation { version, mode, banners, actions }` whenever mode is not normal (existing responses unchanged when fresh).

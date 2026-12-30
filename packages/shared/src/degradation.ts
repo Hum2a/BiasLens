@@ -1,5 +1,5 @@
 /** Graceful degradation / overload and stale-data banner policy (PRJ-6153). */
-export const DEGRADATION_VERSION = "degradation-v1";
+export const DEGRADATION_VERSION = "degradation-v2";
 
 export interface DegradationPolicy {
   p95WarnMs: number;
@@ -41,13 +41,15 @@ function envNum(env: Record<string, string | undefined>, key: string, def: numbe
 }
 
 export function resolveDegradationPolicy(env: Record<string, string | undefined> = {}): DegradationPolicy {
+  // Updates run a few times a day, so "old" is the limit the health check uses, not a fixed half hour.
+  const stale = envNum(env, "FRESHNESS_STALE_MINUTES", 30);
   return {
     p95WarnMs: envNum(env, "DEGRADE_P95_WARN_MS", 500),
     p95CriticalMs: envNum(env, "DEGRADE_P95_CRITICAL_MS", 900),
     queueWarn: envNum(env, "DEGRADE_QUEUE_WARN", 100),
     queueCritical: envNum(env, "DEGRADE_QUEUE_CRITICAL", 250),
-    staleWarnMinutes: envNum(env, "DEGRADE_STALE_WARN_MINUTES", 30),
-    staleCriticalMinutes: envNum(env, "DEGRADE_STALE_CRITICAL_MINUTES", 60),
+    staleWarnMinutes: envNum(env, "DEGRADE_STALE_WARN_MINUTES", stale),
+    staleCriticalMinutes: envNum(env, "DEGRADE_STALE_CRITICAL_MINUTES", stale * 2),
     errorWarnRate: envNum(env, "DEGRADE_ERROR_WARN_RATE", 0.02),
     errorCriticalRate: envNum(env, "DEGRADE_ERROR_CRITICAL_RATE", 0.05),
   };
@@ -73,10 +75,8 @@ export function assessDegradation(signals: OverloadSignals, policy: DegradationP
     reasons.push(`queue depth ${signals.queueDepth} > warn ${policy.queueWarn}`);
   }
   if (signals.staleMinutes > policy.staleCriticalMinutes) {
-    overload = true;
     reasons.push(`data stale for ${signals.staleMinutes} minutes > critical ${policy.staleCriticalMinutes}`);
   } else if (signals.staleMinutes > policy.staleWarnMinutes) {
-    degraded = true;
     reasons.push(`data stale for ${signals.staleMinutes} minutes > warn ${policy.staleWarnMinutes}`);
   }
   if (signals.errorRate > policy.errorCriticalRate) {
@@ -86,13 +86,15 @@ export function assessDegradation(signals: OverloadSignals, policy: DegradationP
     degraded = true;
     reasons.push(`error rate ${(signals.errorRate * 100).toFixed(1)}% > warn ${(policy.errorWarnRate * 100).toFixed(1)}%`);
   }
-  const mode: DegradationDecision["mode"] = overload ? "overload" : degraded ? "degraded" : "normal";
+  // Old data is not high demand: it gets its own notice and sheds no load.
+  const stale = signals.staleMinutes > policy.staleWarnMinutes;
+  const mode: DegradationDecision["mode"] = overload ? "overload" : degraded || stale ? "degraded" : "normal";
   const banners: DegradationBanner[] = [];
-  if (signals.staleMinutes > policy.staleWarnMinutes) {
+  if (stale) {
     banners.push({
       type: "stale_data",
       severity: signals.staleMinutes > policy.staleCriticalMinutes ? "critical" : "warning",
-      message: `Data is ${Math.round(signals.staleMinutes)} minutes old (target <= ${policy.staleWarnMinutes} min). Showing the latest available headlines while ingestion catches up.`,
+      message: `These headlines were last updated ${signals.staleMinutes < 120 ? `${Math.round(signals.staleMinutes)} minutes` : `${Math.round(signals.staleMinutes / 60)} hours`} ago. Newer ones will appear after the next update.`,
     });
   }
   if (overload || degraded) {

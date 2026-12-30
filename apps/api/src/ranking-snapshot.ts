@@ -2,7 +2,7 @@
 import type { RankResult } from "@biaslens/core";
 import type { RankedItem, Story, StoryCluster } from "@biaslens/shared";
 
-export const RANKING_SNAPSHOT_VERSION = "ranking-snapshot-v2";
+export const RANKING_SNAPSHOT_VERSION = "ranking-snapshot-v3";
 /** Freshness falls with time, so a ranking is redone after this long even if no story changed. */
 export const RANKING_SNAPSHOT_MAX_AGE_MINUTES = 30;
 /** Stories kept per preset. The feed shows 60. `pick_for_meme` ranks live if it runs out. */
