@@ -1,6 +1,7 @@
 /** Who did what: agents, human editors and the pipeline (PRJ-5999). */
 import { useEffect, useState } from "react";
 import { ACTIVITY_ACTIONS, ACTIVITY_KINDS, type ActivityAction, type ActivityItem, type ActivityKind } from "@biaslens/shared";
+import { asLoadError, Failure, getJson, type LoadError } from "./load";
 import { AttributionBadge } from "./badges";
 import { formatClock, formatRelativeTime } from "./lib";
 
@@ -60,7 +61,7 @@ export function ActivityFeed({ onBack }: { onBack: () => void }) {
   const [tick, setTick] = useState(0);
   const [items, setItems] = useState<ActivityItem[] | null>(null);
   const [agents, setAgents] = useState<string[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<LoadError | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -69,17 +70,15 @@ export function ActivityFeed({ onBack }: { onBack: () => void }) {
     if (kind) params.set("kind", kind);
     if (action) params.set("action", action);
     if (actor) params.set("actor", actor);
-    fetch(`/api/v1/activity?${params.toString()}`)
-      .then(async (r) => {
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.detail ?? `HTTP ${r.status}`);
+    getJson(`/api/v1/activity?${params.toString()}`)
+      .then((j) => {
         if (cancelled) return;
         setItems(j.items);
         // Keep earlier names, so narrowing by action does not empty the agent list.
         setAgents((prev) => [...new Set([...prev, ...j.actors.filter((a: ActivityItem["actor"]) => a.kind === "agent").map((a: ActivityItem["actor"]) => a.name)])].sort());
       })
       .catch((e) => {
-        if (!cancelled) setError((e as Error).message);
+        if (!cancelled) setError(asLoadError(e));
       });
     return () => {
       cancelled = true;
@@ -139,11 +138,13 @@ export function ActivityFeed({ onBack }: { onBack: () => void }) {
         </label>
       </div>
       {error ? (
-        <div className="state state--error" role="alert">
-          Could not load activity: {error}
-        </div>
+        <Failure what="Activity" error={error} onRetry={() => setTick((t) => t + 1)} />
       ) : items === null ? (
-        <div className="skeleton skeleton--line" />
+        <div className="skeleton-lines" role="status" aria-label="Loading activity">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div className="skeleton skeleton--title" key={i} />
+          ))}
+        </div>
       ) : items.length === 0 ? (
         <p role="status">No recent actions match these filters.</p>
       ) : (

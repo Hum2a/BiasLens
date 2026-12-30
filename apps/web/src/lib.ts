@@ -1213,3 +1213,40 @@ export function pollWhileVisible(run: () => void, ms: number): () => void {
     document.removeEventListener("visibilitychange", onVisible);
   };
 }
+
+export interface BoardConflict {
+  clusterId: string;
+  /** This tab's version, or null when it removed the card. */
+  mine: QueueCard | null;
+  theirs: QueueCard | null;
+}
+
+/** What a person can change on a card. Scores fill in by themselves and never conflict. */
+const sameCard = (a: QueueCard | undefined, b: QueueCard | undefined) =>
+  a === b || Boolean(a && b && a.column === b.column && a.assignee === b.assignee && a.postedUrl === b.postedUrl && a.dropReason === b.dropReason);
+
+/**
+ * Combines two edits of the same board, such as from two tabs, given the version both began with (PRJ-6031).
+ * A card changed in both keeps the saved version and is returned as a conflict, for the person to choose.
+ */
+export function mergeQueueBoards(base: QueueBoard, mine: QueueBoard, saved: QueueBoard): { board: QueueBoard; conflicts: BoardConflict[] } {
+  const board: QueueBoard = {};
+  const conflicts: BoardConflict[] = [];
+  for (const id of new Set([...Object.keys(saved), ...Object.keys(mine)])) {
+    const [b, m, s] = [base[id], mine[id], saved[id]];
+    const mineChanged = !sameCard(b, m);
+    const savedChanged = !sameCard(b, s);
+    const keep = sameCard(m, s) || !mineChanged ? s : !savedChanged ? m : s;
+    if (mineChanged && savedChanged && !sameCard(m, s)) conflicts.push({ clusterId: id, mine: m ?? null, theirs: s ?? null });
+    if (keep) board[id] = keep;
+  }
+  return { board, conflicts };
+}
+
+/** "Posted, https://…" for showing two versions of a card next to each other. */
+export function describeQueueCard(card: Pick<QueueCard, "column" | "assignee" | "postedUrl" | "dropReason"> | null): string {
+  if (!card) return "Removed";
+  const column = card.column[0].toUpperCase() + card.column.slice(1);
+  const extra = card.column === "posted" ? card.postedUrl : card.column === "dropped" ? card.dropReason : null;
+  return [column, extra, card.assignee && card.assignee !== "unassigned" ? `given to ${card.assignee}` : null].filter(Boolean).join(", ");
+}

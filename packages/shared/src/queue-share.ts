@@ -41,6 +41,8 @@ export const QueueShareCompletionSchema = z.object({
   assignee: z.enum(["unassigned", "agent", "human"]).optional(),
   actorName: z.string().min(1).max(120).optional(),
   note: z.string().max(500).optional(),
+  /** The card's `updatedAt` when you read it. If it has changed since, the update is refused with 409 (PRJ-6031). */
+  expectedUpdatedAt: z.string().max(40).optional(),
 });
 export type QueueShareCompletion = z.infer<typeof QueueShareCompletionSchema>;
 

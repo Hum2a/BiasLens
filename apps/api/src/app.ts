@@ -13,7 +13,7 @@ import { addLedgerUsage, evaluateGate, gateStatus, meterD1, type D1Meter } from 
 import type { D1Like } from "./d1";
 import { MCP_SERVER_INFO, MCP_TOOLS, handleMcpRequest } from "./mcp";
 import { buildOpenApi } from "./openapi";
-import { briefingMarkdown, renderBriefing, renderSitemap, renderComparePage, renderSourcePage } from "./source-page";
+import { briefingMarkdown, renderBriefing, renderSitemap, storyPage, renderComparePage, renderSourcePage } from "./source-page";
 import { TokenBucketLimiter } from "./rate-limit";
 import type { Store } from "./store";
 import type { RawArchiveBucket } from "./archive";
@@ -397,6 +397,21 @@ export function createApp(opts: CreateAppOptions) {
   app.get("/security.txt", (c) => c.text(`Contact: mailto:${legalContact}\nPreferred-Languages: en\nCanonical: https://biaslens.humza.website/.well-known/security.txt\nPolicy: https://github.com/Hum2a/BiasLens/blob/master/SECURITY.md\n`, 200, { "Content-Type": "text/plain; charset=utf-8" }));
   app.get("/.well-known/security.txt", (c) => c.redirect("/security.txt", 301));
   /** Indexable outlet profile pages and the sitemap that lists them (PRJ-5975). */
+  app.get("/story/:id", async (c) => {
+    const id = c.req.param("id");
+    const assets = opts.workerEnv?.ASSETS as { fetch(url: string): Promise<Response> } | undefined;
+    // Without the built site, as on a developer's machine, the app opens the story itself.
+    if (!assets) return c.redirect(`/?cluster=${encodeURIComponent(id)}`, 302);
+    const index = await (await assets.fetch(new URL("/", c.req.url).toString())).text();
+    try {
+      const page = storyPage(index, await service.clusterBriefing(id));
+      c.header("Cache-Control", "public, max-age=60, stale-while-revalidate=120");
+      return c.html(page);
+    } catch (e) {
+      // The app says the story has gone. Any other failure must not stop the page from opening.
+      return c.html(index, e instanceof ApiError && (e.status === 404 || e.status === 410) ? e.status : 200);
+    }
+  });
   app.get("/briefing/:id", async (c) => {
     try {
       const page = renderBriefing(await service.clusterBriefing(c.req.param("id")));

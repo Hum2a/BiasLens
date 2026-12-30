@@ -765,6 +765,13 @@ export class D1Store implements Store {
     return r ? rowToStory(r) : undefined;
   }
 
+  async getStories(ids: string[]) {
+    if (!ids.length) return [];
+    const { results } = await this.db.prepare(`SELECT * FROM articles WHERE id IN ${IDS}`).bind(JSON.stringify([...new Set(ids)])).all<any>();
+    const byId = new Map(results.map((r) => [r.id as string, rowToStory(r)]));
+    return ids.flatMap((id) => byId.get(id) ?? []);
+  }
+
   async findClusterIds(text: string, mode: "all" | "any"): Promise<string[] | null> {
     return this.searchDb ? searchIndex(this.searchDb, text, mode) : null;
   }

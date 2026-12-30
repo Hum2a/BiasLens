@@ -1031,12 +1031,7 @@ export class BiasLensService {
   }
 
   private async membersOf(cluster: StoryCluster): Promise<Story[]> {
-    const out: Story[] = [];
-    for (const id of cluster.articleIds) {
-      const s = await this.store.getStory(id);
-      if (s) out.push(s);
-    }
-    return out;
+    return this.store.getStories(cluster.articleIds);
   }
 
   /**
@@ -1045,12 +1040,9 @@ export class BiasLensService {
    */
   private async currentMembersOf(cluster: StoryCluster): Promise<Story[]> {
     const members = await this.membersOf(cluster);
-    const homeExists = new Map<string, boolean>();
-    for (const m of members) {
-      if (!m.clusterId || m.clusterId === cluster.id || homeExists.has(m.clusterId)) continue;
-      homeExists.set(m.clusterId, Boolean(await this.store.getCluster(m.clusterId)));
-    }
-    const current = members.filter((m) => !m.clusterId || m.clusterId === cluster.id || !homeExists.get(m.clusterId));
+    const homes = [...new Set(members.flatMap((m) => (m.clusterId && m.clusterId !== cluster.id ? [m.clusterId] : [])))];
+    const existing = new Set(homes.length ? (await this.store.listClusters({ ids: homes })).map((c) => c.id) : []);
+    const current = members.filter((m) => !m.clusterId || !existing.has(m.clusterId));
     return current.length ? current : members;
   }
 

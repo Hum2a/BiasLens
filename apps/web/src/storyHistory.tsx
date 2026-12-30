@@ -1,6 +1,7 @@
 /** Below the side-by-side headlines: how coverage changed, what some outlets leave out, and related stories (PRJ-5950, PRJ-5949, PRJ-5953). */
 import { useEffect, useId, useState } from "react";
 import { formatClock } from "./lib";
+import { asLoadError, Failure, getJson, type LoadError } from "./load";
 
 export interface CoverageEvent {
   at: string;
@@ -55,34 +56,25 @@ function When({ iso }: { iso: string }) {
 
 function useJson<T>(url: string) {
   const [data, setData] = useState<T | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<LoadError | null>(null);
   const [tries, setTries] = useState(0);
   useEffect(() => {
     let cancelled = false;
     setData(null);
-    setFailed(false);
-    fetch(url)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((j) => !cancelled && setData(j))
-      .catch(() => !cancelled && setFailed(true));
+    setError(null);
+    getJson<T>(url).then(
+      (j) => !cancelled && setData(j),
+      (e) => !cancelled && setError(asLoadError(e)),
+    );
     return () => {
       cancelled = true;
     };
   }, [url, tries]);
-  return { data, failed, retry: () => setTries((n) => n + 1) };
+  return { data, error, retry: () => setTries((n) => n + 1) };
 }
 
-function Waiting({ what, failed, retry }: { what: string; failed: boolean; retry: () => void }) {
-  if (failed) {
-    return (
-      <p role="alert">
-        {what} did not load.{" "}
-        <button type="button" className="link-btn" onClick={retry}>
-          Try again
-        </button>
-      </p>
-    );
-  }
+function Waiting({ what, error, retry }: { what: string; error: LoadError | null; retry: () => void }) {
+  if (error) return <Failure what={what} error={error} onRetry={retry} />;
   return (
     <div className="skeleton-lines" role="status" aria-label={`Loading ${what.toLowerCase()}`}>
       <div className="skeleton skeleton--line" />
@@ -95,11 +87,11 @@ function Waiting({ what, failed, retry }: { what: string; failed: boolean; retry
 const KIND = { report: "First report", headline_edit: "Headline changed", correction: "Correction", retraction: "Retraction" } as const;
 
 function Timeline({ clusterId }: { clusterId: string }) {
-  const { data, failed, retry } = useJson<{ coverage: CoverageEvent[] }>(`/api/v1/clusters/${encodeURIComponent(clusterId)}/timeline`);
+  const { data, error, retry } = useJson<{ coverage: CoverageEvent[] }>(`/api/v1/clusters/${encodeURIComponent(clusterId)}/timeline`);
   const [step, setStep] = useState<number | null>(null);
   const [all, setAll] = useState(false);
   const id = useId();
-  if (!data) return <Waiting what="Timeline" failed={failed} retry={retry} />;
+  if (!data) return <Waiting what="The timeline" error={error} retry={retry} />;
   const times = [...new Set(data.coverage.map((e) => e.at))];
   if (!times.length) return <p>No dated reports.</p>;
   const index = Math.min(step ?? times.length - 1, times.length - 1);
@@ -163,9 +155,9 @@ interface OmissionItem {
 }
 
 function Omissions({ clusterId }: { clusterId: string }) {
-  const { data, failed, retry } = useJson<{ items: OmissionItem[]; note: string }>(`/api/v1/clusters/${encodeURIComponent(clusterId)}/omissions`);
+  const { data, error, retry } = useJson<{ items: OmissionItem[]; note: string }>(`/api/v1/clusters/${encodeURIComponent(clusterId)}/omissions`);
   const [unsure, setUnsure] = useState(false);
-  if (!data) return <Waiting what="What some leave out" failed={failed} retry={retry} />;
+  if (!data) return <Waiting what="This comparison" error={error} retry={retry} />;
   const less = data.items.filter((i) => i.confidence === "less_certain").length;
   const shown = data.items.filter((i) => unsure || i.confidence === "clear");
   const links = (list: OmissionItem["mentionedBy"]) =>
@@ -211,8 +203,8 @@ interface RelatedItem {
 }
 
 function Related({ clusterId }: { clusterId: string }) {
-  const { data, failed, retry } = useJson<{ links: RelatedItem[] }>(`/api/v1/clusters/${encodeURIComponent(clusterId)}/related?includeWeak=false&limit=6`);
-  if (!data) return <Waiting what="Related stories" failed={failed} retry={retry} />;
+  const { data, error, retry } = useJson<{ links: RelatedItem[] }>(`/api/v1/clusters/${encodeURIComponent(clusterId)}/related?includeWeak=false&limit=6`);
+  if (!data) return <Waiting what="Related stories" error={error} retry={retry} />;
   if (!data.links.length) return <p>No related stories found.</p>;
   return (
     <ul className="related">

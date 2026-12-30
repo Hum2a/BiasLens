@@ -51,6 +51,9 @@ import { effectsOff } from "./effects";
 import { Insights } from "./insights";
 import { SharedQueuePage } from "./queue";
 import { isSearchShortcut, type SearchHit } from "./search";
+import { asLoadError, Failure, getJson, type LoadError } from "./load";
+import { CompareSkeleton, RiverSkeleton } from "./skeletons";
+import { storyUrl } from "./shareCard";
 import { SearchPalette } from "./searchPalette";
 import { AttributionLegend } from "./badges";
 import { Icon } from "./icons";
@@ -76,6 +79,29 @@ function store(key: string, value: string) {
     localStorage.setItem(key, value);
   } catch {
     /* private mode / storage disabled */
+  }
+}
+
+const FEED_COPY = "biaslens_feed_copy";
+/** Stories kept for when the server cannot be reached (PRJ-6031). */
+const COPY_ITEMS = 20;
+function readFeedCopy(): FeedResponse | null {
+  try {
+    const copy = JSON.parse(readStored(FEED_COPY) ?? "null");
+    return Array.isArray(copy?.items) && copy.items.length > 0 ? copy : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The story a link points at: /story/<id>, or the older /?cluster=<id>. */
+function linkedStory(): string | null {
+  const path = window.location.pathname.match(/^\/story\/([^/]+)\/?$/);
+  if (!path) return new URLSearchParams(window.location.search).get("cluster");
+  try {
+    return decodeURIComponent(path[1]);
+  } catch {
+    return null;
   }
 }
 
@@ -117,7 +143,7 @@ export default function App() {
 
   const [feed, setFeed] = useState<FeedResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<LoadError | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState(false);
@@ -126,6 +152,8 @@ export default function App() {
   const [compareItem, setCompareItem] = useState<FeedItem | null>(null);
   const [briefItem, setBriefItem] = useState<FeedItem | null>(null);
   const [sharedMissing, setSharedMissing] = useState(false);
+  const [sharedLoading, setSharedLoading] = useState<string | null>(linkedStory);
+  const [sharedError, setSharedError] = useState<{ id: string; error: LoadError } | null>(null);
   const sharedRef = useRef<HTMLDivElement | null>(null);
   const scrollToShared = useRef(false);
   useEffect(() => {
@@ -135,20 +163,42 @@ export default function App() {
   }, [compareItem]);
   // Open the story a shared link points at (PRJ-5975).
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("cluster");
-    if (!id) return;
+    if (!sharedLoading) return;
     let cancelled = false;
-    loadSharedStory(id)
-      .catch(() => null)
-      .then((item) => {
-        if (cancelled) return;
-        if (!item) return setSharedMissing(true);
-        scrollToShared.current = true;
-        setCompareItem(item);
-      });
+    loadSharedStory(sharedLoading)
+      .then(
+        (item) => {
+          if (cancelled) return;
+          if (!item) return setSharedMissing(true);
+          scrollToShared.current = true;
+          setCompareItem(item);
+        },
+        (e) => !cancelled && setSharedError({ id: sharedLoading, error: asLoadError(e) }),
+      )
+      .then(() => !cancelled && setSharedLoading(null));
     return () => {
       cancelled = true;
     };
+  }, [sharedLoading]);
+  const openStory = (id: string) => {
+    setSharedMissing(false);
+    setSharedError(null);
+    setCompareItem(null);
+    setSharedLoading(id);
+  };
+  // Saving in one tab must not undo what was saved in another (PRJ-6031).
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== "biaslens_saved") return;
+      try {
+        const ids = JSON.parse(e.newValue ?? "[]");
+        if (Array.isArray(ids)) setSavedIds(ids.filter((x): x is string => typeof x === "string"));
+      } catch {
+        /* not ours */
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
   const [focusedIndex, setFocusedIndex] = useState(0);
   const movedByKey = useRef(false);
@@ -242,7 +292,7 @@ export default function App() {
   }, [density]);
 
   useEffect(() => {
-    store("biaslens_saved", JSON.stringify(savedIds));
+    if (readStored("biaslens_saved") !== JSON.stringify(savedIds)) store("biaslens_saved", JSON.stringify(savedIds));
     setReadingOrder((prev) => normalizeReadingQueue(savedIds, prev));
     setReadIds((prev) => prev.filter((id) => savedIds.includes(id)));
   }, [savedIds]);
@@ -333,14 +383,7 @@ export default function App() {
       setTimeout(() => document.getElementById("headlines")?.focus());
       return;
     }
-    setSharedMissing(false);
-    loadSharedStory(hit.id)
-      .catch(() => null)
-      .then((item) => {
-        if (!item) return setSharedMissing(true);
-        scrollToShared.current = true;
-        setCompareItem(item);
-      });
+    openStory(hit.id);
   };
 
   /** Opens the brief and puts the story on the meme queue board, which is made of saved stories (PRJ-6014). */
@@ -422,20 +465,17 @@ export default function App() {
     setError(null);
     setPendingFeed(null);
     setCatchUp(null);
-    fetch(`/api/v1/feed?${query}`, { signal: controller.signal })
-      .then(async (r) => {
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.detail ?? j.title ?? `Request failed (${r.status})`);
-        return j as FeedResponse;
-      })
+    getJson<FeedResponse>(`/api/v1/feed?${query}`, { signal: controller.signal })
       .then((j) => {
         if (cancelled) return;
         setFeed(j);
         setLoading(false);
+        if (j.items.length > 0) store(FEED_COPY, JSON.stringify({ ...j, items: j.items.slice(0, COPY_ITEMS) }));
       })
       .catch((e) => {
         if (cancelled || (e as Error).name === "AbortError") return;
-        setError((e as Error).message);
+        setError(asLoadError(e));
+        setFeed((cur) => cur ?? readFeedCopy());
         setLoading(false);
       });
     return () => {
@@ -662,7 +702,7 @@ export default function App() {
     setSavedIds((prev) => (prev.includes(item.clusterId) ? prev.filter((id) => id !== item.clusterId) : [...prev, item.clusterId]));
   };
   const shareItem = async (item: FeedItem) => {
-    const url = `${window.location.origin}/?cluster=${encodeURIComponent(item.clusterId)}`;
+    const url = storyUrl(item.clusterId);
     const text = `${item.headline} — via ${item.sourceName}`;
     try {
       if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
@@ -1420,7 +1460,14 @@ export default function App() {
                 </button>
               </div>
             )}
-            <div ref={sharedRef} className="shared-anchor">{compareItem && <ClusterCompare item={compareItem} onClose={() => setCompareItem(null)} />}</div>
+            {sharedError && (
+              <Failure what="The story" error={sharedError.error} onRetry={() => openStory(sharedError.id)}>
+                <button type="button" className="btn btn--ghost" onClick={() => setSharedError(null)}>
+                  Dismiss
+                </button>
+              </Failure>
+            )}
+            <div ref={sharedRef} className="shared-anchor">{sharedLoading && <CompareSkeleton />}{compareItem && <ClusterCompare item={compareItem} onClose={() => setCompareItem(null)} />}</div>
 
             {catchUp && (
               <div className="banner banner--update" role="status">
@@ -1463,37 +1510,21 @@ export default function App() {
             )}
 
             {loading && !feed && (
-              <section className="river" aria-label="Loading headlines" aria-busy="true">
-                {[0, 1, 2, 3].map((i) => (
-                  <div className="card skeleton-card" key={i}>
-                    <div className="skeleton skeleton--line skeleton--short" />
-                    <div className="skeleton skeleton--title" />
-                    <div className="skeleton skeleton--line" />
-                    <div className="skeleton skeleton--line skeleton--short" />
-                    <div className="skeleton skeleton--bar" />
-                  </div>
-                ))}
-              </section>
+              <RiverSkeleton />
             )}
 
             {error && (
-              <div className="state state--error" role="alert">
-                <h2>Could not load the river</h2>
-                <p>{error}</p>
-                <div className="card__actions">
-                  <button type="button" className="btn btn--primary" onClick={() => setRefreshTick((t) => t + 1)}>
-                    Try again
+              <Failure what="The latest headlines" error={error} onRetry={() => setRefreshTick((t) => t + 1)}>
+                {hasFilters && (
+                  <button type="button" className="btn btn--ghost" onClick={clearFilters}>
+                    Clear filters
                   </button>
-                  {hasFilters && (
-                    <button type="button" className="btn btn--ghost" onClick={clearFilters}>
-                      Clear filters
-                    </button>
-                  )}
-                </div>
-              </div>
+                )}
+              </Failure>
             )}
+            {error && feed && <p role="status">Showing headlines from {formatClock(feed.generatedAt)}. They may not match your filters.</p>}
 
-            {feed && !error && (
+            {feed && (
               <>
                 <div className="river-meta">
                   {view === "clusters" && (

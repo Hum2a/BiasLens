@@ -150,6 +150,8 @@ export interface Store {
   findClusterForStory(storyId: string): Promise<StoryCluster | undefined>;
   replaceDataset(stories: Story[], clusters: StoryCluster[]): Promise<void>;
   upsertStoriesAndClusters(stories: Story[], clusters: StoryCluster[]): Promise<void>;
+  /** Stories by id in the order asked for, whatever their state. Ids with no story are left out. */
+  getStories(ids: string[]): Promise<Story[]>;
   /** Headlines and excerpts an outlet has since replaced, oldest first (PRJ-5625). */
   listStoryVersions(storyIds: string[]): Promise<StoryVersion[]>;
   /** Recent updates that can be undone, newest first (PRJ-6082). Only the D1 store keeps them. */
@@ -452,6 +454,10 @@ export class MemoryStore implements Store {
     this.clusters.clear();
     for (const s of stories) this.stories.set(s.id, { ...s });
     for (const c of clusters) this.clusters.set(c.id, { ...c });
+  }
+
+  async getStories(ids: string[]) {
+    return (await Promise.all(ids.map((id) => this.getStory(id)))).filter((s): s is Story => s !== undefined);
   }
 
   private storyVersions: StoryVersion[] = [];
