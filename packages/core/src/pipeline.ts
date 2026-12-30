@@ -14,6 +14,7 @@ import { buildDedupeKeys, computeContentHash, dedupeStories, type DedupeGroup, t
 import { simhash64 } from "./text";
 import { clusterStories, type ClusterOptions } from "./cluster";
 import { RESCORES_PER_UPDATE, scoreStaleness, type Scorer } from "./scoreStage";
+import { computeRisk } from "./scoring";
 import { idFromHash } from "./hash";
 import { detectLanguage } from "./language";
 import { geoTagFor } from "./geo";
@@ -276,7 +277,10 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
   const recentByUrl = new Map((opts.recent ?? []).map((s) => [`${s.sourceId}\0${s.canonicalUrl}`, s]));
   const reused = new Set<string>();
   // Stories whose scores are out of date are scored again, whether or not a feed repeats them.
-  const rescore = new Set((opts.recent ?? []).filter((s) => (s.lifecycle === "active" || s.lifecycle === "ingested") && scoreStaleness(s.scores)).slice(0, RESCORES_PER_UPDATE).map((s) => s.id));
+  // A risk score that today's rules would change goes first, because it decides what may become a meme.
+  const live = (opts.recent ?? []).filter((s) => s.lifecycle === "active" || s.lifecycle === "ingested");
+  const riskMoved = live.filter((s) => s.scores && s.scores.risk.score !== computeRisk(s.title, s.excerpt).score);
+  const rescore = new Set([...riskMoved, ...live.filter((s) => scoreStaleness(s.scores))].slice(0, RESCORES_PER_UPDATE).map((s) => s.id));
   for (const it of items) {
     let s: Story | null;
     try {

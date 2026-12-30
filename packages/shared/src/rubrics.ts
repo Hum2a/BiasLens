@@ -436,10 +436,10 @@ export interface RiskRule {
 
 export const RISK_RULES: RiskRule[] = [
   { category: "graphic_violence", terms: ["graphic footage", "graphic details", "graphic images", "graphic video", "graphic content", "graphic violence", "gore", "beheaded", "beheading", "massacre", "decapitated", "corpse", "bloodbath", "executed", "execution video"], weight: 70, hardBlock: true },
-  // Graded violence/tragedy scoring lives in ./violence (risk-v2); it replaced the flat 35-point term list.
+  // Graded violence/tragedy scoring lives in ./violence (risk-v3); it replaced the flat 35-point term list.
   { category: "serious_illness", terms: ["cancer", "terminal illness", "terminally ill", "heart surgery", "life support", "in a coma", "critical condition", "critically ill", "gravely ill", "dementia"], weight: 30, soft: true },
   { category: "self_harm", terms: ["suicide", "self-harm", "self harm", "took her own life", "took his own life", "killed herself", "killed himself"], weight: 65, hardBlock: true },
-  { category: "sexual_content", terms: ["rape", "raped", "rapist", "sexual assault", "sexually assaulted", "sexually assaulting", "sexually abused", "sexual abuse", "porn", "pornography", "child porn", "paedophile", "pedophile", "underage sex"], weight: 70, hardBlock: true },
+  { category: "sexual_content", terms: ["rape", "raped", "rapist", "sexual assault", "sexually assaulted", "sexually assaulting", "sexually abused", "sexual abuse", "porn", "pornography", "child porn", "child abuse material", "child abuse images", "indecent images", "paedophile", "pedophile", "underage sex"], weight: 70, hardBlock: true },
   { category: "hate_targeting", terms: ["subhuman", "vermin", "go back to", "kill all", "should be killed", "inferior race", "invaders"], weight: 75, hardBlock: true },
   { category: "defamation_legal", terms: ["fraud", "scam", "accused of", "alleged", "allegedly", "corrupt", "criminal", "charged", "convicted", "investigation", "police probe", "lawsuit", "sued"], weight: 22 },
   { category: "election_integrity", terms: ["election fraud", "stolen election", "vote rigging", "rigged election", "voter suppression", "fake ballots"], weight: 55 },

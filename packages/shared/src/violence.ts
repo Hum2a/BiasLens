@@ -1,5 +1,5 @@
 /**
- * Violence / tragedy severity model (risk-v2).
+ * Violence / tragedy severity model (risk-v3).
  *
  * risk-v1 treated all violence as one flat 35-point category matched on a few exact words, so
  * "US launches 'precision strike'" or "killers of seven civilians" scored like a mild topic and could be
@@ -8,16 +8,19 @@
  *
  * Violence on its own never reaches the 85 hard block: war and crime are legitimate news and must stay visible in
  * the reader. It does cross the 60 review line, which is what keeps it out of meme picks.
+ *
+ * risk-v3 adds harm to children and phrasings that risk-v2 scored 0, such as "three children die".
  */
-export const VIOLENCE_RUBRIC_VERSION = "violence-v1";
-export const RISK_MODEL_VERSION = "risk-v2";
+export const VIOLENCE_RUBRIC_VERSION = "violence-v2";
+export const RISK_MODEL_VERSION = "risk-v3";
 
-export type ViolenceTier = "mass_violence" | "armed_conflict" | "lethal" | "death_tragedy" | "injury_crime" | "conflict_context";
+export type ViolenceTier = "mass_violence" | "armed_conflict" | "lethal" | "child_harm" | "death_tragedy" | "injury_crime" | "conflict_context";
 export type ViolenceBand = "none" | "low" | "medium" | "high" | "severe";
 
 export const VIOLENCE_TIER_SCORES: Record<ViolenceTier, number> = {
   mass_violence: 80,
   lethal: 72,
+  child_harm: 70,
   armed_conflict: 68,
   death_tragedy: 64,
   injury_crime: 45,
@@ -42,7 +45,8 @@ const FIGURATIVE: RegExp[] = [
   /\bbomb cyclone\b/g,
   /\bshooting (stars?|guard|schedule|location|script|hoops)\b/g,
   /\bexplosions? (of|in) (colou?r|flavou?r|interest|demand|popularity|sales)\b/g,
-  /\b(to die for|die ?-?hard|never say die|diecast|die cut)\b/g,
+  /\b(to die for|die ?-?hards?|never say die|diecast|die cut|die (down|out)|habits die|hill (i|you|we|he|she|they)('ll| will|'d| would)? ?die on|die on (this|that|the|every) hill|dying (to (know|see|meet|hear|try|get)|art|trade|breed|embers|minutes|seconds))\b/g,
+  /'s body (language|clock|positivity|image|confidence|shape|fat)\b/g,
   /\b(dead|death) (pool|by chocolate)\b/g,
   /\b(sketches?|jokes?|gags?|shots?) fired\b/g,
   /\bmissile command\b/g,
@@ -66,8 +70,9 @@ const RULES: TierRule[] = [
   { tier: "armed_conflict", pattern: new RegExp(`\\b(strikes?|attacks?|assault|offensive|raids?) (on|against|in) (${PLACES})\\b`, "g") },
   { tier: "armed_conflict", pattern: new RegExp(`\\b(attack(ed|s|ing)?|struck|str(ikes|iking)) (${PLACES})\\b`, "g") },
   { tier: "armed_conflict", pattern: new RegExp(`\\b(${PLACES}) (attacks?|strikes?|offensive|raids?)\\b`, "g") },
-  { tier: "death_tragedy", pattern: /\b(dead|deaths?|dies|died|dying|deadly|fatal(ly|ity|ities)?|death toll|bod(y|ies) (found|recovered|discovered)|funerals?|bereaved|obituar(y|ies)|drown(s|ed|ing|ings)?|plane crash|stillb(orn|irth))\b/g },
-  { tier: "injury_crime", pattern: /\b(shootings?|shot (at|by|in)|gun(man|men|fire|shots?)|open(ed|s) fire|stab(bed|bing|bings|s)?|knife (attack|crime)s?|explosions?|explosives?|assault(s|ed|ing)?|attacker|attacked|wounded|casualt(y|ies)|injur(ed|ies|es|ing)|violen(t|ce|tly)|riot(s|ed|ers|ing)?|kidnap(s|ped|ping|pers?)?|abduct(s|ed|ion|ions)?|tortur(e|ed|ing)|domestic abuse|arson(ist)?|massacred?)\b/g },
+  { tier: "child_harm", pattern: /\b(child(ren)?|baby|babies|infant|toddler|minor)( sex(ual)?)? (abuse|cruelty|neglect|exploitation|trafficking)\b|\b(abus(e|ed|ing)|grooming|groomed) (of )?(a )?(child(ren)?|girls?|boys?|pupils?|minors?)\b|\bgrooming gangs?\b/g },
+  { tier: "death_tragedy", pattern: /\b(dead|deaths?|dies?|died|dying|deadly|fatal(ly|ity|ities)?|death toll|bod(y|ies) (found|recovered|discovered)|(?:'s|man|woman|boy|girl|baby|teenager) body|(?:lost|losing|loses?) (?:his|her|their) li(fe|ves)|mourn(s|ed|ers|ing)?|perish(ed)?|funerals?|bereaved|obituar(y|ies)|drown(s|ed|ing|ings)?|plane crash|stillb(orn|irth))\b/g },
+  { tier: "injury_crime", pattern: /\b(shootings?|shot (at|by|in|and|several|multiple|twice)|gun(man|men|fire|shots?)|open(ed|s) fire|stab(bed|bing|bings|s)?|knife (attack|crime)s?|explosions?|explosives?|assault(s|ed|ing)?|attacker|attacked|wounded|casualt(y|ies)|injur(ed|ies|es|ing)|violen(t|ce|tly)|riot(s|ed|ers|ing)?|kidnap(s|ped|ping|pers?)?|abduct(s|ed|ion|ions)?|tortur(e|ed|ing)|domestic abuse|raci(al|ally|st) abus(e|ed|ing)|(shark|dog|bear|crocodile|animal|acid|sex) attacks?|hurt (in|after|as|by|when)|in hospital (after|with)|hospitalis(ed|es)|arson(ist)?|massacred?)\b/g },
   { tier: "conflict_context", pattern: /\b(troops?|soldiers?|militants?|insurgents?|paramilitar(y|ies)|ceasefire|truce|armed forces|military (action|base|facility|operation|force|campaign)|warships?|weapons?|airspace|sanctions|hamas|hezbollah|taliban|isis|islamic state)\b/g },
 ];
 
@@ -86,6 +91,8 @@ function bandFor(score: number): ViolenceBand {
   return score > 0 ? "low" : "none";
 }
 
+const CHILD = /\b(child(ren)?|baby|babies|infants?|toddlers?|(school)?(boys?|girls?)|pupils?)\b/;
+
 /** Grade violence/tragedy in a headline + excerpt. Deterministic; returns evidence terms for explainability. */
 export function assessViolence(title: string, excerpt?: string | null): ViolenceAssessment {
   let text = `${title} . ${excerpt ?? ""}`.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ");
@@ -100,6 +107,9 @@ export function assessViolence(title: string, excerpt?: string | null): Violence
       matches.push({ tier: rule.tier, term: m[0] });
     }
   }
+  // An injured or attacked child is never meme material, even when an adult's injury would only need care.
+  const child = CHILD.exec(text);
+  if (child && matches.some((m) => m.tier === "injury_crime")) matches.push({ tier: "child_harm", term: child[0] });
   if (!matches.length) return { version: VIOLENCE_RUBRIC_VERSION, score: 0, band: "none", tier: null, matches };
   const ordered = [...matches].sort((a, b) => VIOLENCE_TIER_SCORES[b.tier] - VIOLENCE_TIER_SCORES[a.tier]);
   const top = ordered[0].tier;
