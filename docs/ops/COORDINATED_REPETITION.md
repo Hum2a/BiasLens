@@ -24,7 +24,7 @@ It is a sign, not proof. It can be a paid campaign, or sites that share a suppli
 ## Checks
 
 - **Pairs:** `apps/api/test/coordination.test.ts` has each seeded campaign next to an ordinary burst that looks like it.
-- **Real stories:** see the results below.
+- **Real stories, 30 December 2026:** 2,107 live stories took about 60 ms. Nothing was flagged, and nothing was flagged when every outlet was treated as little known. So there were no false alarms, but no real campaign has been seen either.
 
 ## Limits
 
