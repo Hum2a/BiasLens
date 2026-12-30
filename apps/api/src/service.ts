@@ -428,6 +428,8 @@ import { SafeFetcher, buildSourceMaps, checkSafeUrl, discoverFeedsFromHomepage, 
 import { clusterStories, CLUSTERING_VERSION, EVENT_MATCH, sha256Hex, idFromHash } from "@biaslens/core";
 import { ApiError, validationError } from "./errors";
 import { ALL_SCOPES, makeApiKeyRecord, requireAuth, requireScope, type AuthContext } from "./auth";
+import type { RankResult } from "@biaslens/core";
+import { buildRankingSnapshot, RANKING_SNAPSHOT_ITEMS, RANKING_SNAPSHOT_MAX_AGE_MINUTES, RANKING_SNAPSHOT_VERSION, type RankingRun, type RankingSnapshot } from "./ranking-snapshot";
 import type { HandoffRecord, Store } from "./store";
 import { SOURCE_REGISTRY_SEED } from "@biaslens/shared";
 import { resolveActiveSourceRegistry } from "./source-registry";
@@ -581,6 +583,27 @@ export class BiasLensService {
       }
     }
     return { ok: true, killSwitches: this.kill };
+  }
+
+  // ---------- Saved rankings (PRJ-6081) ----------
+  /** Everything a default ranking depends on besides the time. */
+  private rankingStateKey(readVersion: string, hidden: { merged: string[]; quarantined: string[] }): string {
+    return idFromHash("rs", JSON.stringify([RANKING_SNAPSHOT_VERSION, PRESET_VERSION, readVersion, hidden.merged.sort(), hidden.quarantined.sort(), this.maps.sourceNameBySource, this.maps.trustTierBySource]), 24);
+  }
+
+  /** Ranks every preset and saves them together. Runs after each story update. */
+  async publishRankings(): Promise<RankingRun[]> {
+    if (!this.store.rankings) return [];
+    const candidates = await this.rankingCandidates();
+    const made = Object.keys(PRESETS).map((p) => this.makeSnapshot(p as keyof typeof PRESETS, candidates, "ingestion"));
+    await this.store.rankings.save(made);
+    return made.map(({ snapshotId, preset, stateKey, createdAt, builtBy, durationMs, candidates: n, ranked, excluded, presetVersion }) => ({ snapshotId, preset, stateKey, createdAt, builtBy, durationMs, candidates: n, ranked, excluded, presetVersion }));
+  }
+
+  async listRankingRuns(raw: Record<string, unknown>, auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const limit = Math.min(200, Math.max(1, Math.floor(Number(raw.limit ?? 50)) || 50));
+    return { version: RANKING_SNAPSHOT_VERSION, maxAgeMinutes: RANKING_SNAPSHOT_MAX_AGE_MINUTES, runs: (await this.store.rankings?.runs(limit)) ?? [] };
   }
 
   // ---------- Editions and rollback (PRJ-6082) ----------
@@ -1603,39 +1626,95 @@ export class BiasLensService {
     };
   }
 
-  private async rankInternal(raw: unknown, opts: { allowRisky?: boolean; defaultPreset?: string; agent?: string } = {}) {
+  /** Stories hidden from every ranking: groups merged into another, and quarantined outlets. */
+  private async rankingHidden() {
+    const [merges, activeQuarantines] = await Promise.all([this.store.listClusterMerges?.() ?? [], this.store.listSourceQuarantines(true)]);
+    return { merged: merges.filter((m) => m.status === "active").map((m) => m.fromClusterId), quarantined: activeQuarantines.map((q) => q.sourceId), activeQuarantines };
+  }
+
+  /** All groups and stories that can be ranked, with their scores brought up to date. */
+  private async rankingCandidates(hidden?: Awaited<ReturnType<typeof this.rankingHidden>>) {
+    const started = Date.now();
+    // Read before the stories: if they change in between, the ranking is saved under the old key and never served.
+    const readVersion = (await this.store.rankings?.readVersion()) ?? null;
+    hidden ??= await this.rankingHidden();
+    const mergedFrom = new Set(hidden.merged);
+    const allClusters = await this.store.listClusters();
+    // Active merged source clusters are hidden from ranking/feed; members live in the target (PRJ-5622).
+    let clusters = mergedFrom.size ? allClusters.filter((c) => !mergedFrom.has(c.id)) : allClusters;
+    const allStories = await this.store.listStories();
+    // Source quarantine rebalance (PRJ-6213): hide stories from quarantined sources and drop clusters with no remaining source.
+    const quarantined = new Set(hidden.quarantined);
+    const stories = quarantined.size ? allStories.filter((s) => !quarantined.has(s.sourceId)) : allStories;
+    if (quarantined.size) {
+      const visibleStoryIds = new Set(stories.map((s) => s.id));
+      clusters = clusters.filter((c) => c.articleIds.some((id) => visibleStoryIds.has(id)));
+    }
+    const now = this.now();
+    const live = refreshSnapshot(clusters, new Map(stories.map((s) => [s.id, s])), { now, trustTierBySource: this.maps.trustTierBySource });
+    return { now, stories, live, stateKey: readVersion === null ? null : this.rankingStateKey(readVersion, hidden), loadMs: Date.now() - started };
+  }
+
+  private rankCandidates(preset: keyof typeof PRESETS, c: Awaited<ReturnType<typeof this.rankingCandidates>>, extra: { weights?: any; filters?: any; allowRisky?: boolean } = {}) {
+    return rankClusters({
+      clusters: c.live.clusters,
+      storiesById: c.live.storiesById,
+      preset,
+      ...extra,
+      sourceNameBySource: this.maps.sourceNameBySource,
+      trustTierBySource: this.maps.trustTierBySource,
+      now: c.now,
+    });
+  }
+
+  private makeSnapshot(preset: keyof typeof PRESETS, c: Awaited<ReturnType<typeof this.rankingCandidates>>, builtBy: RankingRun["builtBy"]): RankingSnapshot {
+    const started = Date.now();
+    const ranked = this.rankCandidates(preset, c);
+    const createdAt = c.now.toISOString();
+    return buildRankingSnapshot({
+      run: { snapshotId: idFromHash("rank", `${c.stateKey}|${preset}|${createdAt}|${crypto.randomUUID()}`, 16), preset, stateKey: c.stateKey ?? "", createdAt, builtBy, durationMs: c.loadMs + (Date.now() - started) },
+      ranked,
+      clusters: c.live.clusters,
+      storiesById: c.live.storiesById,
+    });
+  }
+
+  /** The saved ranking for a preset, made and saved now if there is none. Null if it cannot be read, so callers rank live. */
+  private async savedRanking(preset: keyof typeof PRESETS, hidden: Awaited<ReturnType<typeof this.rankingHidden>>): Promise<RankingSnapshot | null> {
+    const rankings = this.store.rankings;
+    if (!rankings) return null;
+    try {
+      const since = new Date(this.now().getTime() - RANKING_SNAPSHOT_MAX_AGE_MINUTES * 60_000).toISOString();
+      const saved = await rankings.get(preset, this.rankingStateKey(await rankings.readVersion(), hidden), since);
+      if (saved) return saved;
+      const made = this.makeSnapshot(preset, await this.rankingCandidates(hidden), "request");
+      await rankings.save([made]).catch((err: unknown) => console.error(JSON.stringify({ event: "ranking_snapshot_save_failed", preset, errorName: (err as Error)?.name ?? "Error" })));
+      return made;
+    } catch (err) {
+      console.error(JSON.stringify({ event: "ranking_snapshot_unavailable", preset, errorName: (err as Error)?.name ?? "Error" }));
+      return null;
+    }
+  }
+
+  private async rankInternal(raw: unknown, opts: { allowRisky?: boolean; defaultPreset?: string; agent?: string; live?: boolean } = {}) {
     const req = this.parse(RankRequestSchema, raw ?? {});
     const preset = (req.preset ?? opts.defaultPreset ?? "balanced") as keyof typeof PRESETS;
     if (!PRESETS[preset]) throw new ApiError(400, "VALIDATION_ERROR", `Unknown preset ${preset}`);
     if (this.kill.blockedPresets.includes(preset)) throw new ApiError(503, "KILL_SWITCH", `Preset ${preset} is temporarily blocked`);
-    const allClusters = await this.store.listClusters();
-    // Active merged source clusters are hidden from ranking/feed; members live in the target (PRJ-5622).
-    const activeMerges = (await this.store.listClusterMerges?.()) ?? [];
-    const mergedFrom = new Set(activeMerges.filter((m) => m.status === "active").map((m) => m.fromClusterId));
-    let clusters = mergedFrom.size ? allClusters.filter((c) => !mergedFrom.has(c.id)) : allClusters;
-    const allStories = await this.store.listStories();
-    // Source quarantine rebalance (PRJ-6213): hide stories from quarantined sources and drop clusters with no remaining source.
-    const activeQuarantines = await this.store.listSourceQuarantines(true);
-    const quarantinedSourceIds = new Set(activeQuarantines.map((q) => q.sourceId));
-    const stories = quarantinedSourceIds.size ? allStories.filter((s) => !quarantinedSourceIds.has(s.sourceId)) : allStories;
-    if (quarantinedSourceIds.size) {
-      const visibleStoryIds = new Set(stories.map((s) => s.id));
-      clusters = clusters.filter((c) => c.articleIds.some((id) => visibleStoryIds.has(id)));
+    const hidden = await this.rankingHidden();
+    const { activeQuarantines } = hidden;
+    const isDefault = !opts.live && !opts.allowRisky && !req.weights && Object.values(req.filters ?? {}).every((v) => v === undefined) && (req.limit ?? 0) <= RANKING_SNAPSHOT_ITEMS;
+    const saved = isDefault ? await this.savedRanking(preset, hidden) : null;
+    if (saved?.items.length) {
+      const ranked: RankResult = { preset, weights: saved.weights, items: saved.items, excludedCount: saved.excluded, presetVersion: saved.presetVersion };
+      return { req, preset, ranked, clusters: saved.clusters, stories: saved.stories, activeQuarantines, total: saved.ranked, sourceIds: saved.sourceIds, latestFetchedAt: saved.latestFetchedAt, snapshot: { id: saved.snapshotId, createdAt: saved.createdAt, version: RANKING_SNAPSHOT_VERSION } };
     }
-    const live = refreshSnapshot(clusters, new Map(stories.map((s) => [s.id, s])), { now: this.now(), trustTierBySource: this.maps.trustTierBySource });
-    clusters = live.clusters;
-    const ranked = rankClusters({
-      clusters,
-      storiesById: live.storiesById,
-      preset,
-      weights: req.weights,
-      filters: req.filters,
-      allowRisky: opts.allowRisky,
-      sourceNameBySource: this.maps.sourceNameBySource,
-      trustTierBySource: this.maps.trustTierBySource,
-      now: this.now(),
-    });
-    return { req, preset, ranked, clusters, stories, activeQuarantines };
+    const candidates = await this.rankingCandidates(hidden);
+    const { clusters } = candidates.live;
+    const ranked = this.rankCandidates(preset, candidates, { weights: req.weights, filters: req.filters, allowRisky: opts.allowRisky });
+    const clusterById = new Map(clusters.map((c) => [c.id, c]));
+    const latestFetchedAt = candidates.stories.reduce<string | null>((max, s) => (!max || s.fetchedAt > max ? s.fetchedAt : max), null);
+    return { req, preset, ranked, clusters, stories: candidates.stories, activeQuarantines, total: ranked.items.length, sourceIds: ranked.items.map((i) => clusterById.get(i.clusterId)?.sourceIds ?? []), latestFetchedAt, snapshot: null };
   }
 
   private rankedView(item: RankedItem, mode: Mode, explain: boolean) {
@@ -1648,17 +1727,12 @@ export class BiasLensService {
   }
 
   async rankStories(raw: unknown) {
-    const { req, preset, ranked, clusters } = await this.rankInternal(raw, {});
+    const { req, preset, ranked, total, sourceIds, snapshot } = await this.rankInternal(raw, {});
     const mode: Mode = req.mode ?? "compact";
     const explain = req.explain !== false;
     const limit = req.limit ?? 20;
     const items = ranked.items.slice(0, limit).map((i) => this.rankedView(i, mode, explain));
-    const clusterById = new Map(clusters.map((c) => [c.id, c]));
-    const diversityEntries = ranked.items.map((item) => {
-      const cluster = clusterById.get(item.clusterId);
-      const sourceIds = cluster?.sourceIds ?? [];
-      return { clusterId: item.clusterId, sourceIds, sourceNames: sourceIds.map((sid) => this.maps.sourceNameBySource[sid]) };
-    });
+    const diversityEntries = sourceIds.map((ids, i) => ({ clusterId: ranked.items[i]?.clusterId ?? "", sourceIds: ids, sourceNames: ids.map((sid) => this.maps.sourceNameBySource[sid]) }));
     const diversityPolicy = resolveDiversityGuardrailPolicy(this.env);
     const diversityGuardrail = assessRankedListDiversity({ entries: diversityEntries, weights: ranked.weights as Record<string, number>, policy: diversityPolicy });
     return {
@@ -1667,7 +1741,8 @@ export class BiasLensService {
       weights: ranked.weights,
       generatedAt: this.now().toISOString(),
       excludedCount: ranked.excludedCount,
-      total: ranked.items.length,
+      total,
+      snapshot,
       items,
       diversityGuardrail: { ...diversityGuardrail, version: DIVERSITY_GUARDRAIL_VERSION, endpoint: "POST /api/v1/rank", mcpTool: "rank_stories" },
     };
@@ -1702,9 +1777,9 @@ export class BiasLensService {
     }
     let covered: Awaited<ReturnType<typeof this.coveredEvents>> | undefined;
     let claimReviews: ClaimReviewRecord[] | undefined;
-    const attemptPick = async (presetName: string): Promise<{ response: Record<string, unknown> | null; riskySkipped: number }> => {
+    const attemptPick = async (presetName: string, live = false): Promise<{ response: Record<string, unknown> | null; riskySkipped: number }> => {
       const preset = presetName as keyof typeof PRESETS;
-      const { ranked } = await this.rankInternal({ preset, filters: req.filters, limit: 100 }, { allowRisky: req.allowRisky, defaultPreset: "meme-hunt" });
+      const { ranked, total, snapshot } = await this.rankInternal({ preset, filters: req.filters, limit: 100 }, { allowRisky: req.allowRisky, defaultPreset: "meme-hunt", live });
       let riskySkipped = 0;
       for (const item of ranked.items) {
         if (exclude.has(item.storyId) || exclude.has(item.clusterId)) continue;
@@ -1784,6 +1859,7 @@ export class BiasLensService {
             ranking: {
               rank: item.rank,
               preset: item.preset,
+              ...(mode === "full" ? { snapshot } : {}),
               composite: item.composite,
               explanation: item.explanation,
               contributions: item.contributions,
@@ -1847,6 +1923,8 @@ export class BiasLensService {
 
         return { response, riskySkipped };
       }
+      // The saved ranking holds only the top stories. If none will do, look through all of them.
+      if (snapshot && total > ranked.items.length) return attemptPick(presetName, true);
       return { response: null, riskySkipped };
     };
     const first = await attemptPick(requestedPreset);
@@ -3005,7 +3083,7 @@ export class BiasLensService {
     }
     const ranked = await this.rankInternal({ preset, filters, weights, limit: 60 }, { allowRisky: raw.allowRisky === "1" || raw.allowRisky === "true" });
     // Overload/stale-data degradation banner (PRJ-6153): triggers when newest fetched story is past the freshness threshold.
-    const latestFetchedMs = Math.max(0, ...ranked.stories.map((s) => Date.parse(s.fetchedAt) || 0));
+    const latestFetchedMs = Date.parse(ranked.latestFetchedAt ?? "") || 0;
     const staleMinutes = latestFetchedMs > 0 ? Math.max(0, (this.now().getTime() - latestFetchedMs) / 60000) : 0;
     const degradation = assessDegradation({ p95RankingMs: 0, queueDepth: 0, staleMinutes, errorRate: 0 }, resolveDegradationPolicy(this.env));
     const clusterById = new Map(ranked.clusters.map((c) => [c.id, c]));
@@ -3121,6 +3199,7 @@ export class BiasLensService {
       presetVersion: ranked.ranked.presetVersion,
       generatedAt: this.now().toISOString(),
       excludedCount: ranked.ranked.excludedCount,
+      snapshot: ranked.snapshot,
       sort: effectiveSort ?? "preset",
       query: { text: parsedQuery.text, ...(parsedQuery.sourceId ? { sourceId: parsedQuery.sourceId } : {}), ...(parsedQuery.since ? { since: parsedQuery.since } : {}), ...(parsedQuery.until ? { until: parsedQuery.until } : {}), ...(parsedQuery.spectrum ? { spectrum: parsedQuery.spectrum } : {}) },
       items,
@@ -7577,13 +7656,17 @@ export class BiasLensService {
     const maxHours = Math.max(policy.entityHours, policy.topicHours, policy.formatHours);
     if (!policy.enabled || maxHours <= 0) return [];
     const sinceIso = new Date(now.getTime() - maxHours * 3600_000).toISOString();
-    const [claimsAll, fingerprints, stories, clusters] = await Promise.all([
-      this.store.listAllClaims(),
-      this.store.listMemeFingerprints({ agent, since: sinceIso }),
-      this.store.listStories(),
-      this.store.listClusters(),
-    ]);
+    const [claimsAll, fingerprints] = await Promise.all([this.store.listAllClaims(), this.store.listMemeFingerprints({ agent, since: sinceIso })]);
+    const claims = claimsAll.filter((c) => c.agent === agent && c.createdAt >= sinceIso);
+    if (!claims.length && !fingerprints.length) return [];
+    const used = [...claims, ...fingerprints];
+    // A Worker request may make 50 queries, so look up a few stories one by one and load the full lists for more.
+    const storyIds = [...new Set(used.map((u) => u.storyId).filter((id): id is string => Boolean(id)))];
+    const few = storyIds.length <= 10;
+    const stories = few ? (await Promise.all(storyIds.map((id) => this.store.getStory(id)))).filter((s): s is Story => Boolean(s)) : await this.store.listStories();
     const storyById = new Map(stories.map((s) => [s.id, s]));
+    const clusterIds = [...new Set(used.map((u) => u.clusterId ?? (u.storyId ? storyById.get(u.storyId)?.clusterId : null)).filter((id): id is string => Boolean(id)))];
+    const clusters = few && clusterIds.length <= 10 ? (await Promise.all(clusterIds.map((id) => this.store.getCluster(id)))).filter((c): c is StoryCluster => Boolean(c)) : await this.store.listClusters();
     const clusterById = new Map(clusters.map((c) => [c.id, c]));
     const sliceFor = (storyId: string | null | undefined, clusterId: string | null | undefined) => {
       const story = storyId ? storyById.get(storyId) : undefined;
@@ -7591,8 +7674,7 @@ export class BiasLensService {
       return { topics: [...new Set([...(cluster?.topics ?? []), ...(story?.topics ?? [])])], entities: [...new Set((story?.entities ?? []).map((e) => e.name))] };
     };
     const history: CooldownHistoryItem[] = [];
-    for (const c of claimsAll) {
-      if (c.agent !== agent || c.createdAt < sinceIso) continue;
+    for (const c of claims) {
       const s = sliceFor(c.storyId, c.clusterId);
       history.push({ kind: "claim", at: c.createdAt, clusterId: c.clusterId, storyId: c.storyId, topics: s.topics, entities: s.entities, format: null });
     }

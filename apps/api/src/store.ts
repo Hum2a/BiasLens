@@ -54,6 +54,7 @@ export interface AuditEventRecord {
 }
 import type { FeedFetchResult, FeedSyncState } from "@biaslens/ingestion";
 import type { ApiKeyRecord } from "./auth";
+import type { RankingRun, RankingSnapshot } from "./ranking-snapshot";
 import type { IngestionRunSummary } from "./ingest";
 
 export interface ActivityStoryRow {
@@ -110,6 +111,16 @@ export interface EditionRecord {
   rolledBackBy: string | null;
 }
 
+export interface RankingStore {
+  /** Changes with every write to stories, groups or their links. */
+  readVersion(): Promise<string>;
+  get(preset: string, stateKey: string, sinceIso: string): Promise<RankingSnapshot | null>;
+  /** Saves all of them or none. */
+  save(snapshots: RankingSnapshot[]): Promise<void>;
+  /** Newest first. */
+  runs(limit: number): Promise<RankingRun[]>;
+}
+
 export interface Store {
   getStory(id: string): Promise<Story | undefined>;
   listStories(): Promise<Story[]>;
@@ -123,6 +134,8 @@ export interface Store {
   /** Recent updates that can be undone, newest first (PRJ-6082). Only the D1 store keeps them. */
   listEditions?(): Promise<EditionRecord[]>;
   rollbackEditions?(editionIds: string[], by: string, atIso: string): Promise<void>;
+  /** Saved rankings (PRJ-6081). A store without them ranks on every request. */
+  rankings?: RankingStore;
 
   getClaim(claimId: string): Promise<Claim | undefined>;
   /** With a cluster id, also finds a claim on another story about the same event. The story's own claim comes first. */

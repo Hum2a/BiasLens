@@ -5,6 +5,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 ## [Unreleased]
 
 ### Added
+- One saved ranking per preset (`ranking-snapshot-v1`), read by the site, API, MCP and meme picks, so they all show the same order. It is remade after every story update, when a story or outlet is hidden, and after 30 minutes. Responses name it in `snapshot`, and admins can see each run's duration and candidate count at `GET /api/v1/admin/rankings`. The order itself is worked out as before.
 - Restore drill on real data, with timings and a rewritten recovery guide. `backup:verify -- --restoring` accepts backups from before the latest migration. See `docs/ops/RESTORE_DRILL_REPORT.md`.
 - Reports of the same event are now grouped across updates (`same-event-v2`), and one claim covers the whole event. Admins can list doubtful groups with `GET /api/v1/admin/clusters/doubtful` and separate stories with `POST /api/v1/admin/clusters/{clusterId}/split`. See `docs/ops/SAME_EVENT_REPORT.md`.
 - Nightly backup of the production database to private R2, test-restored before it is stored. Removed an unused search index that made exports impossible. See `docs/ops/BACKUP_DR.md`.
