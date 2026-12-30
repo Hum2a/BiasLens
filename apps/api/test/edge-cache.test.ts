@@ -7,7 +7,7 @@ import { answerFromEdge, type EdgeStore } from "../src/edge-cache";
 import { createSandbox } from "../src/sandbox";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
-const FULL_TABLE = /^SELECT .* FROM (articles WHERE id IN \(SELECT article_id|story_clusters WHERE last_seen_at|cluster_articles WHERE cluster_id IN \(SELECT id)/;
+const FULL_TABLE = /FROM (articles WHERE published_at >=|story_clusters WHERE last_seen_at >=|story_clusters c CROSS JOIN)/;
 const FEED = "https://biaslens.test/api/v1/feed?limit=5";
 
 function fakeEdge() {

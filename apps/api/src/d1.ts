@@ -273,13 +273,13 @@ const READ_MODEL_SQL = {
 export const LIVE_WINDOW_DAYS = 3;
 
 // Counted back from the newest story, so the site keeps showing the last news it has if updates stop.
-// "+lifecycle" stops SQLite using the lifecycle index, which would read every story.
-const LIVE = `last_seen_at >= strftime('%Y-%m-%dT%H:%M:%fZ', min((SELECT max(last_seen_at) FROM story_clusters), ?1), ?2)`;
-const LIVE_CLUSTERS = `SELECT id FROM story_clusters WHERE ${LIVE}`;
+// Written to read few rows, because D1 counts them: "+lifecycle" avoids an index that would read every story, and groups
+// come before their links. Older members of a live group are added by `loadLive`.
+const SINCE = `strftime('%Y-%m-%dT%H:%M:%fZ', min((SELECT max(last_seen_at) FROM story_clusters), ?1), ?2)`;
 const LIVE_SQL: typeof READ_MODEL_SQL = {
-  stories: `SELECT * FROM articles WHERE id IN (SELECT article_id FROM cluster_articles WHERE cluster_id IN (${LIVE_CLUSTERS})) AND +lifecycle IN ('active','ingested')`,
-  clusters: `SELECT * FROM story_clusters WHERE ${LIVE}`,
-  links: `SELECT cluster_id, article_id FROM cluster_articles WHERE cluster_id IN (${LIVE_CLUSTERS}) ORDER BY added_at`,
+  stories: `SELECT * FROM articles WHERE published_at >= ${SINCE} AND +lifecycle IN ('active','ingested')`,
+  clusters: `SELECT * FROM story_clusters WHERE last_seen_at >= ${SINCE}`,
+  links: `SELECT l.cluster_id, l.article_id, l.rowid AS n FROM story_clusters c CROSS JOIN cluster_articles l ON l.cluster_id = c.id WHERE c.last_seen_at >= ${SINCE}`,
 };
 /** Ids per lookup. D1 allows 100 values in a query, so ids travel as one JSON list. */
 const IDS = `(SELECT value FROM json_each(?1))`;
@@ -333,12 +333,11 @@ export class D1Store implements Store {
    * update that lands in between cannot mix old clusters with new stories (PRJ-6082).
    */
   private async readModelRows<T>(name: keyof typeof READ_MODEL_SQL): Promise<readonly T[]> {
-    const list = (n: keyof typeof READ_MODEL_SQL) =>
-      this.liveDays ? this.db.prepare(LIVE_SQL[n]).bind(new Date().toISOString(), `-${this.liveDays} days`) : this.db.prepare(READ_MODEL_SQL[n]);
-    if (!this.readCache || !this.db.batch) return (await list(name).all<any>()).results as T[];
+    if (!this.readCache || !this.db.batch) return (this.liveDays ? (await this.loadLive())[name] : (await this.db.prepare(READ_MODEL_SQL[name]).all<any>()).results) as T[];
     const names = Object.keys(READ_MODEL_SQL) as (keyof typeof READ_MODEL_SQL)[];
     const load = async () => {
-      const res = (await this.db.batch!(names.map(list))) as { results: unknown[] }[];
+      if (this.liveDays) return this.loadLive();
+      const res = (await this.db.batch!(names.map((n) => this.db.prepare(READ_MODEL_SQL[n])))) as { results: unknown[] }[];
       return Object.fromEntries(names.map((n, i) => [n, res[i].results])) as Record<keyof typeof READ_MODEL_SQL, unknown[]>;
     };
     let version: string;
@@ -356,6 +355,19 @@ export class D1Store implements Store {
       this.readModel = undefined;
       throw err;
     }
+  }
+
+  private async loadLive(): Promise<Record<keyof typeof READ_MODEL_SQL, unknown[]>> {
+    const names = ["stories", "clusters", "links"] as const;
+    const stmts = names.map((n) => this.db.prepare(LIVE_SQL[n]).bind(new Date().toISOString(), `-${this.liveDays} days`));
+    const res = (this.db.batch ? await this.db.batch(stmts) : await Promise.all(stmts.map((s) => s.all<any>()))) as { results: any[] }[];
+    const [stories, clusters, links] = res.map((r) => r.results);
+    links.sort((a, b) => a.n - b.n); // Oldest first. Sorting in SQL would count as thousands more rows read.
+    const have = new Set(stories.map((s) => s.id));
+    const older = [...new Set(links.map((l) => l.article_id as string))].filter((id) => !have.has(id));
+    if (older.length) stories.push(...(await this.db.prepare(`SELECT * FROM articles WHERE id IN ${IDS} AND +lifecycle IN ('active','ingested')`).bind(JSON.stringify(older)).all<any>()).results);
+    const linked = new Set(links.map((l) => l.article_id));
+    return { stories: stories.filter((s) => linked.has(s.id)), clusters, links };
   }
 
   /**

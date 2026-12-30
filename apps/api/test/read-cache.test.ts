@@ -8,7 +8,7 @@ import { ReadCache, READ_CACHE_MAX_AGE_MS } from "../src/read-cache";
 import { createSandbox } from "../src/sandbox";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
-const FULL_TABLE = /^SELECT .* FROM (articles WHERE id IN \(SELECT article_id|story_clusters WHERE last_seen_at|cluster_articles WHERE cluster_id IN \(SELECT id)/;
+const FULL_TABLE = /FROM (articles WHERE published_at >=|story_clusters WHERE last_seen_at >=|story_clusters c CROSS JOIN)/;
 
 async function setup() {
   const db = new DatabaseSync(":memory:");
@@ -68,6 +68,10 @@ describe("live window", () => {
     expect((await live.listClusters({ ids: [old.clusterId!] }))[0].articleIds).toEqual([old.id]);
     expect((await live.listStories({ outline: true })).map((s) => s.id)).toContain(old.id);
     expect((await live.listClusters({ outline: true })).find((c) => c.id === old.clusterId)?.articleIds).toEqual([old.id]);
+    // A group with a new report keeps its older ones.
+    const pair = (await live.listClusters()).find((c) => c.articleIds.length > 1)!;
+    db.prepare("UPDATE articles SET published_at = ? WHERE id = ?").run(past, pair.articleIds[1]);
+    expect((await live.listStories()).map((s) => s.id)).toContain(pair.articleIds[1]);
     expect((await get(`/api/v1/stories/${old.id}`)).status).toBe(200);
     expect(JSON.parse((await get("/api/v1/stories?q=zzz")).text).searchedDays).toBe(LIVE_WINDOW_DAYS);
   });
