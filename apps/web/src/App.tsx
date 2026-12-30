@@ -567,8 +567,7 @@ export default function App() {
   }, [legacyProfile]);
 
   const openRankingChangelog = () => {
-    const tuner = document.getElementById("ranking-tuner") as HTMLDetailsElement | null;
-    if (tuner) tuner.open = true;
+    for (const id of ["more-filters", "ranking-tuner"]) (document.getElementById(id) as HTMLDetailsElement | null)?.setAttribute("open", "");
     const cl = document.getElementById("ranking-changelog") as HTMLDetailsElement | null;
     if (cl) {
       cl.open = true;
@@ -662,6 +661,8 @@ export default function App() {
     window.scrollTo(0, 0);
   };
   const hasFilters = Boolean(q || topic || sourceId || minMeme > 0 || hideRisky || sliders);
+  /** Settings in use inside the closed "More filters" part, so nothing hidden changes the list unseen. */
+  const extraFilters = [sort, groupBy !== "none", sourceId, minMeme > 0, hideRisky, savedOnly, chronological, followedOnly, livePaused, sliders].filter(Boolean).length;
   const stale = Boolean(health?.freshness.stale) || healthError;
   const disabled = Boolean(health?.killSwitches && !health.killSwitches.mcpWritesEnabled);
 
@@ -694,6 +695,9 @@ export default function App() {
     setBeforeSetup(null);
     setShowOnboarding(false);
     store(ONBOARD_KEY, "1");
+    // Someone new has no older ranking to compare with, so the notice about the change is not for them.
+    setRankingBannerDismissed(true);
+    store("biaslens_ranking_changelog_seen_v1", "1");
   };
   /** The tour uses the story with the most outlets, so there is something to compare. */
   const tourStory = orderedItems.reduce<FeedItem | null>((best, i) => (i.otherHeadlines.length > (best?.otherHeadlines.length ?? 0) ? i : best), null);
@@ -1124,6 +1128,99 @@ export default function App() {
                   </select>
                 </label>
                 <label className="field">
+                  <span>Topic</span>
+                  <select
+                    value={topic}
+                    onChange={(e) => {
+                      setTopic(e.target.value);
+                      markCustom();
+                    }}
+                  >
+                    <option value="">All topics</option>
+                    {topic.includes(",") && <option value={topic}>{topic.split(",").join(", ")}</option>}
+                    {TOPICS.map((t) => (
+                      <option value={t} key={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="filter-bar__actions">
+                  <button type="submit" className="btn btn--primary">
+                    Search
+                  </button>
+                  <button type="button" className="btn btn--ghost" onClick={clearFilters} disabled={!hasFilters}>
+                    Clear filters
+                  </button>
+                  <button type="button" className="btn btn--ghost" onClick={() => setRefreshTick((t) => t + 1)} aria-label="Refresh feed">
+                    Refresh
+                  </button>
+                </div>
+              </form>
+              <p className="preset-desc">
+                {chronological ? (
+                  <>
+                    <strong>Chronological purity mode:</strong> stories are ordered by publish time only; the {presetConfig.label} ranking is bypassed.
+                  </>
+                ) : (
+                  <>
+                    <strong>{presetConfig.label}:</strong> {presetConfig.description}{" "}
+                    {sliders
+                      ? "Custom weights active."
+                      : legacyProfile && legacyWeights
+                        ? ` Previous ranking profile (${PREVIOUS_RANKING_PROFILE.version}) active — `
+                        : ""}
+                    {!sliders && legacyProfile && legacyWeights && (
+                      <button type="button" className="link-btn" onClick={() => setLegacyProfile(false)}>
+                        restore current defaults
+                      </button>
+                    )}
+                  </>
+                )}
+              </p>
+              {!rankingBannerDismissed && !showOnboarding && (
+                <div className="banner banner--ranking" role="status">
+                  <strong>
+                    Ranking defaults updated ({RANKING_CHANGELOG[0].version}, {RANKING_CHANGELOG[0].date}):
+                  </strong>{" "}
+                  {RANKING_CHANGELOG[0].summary}{" "}
+                  <div className="card__actions">
+                    {legacyProfile ? (
+                      <button type="button" className="btn btn--ghost" onClick={() => setLegacyProfile(false)}>
+                        Use current profile ({RANKING_CHANGELOG[0].version})
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn--ghost"
+                        onClick={() => {
+                          setLegacyProfile(true);
+                          setSliders(null);
+                        }}
+                      >
+                        Restore previous profile ({PREVIOUS_RANKING_PROFILE.version})
+                      </button>
+                    )}
+                    <button type="button" className="btn btn--ghost" onClick={openRankingChangelog}>
+                      View changelog
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--ghost"
+                      onClick={() => {
+                        setRankingBannerDismissed(true);
+                        store("biaslens_ranking_changelog_seen_v1", "1");
+                      }}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              )}
+              <details className="more-filters" id="more-filters">
+                <summary>More filters and settings{extraFilters > 0 && ` (${extraFilters} on)`}</summary>
+                <div className="filter-bar">
+                <label className="field">
                   <span>Sort results</span>
                   <select value={sort} onChange={(e) => setSort(e.target.value)} title="Search result ordering">
                     <option value="">Default (preset ranking)</option>
@@ -1140,24 +1237,6 @@ export default function App() {
                     <option value="cluster">Cluster</option>
                     <option value="source">Source</option>
                     <option value="topic">Topic</option>
-                  </select>
-                </label>
-                <label className="field">
-                  <span>Topic</span>
-                  <select
-                    value={topic}
-                    onChange={(e) => {
-                      setTopic(e.target.value);
-                      markCustom();
-                    }}
-                  >
-                    <option value="">All topics</option>
-                    {topic.includes(",") && <option value={topic}>{topic.split(",").join(", ")}</option>}
-                    {TOPICS.map((t) => (
-                      <option value={t} key={t}>
-                        {t}
-                      </option>
-                    ))}
                   </select>
                 </label>
                 <label className="field">
@@ -1211,18 +1290,7 @@ export default function App() {
                   <input type="checkbox" checked={chronological} onChange={(e) => setChronological(e.target.checked)} />
                   <span>Chronological (no ranking)</span>
                 </label>
-                <div className="filter-bar__actions">
-                  <button type="submit" className="btn btn--primary">
-                    Search
-                  </button>
-                  <button type="button" className="btn btn--ghost" onClick={clearFilters} disabled={!hasFilters}>
-                    Clear filters
-                  </button>
-                  <button type="button" className="btn btn--ghost" onClick={() => setRefreshTick((t) => t + 1)} aria-label="Refresh feed">
-                    Refresh
-                  </button>
                 </div>
-              </form>
               <div className="saved-searches" role="group" aria-label="Saved views">
                 <div className="saved-searches__row">
                   <span className="density-row__label">Saved views:</span>
@@ -1351,66 +1419,6 @@ export default function App() {
                   </button>
                 </div>
               )}
-              {!rankingBannerDismissed && (
-                <div className="banner banner--ranking" role="status">
-                  <strong>
-                    Ranking defaults updated ({RANKING_CHANGELOG[0].version}, {RANKING_CHANGELOG[0].date}):
-                  </strong>{" "}
-                  {RANKING_CHANGELOG[0].summary}{" "}
-                  <div className="card__actions">
-                    {legacyProfile ? (
-                      <button type="button" className="btn btn--ghost" onClick={() => setLegacyProfile(false)}>
-                        Use current profile ({RANKING_CHANGELOG[0].version})
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn btn--ghost"
-                        onClick={() => {
-                          setLegacyProfile(true);
-                          setSliders(null);
-                        }}
-                      >
-                        Restore previous profile ({PREVIOUS_RANKING_PROFILE.version})
-                      </button>
-                    )}
-                    <button type="button" className="btn btn--ghost" onClick={openRankingChangelog}>
-                      View changelog
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn--ghost"
-                      onClick={() => {
-                        setRankingBannerDismissed(true);
-                        store("biaslens_ranking_changelog_seen_v1", "1");
-                      }}
-                    >
-                      Dismiss
-                    </button>
-                  </div>
-                </div>
-              )}
-              <p className="preset-desc">
-                {chronological ? (
-                  <>
-                    <strong>Chronological purity mode:</strong> stories are ordered by publish time only; the {presetConfig.label} ranking is bypassed.
-                  </>
-                ) : (
-                  <>
-                    <strong>{presetConfig.label}:</strong> {presetConfig.description}{" "}
-                    {sliders
-                      ? "Custom weights active."
-                      : legacyProfile && legacyWeights
-                        ? ` Previous ranking profile (${PREVIOUS_RANKING_PROFILE.version}) active — `
-                        : ""}
-                    {!sliders && legacyProfile && legacyWeights && (
-                      <button type="button" className="link-btn" onClick={() => setLegacyProfile(false)}>
-                        restore current defaults
-                      </button>
-                    )}
-                  </>
-                )}
-              </p>
               <div className="density-row">
                 <span className="density-row__label">River density:</span>
                 <div className="density-toggle" role="group" aria-label="River density">
@@ -1521,6 +1529,21 @@ export default function App() {
                   ))}
                 </details>
               </details>
+                  <p className="kbd-hint">
+                    {shortcutsOn && (
+                      <>
+                        Keyboard: <kbd>j</kbd>/<kbd>k</kbd> move · <kbd>o</kbd> open source · {memes && (
+                          <>
+                            <kbd>s</kbd> send to meme queue ·{" "}
+                          </>
+                        )}<kbd>m</kbd> compare coverage · <kbd>Esc</kbd> close panels{" "}
+                      </>
+                    )}
+                    <button type="button" className="btn btn--ghost" onClick={() => setShortcutsOn(!shortcutsOn)}>
+                      {shortcutsOn ? "Turn off keyboard shortcuts" : "Turn on keyboard shortcuts"}
+                    </button>
+                  </p>
+              </details>
             </section>
 
             {briefItem && <BriefDrawer item={briefItem} onClose={() => setBriefItem(null)} />}
@@ -1624,20 +1647,6 @@ export default function App() {
                     {feed.excludedCount} excluded by risk/policy · personalisation off
                   </p>
                   <p className="swipe-hint">{memes ? "Swipe a story right to save it, or left to send it to the meme queue. The buttons do the same." : "Swipe a story right to save it. The button does the same."}</p>
-                  <p className="kbd-hint">
-                    {shortcutsOn && (
-                      <>
-                        Keyboard: <kbd>j</kbd>/<kbd>k</kbd> move · <kbd>o</kbd> open source · {memes && (
-                          <>
-                            <kbd>s</kbd> send to meme queue ·{" "}
-                          </>
-                        )}<kbd>m</kbd> compare coverage · <kbd>Esc</kbd> close panels{" "}
-                      </>
-                    )}
-                    <button type="button" className="btn btn--ghost" onClick={() => setShortcutsOn(!shortcutsOn)}>
-                      {shortcutsOn ? "Turn off keyboard shortcuts" : "Turn on keyboard shortcuts"}
-                    </button>
-                  </p>
                 </div>
                 {bubble && visibleItems.length > 0 && (
                   <div className="banner banner--bubble" role="status">

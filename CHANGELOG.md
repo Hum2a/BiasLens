@@ -11,6 +11,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Stories come first** (PRJ-6235): search, ranking preset and topic stay in view; the other filters and settings are under "More filters and settings", which says how many are in use. The first story is on the first screen. New visitors no longer see the notice about an older ranking.
 - **Fixed: shared story links and REST meme picks work again when the daily budget is spent.** The budget gate refused every POST, including ones that only read. Complaints, takedowns, corrections, privacy requests and withdrawing keys also keep working. The deploy check now opens a shared story.
 - A lean estimate now says what it rests on. When no words point left or right, cards, comparisons, search, share pictures and briefings say "none found" instead of showing 0 as if it meant centre. When the number is only our estimate of the outlet, they say so. The feed has it as `scores.leanBasis` (`words`, `outlet` or `none`).
 - In a comparison, the first headline showed the middle score of the whole group as its own.
