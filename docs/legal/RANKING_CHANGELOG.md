@@ -3,6 +3,19 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-30 — look-alike stories stay apart (`same-event-v3`, `event-constraints-v1`)
+
+**Why.** All eight test pairs of look-alike stories, such as two storms with the same warning, were joined into one group.
+
+- Two stories cannot join when they name different storms. Nor can they when their headlines share 80% of their wording and differ in a name, an age or a date.
+- A blocked join is recorded on both groups and is not suggested to reviewers. Groups a person made are left alone.
+
+**Evidence.** Scores on the labelled headlines are unchanged: precision 0.976 and recall 0.759 on the check set. No pair labelled as one event is blocked. Among 2,107 real stories the rules cover 20 similar pairs, all of them different events when read by eye. Only one of those pairs would have joined: two days of a horoscope.
+
+**Tried and dropped.** Making stories with two rare names in common easier to join. The labelled scores did not move, and about half of the 25 or so extra joins on real stories were wrong. Rare words, names included, already count for more.
+
+**Limits.** Names are capitalised words, so nicknames ("the Gunners") can keep two reports of one match apart when the rest of the wording is the same. English only.
+
 ## 2026-12-30 — ranking contract (`ranking-contract-v1`)
 
 - Weights and order are unchanged.

@@ -5151,6 +5151,7 @@ export class BiasLensService {
         rule: cluster.grouping?.version ?? CLUSTERING_VERSION,
         confidence: cluster.confidence,
         items: groupEvidence(members).map((g) => ({ ...line(g.storyId)!, match: g.match, closest: line(g.closestStoryId), sharedNames: g.sharedNames, sharedWords: g.sharedWords })),
+        keptApart: await this.keptApart(cluster),
         note: "Worked out again now with the same rule that groups stories. Headlines and short summaries only.",
       },
       scores: s
@@ -5164,6 +5165,17 @@ export class BiasLensService {
       history,
       endpoint: "GET /api/v1/clusters/:id/evidence",
     };
+  }
+
+  /** Similar groups this one was not joined to, and why (PRJ-5632). */
+  private async keptApart(cluster: StoryCluster) {
+    const list = cluster.grouping?.keptApart ?? [];
+    if (!list.length) return [];
+    const heads = await Promise.all(list.map(async (k) => (await this.resolve(k.clusterId).catch(() => null))?.story));
+    return list.flatMap((k, i) => {
+      const s = heads[i];
+      return s ? [{ clusterId: k.clusterId, rule: k.rule, ours: k.ours, theirs: k.theirs, storyId: s.id, sourceName: this.sourceName(s.sourceId), headline: s.title, url: s.canonicalUrl || s.url }] : [];
+    });
   }
 
   /** Recent stories where two outlets' headlines differ most in tone (PRJ-5970). Serious subjects come last and get no format. */

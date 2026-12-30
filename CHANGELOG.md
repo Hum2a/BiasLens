@@ -11,6 +11,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Look-alike stories stay apart (PRJ-5632):** two storms, trials, matches or fires reported in the same words were joined into one story. They now stay separate when the storm, the name, the age or the date differs. The group's evidence shows which story it was kept apart from and why (`same-event-v3`, `event-constraints-v1`).
 - **Give a story to an agent (PRJ-6004):** from any story card, ask an agent to watch a story, research its event or draft a meme, with instructions and a priority. The card shows how it is going, a second identical task gets a warning, and you are told when it is finished: on the page, on the Activity page and by webhook (`task.updated`). Giving and answering tasks needs a key, and only the two sides can read the instructions. `GET`/`POST /api/v1/tasks`, MCP `get_tasks`, `assign_task` and `update_task`.
 - **Clearer message when saving is paused.** Forms now say the free allowance is used up until tomorrow. They used to blame a server fault.
 - **Ranking contract for agents (PRJ-5731, PRJ-5735):** `docs/architecture/RANKING_CONTRACT.md` says what `rank_stories` promises, with a worked example that is tested. Replies carry a `rankingKey`: the same key means the same stories in the same order. A misspelled weight now gets a 400 where it was ignored before, and groups with a missing or impossible score are left out and counted.

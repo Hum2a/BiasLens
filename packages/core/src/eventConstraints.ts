@@ -2,6 +2,7 @@
  * Reasons two similar stories must be about different events (PRJ-5632). Two storms, trials or matches are often reported
  * in nearly the same words, so word overlap alone would join them. Checked only when a story would otherwise join a group.
  */
+import { ordinaryWords } from "@biaslens/shared";
 import { tokenize } from "./text";
 
 export const EVENT_CONSTRAINTS_VERSION = "event-constraints-v1";
@@ -21,8 +22,8 @@ export interface EventFacts {
   ages: Set<string>;
   /** "3 january" */
   dates: Set<string>;
-  /** Headline words that start with a capital, lower-cased. */
-  capitals: Set<string>;
+  /** Headline words that start with a capital: the form used for matching, and the word as written. */
+  capitals: Map<string, string>;
   /** Every headline word, without numbers. */
   title: Set<string>;
   /** Every word of the headline and excerpt. */
@@ -45,9 +46,9 @@ export function readEventFacts(title: string, excerpt: string, singular: (word: 
   const text = `${title}. ${excerpt}`;
   const lower = text.toLowerCase();
   const words = (s: string) => tokenize(s).map((w) => SAME_PLACE[w] ?? singular(w));
-  const capitals = new Set(words((title.match(/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{N}'’-]*/gu) ?? []).join(" ")));
+  const capitals = new Map((title.match(/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{N}'’-]*/gu) ?? []).flatMap((written) => words(written).map((w) => [w, written] as const)));
   return {
-    storms: all(text, /\b(?:Storm|Hurricane|Typhoon|Cyclone)\s+(\p{Lu}\p{Ll}+)/gu, (m) => m[1]!.toLowerCase()),
+    storms: all(text, /\b(?:Storm|Hurricane|Typhoon|Cyclone)\s+(\p{Lu}\p{Ll}+)/gu, (m) => m[1]!),
     ages: new Set([
       ...all(lower, new RegExp(`\\b(${WHO}),? (?:aged )?(\\d{1,3})\\b(?! (?:years?|months?|days?|hours?|minutes?|times)\\b)`, "g"), (m) => `${m[1]} ${m[2]}`),
       ...all(lower, new RegExp(`\\b(\\d{1,3})[- ]year[- ]old (${WHO})\\b`, "g"), (m) => `${m[2]} ${m[1]}`),
@@ -63,13 +64,8 @@ export function readEventFacts(title: string, excerpt: string, singular: (word: 
 }
 
 /** Words written without a capital somewhere in these stories. A capital on one of them says nothing about it being a name. */
-export function ordinaryWords(stories: { title: string; excerpt?: string | null }[], singular: (word: string) => string): Set<string> {
-  const out = new Set<string>();
-  for (const s of stories) {
-    for (const m of `${s.title} ${s.excerpt ?? ""}`.matchAll(/(?<![\p{L}\p{N}'’-])\p{Ll}[\p{L}'’-]*/gu)) for (const w of tokenize(m[0])) out.add(singular(w));
-  }
-  return out;
-}
+export const everydayWords = (stories: { title: string; excerpt?: string | null }[], singular: (word: string) => string): Set<string> =>
+  new Set(tokenize([...ordinaryWords(stories.map((s) => `${s.title} ${s.excerpt ?? ""}`))].join(" ")).map(singular));
 
 const disjoint = (a: Set<string>, b: Set<string>) => a.size > 0 && b.size > 0 && ![...a].some((x) => b.has(x));
 const overlap = (a: Set<string>, b: Set<string>) => {
@@ -83,12 +79,12 @@ export function cannotLink(a: EventFacts, b: EventFacts, ordinary: ReadonlySet<s
   if (disjoint(a.storms, b.storms)) return firing("storm_name", a.storms, b.storms);
 
   const isName = (w: string) => !ordinary.has(w) && !/^\d/.test(w);
-  const ourNames = [...a.capitals].filter((w) => isName(w) && !b.all.has(w));
-  const theirNames = [...b.capitals].filter((w) => isName(w) && !a.all.has(w));
+  const ourNames = [...a.capitals.keys()].filter((w) => isName(w) && !b.all.has(w));
+  const theirNames = [...b.capitals.keys()].filter((w) => isName(w) && !a.all.has(w));
   const mould = overlap(new Set([...a.title].filter((w) => !ourNames.includes(w))), new Set([...b.title].filter((w) => !theirNames.includes(w))));
   if (mould.both < MIN_MOULD_WORDS || mould.share < SAME_MOULD) return null;
   // A name swapped for a name. When one side names far more than the other, it is saying more about the same thing.
-  if (ourNames.length && theirNames.length && Math.abs(ourNames.length - theirNames.length) <= 1) return firing("name_swap", ourNames, theirNames);
+  if (ourNames.length && theirNames.length && Math.abs(ourNames.length - theirNames.length) <= 1) return firing("name_swap", ourNames.map((w) => a.capitals.get(w)!), theirNames.map((w) => b.capitals.get(w)!));
   // One story can give the ages of a victim and a suspect, so these count only in the same wording.
   if (disjoint(a.ages, b.ages)) return firing("age", a.ages, b.ages);
   if (disjoint(a.dates, b.dates)) return firing("date", a.dates, b.dates);

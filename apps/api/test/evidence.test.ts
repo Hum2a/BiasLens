@@ -18,6 +18,13 @@ describe("GET /api/v1/clusters/:id/evidence (PRJ-6003)", () => {
     const text = first.grouping.items.map((g: any) => g.headline).join(" ").toLowerCase() + " " + (await store.listStories()).map((s) => s.excerpt ?? "").join(" ").toLowerCase();
     for (const w of first.grouping.items.flatMap((g: any) => g.sharedWords)) expect(text).toContain(w);
     expect(first.grouping.rule).toBeTruthy();
+    expect(first.grouping.keptApart).toEqual([]);
+
+    // A group that was not joined to a look-alike names it and says why (PRJ-5632).
+    const other = (await store.listClusters()).find((c) => c.id !== cluster.id)!;
+    const keptApart = [{ clusterId: other.id, storyId: first.storyId, rule: "storm_name" as const, ours: ["Bram"], theirs: ["Chandra"] }, { clusterId: "cl_gone", storyId: first.storyId, rule: "age" as const, ours: [], theirs: [] }];
+    await store.upsertStoriesAndClusters([], [{ ...cluster, grouping: { version: "same-event-v3", cohesion: null, weakest: null, keptApart } }]);
+    expect((await req("GET", path)).json.grouping.keptApart).toMatchObject([{ clusterId: other.id, rule: "storm_name", ours: ["Bram"], theirs: ["Chandra"], headline: other.representativeHeadline }]);
     expect(first.scores.rule).toBeTruthy();
 
     const made = await req("POST", "/api/v1/admin/overrides", { key: keys.admin, body: { targetType: "topics", storyId: first.storyId, value: ["culture"], reason: "Wrong topic in the feed" } });
