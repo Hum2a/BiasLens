@@ -6,6 +6,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Faster replies:** public reads now come from the copy of the database nearest the reader. Usage and audit records are written after the reply is sent. (PRJ-6049)
 - Replies that can be cached say `X-BiasLens-Cache: miss` when they were made fresh. (PRJ-6043)
 - **Scores for every story:** an article carried by two feeds of one outlet could be saved without scores. It is now scored, and stored ones are scored at the next update.
 - **Search older stories** (PRJ-6046, PRJ-6091): when nothing from the last 3 days matches, search looks through every story kept, up to 30 days. `older=true` always does. Related stories reach that far back too. `docs/adr/0011-search.md`

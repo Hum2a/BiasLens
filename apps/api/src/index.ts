@@ -39,18 +39,27 @@ export interface WorkerEnv extends IngestionEnv {
   [key: string]: unknown;
 }
 
-function meterEnv(env: WorkerEnv): { env: WorkerEnv; meter: D1Meter; rawDb?: D1Like } {
+/**
+ * Reads from the copy of the database nearest the Worker, so a request no longer crosses the Atlantic for every query (PRJ-6049).
+ * Public reads may be a moment out of date. A request with a key first asks the main database, so an agent always sees
+ * what it has just done. Writes always go to the main database.
+ */
+function nearestCopy(db: D1Like, request: Request): D1Like {
+  return db.withSession?.(request.headers.has("authorization") ? "first-primary" : "first-unconstrained") ?? db;
+}
+
+function meterEnv(env: WorkerEnv, request?: Request): { env: WorkerEnv; meter: D1Meter; rawDb?: D1Like } {
   const meter: D1Meter = { rowsRead: 0, rowsWritten: 0 };
   if (!env.DB) return { env, meter };
   const rawDb = env.DB;
-  return { env: { ...env, DB: meterD1(rawDb, meter), ...(env.SEARCH_DB ? { SEARCH_DB: meterD1(env.SEARCH_DB, meter) } : {}) }, meter, rawDb };
+  return { env: { ...env, DB: meterD1(request ? nearestCopy(rawDb, request) : rawDb, meter), ...(env.SEARCH_DB ? { SEARCH_DB: meterD1(request ? nearestCopy(env.SEARCH_DB, request) : env.SEARCH_DB, meter) } : {}) }, meter, rawDb };
 }
 
 /** Counts callers across requests. Each Worker instance has its own, so the real limit is per instance, not global. */
 const limiter = new TokenBucketLimiter();
 
 async function handleRequest(request: Request, env: WorkerEnv, ctx: unknown): Promise<Response> {
-  const m = meterEnv(env);
+  const m = meterEnv(env, request);
   const registry = m.env.DB ? await registryCache.forReaders(new D1Store(m.env.DB)) : SOURCE_REGISTRY_SEED;
   const store = m.env.DB ? new D1Store(m.env.DB, registry) : new MemoryStore();
   if (store instanceof D1Store && m.rawDb) {
@@ -60,7 +69,9 @@ async function handleRequest(request: Request, env: WorkerEnv, ctx: unknown): Pr
     store.searchDb = m.env.SEARCH_DB;
   }
   const archiveBucket = env.RAW ? (env.RAW as RawArchiveBucket) : undefined;
-  const app = createApp({ store, registry, registryResolved: Boolean(m.env.DB), onRegistryChange: (r) => registryCache.set(r), env: env as Record<string, string | undefined>, archiveBucket, resolveHost: defaultResolveHost, limiter, workerEnv: m.env, meter: m.meter, rawDb: m.rawDb });
+  const context = ctx as { waitUntil?: (p: Promise<unknown>) => void } | undefined;
+  const waitUntil = context?.waitUntil ? (work: Promise<unknown>) => context.waitUntil!(work) : undefined;
+  const app = createApp({ store, registry, registryResolved: Boolean(m.env.DB), onRegistryChange: (r) => registryCache.set(r), env: env as Record<string, string | undefined>, archiveBucket, resolveHost: defaultResolveHost, limiter, waitUntil, workerEnv: m.env, meter: m.meter, rawDb: m.rawDb });
   return app.fetch(request, env as never, ctx as never);
 }
 

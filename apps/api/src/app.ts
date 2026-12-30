@@ -44,6 +44,8 @@ export interface CreateAppOptions {
   rawDb?: D1Like;
   /** The Worker makes an app for every request, so it must pass one that outlives them. */
   limiter?: TokenBucketLimiter;
+  /** Keeps the Worker running for work that can finish after the reply. */
+  waitUntil?: (work: Promise<unknown>) => void;
 }
 
 /** ETag + Cache-Control responder for public GET reads (PRJ-5853). Supports If-None-Match -> 304. */
@@ -161,41 +163,46 @@ export function createApp(opts: CreateAppOptions) {
     if (c.req.header("authorization")) c.header("Cache-Control", "private, no-store");
     for (const [k, v] of Object.entries(securityHeaders())) c.header(k, v);
     for (const [k, v] of Object.entries(cors)) c.header(k, v);
-    // Structured API-call audit + log for mutating API/MCP calls: no query strings, bodies or secrets (PRJ-5856).
+    // These writes go to the main database, an ocean away from most readers, so they finish after the reply is sent.
     const method = c.req.method.toUpperCase();
     const pathname = new URL(c.req.url).pathname;
-    if (pathname.startsWith("/api/v1/") && method !== "OPTIONS") {
-      const keyId = (c.get("authKeyId" as never) as unknown as string | null) ?? null;
-      if (keyId) {
-        try {
-          await service.recordKeyUsage(keyId, (c.get("authAgent" as never) as unknown as string | null) ?? "unknown", !["GET", "HEAD"].includes(method));
-        } catch {
-          // Usage ledger write failure must never break the API response.
+    const record = async () => {
+      // Structured API-call audit + log for mutating API/MCP calls: no query strings, bodies or secrets (PRJ-5856).
+      if (pathname.startsWith("/api/v1/") && method !== "OPTIONS") {
+        const keyId = (c.get("authKeyId" as never) as unknown as string | null) ?? null;
+        if (keyId) {
+          try {
+            await service.recordKeyUsage(keyId, (c.get("authAgent" as never) as unknown as string | null) ?? "unknown", !["GET", "HEAD"].includes(method));
+          } catch {
+            // Usage ledger write failure must never break the API response.
+          }
         }
       }
-    }
-    if (pathname.startsWith("/api/v1/") && !["GET", "HEAD", "OPTIONS"].includes(method)) {
-      const agent = (c.get("authAgent" as never) as unknown as string | null) ?? null;
-      const status = c.res?.status ?? 0;
-      try {
-        await service.recordApiCall({ requestId, method, path: pathname, status, agent });
-      } catch {
-        // Audit write failure must never break the API response.
-      }
-      console.log(JSON.stringify({ event: "api_call", requestId, method, path: pathname, status, agent }));
-    }
-    if (opts.rawDb && opts.meter && pathname.startsWith("/api/v1/")) {
-      const m = opts.meter;
-      if (m.rowsRead || m.rowsWritten) {
-        const rr = m.rowsRead, rw = m.rowsWritten;
-        m.rowsRead = 0; m.rowsWritten = 0;
+      if (pathname.startsWith("/api/v1/") && !["GET", "HEAD", "OPTIONS"].includes(method)) {
+        const agent = (c.get("authAgent" as never) as unknown as string | null) ?? null;
+        const status = c.res?.status ?? 0;
         try {
-          await addLedgerUsage(opts.rawDb, new Date().toISOString().slice(0, 10), { d1RowsRead: rr, d1RowsWritten: rw });
+          await service.recordApiCall({ requestId, method, path: pathname, status, agent });
         } catch {
-          // Ledger write failure must never break the API response.
+          // Audit write failure must never break the API response.
+        }
+        console.log(JSON.stringify({ event: "api_call", requestId, method, path: pathname, status, agent }));
+      }
+      if (opts.rawDb && opts.meter && pathname.startsWith("/api/v1/")) {
+        const m = opts.meter;
+        if (m.rowsRead || m.rowsWritten) {
+          const rr = m.rowsRead, rw = m.rowsWritten;
+          m.rowsRead = 0; m.rowsWritten = 0;
+          try {
+            await addLedgerUsage(opts.rawDb, new Date().toISOString().slice(0, 10), { d1RowsRead: rr, d1RowsWritten: rw });
+          } catch {
+            // Ledger write failure must never break the API response.
+          }
         }
       }
-    }
+    };
+    if (opts.waitUntil) opts.waitUntil(record());
+    else await record();
   });
 
   app.onError((err, c) => {
