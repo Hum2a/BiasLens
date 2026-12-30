@@ -103,7 +103,7 @@ describe("Headline style fingerprints (PRJ-5982)", () => {
 
 describe("Headline gaming detection (PRJ-5833)", () => {
   it("scores keyword stuffing, outrage bait and benign headlines with explainable evidence", () => {
-    expect(GAMING_DETECTION_VERSION).toBe("gaming-detection-v1");
+    expect(GAMING_DETECTION_VERSION).toBe("gaming-detection-v2");
     expect(GAMING_REVIEW_THRESHOLD).toBe(30);
     expect(GAMING_HIGH_THRESHOLD).toBe(60);
     const stuffed = assessHeadlineGaming({ headline: "SHOCKING SHOCKING budget budget budget crisis!!!" });
@@ -203,7 +203,7 @@ describe("Headline gaming detection (PRJ-5833)", () => {
     expect(limited.json.window).toEqual({ windowHours: 168, minSimilar: 50 });
 
     const gamingDoc = readFileSync(path.join(root, "docs/ops/GAMING_DETECTION.md"), "utf8");
-    for (const term of ["PRJ-5833", "gaming-detection-v1", "assessHeadlineGaming", "detectSyntheticFlooding", "keyword_stuffing", "outrage_bait", "synthetic flooding", "GET /api/v1/stories/:id/gaming-risk", "GET /api/v1/admin/gaming/report", "windowHours", "minSimilar", "not proof of coordination", "Known gaps"]) expect(gamingDoc.toLowerCase()).toContain(term.toLowerCase());
+    for (const term of ["PRJ-5833", "gaming-detection-v2", "assessHeadlineGaming", "detectSyntheticFlooding", "keyword_stuffing", "outrage_bait", "synthetic flooding", "GET /api/v1/stories/:id/gaming-risk", "GET /api/v1/admin/gaming/report", "windowHours", "minSimilar", "not proof of coordination", "Known gaps"]) expect(gamingDoc.toLowerCase()).toContain(term.toLowerCase());
     const styleDoc = readFileSync(path.join(root, "docs/ops/HEADLINE_STYLE_FINGERPRINTS.md"), "utf8");
     for (const term of ["PRJ-5982", "headline-style-v2", "computeHeadlineStyle", "fingerprintSourceStyle", "buildSourceStyleReport", "GET /api/v1/sources/:sourceId/style", "dominantFeatures", "question_led", "caps_heavy", "loaded_language", "outrage_framing", "not a bias verdict", "ETag"]) expect(styleDoc.toLowerCase()).toContain(term.toLowerCase());
     const changelog = readFileSync(path.join(root, "CHANGELOG.md"), "utf8");

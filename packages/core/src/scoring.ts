@@ -18,8 +18,11 @@ import {
   assessViolence,
   SENSATIONALISM_CUES,
   TOPIC_HALF_LIVES_HOURS,
+  assessHeadlineGaming,
   biasSeedFor,
+  undisguise,
   findPersonalNames,
+  headlineTemplatePattern,
   type Cue,
   type ScoreObject,
   type ScoreSignal,
@@ -100,6 +103,9 @@ export interface TextScores {
   lean: { attributed: ScoreSignal[]; matched: MatchedCue[] };
   axes: ReturnType<typeof computeLeanAxes>;
   numericClaims: ReturnType<typeof extractNumericClaims>;
+  gaming: { score: number; reason: string };
+  /** The headline with names and numbers blanked, or "" when too little is left to compare. */
+  template: string;
 }
 
 const TEXT_CACHE_MAX = 6000;
@@ -110,12 +116,23 @@ export function textScores(title: string, excerpt?: string | null): TextScores {
   const key = `${title}\u0000${excerpt ?? ""}`;
   const hit = textCache.get(key);
   if (hit) return hit;
+  // Scored as a person would read it, so hidden or lookalike letters cannot dodge the risk check (PRJ-5835).
+  title = undisguise(title);
+  excerpt = excerpt && undisguise(excerpt);
   const value: TextScores = {
     cues: computeCueScores(title, excerpt),
     risk: assessRisk(title, excerpt),
     get sensational() { return keep(this, "sensational", matchCues({ title, excerpt }, SENSATIONALISM_CUES)); },
     get lean() { return keep(this, "lean", matchLeanCues({ title, excerpt })); },
     get axes() { return keep(this, "axes", computeLeanAxes(title, excerpt)); },
+    get template() {
+      const t = headlineTemplatePattern(title);
+      return keep(this, "template", t.split(" ").filter((w) => /^\p{L}/u.test(w)).length >= 3 ? t : "");
+    },
+    get gaming() {
+      const g = assessHeadlineGaming({ headline: title, excerpt });
+      return keep(this, "gaming", { score: g.score, reason: [...g.keywordStuffing.reasons, ...g.outrageBait.reasons].slice(0, 2).join("; ") });
+    },
     get numericClaims() { return keep(this, "numericClaims", extractNumericClaims(title, excerpt)); },
   };
   if (textCache.size >= TEXT_CACHE_MAX) textCache.delete(textCache.keys().next().value as string);
@@ -289,6 +306,8 @@ export function computeRisk(title: string, excerpt?: string | null): { score: nu
 
 /** Full risk assessment, including what the score would be with violence set aside. */
 export function assessRisk(title: string, excerpt?: string | null): { score: number; confidence: number; flags: ScoreSignal[]; nonViolenceScore: number } {
+  title = undisguise(title);
+  excerpt = excerpt && undisguise(excerpt);
   const hay = `${title} ${excerpt ?? ""}`.toLowerCase();
   const flags: ScoreSignal[] = [];
   let total = 0;

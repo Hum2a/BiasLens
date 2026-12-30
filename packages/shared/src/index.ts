@@ -72,6 +72,7 @@ export * from "./entityTable";
 export * from "./storyVersions";
 export * from "./omissions";
 export * from "./gamingDetection";
+export * from "./disguisedText";
 export * from "./sourceReliability";
 export * from "./storyBundle";
 export * from "./memeLeaderboard";
