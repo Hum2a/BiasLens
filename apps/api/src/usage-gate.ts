@@ -387,6 +387,27 @@ export async function readLedgerMonth(db: D1Like, month: string) {
   };
 }
 
+/**
+ * Saves up the usage of requests that only read, so each one does not cost a database write of its own (PRJ-6198).
+ * What an instance has not saved when it stops is lost: at most `maxReads` rows read, never rows written.
+ */
+export class LedgerBuffer {
+  private reads = 0;
+  private since: number | null = null;
+  constructor(private readonly maxReads = 20_000, private readonly maxMs = 60_000) {}
+
+  /** The usage to save now, or null to wait. */
+  add(rowsRead: number, rowsWritten: number, now = Date.now()): { rowsRead: number; rowsWritten: number } | null {
+    this.reads += rowsRead;
+    this.since ??= now;
+    if (!rowsWritten && this.reads < this.maxReads && now - this.since < this.maxMs) return null;
+    const due = { rowsRead: this.reads, rowsWritten };
+    this.reads = 0;
+    this.since = null;
+    return due;
+  }
+}
+
 export async function addLedgerUsage(
   db: D1Like,
   day: string,

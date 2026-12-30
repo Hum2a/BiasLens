@@ -11,7 +11,7 @@ import { runBudgetedIngestion, type IngestionEnv } from "./ingestion-runner";
 import { answerFromEdge, edgeStore, sharedRows } from "./edge-cache";
 import { TokenBucketLimiter } from "./rate-limit";
 import { ReadCache } from "./read-cache";
-import { addLedgerUsage, meterD1, type D1Meter } from "./usage-gate";
+import { LedgerBuffer, addLedgerUsage, meterD1, type D1Meter } from "./usage-gate";
 
 /** Default production DNS resolver (DoH JSON; free, Workers-compatible) for SSRF/DNS-rebinding guards (PRJ-5613). */
 const defaultResolveHost = createDohHostResolver();
@@ -57,6 +57,7 @@ function meterEnv(env: WorkerEnv, request?: Request): { env: WorkerEnv; meter: D
 
 /** Counts callers across requests. Each Worker instance has its own, so the real limit is per instance, not global. */
 const limiter = new TokenBucketLimiter();
+const ledger = new LedgerBuffer();
 
 async function handleRequest(request: Request, env: WorkerEnv, ctx: unknown): Promise<Response> {
   const m = meterEnv(env, request);
@@ -71,7 +72,7 @@ async function handleRequest(request: Request, env: WorkerEnv, ctx: unknown): Pr
   const archiveBucket = env.RAW ? (env.RAW as RawArchiveBucket) : undefined;
   const context = ctx as { waitUntil?: (p: Promise<unknown>) => void } | undefined;
   const waitUntil = context?.waitUntil ? (work: Promise<unknown>) => context.waitUntil!(work) : undefined;
-  const app = createApp({ store, registry, registryResolved: Boolean(m.env.DB), onRegistryChange: (r) => registryCache.set(r), env: env as Record<string, string | undefined>, archiveBucket, resolveHost: defaultResolveHost, limiter, waitUntil, workerEnv: m.env, meter: m.meter, rawDb: m.rawDb });
+  const app = createApp({ store, registry, registryResolved: Boolean(m.env.DB), onRegistryChange: (r) => registryCache.set(r), env: env as Record<string, string | undefined>, archiveBucket, resolveHost: defaultResolveHost, limiter, ledger, waitUntil, workerEnv: m.env, meter: m.meter, rawDb: m.rawDb });
   return app.fetch(request, env as never, ctx as never);
 }
 

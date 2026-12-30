@@ -11,6 +11,8 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Fixed: requests without a key no longer use up the daily write budget (PRJ-6198):** only a sample of them is stored (all stay in the log), and requests that only read are counted together. `/rank` and `/pick` allow 120 requests a minute per caller, and requests over 1 MB are refused.
+- **Security headers on the web page (PRJ-6198):** the site now sends the same headers as the API, including a content security policy (`apps/web/public/_headers`).
 - **No fake quotes or fake pictures of public figures (PRJ-6186):** captions and registered memes are refused when they give a real person or office words that are not in the story, unless they start with "Satire:". Made or altered pictures of real people are always refused. Every registered meme now has a `disclosure.label` to print. Policy with examples: `docs/legal/IMPERSONATION_POLICY.md`.
 - **Quiet hours for breaking alerts (PRJ-5441):** a breaking subscription can set `breaking.quietHours`. Stories that qualify overnight are held, and the best one is sent after quiet hours end.
 - **Fixed: breaking alerts (PRJ-5441):** they now follow the subscription's `filters`, send the strongest story when several qualify, and can fire for a story that takes off after its first update. Changing one alert setting no longer resets the others.

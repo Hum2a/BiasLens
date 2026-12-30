@@ -11,7 +11,7 @@ export default defineConfig({
   reporter: ci ? [["list"], ["html", { open: "never" }]] : "list",
   updateSnapshots: process.env.UPDATE_PICTURES ? "all" : "none",
   snapshotPathTemplate: "{testDir}/snapshots/{arg}{ext}",
-  use: { baseURL: "http://localhost:5173", trace: "retain-on-failure", ...(ci ? {} : { channel: "msedge" }) },
+  use: { baseURL: process.env.E2E_URL ?? "http://localhost:5173", trace: "retain-on-failure", ...(ci ? {} : { channel: "msedge" }) },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"], ...(ci ? {} : { channel: "msedge" }) }, testIgnore: /visual/ },
     { name: "mobile", use: { ...devices["Pixel 7"], ...(ci ? {} : { channel: "msedge" }) }, testIgnore: /visual/ },
