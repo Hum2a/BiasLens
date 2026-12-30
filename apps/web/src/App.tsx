@@ -48,6 +48,8 @@ import { ActivityFeed } from "./activity";
 import { effectsOff } from "./effects";
 import { Insights } from "./insights";
 import { SharedQueuePage } from "./queue";
+import { isSearchShortcut, type SearchHit } from "./search";
+import { SearchPalette } from "./searchPalette";
 import { AttributionLegend } from "./badges";
 import { Icon } from "./icons";
 import { SourcePrefsContext, readSourcePrefs, setTrust, toggleFollowed, toggleMuted, writeSourcePrefs, type SourcePrefs } from "./sourcePrefs";
@@ -292,6 +294,48 @@ export default function App() {
     document.documentElement.lang = "en";
     document.documentElement.dir = localeDirection("en");
   }, []);
+
+  const [searchOpen, setSearchOpen] = useState(false);
+  const closeSearch = useCallback(() => setSearchOpen(false), []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!isSearchShortcut(e)) return;
+      e.preventDefault();
+      setSearchOpen(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const clearSearchHistory = () => {
+    setSearchHistory([]);
+    try {
+      localStorage.removeItem("biaslens_search_history");
+    } catch {
+      /* storage disabled */
+    }
+  };
+  const openHit = (hit: SearchHit, term: string) => {
+    rememberSearch(term);
+    setSearchOpen(false);
+    if (hit.kind === "outlet") {
+      window.location.assign(`/sources/${encodeURIComponent(hit.id)}`);
+      return;
+    }
+    setView("river");
+    if (hit.kind === "topic") {
+      setTopic(hit.id);
+      setTimeout(() => document.getElementById("headlines")?.focus());
+      return;
+    }
+    setSharedMissing(false);
+    loadSharedStory(hit.id)
+      .catch(() => null)
+      .then((item) => {
+        if (!item) return setSharedMissing(true);
+        scrollToShared.current = true;
+        setCompareItem(item);
+      });
+  };
 
   // Keyboard-first river navigation (PRJ-5941): j/k move, o open, s send to meme, m compare, Esc close.
   useEffect(() => {
@@ -672,6 +716,11 @@ export default function App() {
             </div>
           </div>
           <nav className="site-nav" aria-label="Primary">
+            {!shareToken && (
+              <button type="button" className="btn btn--ghost search-open" onClick={() => setSearchOpen(true)} aria-keyshortcuts="Control+K Meta+K">
+                <Icon name="search" size={16} /> Search <kbd>{/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘K" : "Ctrl K"}</kbd>
+              </button>
+            )}
             <button type="button" className={`nav-btn ${view === "river" ? "is-active" : ""}`} onClick={() => setView("river")} aria-current={view === "river" ? "page" : undefined}>
               Headline river
             </button>
@@ -763,6 +812,7 @@ export default function App() {
           </button>
         </div>
       )}
+      {searchOpen && <SearchPalette outlets={sources} topics={TOPICS} recent={searchHistory} onClearRecent={clearSearchHistory} onPick={openHit} onClose={closeSearch} />}
       <main className="layout" id="river">
         {feed?.election && !shareToken && (
           <section className="banner banner--election" aria-labelledby="election-title">
@@ -1144,14 +1194,7 @@ export default function App() {
                   <button
                     type="button"
                     className="btn btn--ghost"
-                    onClick={() => {
-                      setSearchHistory([]);
-                      try {
-                        localStorage.removeItem("biaslens_search_history");
-                      } catch {
-                        /* storage disabled */
-                      }
-                    }}
+                    onClick={clearSearchHistory}
                   >
                     Clear history
                   </button>
@@ -1540,6 +1583,9 @@ export default function App() {
       <nav className="thumb-bar" aria-label="Quick navigation (thumb zone)">
         <button type="button" className={view === "river" ? "is-active" : ""} onClick={() => setView("river")} aria-current={view === "river" ? "page" : undefined}>
           <Icon name="pulse" size={18} /> River
+        </button>
+        <button type="button" onClick={() => setSearchOpen(true)}>
+          <Icon name="search" size={18} /> Search
         </button>
         <button type="button" className={view === "saved" ? "is-active" : ""} onClick={() => setView("saved")} aria-current={view === "saved" ? "page" : undefined}>
           <Icon name="bookmark" size={18} /> Saved

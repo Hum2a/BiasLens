@@ -5,6 +5,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 ## [Unreleased]
 
 ### Added
+- Search window for stories, outlets and topics. Open it with Ctrl+K or Command+K, the Search button, or the bottom bar on phones.
 - Every chart on the Insights page can be opened as a table.
 - Accessibility statement at `/accessibility`, and a switch for the single-key shortcuts.
 - Outlet profile pages at `/sources/<id>`, listed in a new `sitemap.xml`, plus `GET /api/v1/sources/:sourceId/profile` and MCP `source_profile`. Anything not recorded is shown as unknown.
