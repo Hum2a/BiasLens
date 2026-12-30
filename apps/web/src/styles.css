@@ -1452,6 +1452,21 @@ input[type="range"]::-moz-range-thumb {
   gap: 0.4rem;
   flex-wrap: wrap;
 }
+.more-filters {
+  margin-top: 0.5rem;
+  font-size: 0.9rem;
+}
+.more-filters > summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 24px;
+}
+.more-filters[open] > summary {
+  margin-bottom: 0.7rem;
+}
+.more-filters .kbd-hint {
+  margin: 0.8rem 0 0;
+}
 .preset-desc {
   margin: 0.7rem 0 0.2rem;
   font-size: 0.88rem;
