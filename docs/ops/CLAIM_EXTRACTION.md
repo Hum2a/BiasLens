@@ -30,6 +30,17 @@ The fixture was written alongside the rules, so it guards against regressions an
 
 **The tickets ask for an "agreed" accuracy level, and none has been set.**
 
+## One claim, many outlets (`claim-dedup-v1`, PRJ-5654)
+
+`packages/core/src/claimDedup.ts` lists each claim in a story's coverage once, with its first source and every mention.
+
+- **Joined** when two claims share most of their words, the verb, the subject, the numbers and "not".
+- **Kept apart** when unsure, and always when a prediction meets a report that it happened.
+- **`independentMentions`** counts outlets after joining those that share wire copy, an owner, an agency credit or eight words in a row.
+- **`soleSpeaker`** is set when every mention credits the same person. The outlets then agree on who said it, not that it is true.
+
+Tried on 2,107 live stories from 30 Dec 2026: 51 of about 3,000 claims were made more than once, 13 of them by two or more outlets, and 3 of those 13 were shared copy. All 36 joins with different wording were read by hand and were right. Many repeats are missed, because outlets word the same fact differently. Matching on meaning would need the model in ADR 0010, which is not approved.
+
 ## Known limits
 
 - English only. Other languages usually give no claims.

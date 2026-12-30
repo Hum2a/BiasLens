@@ -129,7 +129,7 @@ export const MCP_TOOLS: McpToolDef[] = [
   },
   {
     name: "story_claims",
-    description: "Atomic claims in a story or cluster: subject, predicate, object, modality (asserted/alleged/predicted) and who makes the claim (outlet, quoted speaker, allegation, reported). Check this before stating anything as fact (PRJ-5651, PRJ-5652).",
+    description: "Atomic claims in a story or cluster: subject, predicate, object, modality (asserted/alleged/predicted) and who makes the claim (outlet, quoted speaker, allegation, reported). `canonical.claims` lists each claim once across the coverage, with how many independent outlets make it. Check this before stating anything as fact (PRJ-5651, PRJ-5652, PRJ-5654).",
     inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string", description: "Story or cluster id (st_... / cl_...)" } } },
   },
   {
