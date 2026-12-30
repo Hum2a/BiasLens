@@ -3132,7 +3132,7 @@ body {
 }
 @media (max-width: 640px) {
   .skeleton-meta {
-    height: 10.75rem;
+    height: 5.7rem;
   }
   .river-skeleton .skeleton-card {
     min-height: 50rem;
@@ -3211,8 +3211,7 @@ body {
   margin: 0;
 }
 .is-toured {
-  outline: 3px solid var(--accent);
-  outline-offset: 4px;
+  box-shadow: 0 0 0 4px var(--accent);
   scroll-margin-top: 13rem;
 }
 @media (max-width: 640px) {
