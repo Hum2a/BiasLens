@@ -520,4 +520,4 @@ export const ALLOWED_CAPITALIZED_PHRASES: string[] = [
 export const ALLOWED_BRAND_MENTIONS: string[] = ["@unsolicited.lore.drops", "@unsolicitedloredrops"];
 
 export const CAPTION_POLICY =
-  "No personal names or invented quotes; start satire with 'Satire:'; no defamation; credit the source.";
+  "No personal names or invented quotes; label satire first; no defamation; credit the source.";
