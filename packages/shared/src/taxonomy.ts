@@ -1,6 +1,6 @@
 /** Two-level topic taxonomy v1: definitions, examples, subtopics and thresholds (PRJ-5686). */
 
-export const TOPIC_TAXONOMY_VERSION = "taxonomy-v1";
+export const TOPIC_TAXONOMY_VERSION = "taxonomy-v2";
 
 export interface TopicDefinition {
   label: string;
@@ -63,6 +63,18 @@ export const TOPIC_DEFINITIONS: Record<string, TopicDefinition> = {
     name: "Weird & offbeat",
     description: "Quirky, unusual, animal or accidental stories.",
     examples: ["Village elects cat as mayor", "Giant pumpkin wins record", "Escaped goat joins commuters"],
+  },
+  crime: {
+    label: "crime",
+    name: "Crime & courts",
+    description: "Police, arrests, charges, trials, sentences, inquests, fraud and court rulings.",
+    examples: ["Man charged with murder after stabbing", "Judge jails fraudster for six years", "Inquest opens into teenager's death"],
+  },
+  emergencies: {
+    label: "emergencies",
+    name: "Emergencies & weather",
+    description: "Fires, crashes, storms, floods, earthquakes, rescues and severe weather.",
+    examples: ["Homes evacuated as bushfire spreads", "Two die in motorway crash", "Snow warning issued for Scotland"],
   },
   general: {
     label: "general",
@@ -132,10 +144,21 @@ export const TOPIC_SUBTOPICS: Record<string, Record<string, string[]>> = {
     records: ["world record", "giant", "tiniest", "longest", "record"],
     mishaps: ["accidentally", "mistakenly", "bizarre", "strange", "odd"],
   },
+  crime: {
+    courts: ["court", "trial", "judge", "jailed", "sentenced", "inquest", "coroner"],
+    police: ["police", "arrested", "detectives", "charged"],
+    fraud: ["fraud", "scam", "bribe", "bribery"],
+  },
+  emergencies: {
+    weather: ["storm", "storms", "snow", "flood", "floods", "flooding", "heatwave", "drought", "weather"],
+    fires: ["fire", "fires", "bushfire", "wildfire", "blaze", "firefighters"],
+    accidents: ["crash", "collision", "accident", "derailment"],
+    natural_disasters: ["earthquake", "avalanche", "landslide", "cyclone", "hurricane"],
+  },
   general: { general: [] },
 };
 
-/** Per-label score thresholds for multi-label classification (score = top-level hits + 0.5×subtopic hits). */
+/** Per-label score thresholds for multi-label classification (score = 2 × settling words + loose words + 0.25 × subtopics). */
 export const TOPIC_LABEL_THRESHOLDS: Record<string, number> = {
   politics: 1,
   world: 1,
@@ -146,17 +169,6 @@ export const TOPIC_LABEL_THRESHOLDS: Record<string, number> = {
   sport: 1,
   culture: 1,
   weird: 1,
-};
-
-/** Labels that require at least this many independent term hits for higher precision. */
-export const TOPIC_MIN_HITS: Record<string, number> = {
-  politics: 1,
-  world: 1,
-  business: 1,
-  tech: 1,
-  science: 1,
-  health: 1,
-  sport: 1,
-  culture: 1,
-  weird: 1,
+  crime: 1,
+  emergencies: 1,
 };

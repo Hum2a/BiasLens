@@ -147,6 +147,7 @@ const HARD_NEWS_TOPICS = new Set([
   "health",
   "justice",
   "crime",
+  "emergencies",
   "climate",
   "science",
   "tech",

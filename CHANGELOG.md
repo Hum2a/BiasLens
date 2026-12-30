@@ -11,6 +11,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Nearly every story has a topic** (PRJ-6061): new topics for crime and courts and for emergencies and weather, better words for the rest, and the outlet's own section used for nine outlets. On 150 unseen live stories the main topic is right for 82% (was 51%) and 5% have none (was 40%). `topics-v3`, `taxonomy-v2`: `topics` can now hold `crime` and `emergencies`; nothing was removed or renamed.
 - **One id for each topic, region and language (PRJ-6061)**: `GET /api/v1/taxonomy` and MCP `get_taxonomy` list them with their other names, and show how many current stories have no topic, by outlet. Topic filters now accept ids, subtopics and other names ("soccer", "gaming", "technology"), which used to find nothing. Merging two terms keeps every story under both.
 - **Fixed: "health" was missing from the site's topic menu (PRJ-6061)**: the menu now uses the shared list.
 - **Rebuild stories from kept feed copies (PRJ-6083)**: `POST /api/v1/admin/archive/replay` (admin) re-reads stored feed copies with today's rules in three steps: an estimate, a comparison that saves nothing, and a promotion that saves exactly what was compared and is recorded in the audit log. Removed stories, expired copies and outlets whose licence does not allow it are left out. No outlet is contacted and no AI is used.

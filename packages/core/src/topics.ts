@@ -2,16 +2,21 @@
 import { hasWholeTerm } from "@biaslens/shared";
 import {
   TOPIC_LABEL_THRESHOLDS,
-  TOPIC_MIN_HITS,
   TOPIC_SUBTOPICS,
   TOPIC_TAXONOMY,
   TOPIC_TAXONOMY_VERSION,
 } from "@biaslens/shared";
 
-export const TOPIC_CLASSIFIER_VERSION = "topics-v2";
+import { TOPIC_TERMS } from "./topicTerms";
+
+export const TOPIC_CLASSIFIER_VERSION = "topics-v3";
 
 /** Adverts the Guardian adds to summaries. "Free app" is not a story about technology. */
 const ADVERT = /\b(?:get our [^.]*?\b(?:email|podcast|app)s?\b(?:\s*,?\s*(?:free app|or|daily news podcast)\b)*|sign up (?:here|for [^.]*?newsletter)|download the [^.]*?\bapp\b)/gi;
+
+const compile = (terms: string[]) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${terms.join("|")})(?![\\p{L}\\p{N}])`, "gu");
+const COMPILED = Object.entries(TOPIC_TERMS).map(([topic, t]) => ({ topic, strong: compile(t.strong), hint: compile(t.hint), not: t.not ? compile(t.not) : null }));
+const found = (text: string, re: RegExp) => [...new Set([...text.matchAll(re)].map((m) => m[0]))];
 
 export interface TopicLabelScore {
   topic: string;
@@ -43,6 +48,8 @@ export const CATEGORY_TOPIC_ALIASES: Record<string, string[]> = {
   sport: ["sport", "sports", "football", "cricket", "rugby", "tennis", "olympics", "formula 1", "f1", "athletics", "golf"],
   culture: ["culture", "arts", "entertainment", "music", "film", "movies", "tv", "television", "books", "celebrity", "media", "lifestyle"],
   weird: ["weird", "offbeat", "odd", "quirky", "viral", "fun", "funny", "pets", "animals"],
+  crime: ["crime", "courts", "crime and justice", "police"],
+  emergencies: ["weather", "disasters", "natural disasters", "emergencies", "accidents"],
   general: ["general", "news", "local", "world news", "top stories"],
 };
 
@@ -90,34 +97,26 @@ export function classifyTopicsDetailed(
   const max = opts.max ?? 3;
   const minConfidence = opts.minConfidence ?? 0.35;
   const hay = (text ?? "").replace(ADVERT, " ").toLowerCase();
-  const labels: TopicLabelScore[] = [];
-  for (const [topic, terms] of Object.entries(TOPIC_TAXONOMY)) {
-    const matchedTerms: string[] = [];
-    for (const term of terms) {
-      if (matchesTerm(hay, term)) matchedTerms.push(term);
-    }
-    const subDefs = TOPIC_SUBTOPICS[topic] ?? {};
+  let labels: TopicLabelScore[] = [];
+  const hintOnly = new Set<string>();
+  for (const { topic, strong, hint, not } of COMPILED) {
+    const text = not ? hay.replace(not, " ") : hay;
+    const strongTerms = found(text, strong);
+    const hintTerms = found(text, hint).filter((h) => !strongTerms.some((s) => s.includes(h)));
+    const matchedTerms = [...strongTerms, ...hintTerms];
+    if (matchedTerms.length === 0) continue;
     const subtopics: string[] = [];
-    let subHits = 0;
-    for (const [sub, subTerms] of Object.entries(subDefs)) {
-      let hit = false;
-      for (const term of subTerms) {
-        if (matchesTerm(hay, term)) {
-          subHits += 1;
-          hit = true;
-        }
-      }
-      if (hit) subtopics.push(sub);
-    }
-    const topHits = matchedTerms.length;
-    const minHits = TOPIC_MIN_HITS[topic] ?? 1;
-    if (topHits < minHits) continue;
-    const score = Math.round((topHits + 0.5 * subHits) * 100) / 100;
+    for (const [sub, subTerms] of Object.entries(TOPIC_SUBTOPICS[topic] ?? {})) if (subTerms.some((term) => matchesTerm(hay, term))) subtopics.push(sub);
+    const score = Math.round((2 * strongTerms.length + hintTerms.length + 0.25 * subtopics.length) * 100) / 100;
     if (score < (TOPIC_LABEL_THRESHOLDS[topic] ?? 1)) continue;
-    const confidence = Math.round(Math.min(0.95, 0.4 + 0.15 * topHits + 0.1 * subHits + (matchedTerms.length > 2 ? 0.05 : 0)) * 100) / 100;
+    const confidence = Math.round(Math.min(0.95, 0.3 + 0.12 * score) * 100) / 100;
     if (confidence < minConfidence) continue;
     labels.push({ topic, score, confidence, matchedTerms, subtopics });
+    if (strongTerms.length === 0) hintOnly.add(topic);
   }
+  // One loose word is not a second topic when another topic is clear.
+  const clear = Math.max(0, ...labels.filter((l) => !hintOnly.has(l.topic)).map((l) => l.score));
+  labels = labels.filter((l) => !hintOnly.has(l.topic) || l.score * 2 > clear);
   // Feed category/tag mapping (PRJ-5595): mapped aliases contribute canonical topic labels even when copy has no cues.
   const tags = mapCategoriesToTopics(opts.categories ?? []);
   // "US news" says nothing once another tag has named a topic.
@@ -133,12 +132,14 @@ export function classifyTopicsDetailed(
     }
   }
   // An editor filed it here, which beats a word that happens to match (PRJ-5520).
+  // "World" and "US news" say where, so they add a topic but do not outrank what the headline is clearly about.
   if (opts.section) {
     const { section, topic } = opts.section;
+    const place = topic === "world" && clear > 0;
     const known = labels.find((l) => l.topic === topic) ?? { topic, score: 0, confidence: 0, matchedTerms: [], subtopics: [] };
     if (!labels.includes(known)) labels.push(known);
-    known.score = Math.max(...labels.map((l) => l.score)) + 1;
-    known.confidence = Math.max(known.confidence, 0.85);
+    known.score = place ? known.score + 1.5 : Math.max(...labels.map((l) => l.score)) + 1;
+    known.confidence = Math.max(known.confidence, place ? 0.6 : 0.85);
     known.matchedTerms.unshift(`section:${section}`);
   }
   labels.sort((a, b) => b.score - a.score || b.confidence - a.confidence || a.topic.localeCompare(b.topic));

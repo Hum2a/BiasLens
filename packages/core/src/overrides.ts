@@ -1,5 +1,6 @@
 /** Editorial label overrides: active/expired resolution and constraint application (PRJ-5720). */
 import type { AppliedOverride, LabelOverrideRecord, Story, StoryCluster } from "@biaslens/shared";
+import { TOPIC_CLASSIFIER_VERSION } from "./topics";
 
 export const OVERRIDES_CORE_VERSION = "overrides-v1";
 
@@ -86,7 +87,7 @@ export function applyOverrides(
         ...nextStory,
         topics: values,
         topicLabels: {
-          version: "topics-v2",
+          version: TOPIC_CLASSIFIER_VERSION,
           labels: values.map((topic) => ({ topic, score: 100, confidence: 1, matchedTerms: ["override"], subtopics: [] })),
         },
       };
