@@ -506,6 +506,16 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
       "/api/v1/admin/archive/{hash}": {
         get: { tags: ["System"], summary: "Archive metadata, or raw=1 to restore/decompress payload for replay (admin scope, PRJ-6089)", security: [{ bearerAuth: [] }], parameters: [{ name: "hash", in: "path", required: true, schema: { type: "string", pattern: "^[a-f0-9]{64}$" } }, { name: "raw", in: "query", schema: { type: "string", enum: ["1"] } }], responses: { "200": { description: "Archive entry", content: json({ type: "object" }) }, "401": errResp, "403": errResp, "404": errResp } },
       },
+      "/api/v1/admin/archive/replay": {
+        post: {
+          tags: ["System"],
+          summary: "Rebuild stories from kept feed copies: estimate, then compare, then promote (admin scope, PRJ-6083)",
+          description: "estimate reads no copies and says how much a run would read and write. compare rebuilds the stories and lists what would change, and saves nothing. promote needs the comparisonId of a comparison that still holds, and a reason; it is recorded in the audit log. Removed stories, expired copies and outlets whose licence does not allow it are left out.",
+          security: [{ bearerAuth: [] }],
+          requestBody: { required: true, content: json({ type: "object", required: ["from", "to"], properties: { step: { type: "string", enum: ["estimate", "compare", "promote"], default: "estimate" }, from: { type: "string", format: "date-time" }, to: { type: "string", format: "date-time" }, sourceId: { type: "string" }, feedId: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 60, description: "Feed copies to read in one run" }, comparisonId: { type: "string", pattern: "^rpl_[a-f0-9]{20}$" }, reason: { type: "string", minLength: 5, maxLength: 300 } } }) },
+          responses: { "200": { description: "Estimate, comparison or saved result", content: json({ type: "object" }) }, "400": errResp, "401": errResp, "403": errResp, "409": errResp, "503": errResp },
+        },
+      },
       "/api/v1/admin/archive/purge": {
         post: { tags: ["System"], summary: "Retention sweep: delete expired archive objects from R2 and metadata from D1 (admin scope, PRJ-6089)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Purge result", content: json({ type: "object" }) }, "403": errResp, "503": errResp } },
       },

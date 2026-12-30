@@ -293,7 +293,7 @@ const IDS = `(SELECT value FROM json_each(?1))`;
 const EDITIONS_KEPT = 6;
 
 /** The columns an update can change, from the upserts below. publish-editions.test.ts checks that none is missing. */
-const STORY_UNDO_COLUMNS = "title excerpt content_hash simhash updated_at cluster_id duplicate_of lifecycle scores_json explanation_json updated_at_ts last_seen_at language_confidence language_low_confidence language_method provenance_json geo_json translation_json uk_relevance_json entities_json topic_labels_json sentiment_json satire_json syndication_json uk_calendar_hooks_json personas_json numeric_claims_json fandom_json novelty_json ownership_json visual_json raw_hash".split(" ");
+const STORY_UNDO_COLUMNS = "title excerpt language topics_json content_hash simhash updated_at cluster_id duplicate_of lifecycle scores_json explanation_json updated_at_ts last_seen_at language_confidence language_low_confidence language_method provenance_json geo_json translation_json uk_relevance_json entities_json topic_labels_json sentiment_json satire_json syndication_json uk_calendar_hooks_json personas_json numeric_claims_json fandom_json novelty_json ownership_json visual_json raw_hash".split(" ");
 const CLUSTER_UNDO_COLUMNS = "representative_headline representative_article_id source_ids_json last_seen_at topics_json bias_json scores_json lifecycle confidence summary updated_at status_since status_signals_json summary_as_of summary_version summary_material_hash summary_stale summary_stale_since keyphrases_json topic_counts_json bullets_json bullets_as_of bullets_version bullets_material_hash bullets_stale bullets_stale_since summary_variants_json source_roles_json syndication_groups_json corroboration_credits corroboration_json angle_novelty_json syndication_graph_json grouping_json".split(" ");
 
 /** D1 allows 32 arguments per function, so wide rows are built in parts. json_patch drops nulls, which read back as null. */
@@ -451,7 +451,7 @@ export class D1Store implements Store {
       .prepare(
         `INSERT INTO articles (id,source_id,feed_id,title,excerpt,url,canonical_url,guid,author,published_at,fetched_at,updated_at,language,topics_json,entities_json,rights_json,content_hash,simhash,cluster_id,duplicate_of,lifecycle,scores_json,explanation_json,created_at,updated_at_ts,first_seen_at,last_seen_at,language_confidence,language_low_confidence,language_method,provenance_json,geo_json,translation_json,uk_relevance_json,topic_labels_json,sentiment_json,satire_json,syndication_json,uk_calendar_hooks_json,personas_json,numeric_claims_json,fandom_json,novelty_json,ownership_json,visual_json,raw_hash)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-         ON CONFLICT(id) DO UPDATE SET title=excluded.title, excerpt=excluded.excerpt, content_hash=excluded.content_hash, simhash=excluded.simhash, updated_at=excluded.updated_at, cluster_id=excluded.cluster_id, duplicate_of=excluded.duplicate_of, lifecycle=excluded.lifecycle, scores_json=excluded.scores_json, explanation_json=excluded.explanation_json, updated_at_ts=excluded.updated_at_ts, last_seen_at=excluded.last_seen_at, language_confidence=excluded.language_confidence, language_low_confidence=excluded.language_low_confidence, language_method=excluded.language_method, provenance_json=excluded.provenance_json, geo_json=excluded.geo_json, translation_json=excluded.translation_json, uk_relevance_json=excluded.uk_relevance_json, entities_json=excluded.entities_json, topic_labels_json=excluded.topic_labels_json, sentiment_json=excluded.sentiment_json, satire_json=excluded.satire_json, syndication_json=excluded.syndication_json, uk_calendar_hooks_json=excluded.uk_calendar_hooks_json, personas_json=excluded.personas_json, numeric_claims_json=excluded.numeric_claims_json, fandom_json=excluded.fandom_json, novelty_json=excluded.novelty_json, ownership_json=excluded.ownership_json, visual_json=excluded.visual_json, raw_hash=excluded.raw_hash
+         ON CONFLICT(id) DO UPDATE SET title=excluded.title, excerpt=excluded.excerpt, language=excluded.language, topics_json=excluded.topics_json, content_hash=excluded.content_hash, simhash=excluded.simhash, updated_at=excluded.updated_at, cluster_id=excluded.cluster_id, duplicate_of=excluded.duplicate_of, lifecycle=excluded.lifecycle, scores_json=excluded.scores_json, explanation_json=excluded.explanation_json, updated_at_ts=excluded.updated_at_ts, last_seen_at=excluded.last_seen_at, language_confidence=excluded.language_confidence, language_low_confidence=excluded.language_low_confidence, language_method=excluded.language_method, provenance_json=excluded.provenance_json, geo_json=excluded.geo_json, translation_json=excluded.translation_json, uk_relevance_json=excluded.uk_relevance_json, entities_json=excluded.entities_json, topic_labels_json=excluded.topic_labels_json, sentiment_json=excluded.sentiment_json, satire_json=excluded.satire_json, syndication_json=excluded.syndication_json, uk_calendar_hooks_json=excluded.uk_calendar_hooks_json, personas_json=excluded.personas_json, numeric_claims_json=excluded.numeric_claims_json, fandom_json=excluded.fandom_json, novelty_json=excluded.novelty_json, ownership_json=excluded.ownership_json, visual_json=excluded.visual_json, raw_hash=excluded.raw_hash
          WHERE articles.content_hash IS NOT excluded.content_hash OR articles.title IS NOT excluded.title OR articles.excerpt IS NOT excluded.excerpt
             OR articles.cluster_id IS NOT excluded.cluster_id OR articles.duplicate_of IS NOT excluded.duplicate_of OR articles.lifecycle IS NOT excluded.lifecycle
             OR articles.updated_at IS NOT excluded.updated_at OR (articles.raw_hash IS NULL AND excluded.raw_hash IS NOT NULL)
@@ -748,7 +748,10 @@ export class D1Store implements Store {
    * added are archived, because claims and feedback may point at them. Removed or quarantined stories stay that way.
    */
   async rollbackEditions(editionIds: string[], by: string, atIso: string): Promise<void> {
-    const restore = (table: string, columns: string[]) => `UPDATE ${table} SET ${columns.map((c) => `${c} = json_extract(r.before_json, '$.${c}')`).join(", ")} FROM read_model_edition_rows r WHERE r.edition_id = ? AND r.kind = ? AND r.row_id = ${table}.id AND r.before_json IS NOT NULL AND ${table}.lifecycle NOT IN ('takedown','quarantined')`;
+    // Editions saved before 30 December 2026 did not keep these two, and neither may be empty.
+    const added = new Set(["language", "topics_json"]);
+    const old = (table: string, c: string) => (added.has(c) ? `COALESCE(json_extract(r.before_json, '$.${c}'), ${table}.${c})` : `json_extract(r.before_json, '$.${c}')`);
+    const restore = (table: string, columns: string[]) => `UPDATE ${table} SET ${columns.map((c) => `${c} = ${old(table, c)}`).join(", ")} FROM read_model_edition_rows r WHERE r.edition_id = ? AND r.kind = ? AND r.row_id = ${table}.id AND r.before_json IS NOT NULL AND ${table}.lifecycle NOT IN ('takedown','quarantined')`;
     const hide = (table: string) => `UPDATE ${table} SET lifecycle = 'archived' WHERE lifecycle NOT IN ('takedown','quarantined') AND id IN (SELECT row_id FROM read_model_edition_rows WHERE edition_id = ? AND kind = ? AND before_json IS NULL)`;
     const stmts = editionIds.flatMap((id) => [
       this.db.prepare(restore("articles", STORY_UNDO_COLUMNS)).bind(id, "story"),
@@ -765,6 +768,37 @@ export class D1Store implements Store {
   async getStory(id: string) {
     const r = await this.db.prepare(`SELECT * FROM articles WHERE id = ?`).bind(id).first<any>();
     return r ? rowToStory(r) : undefined;
+  }
+
+  async listStoriesFromArchive(hashes: string[]): Promise<Story[]> {
+    if (!hashes.length) return [];
+    const { results } = await this.db.prepare(`SELECT * FROM articles WHERE raw_hash IN ${IDS}`).bind(JSON.stringify([...new Set(hashes)])).all<any>();
+    return results.map(rowToStory);
+  }
+
+  /**
+   * The conditions are checked again here, because a story can be removed or updated after it was compared.
+   * `updated_at_ts` stays as it is: moving it would list the change as the outlet editing its headline.
+   */
+  async applyReplay(stories: Story[]): Promise<number> {
+    const json = (v: unknown) => (v === undefined || v === null ? null : JSON.stringify(v));
+    if (!stories.length) return 0;
+    const statements = () => stories.map((s) =>
+        this.db
+          .prepare(
+            `UPDATE articles SET title=?, excerpt=?, language=?, content_hash=?, simhash=?, topics_json=?, topic_labels_json=?, entities_json=?, sentiment_json=?, satire_json=?, syndication_json=?, geo_json=?, uk_relevance_json=?, numeric_claims_json=?, personas_json=?, uk_calendar_hooks_json=?
+             WHERE id = ? AND raw_hash = ? AND lifecycle IN ('active','ingested')`,
+          )
+          .bind(
+            s.title, s.excerpt ?? null, s.language, s.contentHash, s.simhash, JSON.stringify(s.topics), json(s.topicLabels), JSON.stringify(s.entities ?? []), json(s.sentiment), json(s.satire), json(s.syndication), json(s.geo),
+            json(s.ukRelevance), json(s.numericClaims), json(s.personas), json(s.ukCalendarHooks), s.id, s.rawHash ?? null,
+          ),
+      );
+    let changed = 0;
+    await this.writeReadModel(async () => {
+      changed = await this.execBatch(statements());
+    }, () => changed > 0);
+    return changed;
   }
 
   async getStories(ids: string[]) {

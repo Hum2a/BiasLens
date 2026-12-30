@@ -252,6 +252,7 @@ import {
   summariseApiKeyUsage,
   filterApiKeyUsage,
   BACKFILL_POLICY_VERSION,
+  ReplayRequestSchema,
   planRegistryBackfill,
   HEADLINE_STYLE_VERSION,
   SOURCE_COMPARISON_METRICS,
@@ -533,6 +534,7 @@ import { SOURCE_REGISTRY_SEED } from "@biaslens/shared";
 import { resolveActiveSourceRegistry } from "./source-registry";
 import { WebhookService, type FetchLike, type HostResolver } from "./webhooks";
 import { purgeExpiredRawArchive, restoreRawArchive, type RawArchiveBucket } from "./archive";
+import { compareReplay, planReplay } from "./replay";
 
 export interface ServiceDeps {
   store: Store;
@@ -6858,6 +6860,38 @@ export class BiasLensService {
     const restored = await restoreRawArchive({ store: this.store, bucket, contentHash });
     if (!restored) throw new ApiError(404, "NOT_FOUND", `Archived payload object for ${contentHash} is missing from R2`);
     return { ...record, linkedArticleIds: restored.linkedArticleIds.sort(), restored: true, body: restored.body };
+  }
+
+  /**
+   * Admin: rebuild stories from kept feed copies (PRJ-6083). "estimate" reads no copies, "compare" changes nothing, and
+   * "promote" saves exactly the changes a comparison showed.
+   */
+  async replayArchive(raw: unknown, auth: AuthContext | null, requestId?: string | null) {
+    const admin = this.requireAdmin(auth);
+    const parsed = ReplayRequestSchema.safeParse(raw ?? {});
+    if (!parsed.success) throw new ApiError(400, "VALIDATION_ERROR", parsed.error.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; "));
+    const { step, comparisonId, reason, ...request } = parsed.data;
+    if (Date.parse(request.to) <= Date.parse(request.from)) throw new ApiError(400, "VALIDATION_ERROR", "to must be after from");
+    const registry = await this.registryForIngestion();
+    const { plan, stories } = await planReplay({ store: this.store, registry, request, now: this.now(), env: this.env });
+    if (step === "estimate") return { ...plan, step };
+    const { comparison, rebuilt } = await compareReplay({ store: this.store, bucket: this.requireArchiveBucket(), registry, plan, stories });
+    const shown = { ...comparison, changes: comparison.changes.slice(0, 50), changesShown: Math.min(50, comparison.changes.length) };
+    if (step === "compare") return { ...plan, step, comparison: shown };
+    if (!this.kill.ingestionEnabled) throw new ApiError(503, "KILL_SWITCH", "Ingestion is disabled by kill switch");
+    if (!comparisonId || !reason) throw new ApiError(400, "VALIDATION_ERROR", "promote needs the comparisonId from a comparison, and a reason");
+    if (comparisonId !== comparison.comparisonId) throw new ApiError(409, "REPLAY_CHANGED", `The changes are no longer the ones you compared. Compare again; the current id is ${comparison.comparisonId}`);
+    const saved = await this.store.applyReplay(rebuilt);
+    await this.store.addAuditEvent({
+      ts: this.now().toISOString(),
+      actor: admin.agent,
+      action: "archive.replay",
+      targetType: "archive",
+      targetId: comparison.comparisonId,
+      requestId: requestId ?? undefined,
+      meta: { reason, window: plan.window, copies: plan.copies.length, saved, versions: comparison.versions, storyIds: comparison.changes.slice(0, 200).map((c) => c.storyId), replayVersion: plan.version },
+    });
+    return { ...plan, step, comparison: shown, saved };
   }
 
   /** Admin: retention sweep removing expired archive objects from R2 and metadata from D1. */

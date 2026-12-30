@@ -1,4 +1,5 @@
 /** Historical backfill strategy and per-licence import limits (PRJ-5605). */
+import { z } from "zod";
 import type { Feed, LicenceStatus, SourceRegistry } from "./schemas";
 
 export const BACKFILL_POLICY_VERSION = "backfill-policy-v1";
@@ -245,3 +246,19 @@ export function planRegistryBackfill(input: {
     ],
   };
 }
+
+/** Rebuild stories from kept feed copies (PRJ-6083). */
+export const ReplayRequestSchema = z
+  .object({
+    step: z.enum(["estimate", "compare", "promote"]).default("estimate"),
+    from: z.string().datetime({ offset: true }),
+    to: z.string().datetime({ offset: true }),
+    sourceId: z.string().min(1).max(80).optional(),
+    feedId: z.string().min(1).max(120).optional(),
+    /** Feed copies to read in one run. */
+    limit: z.number().int().min(1).max(60).optional(),
+    comparisonId: z.string().regex(/^rpl_[a-f0-9]{20}$/).optional(),
+    reason: z.string().trim().min(5).max(300).optional(),
+  })
+  .strict();
+export type ReplayRequestInput = z.infer<typeof ReplayRequestSchema>;
