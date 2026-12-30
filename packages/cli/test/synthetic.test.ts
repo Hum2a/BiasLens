@@ -32,7 +32,7 @@ describe("synthetic checks (PRJ-6121)", () => {
     const { calls, fetchImpl } = mockAll();
     const res = await runSyntheticChecks("https://biaslens.humza.website", { fetchImpl, tlsCheck: tlsOk, now: () => new Date("2026-12-28T12:00:00Z") });
     expect(res.ok).toBe(true);
-    expect(res.checks.map((c) => c.name)).toEqual(["homepage", "api-health", "freshness", "free-tier-gate", "openapi", "feed", "search", "mcp", "security-txt", "domain-tls"]);
+    expect(res.checks.map((c) => c.name)).toEqual(["homepage", "api-health", "freshness", "free-tier-gate", "shared-link", "openapi", "feed", "search", "mcp", "security-txt", "domain-tls"]);
     expect(calls.some((u) => u.includes("/api/v1/mcp"))).toBe(true);
     expect(res.checks.find((c) => c.name === "domain-tls")?.detail).toContain("80 days");
   });

@@ -21,7 +21,7 @@ Ledger tables `usage_ledger` (per UTC day), `usage_runs` (per run) and `usage_al
 | `BUDGET_NEON_STORAGE_GB` | 0.4 | 0.5 GB |
 | `BUDGET_R2_OPS_PER_DAY` | 5,000 | R2 free tier |
 
-Before each run the gate checks today's and this month's ledger. Over budget: the run is skipped and an alert is recorded. During a run, D1 story writes are capped by the per-run budget and the remaining daily budget. Public, admin and MCP write requests are refused with 503 `FREE_TIER_BUDGET` while over budget. `GET /api/v1/usage/gate` and `/api/v1/health` show the gate state from D1 only, and the deploy smoke test fails if the gate is blocked.
+Before each run the gate checks today's and this month's ledger. Over budget: the run is skipped and an alert is recorded. During a run, D1 story writes are capped by the per-run budget and the remaining daily budget. Public, admin and MCP write requests are refused with 503 `FREE_TIER_BUDGET` while over budget. Exceptions (`WORKS_OVER_BUDGET` in `apps/api/src/app.ts`): POST requests that only read (`pick`, `rank`, `stories/batch`), and things that must not wait a day (switches, complaints, takedowns, corrections, privacy requests, withdrawing keys and shares). `GET /api/v1/usage/gate` and `/api/v1/health` show the gate state from D1 only, and the deploy smoke test fails if the gate is blocked.
 
 ## Rotation
 `NEON_API_KEY=... CLOUDFLARE_API_TOKEN=... npm run rotate:neon-connection` resets the Neon role password and updates Hyperdrive (and the Worker/GitHub secret `NEON_DATABASE_URL` if present). It never prints the connection string.
