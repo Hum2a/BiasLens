@@ -20,10 +20,10 @@ export interface SameEventGoldItem {
 }
 export interface SameEventGold {
   version: string;
-  sets: Record<"tuning" | "check", SameEventGoldItem[]>;
+  sets: Record<"tuning" | "check" | "unseen", SameEventGoldItem[]>;
 }
 
-export const SAME_EVENT_FLOOR = { tuning: { precision: 0.7, recall: 0.15, unrelated: 0 }, check: { precision: 0.95, recall: 0.55, unrelated: 1 } };
+export const SAME_EVENT_FLOOR = { tuning: { precision: 0.95, recall: 0.55, unrelated: 0 }, check: { precision: 0.95, recall: 0.55, unrelated: 1 }, unseen: { precision: 0.75, recall: 0.75, unrelated: 0 } };
 
 export function goldStories(items: SameEventGoldItem[]): Story[] {
   return items.map(

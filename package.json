@@ -42,6 +42,7 @@
     "eval:sentiment": "tsx scripts/sentiment-eval.ts --write docs/ops/SENTIMENT_BENCHMARK.md",
     "entities:build": "tsx scripts/entities-build.ts",
     "entities:check": "tsx scripts/entities-build.ts --check",
+    "eval:event-frames": "tsx scripts/event-frame-eval.ts --write docs/ops/EVENT_FRAMES.md",
     "eval:same-event": "tsx scripts/same-event-eval.ts --write docs/ops/SAME_EVENT_REPORT.md",
     "eval:clusters": "tsx scripts/cluster-quality.ts --write docs/ops/CLUSTER_QUALITY_REPORT.md",
     "cf:bootstrap": "tsx scripts/cf-bootstrap.ts --env staging",

@@ -269,7 +269,7 @@ export const MCP_TOOLS: McpToolDef[] = [
   },
   {
     name: "get_evidence",
-    description: "Why BiasLens grouped, scored and flagged a story: shared names and words per headline, the signals behind each score, rule versions, and every change a person made (PRJ-6003).",
+    description: "Why BiasLens grouped, scored and flagged a story: shared names and words per headline, the event read from the headline (what, who, where, when), the signals behind each score, rule versions, and every change a person made (PRJ-6003).",
     inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string" } } },
   },
   {

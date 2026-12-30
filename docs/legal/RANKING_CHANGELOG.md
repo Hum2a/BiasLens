@@ -3,6 +3,18 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-30 — reports of one strike grouped together (`same-event-v4`, `group-repair-v2`, `event-frame-v1`)
+
+**Why.** In a big story the words headlines share are too common that week to join them. Only 17% of the pairs reporting one event were found on the tuning headlines, and reactions were grouped with the strike itself.
+
+- Headlines that report a strike on the same place and nothing else join each other if they came out within 12 hours.
+- A country's reaction joins other reports of that reaction, and never the strike or another country's reaction. Suggested merges follow the same rule.
+- Everything else is grouped as before.
+
+**Evidence.** Tuning headlines: recall 0.168 to 0.632, precision 0.727 to 1. The check set and a new set of 298 headlines labelled beforehand score the same as before. See `docs/ops/SAME_EVENT_REPORT.md` and `docs/ops/EVENT_FRAMES.md`.
+
+**Limits.** The rule was written from one story, the US strikes on Cuba, so other strikes are covered by made-up tests only. Loosely related stories can still join the main group. Stored groups stay as they are.
+
 ## 2026-12-30 — sexual offences and "border security" (`risk-v4`)
 
 **Why.** Labelled headlines from three parts of one week showed that a story about Jeffrey Epstein's network scored 0 for risk, so it could have been offered for a meme. "Border security" also gave plain news from India a right lean.

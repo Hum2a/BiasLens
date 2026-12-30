@@ -86,7 +86,7 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           tags: ["Agents"],
           summary: "Why a story was grouped, scored and flagged, and what people changed (get_evidence)",
           parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
-          responses: { "200": { description: "Grouping reasons, score signals with rule versions, and the history of changes", content: json({ type: "object" }) }, "404": errResp, "410": errResp },
+          responses: { "200": { description: "Grouping reasons, the event read from the headline (what, who, where and when, each with a confidence), score signals with rule versions, and the history of changes", content: json({ type: "object" }) }, "404": errResp, "410": errResp },
         },
       },
       "/api/v1/taxonomy": {
