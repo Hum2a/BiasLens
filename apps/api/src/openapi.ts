@@ -323,7 +323,7 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
         get: { tags: ["System"], summary: "List registered meme fingerprints for dedupe audit (admin scope; PRJ-5872)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Fingerprints", content: json({ type: "object" }) }, "401": errResp, "403": errResp } },
       },
       "/api/v1/captions/validate": {
-        post: { tags: ["Agents"], summary: "Validate caption guardrails", requestBody: { required: true, content: json({ type: "object", required: ["text"], properties: { text: { type: "string" }, sourceUrl: { type: "string", format: "uri" } } }) }, responses: { "200": { description: "Validation result", content: json({ type: "object" }) } } },
+        post: { tags: ["Agents"], summary: "Check a caption against the guardrails, including invented quotes, and get the label to print (`disclosure.label`). Send storyId so quotes from the story are allowed", requestBody: { required: true, content: json({ type: "object", required: ["text"], properties: { text: { type: "string" }, sourceUrl: { type: "string", format: "uri" }, storyId: { type: "string" } } }) }, responses: { "200": { description: "Validation result", content: json({ type: "object" }) } } },
       },
       "/api/v1/stories/batch": {
         post: { tags: ["Agents"], summary: "Bulk get_stories (up to 50 ids, per-id errors isolated)", requestBody: { required: true, content: json({ type: "object", required: ["ids"], properties: { ids: { type: "array", items: { type: "string" }, maxItems: 50 }, mode: { type: "string", enum: ["compact", "full"] } } }) }, responses: { "200": { description: "Per-id dossiers", content: json({ type: "object" }) }, "400": errResp } },

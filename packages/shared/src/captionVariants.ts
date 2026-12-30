@@ -22,7 +22,7 @@ export function makeCaptionVariantId(style: string, text: string): string {
 /** Build up to `limit` validated caption variants with stable IDs; adds safe fallbacks if needed. */
 export function buildCaptionVariants(
   candidates: { style: string; text: string }[],
-  opts: { limit?: number; sourceUrl?: string | null } = {},
+  opts: { limit?: number; sourceUrl?: string | null; sourceTexts?: readonly string[] } = {},
 ): CaptionVariantDraft[] {
   const limit = Math.max(1, Math.min(5, opts.limit ?? DEFAULT_CAPTION_VARIANT_COUNT));
   const extras: { style: string; text: string }[] = [
@@ -35,7 +35,7 @@ export function buildCaptionVariants(
     if (out.length >= limit) break;
     const text = String(c.text ?? "").trim();
     if (!text) continue;
-    const v = validateCaption(text, { sourceUrl: opts.sourceUrl ?? undefined, allowSourceUrl: false });
+    const v = validateCaption(text, { sourceUrl: opts.sourceUrl ?? undefined, allowSourceUrl: false, sourceTexts: opts.sourceTexts });
     if (!v.ok) continue;
     const variantId = makeCaptionVariantId(c.style, text);
     if (seen.has(variantId)) continue;

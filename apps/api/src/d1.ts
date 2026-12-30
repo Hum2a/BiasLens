@@ -47,6 +47,7 @@ import type {
   SourceRegistryRevisionSummary,
   SourceRegistryRevisionFilter,
 } from "@biaslens/shared";
+import { memeDisclosure } from "@biaslens/shared";
 import type { ReadCache } from "./read-cache";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
@@ -2158,6 +2159,7 @@ export class D1Store implements Store {
       moderationReason: r.moderation_reason ?? null,
       licence: JSON.parse(r.licence_json ?? "{}"),
       attribution: r.attribution,
+      disclosure: r.disclosure_json ? JSON.parse(r.disclosure_json) : memeDisclosure(r.caption),
       sourceUrl: r.source_url ?? null,
       agent: r.agent,
       createdAt: r.created_at,
@@ -2168,14 +2170,14 @@ export class D1Store implements Store {
 
   async saveMemeArtifact(rec: MemeArtifact): Promise<void> {
     await this.db
-      .prepare(`INSERT INTO meme_artifacts (artifact_id,job_id,story_id,cluster_id,brief_id,claim_id,template_id,template_version,input_story_ids_json,input_cluster_ids_json,caption,caption_variant_id,caption_style,model_version,r2_keys_json,width,height,moderation_status,moderation_reason,licence_json,attribution,source_url,agent,created_at,updated_at,expires_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      .prepare(`INSERT INTO meme_artifacts (artifact_id,job_id,story_id,cluster_id,brief_id,claim_id,template_id,template_version,input_story_ids_json,input_cluster_ids_json,caption,caption_variant_id,caption_style,model_version,r2_keys_json,width,height,moderation_status,moderation_reason,licence_json,attribution,source_url,agent,created_at,updated_at,expires_at,disclosure_json)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(artifact_id) DO UPDATE SET moderation_status=excluded.moderation_status, moderation_reason=excluded.moderation_reason, updated_at=excluded.updated_at`)
       .bind(
         rec.artifactId, rec.jobId, rec.storyId, rec.clusterId, rec.briefId, rec.claimId, rec.templateId, rec.templateVersion,
         JSON.stringify(rec.inputStoryIds), JSON.stringify(rec.inputClusterIds), rec.caption, rec.captionVariantId, rec.captionStyle,
         rec.modelVersion, JSON.stringify(rec.r2Keys), rec.dimensions.width, rec.dimensions.height, rec.moderationStatus, rec.moderationReason,
-        JSON.stringify(rec.licence), rec.attribution, rec.sourceUrl, rec.agent, rec.createdAt, rec.updatedAt, rec.expiresAt,
+        JSON.stringify(rec.licence), rec.attribution, rec.sourceUrl, rec.agent, rec.createdAt, rec.updatedAt, rec.expiresAt, JSON.stringify(rec.disclosure),
       )
       .run();
   }

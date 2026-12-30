@@ -300,6 +300,21 @@ describe("Meme jobs/artifacts and headline/cluster lineage (PRJ-6059)", () => {
     expect((await sandbox.req("POST", "/api/v1/meme-artifacts", { key: sandbox.keys.agent, body: { ...body, r2Keys: ["../escape.png"] } })).status).toBe(400);
     expect((await sandbox.req("POST", "/api/v1/meme-artifacts", { key: sandbox.keys.agent, body })).status).toBe(409); // same payload/time -> deterministic duplicate id
 
+    // A meme may not put words in a public figure's mouth, or show a made picture of them (PRJ-6186).
+    expect(artifact.disclosure).toMatchObject({ satire: false, aiGenerated: false, label: "Meme. Not a news report." });
+    const send = (extra: object) => sandbox.req("POST", "/api/v1/meme-artifacts", { key: sandbox.keys.agent, body: { ...body, ...extra } });
+    const faked = await send({ caption: 'Prime Minister: "I have never bought milk"' });
+    expect(faked.status).toBe(400);
+    expect(faked.text).toContain("INVENTED_QUOTE");
+    expect((await send({ caption: "Satire: a quiet day", depiction: { aiGenerated: true, realPerson: true } })).text).toContain("FAKE_LIKENESS");
+    const satire = await send({ caption: 'Satire: Prime Minister says "I have never bought milk"', depiction: { aiGenerated: true } });
+    expect(satire.status).toBe(201);
+    expect((await sandbox.req("GET", `/api/v1/meme-artifacts/${satire.json.artifact.artifactId}`)).json.artifact.disclosure).toMatchObject({ satire: true, aiGenerated: true, label: "Satire. These words are made up. Made with AI." });
+    const check = (text: string, storyId?: string) => sandbox.req("POST", "/api/v1/captions/validate", { body: { text, storyId } });
+    await sandbox.store.upsertStoriesAndClusters([{ ...clusterStory, title: "PM says 'we will fix the roads' after pothole row" }], []);
+    expect((await check('PM says "we will fix the roads"')).text).toContain("INVENTED_QUOTE");
+    expect((await check('PM says "we will fix the roads"', clusterStory.id)).json).toMatchObject({ ok: true, disclosure: { label: "Meme. Not a news report." } });
+
     // Admin moderation: auth, approve visibility, audit, reject hides from public, invalid/unknown errors.
     expect((await sandbox.req("POST", `/api/v1/admin/meme-artifacts/${artifactId}/moderate`, { body: { status: "approved" } })).status).toBe(401);
     expect((await sandbox.req("POST", `/api/v1/admin/meme-artifacts/${artifactId}/moderate`, { key: sandbox.keys.reader, body: { status: "approved" } })).status).toBe(403);

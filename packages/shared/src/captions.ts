@@ -8,6 +8,7 @@ import {
   PERSON_NAME_DENYLIST_PATTERNS,
   SELF_HARM_PROMOTION_PATTERNS,
 } from "./rubrics";
+import { checkImpersonation } from "./impersonation";
 
 export interface Violation {
   code: string;
@@ -29,6 +30,8 @@ export interface CaptionValidationOptions {
   maxHashtags?: number;
   /** Skip personal-name heuristic (e.g. when human explicitly names a consenting public figure in a non-automated caption). */
   skipNameCheck?: boolean;
+  /** The story's headline and summary. Quotes found there are real (PRJ-6186). */
+  sourceTexts?: readonly string[];
 }
 
 const URL_RE = /https?:\/\/[^\s)]+/gi;
@@ -91,6 +94,8 @@ export function validateCaption(text: string, opts: CaptionValidationOptions = {
       }
     }
   }
+
+  violations.push(...checkImpersonation(text, { sourceTexts: opts.sourceTexts }));
 
   // URLs: only source URL once (in attribution/credit), otherwise blocked.
   const urls = text.match(URL_RE) ?? [];

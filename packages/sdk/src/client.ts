@@ -239,8 +239,8 @@ export class BiasLensClient {
   getBrief(id: string, opts: { preset?: string; tone?: string; mode?: "compact" | "full" } = {}): Promise<BriefResult> {
     return this.request("GET", `/api/v1/stories/${encodeURIComponent(id)}/brief${this.qs({ preset: opts.preset, tone: opts.tone, mode: opts.mode })}`);
   }
-  validateCaption(text: string, sourceUrl?: string): Promise<{ ok: boolean; violations: { code: string; message: string; term?: string }[]; voice: { ok: boolean; violations: any[] } }> {
-    return this.request("POST", "/api/v1/captions/validate", { body: { text, sourceUrl } });
+  validateCaption(text: string, sourceUrl?: string, storyId?: string): Promise<{ ok: boolean; violations: { code: string; message: string; term?: string }[]; voice: { ok: boolean; violations: any[] } }> {
+    return this.request("POST", "/api/v1/captions/validate", { body: { text, sourceUrl, storyId } });
   }
 
   // ---- Claims ----

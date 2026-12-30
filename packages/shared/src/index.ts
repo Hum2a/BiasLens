@@ -15,6 +15,7 @@ export * from "./spend";
 export * from "./taxonomy";
 export * from "./leanRubrics";
 export * from "./satire";
+export * from "./impersonation";
 export * from "./sourceRoles";
 export * from "./fallback";
 export * from "./personas";

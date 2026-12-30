@@ -33,7 +33,7 @@ Thresholds: 0–59 normal; 60–84 review/demote (`allowRisky` required for pick
 
 - Do not generate captions that assert a living person committed a crime or is a fraud/abuser unless convicted/established and attributed; validator blocks assertive patterns.
 - Stories with defamation/legal signals get review-tier risk, human review recommended before meme use; legal escalation path via `docs/legal/TAKEDOWN_WORKFLOW.md`.
-- No synthetic impersonation/voice/likeness of politicians/public figures in v1 (fast-follow policy required before any such feature).
+- No synthetic impersonation, voice or likeness of politicians or public figures. Rules and examples: [IMPERSONATION_POLICY.md](IMPERSONATION_POLICY.md).
 
 ## Hate, harassment and extremist content (PRJ-6180, 6181)
 

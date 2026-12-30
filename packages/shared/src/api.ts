@@ -112,6 +112,8 @@ export type CaptionSyncRequest = z.infer<typeof CaptionSyncRequestSchema>;
 export const CaptionValidateRequestSchema = z.object({
   text: z.string().min(1).max(5000),
   sourceUrl: z.string().url().optional(),
+  /** The story the caption is about, so its real quotes are allowed. */
+  storyId: z.string().regex(/^st_[a-z0-9]+$/).optional(),
 });
 
 export const GetStoriesBatchSchema = z.object({

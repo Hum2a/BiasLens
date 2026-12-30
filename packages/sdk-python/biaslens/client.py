@@ -194,8 +194,8 @@ class BiasLensClient:
     def get_brief(self, story_id: str, preset: Optional[str] = None, tone: Optional[str] = None, mode: Optional[str] = None) -> Any:
         return self.request("GET", f"/api/v1/stories/{urllib.parse.quote(story_id, safe='')}/brief", query={"preset": preset, "tone": tone, "mode": mode})
 
-    def validate_caption(self, text: str, source_url: Optional[str] = None) -> Any:
-        return self.request("POST", "/api/v1/captions/validate", body={"text": text, "sourceUrl": source_url})
+    def validate_caption(self, text: str, source_url: Optional[str] = None, story_id: Optional[str] = None) -> Any:
+        return self.request("POST", "/api/v1/captions/validate", body={"text": text, "sourceUrl": source_url, **({"storyId": story_id} if story_id else {})})
 
     def claim_story(self, story_id: str, payload: Optional[Dict[str, Any]] = None, idempotency_key: Optional[str] = None) -> Any:
         body = dict(payload or {})
