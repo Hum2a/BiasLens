@@ -18,6 +18,8 @@ export interface CalibrationItem {
   set: "pilot" | "check";
   kind: string;
   source?: string;
+  /** Part of the news cycle the headline comes from, in the over-time set. */
+  period?: string;
   title: string;
   a: CalibrationLabels;
   b: CalibrationLabels;
@@ -54,4 +56,33 @@ export function evaluateCalibration(items: CalibrationItem[]) {
       loaded: tally("sensationalism", (n) => n > 0, (s) => (s.scores.sensationalism?.score ?? 0) > 20),
     },
   };
+}
+
+/** A scorer check that falls this far below the other periods counts as drift. */
+export const DRIFT_DROP = 0.15;
+/** With fewer headlines than this on either side, the check says "too few" instead of guessing. */
+export const DRIFT_MIN_ITEMS = 10;
+const DRIFT_CHECKS = ["neverJoke", "safe", "notFunny", "neutral"] as const;
+
+export interface PeriodResult {
+  period: string;
+  headlines: number;
+  agreement: Record<Scale, { kappa: number; same: number }>;
+  checks: Record<(typeof DRIFT_CHECKS)[number], { right: number; total: number; status: "steady" | "drifted" | "too few" }>;
+}
+
+/** Compares each news period with all the others, so a scorer or rubric that only fits one week's news shows up (PRJ-5816). */
+export function evaluateDrift(items: CalibrationItem[]): PeriodResult[] {
+  const results = new Map([...new Set(items.map((i) => i.period!))].map((p) => [p, evaluateCalibration(items.filter((i) => i.period === p).map((i) => ({ ...i, set: "check" as const })))]));
+  return [...results].map(([period, { agreement, scorer }]) => {
+    const checks = Object.fromEntries(
+      DRIFT_CHECKS.map((name) => {
+        const { right, total } = scorer[name];
+        const rest = [...results].filter(([p]) => p !== period).reduce((n, [, r]) => ({ right: n.right + r.scorer[name].right, total: n.total + r.scorer[name].total }), { right: 0, total: 0 });
+        const few = total < DRIFT_MIN_ITEMS || rest.total < DRIFT_MIN_ITEMS;
+        return [name, { right, total, status: few ? "too few" : rest.right / rest.total - right / total >= DRIFT_DROP ? "drifted" : "steady" }];
+      }),
+    ) as PeriodResult["checks"];
+    return { period, headlines: items.filter((i) => i.period === period).length, agreement, checks };
+  });
 }

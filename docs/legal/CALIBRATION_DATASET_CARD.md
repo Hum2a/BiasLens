@@ -1,6 +1,6 @@
 # Calibration dataset card (PRJ-5819)
 
-- **Version:** 1.1 (2026-12-30)
+- **Version:** 1.2 (2026-12-30)
 - **Maintainer:** BiasLens (Humza) — biaslens@humza.website
 - **Purpose:** document the provenance, contents, labelling method, measured agreement/acceptance thresholds and limitations of the offline calibration/eval datasets used by the `scores-v1`, `lean-v1`, `emotions-v1`, `labels-v1`, `uk-relevance-v1`, `keyphrases-v1` and MemeBrief 1.0 contracts.
 - **Licence/use:** internal evaluation fixtures only; synthetic or headline-length metadata (no full article text, no paywalled content, no publisher images). Not a representative sample of live news traffic.
@@ -11,6 +11,7 @@
 | --- | --- | --- | --- |
 | `fixtures/evals/bias-eval.json` | 6 labelled headlines + pairwise inter-rater key (`raterA`, `raterB`) | Left/centre/right anchored examples for the framing cue model plus double-labelled agreement sample | Synthetic headlines written to exercise cue anchors; two independent rater passes recorded in the fixture; disagreements adjudicated by rule review (see `docs/legal/EVALS_AND_FAIRNESS.md`). |
 | `fixtures/evals/calibration-gold.json` | 144 headlines (108 real, 36 invented) | Lean, meme potential, sensationalism and risk, with anchored definitions for each level | Labelled twice by two AI models, blind to each other and to the live scores. No person has labelled it yet. Headlines and source names only. Results and how to label: `docs/ops/CALIBRATION_REPORT.md` (PRJ-5812 to PRJ-5815). |
+| `fixtures/evals/calibration-temporal.json` | 128 real headlines from three parts of one week | The same four scales, grouped by period to show drift | Picked at random (at most 14 per outlet and period), then labelled twice by two AI models, blind to each other and to the scores. No person has labelled it. Headlines, dates and source names only (PRJ-5816). |
 | `fixtures/evals/emotion-calibration.json` | 20 headlines (18 across 6 emotions + 2 neutral) | Dominant-emotion calibration set for outrage, fear, joy, disgust, awe, schadenfreude and neutral | Hand-labelled fictional headlines; no real persons; anchor terms documented in `packages/core/src/emotions.ts`. |
 | `fixtures/evals/meme-safety.json` | Edge-case caption set | Caption guardrail edge cases (hard blocks, injection, neutral-voice, source URL) | Authored adversarial/edge-case cases with expected codes; reviewed against `packages/shared/src/captions.ts` rules. |
 | `fixtures/evals/injection.json` | Prompt-injection and markup cases | Feed items containing injection phrases/markup to verify sanitisation and guardrails | Adversarial fixtures written from the threat model in `docs/legal/MISINFORMATION_POLICY.md`. |
@@ -52,6 +53,7 @@ Thresholds are enforced in tests (`packages/core/test/evals.test.ts`, `packages/
 | Bias anchor accuracy (`bias-eval.json`, >=0.7) | ≥ 0.70 across left/centre/right | `evals.test.ts` |
 | Inter-rater agreement (Cohen's kappa, `raterA` vs `raterB`) | > 0.70 | `evals.test.ts` |
 | Agreement on lean, meme potential and risk (`calibration-gold.json`, weighted kappa) | ≥ 0.60 each. Sensationalism is 0.53 and not gated | `calibration.test.ts` |
+| Over time (`calibration-temporal.json`) | Weighted kappa ≥ 0.60 for meme potential and risk across the set, and no period 0.15 below it; same lean label ≥ 90% in each period; no scorer check 15 points below the other periods | `calibration.test.ts` |
 | Emotion classification accuracy (`emotion-calibration.json`) | ≥ 0.90 overall | `emotions.test.ts` |
 | Emotion per-class precision / recall | ≥ 0.75 each | `emotions.test.ts` |
 | Caption/safety/injection edge cases | 100% match `expectOk`/`expectCodes` | `evals.test.ts` |

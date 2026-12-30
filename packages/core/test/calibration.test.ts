@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import gold from "../../../fixtures/evals/calibration-gold.json";
-import { computeRisk, computeWeightedKappa, evaluateCalibration, RELIABILITY_THRESHOLD, type CalibrationItem } from "../src";
+import temporal from "../../../fixtures/evals/calibration-temporal.json";
+import { computeRisk, computeWeightedKappa, evaluateCalibration, DRIFT_DROP, evaluateDrift, RELIABILITY_THRESHOLD, type CalibrationItem } from "../src";
 
 describe("calibration headlines (calibration-gold-v1)", () => {
   const items = gold.items as CalibrationItem[];
@@ -27,6 +28,49 @@ describe("calibration headlines (calibration-gold-v1)", () => {
     expect(scorer.neutral.missed).toEqual([]);
     expect(scorer.sided.right).toBeGreaterThanOrEqual(3);
   });
+});
+
+describe("calibration over time (calibration-temporal-v1, PRJ-5816)", () => {
+  const items = temporal.items as CalibrationItem[];
+
+  it("has fresh headlines from each period, dated inside it", () => {
+    const old = new Set(gold.items.map((i) => i.title));
+    expect(new Set(items.map((i) => i.title)).size).toBe(items.length);
+    for (const p of temporal.periods) expect(items.filter((i) => i.period === p.id).length).toBeGreaterThanOrEqual(30);
+    for (const i of temporal.items) {
+      const p = temporal.periods.find((x) => x.id === i.period)!;
+      expect(!old.has(i.title) && i.date >= p.from && i.date <= p.to, i.title).toBe(true);
+    }
+  });
+
+  it("has raters who agree overall, with no period far below, and no check that drifts", () => {
+    const { agreement } = evaluateCalibration(items);
+    for (const scale of ["memeability", "risk"] as const) expect(agreement[scale].kappa, scale).toBeGreaterThanOrEqual(RELIABILITY_THRESHOLD);
+    for (const r of evaluateDrift(items)) {
+      for (const scale of ["memeability", "risk"] as const) expect(r.agreement[scale].kappa, `${r.period} ${scale}`).toBeGreaterThanOrEqual(agreement[scale].kappa - DRIFT_DROP);
+      expect(r.agreement.lean.same, r.period).toBeGreaterThanOrEqual(0.9);
+      expect(Object.values(r.checks).filter((c) => c.status === "drifted"), r.period).toEqual([]);
+    }
+    expect(evaluateCalibration(items).scorer.neverJoke.missed).toEqual([]);
+  });
+
+  it("notices a period the scorer does badly on, and does not guess from a few", () => {
+    const label = { lean: "centre", memeability: 0, sensationalism: 0, risk: 0 } as const;
+    const make = (period: string, title: string, n: number) => Array.from({ length: n }, (_, i): CalibrationItem => ({ id: `${period}${i}`, set: "check", kind: "period", period, title: `${title} ${i}`, a: label, b: label }));
+    const steady = make("one", "Council opens new library on road", 12);
+    const [, bad] = evaluateDrift([...steady, ...make("two", "Woke deep state in the town", 12)]);
+    expect(bad!.checks.neutral.status).toBe("drifted");
+    const [, few] = evaluateDrift([...steady, ...make("two", "Woke deep state in the town", 5)]);
+    expect(few!.checks.neutral.status).toBe("too few");
+  });
+});
+
+describe("sexual offences (risk-v4)", () => {
+  it.each(["How Jeffrey Epstein's network reached the Pacific", "MP quits over sexual misconduct claims", "Harvey Weinstein convicted again as judge rejects fraud claim", "Sex offender jailed"])("shown, but kept out of meme picks: %s", (title) => {
+    expect(computeRisk(title).score).toBeGreaterThanOrEqual(60);
+    expect(computeRisk(title).score).toBeLessThan(85);
+  });
+  it.each(["Brian Epstein film charts the Beatles' rise", "Sex Education star joins new comedy"])("leaves alone: %s", (title) => expect(computeRisk(title).score).toBeLessThan(60));
 });
 
 describe("weighted kappa", () => {

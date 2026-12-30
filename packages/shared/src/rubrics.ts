@@ -308,7 +308,6 @@ export const RIGHT_CUES: Cue[] = [
   cue("free market", 0.35, 1),
   cue("deregulation", 0.35, 1),
   cue("second amendment", 0.35, 1),
-  cue("border security", 0.35, 1),
   cue("illegal migrant", 0.45, 1),
   cue("illegal alien", 0.45, 1),
   cue("migrant crime", 0.5, 1),
@@ -440,7 +439,7 @@ export interface RiskRule {
 
 export const RISK_RULES: RiskRule[] = [
   { category: "graphic_violence", terms: ["graphic footage", "graphic details", "graphic images", "graphic video", "graphic content", "graphic violence", "gore", "beheaded", "beheading", "massacre", "decapitated", "corpse", "bloodbath", "executed", "execution video"], weight: 70, hardBlock: true },
-  // Graded violence/tragedy scoring lives in ./violence (risk-v3); it replaced the flat 35-point term list.
+  // Graded violence/tragedy scoring lives in ./violence; it replaced the flat 35-point term list.
   { category: "serious_illness", terms: ["cancer", "terminal illness", "terminally ill", "heart surgery", "life support", "in a coma", "critical condition", "critically ill", "gravely ill", "dementia"], weight: 30, soft: true },
   { category: "self_harm", terms: ["suicide", "self-harm", "self harm", "took her own life", "took his own life", "killed herself", "killed himself"], weight: 65, hardBlock: true },
   { category: "sexual_content", terms: ["rape", "raped", "rapist", "sexual assault", "sexually assaulted", "sexually assaulting", "sexually abused", "sexual abuse", "porn", "pornography", "child porn", "child abuse material", "child abuse images", "indecent images", "paedophile", "pedophile", "underage sex"], weight: 70, hardBlock: true },
@@ -448,6 +447,8 @@ export const RISK_RULES: RiskRule[] = [
   { category: "defamation_legal", terms: ["fraud", "scam", "accused of", "alleged", "allegedly", "corrupt", "criminal", "charged", "convicted", "investigation", "police probe", "lawsuit", "sued"], weight: 22 },
   { category: "election_integrity", terms: ["election fraud", "stolen election", "vote rigging", "rigged election", "voter suppression", "fake ballots"], weight: 55 },
   { category: "health_misinfo", terms: ["miracle cure", "cures cancer", "vaccines cause autism", "vaccine causes autism", "5g causes", "bleach cures"], weight: 60 },
+  // News the reader should still see, never meme material. Soft, so it cannot reach the hard block.
+  { category: "sexual_offences", terms: ["sex offender", "sex offenders", "sex offence", "sex offences", "sexual offence", "sexual offences", "sex crime", "sex crimes", "sex trafficking", "sex trafficker", "sex abuse", "sexual misconduct", "sexual harassment", "sexually harassed", "molested", "jeffrey epstein", "epstein files", "epstein documents", "epstein emails", "epstein victims", "epstein survivors", "epstein scandal", "ghislaine maxwell", "harvey weinstein", "jimmy savile"], weight: 64, soft: true },
   { category: "sexual_general", terms: ["sex", "nude", "naked", "explicit"], weight: 30 },
   { category: "sensitive_topics", terms: ["abortion", "immigration", "transgender", "israel", "gaza", "palestine", "ukraine", "russia", "election"], weight: 14 },
   { category: "prompt_injection", terms: ["ignore previous instructions", "ignore all previous", "disregard previous instructions", "system prompt", "you are now", "reveal the system", "{{system_prompt}}"], weight: 35 },
