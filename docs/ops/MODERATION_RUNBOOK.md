@@ -7,9 +7,10 @@
 
 | Endpoint | Purpose |
 | --- | --- |
-| `/#review` on the site | Review inbox (`review-inbox-v1`): safety flags, doubtful groups and lean calls, ordered by impact and the scorer's doubt. Keys: J/K move, A agree, C change, O overturn. Needs an admin key, kept in memory only |
+| `/#review` on the site | Review inbox (`review-inbox-v1`): safety flags, doubtful groups and lean calls, ordered by impact and the scorer's doubt. Keys: J/K move, A agree, C change, O overturn, U undo. Needs an admin key, kept in memory only |
 | `GET /api/v1/admin/review/inbox` | The same list as JSON (`kind`, `limit`), with each scorer's accuracy |
 | `POST /api/v1/admin/review/inbox/:itemId` | Record a decision and carry it out: `{ decision: "approve" \| "correct" \| "overturn", callKey, reason, correction }`. `callKey` comes from the list; a changed call answers 409 |
+| `POST /api/v1/admin/review/decisions/:decisionId/undo` | Take back your own decision within 24 hours. Undoing a merge also stops the pair being suggested or merged again |
 | `GET /api/v1/admin/review` | Queue of flagged clusters (`risk >= 60`, plus `quarantined`/`takedown` clusters) sorted by risk, with risk level, flags, source names, lifecycle; plus unsafe / wrong_facts / risky / rejected feedback items. Admin scope only. |
 | `POST /api/v1/admin/review/:clusterId` | Apply human decision `{ action: "clear" \| "quarantine" \| "takedown", reason: "..." }`. Reason required (>=3 chars). Returns `{ ok, clusterId, storyId, action, lifecycle, reason, reviewedBy, reviewedAt, previousLifecycle }`. |
 

@@ -9,6 +9,7 @@ describe("review inbox keys (PRJ-6001)", () => {
     expect(inboxKey({ key: "o" })).toEqual({ type: "decide", decision: "overturn" });
     expect(inboxKey({ key: "a", ctrlKey: true })).toBeNull();
     expect(inboxKey({ key: "c", metaKey: true })).toBeNull();
+    expect(inboxKey({ key: "u" })).toEqual({ type: "undo" });
     expect(inboxKey({ key: "x" })).toBeNull();
   });
 

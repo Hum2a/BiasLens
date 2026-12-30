@@ -1751,6 +1751,10 @@ export class D1Store implements Store {
     return Number((r as { meta?: { changes?: number } })?.meta?.changes ?? 0) > 0;
   }
 
+  async updateReviewDecision(rec: ReviewDecisionRecord) {
+    await this.db.prepare(`UPDATE review_decisions SET record_json = ? WHERE decision_id = ?`).bind(JSON.stringify(rec), rec.decisionId).run();
+  }
+
   async listReviewDecisions() {
     const { results } = await this.db.prepare(`SELECT record_json FROM review_decisions ORDER BY decided_at DESC LIMIT 5000`).all<any>();
     return results.map((r: any) => JSON.parse(r.record_json) as ReviewDecisionRecord);

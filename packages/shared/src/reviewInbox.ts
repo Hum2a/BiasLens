@@ -4,20 +4,22 @@
  */
 export const REVIEW_INBOX_VERSION = "review-inbox-v1";
 
-export const REVIEW_KINDS = ["safety", "grouping", "lean"] as const;
+export const REVIEW_KINDS = ["safety", "grouping", "merge", "lean"] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
 
 export const REVIEW_DECISIONS = ["approve", "correct", "overturn"] as const;
 export type ReviewDecisionType = (typeof REVIEW_DECISIONS)[number];
 
 /** Which scorer made each kind of call. Accuracy is kept per scorer. */
-export const REVIEW_SCORERS: Record<ReviewKind, string> = { safety: "safety-scorer", grouping: "story-grouper", lean: "lean-scorer" };
+export const REVIEW_SCORERS: Record<ReviewKind, string> = { safety: "safety-scorer", grouping: "story-grouper", merge: "story-grouper", lean: "lean-scorer" };
 
 export const REVIEW_LEAN_LABELS = ["left", "centre-left", "centre", "centre-right", "right", "unclear"] as const;
 export const REVIEW_SAFETY_ACTIONS = ["quarantine", "takedown"] as const;
 
 /** Hours a new item may wait before it counts as late. Safety items carry their own, shorter target. */
 export const REVIEW_TARGET_HOURS = 24;
+/** A reviewer can take back their own decision for this long. */
+export const REVIEW_UNDO_HOURS = 24;
 /** Accuracy from fewer decisions than this is shown as an early figure. */
 export const REVIEW_ACCURACY_MIN_SAMPLE = 20;
 
@@ -37,6 +39,8 @@ export interface ReviewInboxItem {
   evidence: string[];
   /** Grouping items: the stories in the group, so some can be moved out. */
   stories?: { storyId: string; title: string; source: string; suspect: boolean }[];
+  /** Merge items: the two groups being kept apart, larger first. */
+  groups?: { clusterId: string; headline: string; stories: { storyId: string; title: string; source: string }[] }[];
   impact: number;
   confidence: number;
   priority: number;
@@ -45,7 +49,7 @@ export interface ReviewInboxItem {
   age: "ok" | "due_soon" | "late";
 }
 
-/** A decision on one automatic call. Rows are only ever added. */
+/** A decision on one automatic call. Undoing it removes the row; the audit log keeps both. */
 export interface ReviewDecisionRecord {
   decisionId: string;
   itemId: string;
@@ -58,6 +62,8 @@ export interface ReviewDecisionRecord {
   reason: string | null;
   call: string;
   correction: Record<string, unknown> | null;
+  /** What it takes to put things back. */
+  undo?: { lifecycle?: string; newClusterId?: string; group?: Record<string, unknown>; mergeId?: string; overrideId?: string };
   reviewer: string;
   decidedAt: string;
 }

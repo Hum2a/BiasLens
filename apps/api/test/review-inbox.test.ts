@@ -25,7 +25,7 @@ describe("review inbox order (PRJ-6001)", () => {
 
   it("counts corrections and overturns against the scorer", () => {
     const d = (decision: "approve" | "correct" | "overturn") => ({ kind: "lean" as const, decision, decidedAt: "2026-12-28T00:00:00Z" });
-    const [safety, , lean] = scorerAccuracy([d("approve"), d("approve"), d("correct"), d("overturn")]);
+    const [safety, , , lean] = scorerAccuracy([d("approve"), d("approve"), d("correct"), d("overturn")]);
     expect(lean).toMatchObject({ scorer: "lean-scorer", decided: 4, approved: 2, corrected: 1, overturned: 1, accuracy: 0.5, early: true });
     expect(safety!.accuracy).toBeNull();
     expect(orderInbox([], new Set())).toEqual([]);
@@ -104,10 +104,60 @@ describe("review inbox API (PRJ-6001)", () => {
 
     const pub = await req("GET", "/api/v1/scorers/accuracy");
     expect(pub.status).toBe(200);
-    expect(pub.json.scorers.map((s: any) => [s.kind, s.decided, s.accuracy])).toEqual([["safety", 1, 0], ["grouping", 1, 0], ["lean", 1, 0]]);
+    expect(pub.json.scorers.map((s: any) => [s.kind, s.decided, s.accuracy])).toEqual([["safety", 1, 0], ["grouping", 1, 0], ["merge", 0, null], ["lean", 1, 0]]);
     expect(pub.text ?? JSON.stringify(pub.json)).not.toMatch(/opencode|quotes someone|Different event/);
     const audit = await req("GET", "/api/v1/admin/audit?action=review.decided", { key: keys.admin });
     expect(audit.json.items).toHaveLength(3);
+  });
+
+  it("offers near-matches as merges, joins them when overturned, and undo keeps them apart", async () => {
+    const { req, keys, store } = await createSandbox();
+    const [story, cluster] = await (async () => {
+      const s = (await store.listStories()).find((x) => x.lifecycle === "active" && x.clusterId)!;
+      return [s, (await store.getCluster(s.clusterId!))!] as const;
+    })();
+    const text = [["Ferry sinks off Zanzibar with 40 aboard", "Rescuers search for passengers after a ferry sank off Zanzibar."], ["Zanzibar ferry sinks with 40 aboard: rescuers search", "Rescuers search for passengers after the Zanzibar ferry sank."], ["Lisbon museum returns stolen tapestry", "A tapestry stolen in 1974 is handed back."]];
+    const made = text.map(([title, excerpt], n) => ({ ...story, id: `st_m${n}`, title: title!, excerpt: excerpt!, clusterId: `cl_m${n}`, duplicateOf: null }));
+    await store.upsertStoriesAndClusters(made, made.map((s) => ({ ...cluster, id: s.clusterId, representativeHeadline: s.title, articleIds: [s.id], representativeArticleId: s.id, grouping: undefined })));
+    const merges = async () => (await req("GET", `${PATH}?kind=merge&limit=100`, { key: keys.admin })).json.items as any[];
+    const mine = (await merges()).filter((i) => i.groups.some((g: any) => g.clusterId.startsWith("cl_m")));
+    expect(mine).toHaveLength(1);
+    expect(mine[0].groups.map((g: any) => g.clusterId).sort()).toEqual(["cl_m0", "cl_m1"]);
+    expect(mine[0].evidence.join(" ")).toMatch(/Zanzibar/i);
+    const decide = (body: object) => req("POST", decidePath(mine[0].itemId), { key: keys.admin, body: { callKey: mine[0].callKey, reason: "Same event", ...body } });
+    expect((await decide({ decision: "correct" })).status).toBe(400);
+    const done = await decide({ decision: "overturn" });
+    expect(done.status).toBe(200);
+    expect([...(await store.getCluster(mine[0].clusterId))!.articleIds].sort()).toEqual(["st_m0", "st_m1"]);
+    const undo = (key: string) => req("POST", `/api/v1/admin/review/decisions/${done.json.decisionId}/undo`, { key });
+    expect((await undo(keys.agent)).status).toBe(403);
+    expect((await undo(keys.admin)).status).toBe(200);
+    expect((await store.getStory("st_m0"))!.clusterId).not.toBe((await store.getStory("st_m1"))!.clusterId);
+    expect((await undo(keys.admin)).status).toBe(404);
+    expect((await merges()).map((i) => i.itemId)).not.toContain(mine[0].itemId);
+  });
+
+  it("undoes a hidden story, a split and a lean label", async () => {
+    const { req, keys, store } = await createSandbox();
+    const run = async (kind: string, body: object) => {
+      const item = (await req("GET", `${PATH}?kind=${kind}`, { key: keys.admin })).json.items[0];
+      const before = (await store.getCluster(item.clusterId))!;
+      const done = await req("POST", decidePath(item.itemId), { key: keys.admin, body: { callKey: item.callKey, reason: "Checked by hand", ...body } });
+      expect(done.status, kind).toBe(200);
+      const undone = await req("POST", `/api/v1/admin/review/decisions/${done.json.decisionId}/undo`, { key: keys.admin });
+      expect(undone.status, kind).toBe(200);
+      const waiting = (await req("GET", `${PATH}?kind=${kind}&limit=100`, { key: keys.admin })).json.items.map((i: any) => i.itemId);
+      expect(waiting, kind).toContain(item.itemId);
+      return { before, after: (await store.getCluster(item.clusterId))! };
+    };
+    const safety = await run("safety", { decision: "correct", correction: { action: "takedown" } });
+    expect(safety.after.lifecycle).toBe(safety.before.lifecycle);
+    const split = await run("grouping", { decision: "overturn" });
+    expect([...split.after.articleIds].sort()).toEqual([...split.before.articleIds].sort());
+    expect(split.after).toMatchObject({ representativeHeadline: split.before.representativeHeadline, grouping: split.before.grouping });
+    await run("lean", { decision: "overturn" });
+    expect((await store.listLabelOverrides()).map((o) => o.status)).toEqual(["revoked"]);
+    expect(await store.listReviewDecisions()).toEqual([]);
   });
 
   it("takes the decision back when the change fails", async () => {
@@ -145,6 +195,8 @@ describe("review decisions table", () => {
     expect(await store.saveReviewDecision(rec)).toBe(true);
     expect(await store.saveReviewDecision({ ...rec, decisionId: "rd_2" })).toBe(false);
     expect(await store.listReviewDecisions()).toEqual([rec]);
+    await store.updateReviewDecision({ ...rec, undo: { overrideId: "ov_1" } });
+    expect((await store.listReviewDecisions())[0]!.undo).toEqual({ overrideId: "ov_1" });
     await store.deleteReviewDecision("rd_1");
     expect(await store.saveReviewDecision({ ...rec, decisionId: "rd_2" })).toBe(true);
   });

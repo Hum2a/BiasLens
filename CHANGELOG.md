@@ -6,6 +6,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Review inbox** (PRJ-5956) also suggests groups that may be one event, side by side, and reviewers can undo their own decisions for 24 hours
 - **Review inbox** (PRJ-6001): reviewers can check safety, grouping and lean calls from the keyboard at `/#review`, most important first. Changing or overturning a call needs a reason. `GET /api/v1/scorers/accuracy` shows how often people left each scorer's calls as they were
 - **Source terms** (PRJ-5529, PRJ-5530, PRJ-5521 and related): RNZ and The Times of India are paused because their feed terms do not allow this use, and their stored stories are hidden everywhere. Most recorded terms links were dead and now point at real pages; `npm run sources:terms` checks them. AP, Reuters, AFP, PA Media, dpa, the New York Times, NewsAPI, Mediastack, Currents, CNN and five paywalled papers have a recorded licensing decision and stay disabled.
 - If scoring fails, stories keep their last scores and are still ranked. `staleScores` on a ranked item says why its scores are out of date. After a rubric change, stored stories are scored again 200 at a time. See ADR 0009.

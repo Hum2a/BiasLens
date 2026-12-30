@@ -1039,6 +1039,7 @@ export function createApp(opts: CreateAppOptions) {
     const auth = await authOf(c);
     return c.json(await service.decideReview(c.req.param("itemId"), await readJson(c), auth, rid(c)));
   });
+  app.post("/api/v1/admin/review/decisions/:decisionId/undo", async (c) => c.json(await service.undoReview(c.req.param("decisionId"), await authOf(c), rid(c))));
   /** How often people agreed with each automatic scorer (PRJ-6001). */
   app.get("/api/v1/scorers/accuracy", async (c) => sendCached(c, await service.scorerAccuracyReport(), { maxAge: 300, swr: 600 }));
   app.post("/api/v1/admin/review/:clusterId", async (c) => {

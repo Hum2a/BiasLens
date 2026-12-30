@@ -2726,6 +2726,14 @@ body {
   border-left-color: var(--ink);
   background: var(--paper-raised);
 }
+.review__pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1rem;
+}
+.review__pair h4 {
+  margin: 0.5rem 0 0;
+}
 .review__meta {
   color: var(--ink-soft);
   font-size: 0.85rem;
