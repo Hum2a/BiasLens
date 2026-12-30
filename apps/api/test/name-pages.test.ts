@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createSandbox } from "../src/sandbox";
 
-async function setup() {
-  const { store, app } = await createSandbox();
+async function setup(env: Record<string, string> = {}) {
+  const { store, app } = await createSandbox({ env });
   const stories = (await store.listStories()).filter((s) => !s.duplicateOf && s.clusterId && (s.lifecycle === "active" || s.lifecycle === "ingested"));
   const sources = [...new Set(stories.map((s) => s.sourceId))];
   const bySource = (n: number, i: number) => stories.filter((s) => s.sourceId === sources[n])[i]!;
@@ -27,6 +27,15 @@ describe("name pages (PRJ-5987)", () => {
     expect(body.related.map((n: any) => n.slug)).toContain("zanzibar");
     expect(new Set(body.groups.map((g: any) => g.clusterId))).toEqual(new Set(picked.map((s) => s.clusterId)));
     expect(body.days.reduce((n: number, d: any) => n + d.reports, 0)).toBe(3);
+  });
+
+  it("drops the page of someone who asked to have none, everywhere it was linked", async () => {
+    const { get } = await setup({ HIDDEN_NAMES: "Someone Else, Ruth Quillfeather" });
+    expect((await get("/ruth-quillfeather")).status).toBe(404);
+    expect(JSON.stringify((await get("?q=quillfeather")).body.items)).not.toContain("Ruth");
+    const surname = (await get("/quillfeather")).body;
+    expect(surname.slug).toBe("david-quillfeather");
+    expect(JSON.stringify([surname.choices, surname.notThese, surname.related, (await get("/zanzibar")).body.related])).not.toContain("Ruth");
   });
 
   it("asks which one is meant for a shared surname", async () => {

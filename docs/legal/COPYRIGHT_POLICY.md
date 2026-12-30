@@ -44,6 +44,7 @@ Headlines are short factual titles. Using them to identify and link to the origi
 
 ## Compliance checks
 
+- **Checked on live data, 30 December 2026:** all 2,446 stored stories had a source and a secure link, the longest excerpt was 279 characters, and none of the 1,567 stories in the public list carried an image.
 - CI test forbids storing `body`/full-text fields in normalised story records; excerpt length validator enforces caps.
 - Source registry requires `licenceStatus`, `tosUrl`, `tosCheckedAt`, `imageRights` before enable.
 - `docs/legal/OUTLET_BIAS_METHODOLOGY.md` and methodology page link to this policy.

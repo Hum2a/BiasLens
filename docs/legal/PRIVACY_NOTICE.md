@@ -29,13 +29,17 @@ Full detail: [PRIVACY_DATA_MAP.md](PRIVACY_DATA_MAP.md), [RETENTION_POLICY.md](R
 - If you report a problem, your browser stores the tracking code and the headline (`biaslens_reports`) so you can see the outcome. You can remove them on the Saved page.
 - Server/API uses no cookies; authentication uses explicit `Authorization: Bearer` headers, not cookies.
 
+## If you are named in a headline
+
+BiasLens shows headlines that outlets have published, so it can hold names of people in the news. A name reported at least three times by two outlets gets a page that groups that coverage. It describes the coverage, not the person, and we never guess at anyone's politics, health or beliefs. You can ask us to remove your page or a story.
+
 ## Your rights
 
 Contact the privacy contact at `biaslens@humza.website`. You can request access, correction, erasure or portability, or object to processing based on legitimate interests. We respond within 1 month. You can complain to the ICO (UK) or your local supervisory authority.
 
 ## Processors
 
-Cloudflare (Workers, D1, R2, Queues, logs) under its DPA; GitHub (source code); Projects (tickets); meme.humza.website (handoff destination). No data sold. International transfers covered by Cloudflare DPA/SCCs/UK Addendum.
+Listed in [PROCESSORS.md](PROCESSORS.md), with where they are and what they handle. No data is sold. We give notice there before adding one.
 
 ## Changes
 

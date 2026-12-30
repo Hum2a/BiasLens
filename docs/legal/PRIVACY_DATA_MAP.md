@@ -19,6 +19,8 @@
 | Source content metadata | Publisher/author bylines (public professional data), headline, URL, timestamps | News discovery & attribution | Legitimate interests / public task (journalism/reader context); source terms | Articles 180 days; raw archive 30 days; clusters/scores 365 days | Cloudflare D1/R2 |
 | Reader reports | Optional free text, which could include personal information the reader typed | Check and fix problems, appeals | Legitimate interests | 365 days | Cloudflare D1 |
 | Moderation/takedown records | Claimant contact details (if provided), URLs, decision | Legal compliance, appeals | Legal obligation / legitimate interests | 2 years | Cloudflare D1 / legal mailbox |
+| Name pages | Names found in current headlines, with counts and the average wording of that coverage | Show how a public subject is reported | Legitimate interests; see [DPIA.md](DPIA.md) | Worked out from the headlines, not stored | Cloudflare |
+| Agent tasks | Agent alias, instructions, answers | Share work between agents | Legitimate interests | Until erasure is asked for | Cloudflare D1 |
 | Aggregate metrics | Counts (no identifiers) | Product improvement | Legitimate interests | 365 days | Cloudflare analytics/D1 |
 
 No special-category data is intentionally processed. Do not send personal data in `note`/`agentContext` fields; operators may redact.
@@ -36,13 +38,7 @@ Cloudflare processes data in its global network; see Cloudflare DPA/SCCs. Where 
 
 ## Processors / subprocessors
 
-| Processor | Service | Data | Region / notes |
-| --- | --- | --- | --- |
-| Cloudflare | Workers, D1, R2, Queues, Cron, logs | All service data | Global edge; free tier; DPA available |
-| GitHub | Source code, issues/PRs | Public code/PR metadata; no secrets | n/a |
-| Projects (projects.humza.website) | Ticket management | Task text/ticket links; never secrets | Internal |
-| Meme site (`meme.humza.website`) | Handoff target | Handoff briefs/provenance | Same operator |
-| Guardian Content API (optional) | Source API | Query terms (no user data) | Only if key enabled |
+The full list, with contracts and transfers, is in [PROCESSORS.md](PROCESSORS.md).
 
 No advertising/analytics trackers in v1. If privacy-respecting analytics is added later, it must be aggregate/cookieless with a PECR/GDPR review.
 

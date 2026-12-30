@@ -5348,8 +5348,11 @@ export class BiasLensService {
     const shown = new Map(clusters.filter((c) => !["takedown", "quarantined"].includes(c.lifecycle)).map((c) => [c.id, c]));
     const visible = stories.filter((s) => !s.duplicateOf && (s.lifecycle === "active" || s.lifecycle === "ingested") && s.clusterId && shown.has(s.clusterId));
     const key = visible.map((s) => `${s.id} ${s.title} ${s.excerpt?.length ?? 0}`).join("\n");
+    // People can ask to have no page (docs/legal/DPIA.md). The list is a secret, because the repository is public.
+    const hidden = new Set((this.env.HIDDEN_NAMES ?? "").split(",").map(nameSlug).filter(Boolean));
     // Clusters and stories are always the fresh ones, so something hidden a moment ago never shows.
     const index = this.nameCache?.key === key ? this.nameCache.index : buildNameIndex(visible.map((s) => ({ id: s.id, title: s.title, excerpt: s.excerpt, country: this.registry.publishers.find((p) => p.id === s.sourceId)?.region })));
+    for (const slug of hidden) if (index.entries.delete(slug)) for (const [word, slugs] of index.byLastWord) index.byLastWord.set(word, slugs.filter((s) => s !== slug));
     return (this.nameCache = { key, index, stories: new Map(visible.map((s) => [s.id, s])), clusters: shown });
   }
 
