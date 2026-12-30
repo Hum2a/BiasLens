@@ -31,7 +31,7 @@ BiasLens itself is licensed under the MIT License (see LICENSE).
 - xtend@4.0.2 — MIT — https://github.com/Raynos/xtend
 - zod@3.24.1 — MIT — https://github.com/colinhacks/zod
 
-## Development / build tooling (117)
+## Development / build tooling (124)
 - @babel/helper-string-parser@7.29.20 — MIT — https://github.com/babel/babel
 - @babel/helper-validator-identifier@7.29.20 — MIT — https://github.com/babel/babel
 - @babel/parser@7.29.21 — MIT — https://github.com/babel/babel
@@ -92,6 +92,8 @@ BiasLens itself is licensed under the MIT License (see LICENSE).
 - @types/prop-types@15.7.15 — MIT — https://github.com/DefinitelyTyped/DefinitelyTyped
 - @types/react@18.3.18 — MIT — https://github.com/DefinitelyTyped/DefinitelyTyped
 - @types/react-dom@18.3.5 — MIT — https://github.com/DefinitelyTyped/DefinitelyTyped
+- @types/whatwg-mimetype@3.0.2 — MIT — https://github.com/DefinitelyTyped/DefinitelyTyped
+- @types/ws@8.18.2 — MIT — https://github.com/DefinitelyTyped/DefinitelyTyped
 - @vitest/coverage-v8@5.1.2 — MIT — https://github.com/vitest-dev/vitest
 - @vitest/istanbul-lib-coverage@2.2.0 — MIT — https://github.com/vitest-dev/istanbuljs
 - @vitest/istanbul-lib-report@2.2.0 — MIT — https://github.com/vitest-dev/istanbuljs
@@ -102,9 +104,11 @@ BiasLens itself is licensed under the MIT License (see LICENSE).
 - assertion-error@2.0.1 — MIT — git@github.com:chaijs/assertion-error
 - ast-v8-to-istanbul@1.1.1 — MIT — https://github.com/AriPerkkio/ast-v8-to-istanbul
 - axe-core@4.14.1 — MPL-2.0 — https://github.com/dequelabs/axe-core
+- buffer-image-size@0.6.4 — MIT — evidentpoint/buffer-image-size
 - chai@6.3.0 — MIT — https://github.com/chaijs/chai
 - csstype@3.2.4 — MIT — https://github.com/frenic/csstype
 - detect-libc@2.1.2 — Apache-2.0 — https://github.com/lovell/detect-libc
+- entities@7.0.1 — BSD-2-Clause — https://github.com/fb55/entities
 - es-module-lexer@2.3.2 — MIT — https://github.com/guybedford/es-module-lexer
 - esbuild@0.28.2 — MIT — https://github.com/evanw/esbuild
 - estree-walker@3.0.3 — MIT — https://github.com/Rich-Harris/estree-walker
@@ -113,6 +117,7 @@ BiasLens itself is licensed under the MIT License (see LICENSE).
 - fast-uri@3.1.9 — BSD-3-Clause — https://github.com/fastify/fast-uri
 - fdir@6.5.0 — MIT — https://github.com/thecodrr/fdir
 - fsevents@2.3.3 — MIT
+- happy-dom@21.0.4 — MIT — https://github.com/capricorn86/happy-dom
 - js-tokens@10.0.3 — MIT — lydell/js-tokens
 - json-schema-traverse@1.0.0 — MIT — https://github.com/epoberezkin/json-schema-traverse
 - lightningcss@1.33.0 — MPL-2.0 — https://github.com/parcel-bundler/lightningcss
@@ -148,4 +153,6 @@ BiasLens itself is licensed under the MIT License (see LICENSE).
 - undici-types@6.21.0 — MIT — https://github.com/nodejs/undici
 - vite@8.4.6 — MIT — https://github.com/vitejs/vite
 - vitest@5.1.2 — MIT — https://github.com/vitest-dev/vitest
+- whatwg-mimetype@3.0.0 — MIT — jsdom/whatwg-mimetype
 - why-is-node-running@3.2.1 — MIT — https://github.com/mafintosh/why-is-node-running
+- ws@8.23.4 — MIT — https://github.com/websockets/ws
