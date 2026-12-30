@@ -11,6 +11,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- Evidence packs look for the official publication behind a report, such as the NHS England release or the SEC charge, and link it under `primarySources` with a relevance score and the reason. `primary-source-v1` (PRJ-5663).
 - The story bundle lists the angles within a story (news, reaction, analysis, explainer, live, opinion) with a count and the best headline for each. `coverage-angle-v1` (PRJ-5636).
 - Tone and emotion scores are marked unreliable, with low confidence, when a headline is likely sarcastic. They are not flipped. `irony-v1` (PRJ-5684).
 - Reviewers are told at once when memes about a story are made, posted or reported unusually fast (`meme.spike` webhook event), and the reviewer page has "Memes to watch" with a risk score for each template. It hides nothing by itself. `meme-spikes-v1` (PRJ-6208).

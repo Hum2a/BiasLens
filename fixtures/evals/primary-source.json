@@ -1,0 +1,478 @@
+{
+ "version": "primary-source-gold-v1",
+ "writtenBy": "claude",
+ "writtenAt": "2026-12-30",
+ "note": "The official items are real, from the official feeds. The reports are invented in an outlet's style, except the liver disease one (BBC News). They were written before being scored. expect is the official item that is the source, or null when none of them is.",
+ "official": [
+  {
+   "id": "bls-jobs-atom#0",
+   "sourceId": "bls",
+   "title": "Nov. payroll employment (-6,000) essentially unchanged; jobless rate (4.0%) changes little",
+   "excerpt": "Total nonfarm payroll employment was essentially unchanged in November (-6,000), and the unemployment rate changed little at 4.0 percent. Employment in all major industries showed little or no change over the month.",
+   "url": "https://www.bls.gov/news.release/archives/empsit_12042026.htm",
+   "publishedAt": "2026-12-04T12:57:35.779Z"
+  },
+  {
+   "id": "bls-jobs-atom#1",
+   "sourceId": "bls",
+   "title": "Payroll employment rises by 165,000 in October; unemployment rate changes little at 4.1%",
+   "excerpt": "Total nonfarm payroll employment rose by 165,000 in October, and the unemployment rate changed little at 4.1 percent. Employment increased in professional and business services, in health care, and in transportation and warehousing.",
+   "url": "https://www.bls.gov/news.release/archives/empsit_11062026.htm",
+   "publishedAt": "2026-11-06T12:50:31.965Z"
+  },
+  {
+   "id": "cdc-newsroom-rss#2",
+   "sourceId": "cdc",
+   "title": "CDC Releases Plan to Regain U.S. Measles Elimination Status",
+   "excerpt": "Learn about CDC's plan to regain measles elimination in the U.S. and stop outbreaks.",
+   "url": "https://tools.cdc.gov/api/embed/downloader/download.asp?m=132608&c=767280",
+   "publishedAt": "2026-12-22T10:00:00.000Z"
+  },
+  {
+   "id": "cdc-newsroom-rss#3",
+   "sourceId": "cdc",
+   "title": "CDC Announces Expansion Updates to Traveler-based Genomic Surveillance Program",
+   "excerpt": "Learn about CDC's expanded airport genomic surveillance and how it detects travel-linked threats.",
+   "url": "https://tools.cdc.gov/api/embed/downloader/download.asp?m=132608&c=767201",
+   "publishedAt": "2026-12-18T10:00:00.000Z"
+  },
+  {
+   "id": "ecdc-news-rss#4",
+   "sourceId": "ecdc",
+   "title": "Risk to general population remains low following Shamonda virus antibody detections in blood donations",
+   "excerpt": "Researchers have detected Shamonda virus (SHAV) antibodies in five samples from healthy blood donors in Bavaria, Germany, where the virus circulated in livestock in summer 2026.",
+   "url": "https://www.ecdc.europa.eu/en/news-events/risk-general-population-remains-low-following-shamonda-virus-antibody-detections-blood",
+   "publishedAt": "2026-12-16T16:59:42.000Z"
+  },
+  {
+   "id": "ecdc-news-rss#5",
+   "sourceId": "ecdc",
+   "title": "Multi-agency report emphasises need for sustained action on antimicrobial use to tackle resistance",
+   "excerpt": "Lower antimicrobial consumption is linked to lower resistance; latest findings reinforce the importance of prudent antimicrobial use in both people and animals.",
+   "url": "https://www.ecdc.europa.eu/en/news-events/multi-agency-report-emphasises-need-sustained-action-antimicrobial-use-tackle",
+   "publishedAt": "2026-12-15T09:59:35.000Z"
+  },
+  {
+   "id": "eff-updates-rss#6",
+   "sourceId": "eff",
+   "title": "Meeting the Moment: A Better Internet, Not a Smaller One",
+   "excerpt": "This year, an unprecedented wave of proposals threatened to make the internet smaller, more surveilled, and less free. EFF fought back. The internet is where we learn, organize, and build community. Yet, across the world, lawmakers and corporations have pushed to wall off the…",
+   "url": "https://www.eff.org/deeplinks/2026/12/meeting-moment-better-internet-not-smaller-one",
+   "publishedAt": "2026-12-29T17:27:16.000Z"
+  },
+  {
+   "id": "eff-updates-rss#7",
+   "sourceId": "eff",
+   "title": "Meeting the Moment: How EFF Defended The Right To Speak Out Online",
+   "excerpt": "This year, we saw unprecedented attacks on our rights to speak out. EFF fought back to protect all internet users’ free speech, including cases where people were targeted for criticizing the government, documenting immigration enforcement in the U.S., and speaking truth to…",
+   "url": "https://www.eff.org/deeplinks/2026/12/meeting-moment-how-eff-defended-right-speak-out-online",
+   "publishedAt": "2026-12-29T17:26:53.000Z"
+  },
+  {
+   "id": "european-commission-press-rss#8",
+   "sourceId": "european-commission",
+   "title": "Statement by President von der Leyen on Cuba",
+   "excerpt": "European Commission Statement Brussels, 28 Dec 2026 We are actively monitoring the situation in Cuba after the US military strikes. We call for maximum restraint, rapid de-escalation and respect for international...",
+   "url": "https://ec.europa.eu/commission/presscorner/detail/en/statement_26_2928",
+   "publishedAt": "2026-12-28T15:10:48.000Z"
+  },
+  {
+   "id": "european-commission-press-rss#9",
+   "sourceId": "european-commission",
+   "title": "Commission disburses more than €33 billion in final payments to Italy, Romania and Slovakia, closing a landmark chapter in Europe's recovery and transformation",
+   "excerpt": "European Commission Press release Brussels, 28 Dec 2026 Today, the European Commission disbursed €33 billion in final payments under the Recovery and Resilience Facility (RRF) to Italy, Romania and Slovakia, bringing this landmark instrument to a close.",
+   "url": "https://ec.europa.eu/commission/presscorner/detail/en/ip_26_2892",
+   "publishedAt": "2026-12-27T23:00:00.000Z"
+  },
+  {
+   "id": "fda-press-rss#10",
+   "sourceId": "fda",
+   "title": "FDA Grants First Authorizations for Xylazine Detection Tests for Human Use",
+   "excerpt": "FDA granted the first FDA marketing authorizations for drugs of abuse tests intended for the preliminary detection of xylazine.",
+   "url": "http://www.fda.gov/news-events/press-announcements/fda-grants-first-authorizations-xylazine-detection-tests-human-use",
+   "publishedAt": "2026-12-18T22:34:36.000Z"
+  },
+  {
+   "id": "fda-press-rss#11",
+   "sourceId": "fda",
+   "title": "FDA Proposes First Major Clinical Trial Regulatory Overhaul in 40 Years, Advances Operation TrialBlazer",
+   "excerpt": "Today, the U.S. Food and Drug Administration took two significant actions to further advance the Trump Administration’s Operation TrialBlazer, an initiative announced six months ago to help accelerate and modernize U.S. clinical trials, from early first-in-human studies through…",
+   "url": "http://www.fda.gov/news-events/press-announcements/fda-proposes-first-major-clinical-trial-regulatory-overhaul-40-years-advances-operation-trialblazer",
+   "publishedAt": "2026-12-18T16:47:26.000Z"
+  },
+  {
+   "id": "federal-reserve-press-rss#12",
+   "sourceId": "federal-reserve",
+   "title": "Agencies release annual asset-size thresholds under Community Reinvestment Act regulations",
+   "excerpt": "Agencies release annual asset-size thresholds under Community Reinvestment Act regulations",
+   "url": "https://www.federalreserve.gov/newsevents/pressreleases/bcreg20261229a.htm",
+   "publishedAt": "2026-12-29T19:00:00.000Z"
+  },
+  {
+   "id": "federal-reserve-press-rss#13",
+   "sourceId": "federal-reserve",
+   "title": "Federal Reserve Board announces that its additional capital requirement for the largest and most complex banks will be maintained at 2026 levels through December 31, 2027, until its final rule revising the requirement takes effect",
+   "excerpt": "Federal Reserve Board announces that its additional capital requirement for the largest and most complex banks will be maintained at 2026 levels through December 31, 2027, until its final rule revising the requirement takes effect",
+   "url": "https://www.federalreserve.gov/newsevents/pressreleases/bcreg20261221a.htm",
+   "publishedAt": "2026-12-21T21:00:00.000Z"
+  },
+  {
+   "id": "global-voices-rss#14",
+   "sourceId": "global-voices",
+   "title": "Piecing Taiwan into the world, one puzzle at a time",
+   "excerpt": "Beyond politics and headlines, psychologist Hsiao-Wen Lo is introducing Taiwan to the world through jigsaw puzzles — sparking conversation, community, and agency.",
+   "url": "https://globalvoices.org/2026/12/30/piecing-taiwan-into-the-world-one-puzzle-at-a-time/",
+   "publishedAt": "2026-12-30T08:27:05.000Z"
+  },
+  {
+   "id": "global-voices-rss#15",
+   "sourceId": "global-voices",
+   "title": "How romance author Kit Rocha turned a fandom into a force for change",
+   "excerpt": "“When I’m trying to assess how effective my activism is, I ask myself a simple question: What action can someone take after reading this post, and will those actions make things better or worse?”",
+   "url": "https://globalvoices.org/2026/12/29/how-romance-author-kit-rocha-turned-a-fandom-into-a-force-for-change/",
+   "publishedAt": "2026-12-29T20:21:35.000Z"
+  },
+  {
+   "id": "govuk-news-atom#16",
+   "sourceId": "govuk",
+   "title": "Government confirms £7.5m for new national forest in North East",
+   "excerpt": "Communities to benefit from new national forest spanning up to 600 square miles announced by the Prime Minister",
+   "url": "https://www.gov.uk/government/news/government-confirms-75m-for-new-national-forest-in-north-east",
+   "publishedAt": "2026-12-30T00:01:02.000Z"
+  },
+  {
+   "id": "govuk-news-atom#17",
+   "sourceId": "govuk",
+   "title": "100 places added to South-West prison to keep streets safe",
+   "excerpt": "97 new prison places created at HMP Leyhill in Gloucestershire",
+   "url": "https://www.gov.uk/government/news/100-places-added-to-south-west-prison-to-keep-streets-safe",
+   "publishedAt": "2026-12-30T00:01:02.000Z"
+  },
+  {
+   "id": "nasa-news-rss#18",
+   "sourceId": "nasa",
+   "title": "APOD: 2026 December 30 – Geminids Above the Road to a New Year",
+   "excerpt": "APOD Science APOD APOD: 2026 December 30 –… Today’s APOD Archive Submissions Search APOD Calendar RSS Education About Discuss APOD Astronomy Picture of the Day Discover the cosmos! Each day a different image or photograph of our fascinating universe is featured, along with a…",
+   "url": "https://science.nasa.gov/image-article/apod-2026-december-30-geminids-above-the-road-to-a-new-year/",
+   "publishedAt": "2026-12-30T05:05:00.000Z"
+  },
+  {
+   "id": "nasa-news-rss#19",
+   "sourceId": "nasa",
+   "title": "Counting Down to 2027: Two",
+   "excerpt": "A plume of sediment swirls into the shape of the number “2” in Lake Skadar on the Balkan Peninsula.",
+   "url": "https://science.nasa.gov/earth/earth-observatory/counting-down-to-2027-two/",
+   "publishedAt": "2026-12-30T05:00:00.000Z"
+  },
+  {
+   "id": "nhs-england-news-rss#20",
+   "sourceId": "nhs-england",
+   "title": "Thousands set to benefit from new NHS-funded specialist problem gambling support",
+   "excerpt": "Women, sportspeople and those with poor mental health are among thousands of people affected by problem gambling set to benefit from new NHS-funded specialist support. A £20 million NHS funding package will support 25 voluntary and community organisations to expand their…",
+   "url": "https://www.england.nhs.uk/2026/12/thousands-set-to-benefit-from-new-nhs-funded-specialist-problem-gambling-support/",
+   "publishedAt": "2026-12-30T00:01:31.000Z"
+  },
+  {
+   "id": "nhs-england-news-rss#21",
+   "sourceId": "nhs-england",
+   "title": "Surge in hospital care for alcohol-related liver disease among baby boomers",
+   "excerpt": "Hospital care for serious alcohol-related liver disease among the over 60s has surged by more than a third since before the pandemic, new NHS England analysis reveals. There were 12,395 episodes of hospital care for alcoholic cirrhosis of the liver among people aged 60 to 79 in…",
+   "url": "https://www.england.nhs.uk/2026/12/surge-in-hospital-care-for-alcohol-related-liver-disease-among-baby-boomers/",
+   "publishedAt": "2026-12-30T00:01:06.000Z"
+  },
+  {
+   "id": "ons-releases-rss#22",
+   "sourceId": "ons",
+   "title": "Foreign direct investment, contributions to UK trade: 2023",
+   "excerpt": "Insights on the contributions of companies with foreign direct investment links to UK trade.",
+   "url": "https://www.ons.gov.uk/releases/foreigndirectinvestmentcontributionstotradeuk2023",
+   "publishedAt": "2026-12-23T09:30:00.000Z"
+  },
+  {
+   "id": "ons-releases-rss#23",
+   "sourceId": "ons",
+   "title": "Business investment in the UK: July to September 2026 revised results",
+   "excerpt": "Estimates of short-term indicators of investment in non-financial assets; business investment, and asset and sector breakdowns of total gross fixed capital formation.",
+   "url": "https://www.ons.gov.uk/releases/businessinvestmentintheukjulytoseptember2026revisedresults",
+   "publishedAt": "2026-12-22T09:30:00.000Z"
+  },
+  {
+   "id": "pew-research-rss#24",
+   "sourceId": "pew-research",
+   "title": "⚡Striking findings from 2026",
+   "excerpt": "Weekly Roundup The latest findings from Pew Research Center · Subscribe ↗ Pew Research Center data provided context for some of the biggest news stories of 2026, including the rapid advancement of AI, the rise of prediction markets and Democrats’ sweeping election victories.…",
+   "url": "https://www.pewresearch.org/newsletter/weekly-roundup/weekly-12-26-26-striking-findings/",
+   "publishedAt": "2026-12-26T12:00:00.000Z"
+  },
+  {
+   "id": "pew-research-rss#25",
+   "sourceId": "pew-research",
+   "title": "China’s Shrinking Population and the Global Religious Landscape",
+   "excerpt": "Religion & Public Life A weekly digest of the Center’s latest research on religion and public life in the U.S. and around the world · Subscribe ↗ Also read: Pew Research Center’s Striking Findings from 2026. Our religion newsletter will be on break until Jan. 6. Happy New Year!…",
+   "url": "https://www.pewresearch.org/newsletter/religion-weekly/religion-weekly-update-dec-23-2026/",
+   "publishedAt": "2026-12-23T19:50:00.000Z"
+  },
+  {
+   "id": "sec-press-rss#26",
+   "sourceId": "sec",
+   "title": "SEC Charges Broad Street Capital Markets, Its CEO, and Head Trader, and SRN Advisors and Its Co-Founders in $68 Million Fraud Scheme",
+   "excerpt": "The Securities and Exchange Commission today charged Holmdel, New Jersey-based Broad Street Capital Markets LLC, its founder and CEO Andrew Adderly, as well as registered Huntingdon Valley, Pennsylvania-based investment adviser SRN Advisors LLC and its…",
+   "url": "https://www.sec.gov/newsroom/press-releases/2026-137-sec-charges-broad-street-capital-markets-its-ceo-head-trader-srn-advisors-its-co-founders-68-million",
+   "publishedAt": "2026-12-21T16:52:41.000Z"
+  },
+  {
+   "id": "sec-press-rss#27",
+   "sourceId": "sec",
+   "title": "SEC Rescinds Regulation NMS Rules 611 and 610(e)",
+   "excerpt": "The Securities and Exchange Commission today adopted amendments to rescind Rules 611 and 610(e) of Regulation NMS.Rule 611 of Regulation NMS restricted trade-throughs for all national market system stocks. Rule 610(e) contains restrictions on locking and…",
+   "url": "https://www.sec.gov/newsroom/press-releases/2026-136-sec-rescinds-regulation-nms-rules-611-610e",
+   "publishedAt": "2026-12-18T21:12:39.000Z"
+  },
+  {
+   "id": "white-house-news-rss#28",
+   "sourceId": "white-house",
+   "title": "White House Christmas 2026: Volunteer Decorators and Performers",
+   "excerpt": "First Lady Melania Trump and President Donald J. Trump continued the beloved annual tradition of welcoming volunteers from across the nation to the White House to help bring White House Christmas 2026: America in Bloom to life through festive décor and performances. Communities…",
+   "url": "https://www.whitehouse.gov/briefings-statements/2026/12/white-house-christmas-2026-volunteer-decorators-and-performers/",
+   "publishedAt": "2026-12-29T22:41:35.000Z"
+  },
+  {
+   "id": "white-house-news-rss#29",
+   "sourceId": "white-house",
+   "title": "What They Are Saying: President Trump Orders Precision Strikes Neutralizing Direct Threat to the American Homeland",
+   "excerpt": "On December 28, at President Donald J. Trump’s direction, the U.S. military and U.S. Southern Command carried out precision strikes that destroyed the communist Cuban regime’s offensive drone and missile program — a direct threat just 90 miles from America’s shores. President…",
+   "url": "https://www.whitehouse.gov/releases/2026/12/what-they-are-saying-president-trump-orders-precision-strikes-neutralizing-direct-threat-to-the-american-homeland/",
+   "publishedAt": "2026-12-29T16:33:44.000Z"
+  }
+ ],
+ "items": [
+  {
+   "title": "US economy sheds 6,000 jobs in November as jobless rate holds at 4%",
+   "excerpt": "Payroll employment barely moved, the Labor Department said on Friday",
+   "publishedAt": "2026-12-04T14:57:35.779Z",
+   "expect": "bls-jobs-atom#0"
+  },
+  {
+   "title": "US adds 165,000 jobs in October",
+   "excerpt": "Unemployment edged to 4.1%, according to the Bureau of Labor Statistics",
+   "publishedAt": "2026-11-06T14:50:31.965Z",
+   "expect": "bls-jobs-atom#1"
+  },
+  {
+   "title": "CDC sets out plan to win back America's measles-free status",
+   "excerpt": "The agency wants to stop outbreaks and regain elimination status",
+   "publishedAt": "2026-12-23T10:00:00.000Z",
+   "expect": "cdc-newsroom-rss#2"
+  },
+  {
+   "title": "US airports to test more travellers for new viruses",
+   "excerpt": "CDC expands its traveller genomic surveillance scheme",
+   "publishedAt": "2026-12-19T10:00:00.000Z",
+   "expect": "cdc-newsroom-rss#3"
+  },
+  {
+   "title": "Antibodies to livestock virus found in German blood donors",
+   "excerpt": "Shamonda virus was detected in five samples in Bavaria, the ECDC said, but risk to the public is low",
+   "publishedAt": "2026-12-17T16:59:42.000Z",
+   "expect": "ecdc-news-rss#4"
+  },
+  {
+   "title": "Cutting antibiotic use lowers resistance, European agencies find",
+   "excerpt": "The joint report with the ECDC links lower antimicrobial consumption to less resistance",
+   "publishedAt": "2026-12-16T09:59:35.000Z",
+   "expect": "ecdc-news-rss#5"
+  },
+  {
+   "title": "EU calls for maximum restraint after US strikes on Cuba",
+   "excerpt": "Ursula von der Leyen said the Commission was monitoring the situation",
+   "publishedAt": "2026-12-28T17:10:48.000Z",
+   "expect": "european-commission-press-rss#8"
+  },
+  {
+   "title": "Italy, Romania and Slovakia get last €33bn from EU recovery fund",
+   "excerpt": "Brussels has made its final payments under the pandemic recovery scheme",
+   "publishedAt": "2026-12-28T01:00:00.000Z",
+   "expect": "european-commission-press-rss#9"
+  },
+  {
+   "title": "FDA clears first tests to detect xylazine in people",
+   "excerpt": "The tests give a preliminary result for the animal sedative found in street drugs",
+   "publishedAt": "2026-12-19T22:34:36.000Z",
+   "expect": "fda-press-rss#10"
+  },
+  {
+   "title": "US drug regulator plans biggest shake-up of clinical trials in 40 years",
+   "excerpt": "The FDA said the overhaul was part of Operation TrialBlazer",
+   "publishedAt": "2026-12-19T16:47:26.000Z",
+   "expect": "fda-press-rss#11"
+  },
+  {
+   "title": "Fed keeps extra capital demands on biggest banks unchanged for 2027",
+   "excerpt": "The additional requirement for the largest and most complex banks stays at 2026 levels",
+   "publishedAt": "2026-12-22T21:00:00.000Z",
+   "expect": "federal-reserve-press-rss#13"
+  },
+  {
+   "title": "Small banks: regulators set new Community Reinvestment Act thresholds",
+   "excerpt": "The Federal Reserve and other agencies published the annual asset-size limits",
+   "publishedAt": "2026-12-29T21:00:00.000Z",
+   "expect": "federal-reserve-press-rss#12"
+  },
+  {
+   "title": "New national forest for North East gets £7.5m",
+   "excerpt": "The UK government says the woodland will cover up to 600 square miles",
+   "publishedAt": "2026-12-30T02:01:02.000Z",
+   "expect": "govuk-news-atom#16"
+  },
+  {
+   "title": "Nearly 100 more cells at Gloucestershire prison",
+   "excerpt": "HMP Leyhill gets 97 new places, the Ministry of Justice said",
+   "publishedAt": "2026-12-30T02:01:02.000Z",
+   "expect": "govuk-news-atom#17"
+  },
+  {
+   "title": "Women and athletes to get specialist help for gambling addiction",
+   "excerpt": "NHS England says thousands will benefit from the new problem gambling support",
+   "publishedAt": "2026-12-30T02:01:31.000Z",
+   "expect": "nhs-england-news-rss#20"
+  },
+  {
+   "title": "Alcohol-related liver disease surges in over-60s in England, requiring more hospital care",
+   "excerpt": "Treatment for the age group is up by more than a third since before the pandemic, according to new NHS analysis.",
+   "publishedAt": "2026-12-28T09:37:06.000Z",
+   "expect": "nhs-england-news-rss#21"
+  },
+  {
+   "title": "UK business investment weaker than first thought in third quarter",
+   "excerpt": "Revised ONS figures for July to September show a smaller rise in fixed capital formation",
+   "publishedAt": "2026-12-22T11:30:00.000Z",
+   "expect": "ons-releases-rss#23"
+  },
+  {
+   "title": "Foreign-owned firms drive most UK trade, ONS finds",
+   "excerpt": "Companies with foreign direct investment links account for the bulk of exports",
+   "publishedAt": "2026-12-24T09:30:00.000Z",
+   "expect": "ons-releases-rss#22"
+  },
+  {
+   "title": "China's falling population will reshape world religion, Pew says",
+   "excerpt": "The research centre says a shrinking China changes the global religious landscape",
+   "publishedAt": "2026-12-24T19:50:00.000Z",
+   "expect": "pew-research-rss#25"
+  },
+  {
+   "title": "Two trading firms accused of $68m fraud",
+   "excerpt": "The SEC charged Broad Street Capital Markets, its CEO and head trader, and SRN Advisors",
+   "publishedAt": "2026-12-22T16:52:41.000Z",
+   "expect": "sec-press-rss#26"
+  },
+  {
+   "title": "Wall Street watchdog scraps trade-through rule",
+   "excerpt": "The SEC voted to rescind Rule 611 of Regulation NMS",
+   "publishedAt": "2026-12-19T21:12:39.000Z",
+   "expect": "sec-press-rss#27"
+  },
+  {
+   "title": "Trump says strikes on Cuba removed direct threat to American homeland",
+   "excerpt": "The president said the military destroyed drones and missiles on his order",
+   "publishedAt": "2026-12-29T18:33:44.000Z",
+   "expect": "white-house-news-rss#29"
+  },
+  {
+   "title": "CDC warns of early flu season",
+   "excerpt": "The agency said hospital visits for flu were rising",
+   "publishedAt": "2026-12-23T12:00:00.000Z",
+   "expect": null
+  },
+  {
+   "title": "FDA approves new cancer pill",
+   "excerpt": "The drug is for advanced lung cancer",
+   "publishedAt": "2026-12-19T12:00:00.000Z",
+   "expect": null
+  },
+  {
+   "title": "Fed holds interest rates",
+   "excerpt": "The Federal Reserve kept rates steady and signalled one cut next year",
+   "publishedAt": "2026-12-22T12:00:00.000Z",
+   "expect": null
+  },
+  {
+   "title": "SEC chair to step down",
+   "excerpt": "The Securities and Exchange Commission chair will leave in spring",
+   "publishedAt": "2026-12-22T12:00:00.000Z",
+   "expect": null
+  },
+  {
+   "title": "NHS waiting list falls for third month",
+   "excerpt": "NHS England figures show 7.1 million waiting for treatment",
+   "publishedAt": "2026-12-30T12:00:00.000Z",
+   "expect": null
+  },
+  {
+   "title": "NHS issues heart attack warning over annual New Year’s Eve spike",
+   "excerpt": "People are urged to know the symptoms",
+   "publishedAt": "2026-12-30T12:00:00.000Z",
+   "expect": null
+  },
+  {
+   "title": "Nasa astronauts fix cooling system on space station",
+   "excerpt": "The spacewalk lasted six and a half hours",
+   "publishedAt": "2026-12-30T12:00:00.000Z",
+   "expect": null
+  },
+  {
+   "title": "EU fines tech giant over adverts",
+   "excerpt": "The European Commission said the firm broke market rules",
+   "publishedAt": "2026-12-28T12:00:00.000Z",
+   "expect": null
+  },
+  {
+   "title": "EU agrees new fishing limits",
+   "excerpt": "Ministers in Brussels settled quotas for 2027",
+   "publishedAt": "2026-12-28T12:00:00.000Z",
+   "expect": null
+  },
+  {
+   "title": "Trump pardons former governor",
+   "excerpt": "The White House confirmed the decision",
+   "publishedAt": "2026-12-29T12:00:00.000Z",
+   "expect": null
+  },
+  {
+   "title": "Trump to visit Japan in spring",
+   "excerpt": "The White House said trade would top the agenda",
+   "publishedAt": "2026-12-29T12:00:00.000Z",
+   "expect": null
+  },
+  {
+   "title": "UK inflation falls to 2.4%",
+   "excerpt": "ONS data shows food prices rose more slowly",
+   "publishedAt": "2026-12-23T12:00:00.000Z",
+   "expect": null
+  },
+  {
+   "title": "UK population grows by 400,000",
+   "excerpt": "ONS estimates show migration drove the rise",
+   "publishedAt": "2026-12-23T12:00:00.000Z",
+   "expect": null
+  },
+  {
+   "title": "Prison officer jailed for smuggling phones",
+   "excerpt": "The Ministry of Justice said it had zero tolerance",
+   "publishedAt": "2026-12-30T12:00:00.000Z",
+   "expect": null
+  },
+  {
+   "title": "Government confirms bank holiday for 2027",
+   "excerpt": "The UK government said pubs could open later",
+   "publishedAt": "2026-12-30T12:00:00.000Z",
+   "expect": null
+  },
+  {
+   "title": "Most Americans back shorter working week, Pew finds",
+   "excerpt": "Two thirds support the idea",
+   "publishedAt": "2026-12-24T12:00:00.000Z",
+   "expect": null
+  }
+ ]
+}
