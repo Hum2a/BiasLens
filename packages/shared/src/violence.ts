@@ -1,5 +1,5 @@
 /**
- * Violence / tragedy severity model (risk-v3).
+ * Violence / tragedy severity model, part of risk-v4.
  *
  * risk-v1 treated all violence as one flat 35-point category matched on a few exact words, so
  * "US launches 'precision strike'" or "killers of seven civilians" scored like a mild topic and could be
@@ -10,9 +10,10 @@
  * the reader. It does cross the 60 review line, which is what keeps it out of meme picks.
  *
  * risk-v3 adds harm to children and phrasings that risk-v2 scored 0, such as "three children die".
+ * risk-v4 adds sexual offences (rubrics.ts); the violence grading is unchanged.
  */
 export const VIOLENCE_RUBRIC_VERSION = "violence-v2";
-export const RISK_MODEL_VERSION = "risk-v3";
+export const RISK_MODEL_VERSION = "risk-v4";
 
 export type ViolenceTier = "mass_violence" | "armed_conflict" | "lethal" | "child_harm" | "death_tragedy" | "injury_crime" | "conflict_context";
 export type ViolenceBand = "none" | "low" | "medium" | "high" | "severe";

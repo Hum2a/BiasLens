@@ -1,18 +1,43 @@
 /**
- * Checks rater agreement and the live scorer on the calibration headlines (PRJ-5812, PRJ-5813, PRJ-5814, PRJ-5815).
+ * Checks rater agreement and the live scorer on the calibration headlines (PRJ-5812 to PRJ-5816).
  *   tsx scripts/calibration-eval.ts --write docs/ops/CALIBRATION_REPORT.md
  *   tsx scripts/calibration-eval.ts --sheet labels.csv     blank sheet for a new rater, without the existing labels
+ *   tsx scripts/calibration-eval.ts --sample stories.json 2027-01-10 2027-01-12   picks 50 headlines for a new period
  *   tsx scripts/calibration-eval.ts --compare labels.csv   that rater's agreement with the existing labels
  */
 import { readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { evaluateCalibration, SCALES, scaleAgreement, RELIABILITY_THRESHOLD, type CalibrationItem, type CalibrationLabels } from "@biaslens/core";
+import { evaluateCalibration, evaluateDrift, SCALES, scaleAgreement, RELIABILITY_THRESHOLD, type CalibrationItem, type CalibrationLabels } from "@biaslens/core";
 import { RISK_MODEL_VERSION } from "@biaslens/shared";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const gold = JSON.parse(readFileSync(path.join(root, "fixtures/evals/calibration-gold.json"), "utf8")) as { version: string; labelled: string; raters: { a: string; b: string }; rubric: string[]; items: CalibrationItem[] };
 const arg = (name: string) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
+
+const temporal = JSON.parse(readFileSync(path.join(root, "fixtures/evals/calibration-temporal.json"), "utf8")) as { version: string; periods: { id: string; from: string; to: string }[]; items: CalibrationItem[] };
+
+const sample = arg("--sample");
+if (sample) {
+  // stories.json is `wrangler d1 execute biaslens-db --remote --json --command "SELECT id, source_id, title, published_at, language, duplicate_of FROM articles"`.
+  const [from, to] = process.argv.slice(process.argv.indexOf("--sample") + 2);
+  const rows = JSON.parse(readFileSync(sample, "utf8"))[0].results as { id: string; source_id: string; title: string; published_at: string | null; language: string | null; duplicate_of: string | null }[];
+  const seen = new Set([...gold.items, ...temporal.items].map((i) => i.title));
+  const order = (id: string) => createHash("sha256").update(`temporal${id}`).digest("hex");
+  const perSource = new Map<string, number>();
+  const picked = rows
+    .filter((r) => r.language === "en" && !r.duplicate_of && r.title.length > 20 && !seen.has(r.title) && (r.published_at ?? "").slice(0, 10) >= from! && (r.published_at ?? "").slice(0, 10) <= to!)
+    .sort((a, b) => order(a.id).localeCompare(order(b.id)))
+    .filter((r) => {
+      const n = (perSource.get(r.source_id) ?? 0) + 1;
+      perSource.set(r.source_id, n);
+      return n <= 6;
+    })
+    .slice(0, 50);
+  console.log(JSON.stringify(picked.map((r) => ({ date: r.published_at!.slice(0, 10), source: r.source_id, title: r.title })), null, 1));
+  process.exit(0);
+}
 
 const sheet = arg("--sheet");
 if (sheet) {
@@ -42,6 +67,9 @@ if (compare) {
 const report = evaluateCalibration(gold.items);
 for (const s of SCALES) console.log(s, "agreement", report.agreement[s].kappa, "same", report.agreement[s].same);
 console.log(JSON.stringify(report.scorer, null, 1));
+const drift = evaluateDrift(temporal.items);
+const overTime = evaluateCalibration(temporal.items).agreement;
+for (const d of drift) console.log(d.period, JSON.stringify(d.checks));
 const out = arg("--write");
 if (out) {
   const { agreement: ag, scorer: sc } = report;
@@ -82,8 +110,29 @@ if (out) {
     "",
     "**What this found**",
     "",
-    "- **Fixed:** \"Three children die in house fire\" scored 0 for risk, so it could have been offered for a meme. `risk-v3` fixes it. On 2,107 real stories, 12 more now stay out of meme picks. One of them, about ants and a fungus, did not need to.",
+    "- **Fixed:** \"Three children die in house fire\" scored 0 for risk, so it could have been offered for a meme. `risk-v3` fixed it. On 2,107 real stories, 12 more now stay out of meme picks. One of them, about ants and a fungus, did not need to.",
     "- **Not fixed:** the word lists miss dry jokes, most loaded wording, and slanted wording they have not seen before. They rarely call a neutral headline slanted.",
+    "",
+    "## Does it hold as the news changes?",
+    "",
+    `${temporal.items.length} more real headlines (\`${temporal.version}\`), picked at random from ${temporal.periods.length} parts of one week and labelled the same way. A check has drifted when a period is 15 points or more below the others. With under 10 headlines it says "too few".`,
+    "",
+    "| Period | Headlines | Agreement: meme / risk | Same lean label | Never joke | Fine to joke about | No joke | Neutral lean |",
+    "| --- | ---: | ---: | ---: | --- | --- | --- | --- |",
+    ...drift.map((d) => {
+      const p = temporal.periods.find((x) => x.id === d.period)!;
+      const cell = (c: { right: number; total: number; status: string }) => `${c.right} of ${c.total}, ${c.status === "drifted" ? "**drifted**" : c.status}`;
+      return `| ${d.period} (${p.from} to ${p.to}) | ${d.headlines} | ${d.agreement.memeability.kappa.toFixed(2)} / ${d.agreement.risk.kappa.toFixed(2)} | ${pct(d.agreement.lean.same)} | ${cell(d.checks.neverJoke)} | ${cell(d.checks.safe)} | ${cell(d.checks.notFunny)} | ${cell(d.checks.neutral)} |`;
+    }),
+    "",
+    `- **Across all ${temporal.items.length}, agreement is on target:** ${overTime.memeability.kappa.toFixed(2)} for meme potential and ${overTime.risk.kappa.toFixed(2)} for risk. The rubric was not changed.`,
+    `- **Periods below ${RELIABILITY_THRESHOLD} on their own:** ${drift.flatMap((d) => (["memeability", "risk"] as const).filter((s) => d.agreement[s].kappa < RELIABILITY_THRESHOLD).map((s) => `${d.period}, ${s} ${d.agreement[s].kappa.toFixed(3)}`)).join("; ") || "none"}. With about 40 headlines each, small differences between periods are chance.`,
+    "- **Fixed:** a story about Jeffrey Epstein's network scored 0 for risk, and \"border security\" gave two plain Indian news stories a right lean. Before the fixes, never joke was 1 of 2 and neutral lean 44 of 46 in the last period.",
+    "- **Lean agreement cannot be scored here.** Almost every random headline is neutral, so the table shows how often the raters gave the same label.",
+    "- Sensationalism agreement is still below target.",
+    "- One week is short. It cannot show slow drift until later periods are added.",
+    "",
+    "**To add a period** (monthly, or after a big story): run the script with `--sample`, label the headlines twice with the rubric below, add them to `calibration-temporal.json`, and run `npm run eval:calibration`. Give an AI rater 12 headlines at a time. With 40 at a time, one ignored the rubric for deaths, and those labels were thrown away.",
     "",
     "## Limits",
     "",

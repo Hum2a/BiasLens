@@ -11,6 +11,8 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Calibration over time** (PRJ-5816): 128 real headlines from three parts of one week, labelled twice, with a check that fails when scoring or labelling drifts between periods.
+- **Fixed: stories about sexual offences could be offered for memes** (`risk-v4`). They are now kept out of meme picks but still shown. "Border security" no longer counts as right-leaning.
 - **Who supports or denies each claim** (PRJ-5656): `story_claims`, `GET /api/v1/stories/:id/claims` and story bundles now count outlets that state a claim as fact, say it is not so, or only pass it on, and name who denies it (`claim-stance-v1`, `claim-dedup-v2`).
 - **Fixed: real news labelled as satire (PRJ-5741, `satire-v2`):** phrases like "man who" made crime stories "possibly satirical", and reviews of satires counted as satire. All 13 labels on 2,107 live stories were wrong. Only a satire site or a satire label counts now.
 - **Quoted words are not the outlet's slant (PRJ-5741, `lean-axes-v2`):** the framing and trust axes skip quotes and claims by a named speaker. Satire gets no lean score.

@@ -3,6 +3,17 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-30 — sexual offences and "border security" (`risk-v4`)
+
+**Why.** Labelled headlines from three parts of one week showed that a story about Jeffrey Epstein's network scored 0 for risk, so it could have been offered for a meme. "Border security" also gave plain news from India a right lean.
+
+- Sexual offences, and names best known for them, now score at least 64. The story is still shown, but stays out of meme picks.
+- "Border security" no longer counts towards lean.
+
+**Evidence.** On 2,107 stored stories, five changed in a way that matters: three left meme picks, all mentioning such cases, and two lost a false right lean. See `docs/ops/CALIBRATION_REPORT.md`.
+
+**Limits.** The rules were changed after seeing the headlines. The list of names is short and must be kept up to date. Each update corrects risk on stored stories from the last 72 hours; older ones keep their score.
+
 ## 2026-12-30 — quoted speech and satire in lean (`lean-axes-v2`, `satire-v2`)
 
 **Why.** The framing and trust axes counted words inside quotation marks as the outlet's own. The satire check called real news satire: "Japan executes man who stabbed 19 people" was "possibly satirical" because of "man who".
