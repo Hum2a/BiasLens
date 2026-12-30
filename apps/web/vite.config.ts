@@ -8,6 +8,7 @@ export default defineConfig({
     proxy: {
       "/api": "http://localhost:8787",
       "/llms.txt": "http://localhost:8787",
+      "/sources/": "http://localhost:8787",
     },
   },
   build: {

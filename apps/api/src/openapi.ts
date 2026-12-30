@@ -54,6 +54,14 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           responses: { "200": { description: "Dossier", content: json({ type: "object" }) }, "404": errResp, "410": errResp },
         },
       },
+      "/api/v1/sources/{sourceId}/profile": {
+        get: {
+          tags: ["Agents"],
+          summary: "Outlet profile: ownership, lean estimates over time, corrections, topics and headlines (source_profile)",
+          parameters: [{ name: "sourceId", in: "path", required: true, schema: { type: "string" } }],
+          responses: { "200": { description: "Profile with a source and date for each fact; unrecorded values are null", content: json({ type: "object" }) }, "404": errResp },
+        },
+      },
       "/api/v1/activity": {
         get: {
           tags: ["Agents"],
@@ -190,6 +198,18 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
       },
       "/api/v1/claims/batch": {
         post: { tags: ["Claims"], summary: "Bulk claim_batch (up to 20 story ids, per-story results, Idempotency-Key supported)", security: [{ bearerAuth: [] }], parameters: [{ name: "Idempotency-Key", in: "header", schema: { type: "string" } }], requestBody: { required: true, content: json({ type: "object", required: ["storyIds"], properties: { storyIds: { type: "array", items: { type: "string" }, maxItems: 20 }, intent: { type: "string", enum: ["meme", "research", "other"] }, ttlSeconds: { type: "integer", minimum: 60, maximum: 14400 } } }) }, responses: { "200": { description: "Per-story results", content: json({ type: "object" }) }, "401": errResp, "403": errResp } },
+      },
+      "/api/v1/election-mode": {
+        get: { tags: ["Reader"], summary: "Whether election mode is on, with the official voting links", responses: { "200": { description: "Election mode", content: json({ type: "object" }) } } },
+      },
+      "/api/v1/admin/election-mode": {
+        post: {
+          tags: ["Admin"],
+          summary: "Start election mode (name and endsAt required) or end it with enabled: false",
+          security: [{ bearerAuth: [] }],
+          requestBody: { required: true, content: json({ type: "object", properties: { enabled: { type: "boolean" }, name: { type: "string" }, startsAt: { type: "string", format: "date-time" }, endsAt: { type: "string", format: "date-time" }, officialLinks: { type: "array", maxItems: 5, items: { type: "object", required: ["label", "url"], properties: { label: { type: "string" }, url: { type: "string", format: "uri" } } } } } }) },
+          responses: { "200": { description: "Saved", content: json({ type: "object" }) }, "400": errResp, "401": errResp, "403": errResp },
+        },
       },
       "/api/v1/admin/keys": {
         get: { tags: ["System"], summary: "List API key metadata (admin scope; never hashes/plaintext)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Keys", content: json({ type: "object" }) }, "403": errResp } },

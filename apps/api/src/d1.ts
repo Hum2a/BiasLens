@@ -46,6 +46,7 @@ import type {
   SourceRegistryRevisionSummary,
   SourceRegistryRevisionFilter,
 } from "@biaslens/shared";
+import type { ReadCache } from "./read-cache";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
 import type { ActivityStoryRow, AuditEventRecord, HandoffRecord, IdempotencyRecord, Store } from "./store";
@@ -258,11 +259,15 @@ function rowToAuditEvent(r: any): AuditEventRecord {
   };
 }
 
+const READ_VERSION_KEY = "read_version";
+
 export class D1Store implements Store {
   private db: D1Like;
   private registry?: SourceRegistry;
   /** Unmetered binding used for the free-tier ledger/gate reads. */
   rawDb?: D1Like;
+  /** Story and cluster rows kept between requests; unset means always read D1 (PRJ-6142). */
+  readCache?: ReadCache;
   /** Cluster/article links already stored, so re-ingestion does not re-issue INSERT OR IGNORE writes (free-tier write budget). */
   private skipExistingLinks?: Set<string>;
   /** Per-run counters for the ingestion report (stories/clusters sent to D1 vs skipped as unchanged). */
@@ -273,15 +278,45 @@ export class D1Store implements Store {
     this.registry = registry;
   }
 
-  private async execBatch(stmts: D1Stmt[], chunkSize = 50) {
-    if (!stmts.length) return;
+  private async cachedRows<T>(key: string, load: () => Promise<T[]>): Promise<readonly T[]> {
+    if (!this.readCache) return load();
+    let version: string;
+    try {
+      version = String((await this.getRuntimeSetting(READ_VERSION_KEY)) ?? "0");
+    } catch {
+      return load();
+    }
+    return this.readCache.rows(key, version, load);
+  }
+
+  /**
+   * Runs a write to articles, story_clusters or cluster_articles, then makes every Worker reload them, even if it failed
+   * part-way. Batches that changed no rows are skipped, so re-ingesting unchanged stories stays free of writes.
+   */
+  private async writeReadModel<T>(write: () => Promise<T>, changed: () => boolean = () => true): Promise<T> {
+    let failed = true;
+    try {
+      const result = await write();
+      failed = false;
+      return result;
+    } finally {
+      if (failed || changed()) await this.saveRuntimeSetting(READ_VERSION_KEY, crypto.randomUUID(), "system", new Date().toISOString());
+    }
+  }
+
+  /** Returns how many rows changed; a result that does not say counts as one. */
+  private async execBatch(stmts: D1Stmt[], chunkSize = 50): Promise<number> {
+    let changed = 0;
+    const count = (res: unknown) => { changed += Number((res as { meta?: { changes?: number } } | undefined)?.meta?.changes ?? 1); };
+    if (!stmts.length) return 0;
     if (this.db.batch) {
       for (let i = 0; i < stmts.length; i += chunkSize) {
-        await this.db.batch(stmts.slice(i, i + chunkSize));
+        for (const res of ((await this.db.batch(stmts.slice(i, i + chunkSize))) as unknown[] | undefined) ?? [undefined]) count(res);
       }
     } else {
-      for (const s of stmts) await s.run();
+      for (const s of stmts) count(await s.run());
     }
+    return changed;
   }
 
   private async ensureRegistryRows() {
@@ -327,7 +362,7 @@ export class D1Store implements Store {
       .prepare(
         `INSERT INTO articles (id,source_id,feed_id,title,excerpt,url,canonical_url,guid,author,published_at,fetched_at,updated_at,language,topics_json,entities_json,rights_json,content_hash,simhash,cluster_id,duplicate_of,lifecycle,scores_json,explanation_json,created_at,updated_at_ts,first_seen_at,last_seen_at,language_confidence,language_low_confidence,language_method,provenance_json,geo_json,translation_json,uk_relevance_json,topic_labels_json,sentiment_json,satire_json,syndication_json,uk_calendar_hooks_json,personas_json,numeric_claims_json,fandom_json,novelty_json,ownership_json,visual_json,raw_hash)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-         ON CONFLICT(id) DO UPDATE SET title=excluded.title, excerpt=excluded.excerpt, cluster_id=excluded.cluster_id, duplicate_of=excluded.duplicate_of, lifecycle=excluded.lifecycle, scores_json=excluded.scores_json, explanation_json=excluded.explanation_json, updated_at_ts=excluded.updated_at_ts, last_seen_at=excluded.last_seen_at, language_confidence=excluded.language_confidence, language_low_confidence=excluded.language_low_confidence, language_method=excluded.language_method, provenance_json=excluded.provenance_json, geo_json=excluded.geo_json, translation_json=excluded.translation_json, uk_relevance_json=excluded.uk_relevance_json, entities_json=excluded.entities_json, topic_labels_json=excluded.topic_labels_json, sentiment_json=excluded.sentiment_json, satire_json=excluded.satire_json, syndication_json=excluded.syndication_json, uk_calendar_hooks_json=excluded.uk_calendar_hooks_json, personas_json=excluded.personas_json, numeric_claims_json=excluded.numeric_claims_json, fandom_json=excluded.fandom_json, novelty_json=excluded.novelty_json, ownership_json=excluded.ownership_json, visual_json=excluded.visual_json, raw_hash=excluded.raw_hash
+         ON CONFLICT(id) DO UPDATE SET title=excluded.title, excerpt=excluded.excerpt, content_hash=excluded.content_hash, simhash=excluded.simhash, updated_at=excluded.updated_at, cluster_id=excluded.cluster_id, duplicate_of=excluded.duplicate_of, lifecycle=excluded.lifecycle, scores_json=excluded.scores_json, explanation_json=excluded.explanation_json, updated_at_ts=excluded.updated_at_ts, last_seen_at=excluded.last_seen_at, language_confidence=excluded.language_confidence, language_low_confidence=excluded.language_low_confidence, language_method=excluded.language_method, provenance_json=excluded.provenance_json, geo_json=excluded.geo_json, translation_json=excluded.translation_json, uk_relevance_json=excluded.uk_relevance_json, entities_json=excluded.entities_json, topic_labels_json=excluded.topic_labels_json, sentiment_json=excluded.sentiment_json, satire_json=excluded.satire_json, syndication_json=excluded.syndication_json, uk_calendar_hooks_json=excluded.uk_calendar_hooks_json, personas_json=excluded.personas_json, numeric_claims_json=excluded.numeric_claims_json, fandom_json=excluded.fandom_json, novelty_json=excluded.novelty_json, ownership_json=excluded.ownership_json, visual_json=excluded.visual_json, raw_hash=excluded.raw_hash
          WHERE articles.content_hash IS NOT excluded.content_hash OR articles.title IS NOT excluded.title OR articles.excerpt IS NOT excluded.excerpt
             OR articles.cluster_id IS NOT excluded.cluster_id OR articles.duplicate_of IS NOT excluded.duplicate_of OR articles.lifecycle IS NOT excluded.lifecycle
             OR articles.updated_at IS NOT excluded.updated_at OR (articles.raw_hash IS NULL AND excluded.raw_hash IS NOT NULL)`,
@@ -401,8 +436,8 @@ export class D1Store implements Store {
       );
   }
 
-  private async upsertClustersBatch(clusters: StoryCluster[], stories: Story[]) {
-    if (!clusters.length) return;
+  private async upsertClustersBatch(clusters: StoryCluster[], stories: Story[]): Promise<number> {
+    if (!clusters.length) return 0;
     const now = new Date().toISOString();
     const fetchedById = new Map(stories.map((s) => [s.id, s.fetchedAt]));
     const { results: existingRows } = await this.db
@@ -425,8 +460,8 @@ export class D1Store implements Store {
         );
       }
     }
-    await this.execBatch(clusterStmts);
-    await this.execBatch(linkStmts);
+    let changed = await this.execBatch(clusterStmts);
+    changed += await this.execBatch(linkStmts);
     // A story belongs to one cluster. Drop the links it left behind when it moved, or its old cluster keeps ranking it.
     const batchClusterIds = new Set(clusters.map((c) => c.id));
     const homeByStory = new Map(stories.filter((s) => s.clusterId && batchClusterIds.has(s.clusterId)).map((s) => [s.id, s.clusterId as string]));
@@ -443,7 +478,7 @@ export class D1Store implements Store {
         staleStmts.push(this.db.prepare(`DELETE FROM cluster_articles WHERE cluster_id = ? AND article_id = ?`).bind(clusterId, articleId));
       }
     }
-    await this.execBatch(staleStmts);
+    return changed + (await this.execBatch(staleStmts));
   }
 
   private async resolveStoryIds(stories: Story[], clusters: StoryCluster[]): Promise<{ stories: Story[]; clusters: StoryCluster[]; existingArticleIds: Set<string> }> {
@@ -501,7 +536,7 @@ export class D1Store implements Store {
     return { stories: Array.from(dedupedStories.values()), clusters: remappedClusters, existingArticleIds };
   }
 
-  private async upsertStoriesInFkOrder(stories: Story[], existingArticleIds: Set<string>) {
+  private async upsertStoriesInFkOrder(stories: Story[], existingArticleIds: Set<string>): Promise<number> {
     const batchIds = new Set(stories.map((s) => s.id));
     const canonicalIds = new Set<string>();
     const pass1: D1Stmt[] = [];
@@ -527,23 +562,27 @@ export class D1Store implements Store {
       }
     }
 
-    await this.execBatch(pass1);
-    await this.execBatch(pass2);
-    await this.execBatch(deferredDupUpdates);
+    return (await this.execBatch(pass1)) + (await this.execBatch(pass2)) + (await this.execBatch(deferredDupUpdates));
   }
 
   async replaceDataset(stories: Story[], clusters: StoryCluster[]) {
     await this.ensureRegistryRows();
     const resolved = await this.resolveStoryIds(stories, clusters);
-    await this.upsertStoriesInFkOrder(resolved.stories, resolved.existingArticleIds);
-    await this.upsertClustersBatch(resolved.clusters, resolved.stories);
+    let changed = 0;
+    await this.writeReadModel(async () => {
+      changed += await this.upsertStoriesInFkOrder(resolved.stories, resolved.existingArticleIds);
+      changed += await this.upsertClustersBatch(resolved.clusters, resolved.stories);
+    }, () => changed > 0);
   }
 
   async upsertStoriesAndClusters(stories: Story[], clusters: StoryCluster[]) {
     await this.ensureRegistryRows();
     const resolved = await this.resolveStoryIds(stories, clusters);
-    await this.upsertStoriesInFkOrder(resolved.stories, resolved.existingArticleIds);
-    await this.upsertClustersBatch(resolved.clusters, resolved.stories);
+    let changed = 0;
+    await this.writeReadModel(async () => {
+      changed += await this.upsertStoriesInFkOrder(resolved.stories, resolved.existingArticleIds);
+      changed += await this.upsertClustersBatch(resolved.clusters, resolved.stories);
+    }, () => changed > 0);
   }
 
   async getStory(id: string) {
@@ -552,13 +591,15 @@ export class D1Store implements Store {
   }
 
   async listStories() {
-    const { results } = await this.db.prepare(`SELECT * FROM articles WHERE lifecycle IN ('active','ingested')`).all<any>();
-    return results.map(rowToStory);
+    const rows = await this.cachedRows("stories", async () => (await this.db.prepare(`SELECT * FROM articles WHERE lifecycle IN ('active','ingested')`).all<any>()).results);
+    return rows.map(rowToStory);
   }
 
   async deleteStory(id: string): Promise<void> {
-    await this.db.prepare(`DELETE FROM cluster_articles WHERE article_id = ?`).bind(id).run();
-    await this.db.prepare(`DELETE FROM articles WHERE id = ?`).bind(id).run();
+    await this.writeReadModel(async () => {
+      await this.db.prepare(`DELETE FROM cluster_articles WHERE article_id = ?`).bind(id).run();
+      await this.db.prepare(`DELETE FROM articles WHERE id = ?`).bind(id).run();
+    });
   }
 
   private clusterFromRow(r: any, articleIds: string[]): StoryCluster {
@@ -618,8 +659,8 @@ export class D1Store implements Store {
 
   async listClusters() {
     // Bulk-load cluster members in 2 queries total (avoids N+1 reads on the hot feed path, PRJ-6102).
-    const { results } = await this.db.prepare(`SELECT * FROM story_clusters`).all<any>();
-    const { results: links } = await this.db.prepare(`SELECT cluster_id, article_id FROM cluster_articles ORDER BY added_at`).all<{ cluster_id: string; article_id: string }>();
+    const results = await this.cachedRows("clusters", async () => (await this.db.prepare(`SELECT * FROM story_clusters`).all<any>()).results);
+    const links = await this.cachedRows("links", async () => (await this.db.prepare(`SELECT cluster_id, article_id FROM cluster_articles ORDER BY added_at`).all<{ cluster_id: string; article_id: string }>()).results);
     const byCluster = new Map<string, string[]>();
     for (const l of links) {
       const arr = byCluster.get(l.cluster_id) ?? [];
@@ -636,7 +677,7 @@ export class D1Store implements Store {
 
   async setClusterLifecycle(clusterId: string, lifecycle: StoryCluster["lifecycle"]) {
     const now = new Date().toISOString();
-    await this.db.prepare(`UPDATE story_clusters SET lifecycle = ?, status_since = ?, updated_at = ? WHERE id = ?`).bind(lifecycle, now, now, clusterId).run();
+    await this.writeReadModel(() => this.db.prepare(`UPDATE story_clusters SET lifecycle = ?, status_since = ?, updated_at = ? WHERE id = ?`).bind(lifecycle, now, now, clusterId).run());
   }
 
   async setClusterSummary(
@@ -651,12 +692,12 @@ export class D1Store implements Store {
     },
   ) {
     const now = new Date().toISOString();
-    await this.db
+    await this.writeReadModel(() => this.db
       .prepare(
         `UPDATE story_clusters SET summary = ?, summary_as_of = ?, summary_version = ?, summary_material_hash = ?, summary_stale = 0, summary_stale_since = NULL, updated_at = ? WHERE id = ?`,
       )
       .bind(patch.summary, patch.summaryAsOf, patch.summaryVersion, patch.summaryMaterialHash, now, clusterId)
-      .run();
+      .run());
   }
 
   async setClusterBullets(
@@ -671,12 +712,12 @@ export class D1Store implements Store {
     },
   ) {
     const now = new Date().toISOString();
-    await this.db
+    await this.writeReadModel(() => this.db
       .prepare(
         `UPDATE story_clusters SET bullets_json = ?, bullets_as_of = ?, bullets_version = ?, bullets_material_hash = ?, bullets_stale = 0, bullets_stale_since = NULL, updated_at = ? WHERE id = ?`,
       )
       .bind(JSON.stringify(patch.bullets), patch.bulletsAsOf, patch.bulletsVersion, patch.bulletsMaterialHash, now, clusterId)
-      .run();
+      .run());
   }
 
   async saveClusterMerge(record: ClusterMergeRecord) {
@@ -1031,6 +1072,10 @@ export class D1Store implements Store {
 
   /** Retention sweep for the D1 read model: old logs, old raw-archive links and stories past retention. */
   async pruneForRetention(opts: { logCut: string; storyCut: string; nowIso: string }): Promise<Record<string, number>> {
+    return this.writeReadModel(() => this.pruneTables(opts));
+  }
+
+  private async pruneTables(opts: { logCut: string; storyCut: string; nowIso: string }): Promise<Record<string, number>> {
     const out: Record<string, number> = {};
     const run = async (name: string, sql: string, ...vals: unknown[]) => {
       const res = (await this.db.prepare(sql).bind(...vals).run()) as { meta?: { changes?: number } } | undefined;
@@ -1052,8 +1097,8 @@ export class D1Store implements Store {
       .prepare(
         `SELECT f.id, f.etag, f.last_modified, f.last_success_at, f.last_error_at, f.last_error_class, f.consecutive_failures, f.auto_disabled_at, f.auto_disabled_reason,
                 f.final_url, f.redirect_count, f.items_per_hour,
-                (SELECT fa.status FROM fetch_attempts fa WHERE fa.feed_id = f.id ORDER BY fa.id DESC LIMIT 1) AS last_status,
-                (SELECT fa.items FROM fetch_attempts fa WHERE fa.feed_id = f.id ORDER BY fa.id DESC LIMIT 1) AS last_items
+                (SELECT fa.status FROM fetch_attempts fa WHERE fa.feed_id = f.id ORDER BY fa.ts DESC LIMIT 1) AS last_status,
+                (SELECT fa.items FROM fetch_attempts fa WHERE fa.feed_id = f.id ORDER BY fa.ts DESC LIMIT 1) AS last_items
          FROM feeds f`,
       )
       .all<any>();

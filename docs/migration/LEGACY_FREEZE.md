@@ -8,6 +8,7 @@
 - Legacy code is frozen at commit `8a23835` (last commit on old `master`).
 - **Archive tag:** `legacy-2025-archive` (annotated, pushed to origin).
 - **Archive branch:** `archive/legacy-python-firebase` (same tree, pushed to origin).
+- On 2026-12-29 `biaslens.vercel.app` answered 503 `DEPLOYMENT_PAUSED`, so the old site is offline.
 - Old master history remains; new build is merged to master via PR. No force-push or history rewrite.
 - Legacy dirs (`client/`, `server/`, `get-pip.py`, etc.) are removed from master tree but recoverable with `git checkout legacy-2025-archive -- <path>`.
 

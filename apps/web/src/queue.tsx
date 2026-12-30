@@ -21,6 +21,7 @@ import {
   type QueueBoard,
   type QueueCard,
   type QueueColumn,
+  pollWhileVisible
 } from "./lib";
 import { Icon } from "./icons";
 import { AttributionBadge } from "./badges";
@@ -133,10 +134,7 @@ function QueueSharePanel({
   };
   useEffect(() => {
     if (!apiKey.trim() || shares.length === 0) return;
-    const t = setInterval(() => {
-      void loadShares();
-    }, 5000);
-    return () => clearInterval(t);
+    return pollWhileVisible(() => void loadShares(), 5000);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiKey, shares.length]);
 
@@ -295,8 +293,7 @@ export function SharedQueuePage({ token }: { token: string }) {
   };
   useEffect(() => {
     void load();
-    const t = setInterval(() => void load(), 5000);
-    return () => clearInterval(t);
+    return pollWhileVisible(() => void load(), 5000);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
