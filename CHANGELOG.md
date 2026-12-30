@@ -11,6 +11,9 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Fixed: callers without a key could use up the day's database writes** (PRJ-6145). Each MCP call wrote six rows to the audit and usage records, so about 8,000 calls would have reached the daily limit and stopped updates. These calls now go only to the log.
+- **Faster search** (PRJ-6145). Matching a search against recent stories takes about a quarter of the time, with the same results. `scripts/capacity-probe.ts` measures how the live site answers as more people ask at once.
+
 - **Calibration over time** (PRJ-5816): 128 real headlines from three parts of one week, labelled twice, with a check that fails when scoring or labelling drifts between periods.
 - **Fixed: stories about sexual offences could be offered for memes** (`risk-v4`). They are now kept out of meme picks but still shown. "Border security" no longer counts as right-leaning.
 - **Who supports or denies each claim** (PRJ-5656): `story_claims`, `GET /api/v1/stories/:id/claims` and story bundles now count outlets that state a claim as fact, say it is not so, or only pass it on, and name who denies it (`claim-stance-v1`, `claim-dedup-v2`).

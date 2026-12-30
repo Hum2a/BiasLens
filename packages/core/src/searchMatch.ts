@@ -14,9 +14,11 @@ export interface MatchExplanation {
   score: number;
 }
 
+const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
 /** Lowercase words with accents and punctuation removed, so "Pokémon" and "pokemon" match. */
 export function searchWords(text: string): string[] {
-  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return plain(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 }
 
 /** The words of a search. Every one of them must match (PRJ-5986). */
@@ -57,6 +59,9 @@ export function explainClusterMatch(cluster: StoryCluster, members: Story[], q: 
   const terms = queryTerms(q);
   if (terms.length === 0) return null;
   const texts = fieldTexts(cluster, members, sourceNameBySource);
+  // Splitting text into words is the slow part, so groups that do not contain the letters of every term are skipped first.
+  const letters = plain(Object.values(texts).join(" "));
+  if (!terms.every((t) => letters.includes(singular(t)))) return null;
   const words = FIELDS.map((f) => ({ ...f, words: new Set(searchWords(texts[f.field])), found: [] as string[] }));
   const shown = new Set(searchWords(cluster.representativeHeadline));
   let score = 0;

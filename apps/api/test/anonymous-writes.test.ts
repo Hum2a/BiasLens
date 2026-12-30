@@ -5,13 +5,13 @@ import { createSandbox } from "../src/sandbox";
 import { LedgerBuffer } from "../src/usage-gate";
 
 describe("what callers without a key can cost us (PRJ-6198)", () => {
-  it("stores a sample of anonymous calls, and every call made with a key", async () => {
+  it("stores no anonymous calls, and every call made with a key", async () => {
     const { req, store, keys } = await createSandbox();
     const calls = async () => (await store.listAuditEvents(5000)).filter((e) => e.action === "api.call");
     for (let i = 0; i < 100; i++) await req("POST", `/api/v1/nothing-${i}`);
-    expect((await calls()).length).toBe(30);
+    expect(await calls()).toEqual([]);
     for (let i = 0; i < 40; i++) await req("POST", "/api/v1/rank", { key: keys.agent, body: {} });
-    expect((await calls()).filter((e) => e.actor !== "anonymous").length).toBe(40);
+    expect((await calls()).length).toBe(40);
   });
 
   it("limits ranking, picking and changes per caller, before anything is written", async () => {

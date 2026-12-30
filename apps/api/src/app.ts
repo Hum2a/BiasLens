@@ -229,8 +229,9 @@ export function createApp(opts: CreateAppOptions) {
         const agent = (c.get("authAgent" as never) as unknown as string | null) ?? null;
         const status = c.res?.status ?? 0;
         try {
-          // Anyone can send a request without a key, so only a sample is stored. All of them are in the log below.
-          if (agent || limiter.consume("anonymous-audit", "all", { capacity: 30, refillPerSecond: 30 / 3600 }).allowed) await service.recordApiCall({ requestId, method, path: pathname, status, agent });
+          // Calls without a key go to the log only. Each stored one writes five rows, so a single caller could use up the
+          // day's writes and stop updates. A per-instance sample did not help: many instances answer at once (PRJ-6145).
+          if (agent) await service.recordApiCall({ requestId, method, path: pathname, status, agent });
         } catch {
           // Audit write failure must never break the API response.
         }
