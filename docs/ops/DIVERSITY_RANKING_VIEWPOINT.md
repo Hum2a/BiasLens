@@ -12,6 +12,20 @@
   - severity `warning`, or `critical` when top share ≥ `criticalTopOutletShare` (default 0.75) or only one source exists.
 - Env config (bounded): `DIVERSITY_GUARDRAIL_MAX_TOP_SHARE` (0.1–1), `DIVERSITY_GUARDRAIL_CRITICAL_TOP_SHARE` (≥ max, 0.1–1), `DIVERSITY_GUARDRAIL_MIN_SOURCES` (1–20), `DIVERSITY_GUARDRAIL_MIN_ITEMS` (1–100), `DIVERSITY_GUARDRAIL_MAX_WEIGHT` (0–1). Response also carries `notes` explaining guardrails are prompts, not verdicts, and verification/risk blocks are never overridden.
 
+## How varied the coverage is (PRJ-6195)
+
+`storyAngles` in `packages/core/src/angles.ts` (`story-angles-v1`) gives a group of two or more outlets a score from 0 to 100:
+
+- 40% separate origins. Outlets that share an owner, a wire credit or near-identical text count once. Four origins earn full marks.
+- 40% wording: how few main words the headlines share. One headline per outlet.
+- 20% range of lean between the outlets' headlines.
+
+When every report has one origin, the score cannot pass 25. Under 30 reads "mostly one account repeated", and 60 or more reads "varied". The number does not change the order of stories.
+
+A short list of settled points (climate change, vaccines and autism, smoking, HIV, evolution, the Moon landings) shows what the evidence says with a link to the source. Those groups are treated as settled, so missing opposing views are not a gap. Each source page was opened on 30 December 2026.
+
+**Limits.** Different words can describe the same angle, and a wrongly joined story looks like variety. The bands were set by reading 83 real groups, not by a measured target.
+
 ## Viewpoint diversity without false balance (PRJ-5708)
 
 `assessClusterViewpointDiversity({cluster, members, claimStatus?, spreadThreshold?})`:

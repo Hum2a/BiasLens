@@ -13,11 +13,13 @@ export interface Evidence {
   headline: Line | null;
   grouping: { rule: string; confidence: number; note: string; keptApart?: (Line & { clusterId: string; rule: keyof typeof APART; ours: string[]; theirs: string[] })[]; items: (Line & { match: number; closest: Line | null; sharedNames: string[]; sharedWords: string[] })[] };
   scores: { rule: string; computedAt: string; items: { name: string; score: number; confidence: number; signals: { type: string; term: string | null; value: number | null; evidence: string | null }[] }[] } | null;
+  variety?: { score: number | null; level: keyof typeof VARIETY; outlets: number; separateOrigins: number; parts: { wording: number }; different: (Line & { onlyHere: string[] })[]; settled: { statement: string; source: string; url: string } | null; note: string };
   flags: { label: string; reason?: string; summary?: string }[];
   history: { at: string; by: "person" | "rule" | "model"; what: string; reason: string | null; state: string }[];
 }
 
 const APART = { storm_name: "a different storm", age: "someone of a different age", date: "a different date", name_swap: "a different name" } as const;
+const VARIETY = { one_outlet: "one outlet", same_account: "mostly one account repeated", some_variety: "some variety", varied: "varied" } as const;
 const WHO = { person: "A person", rule: "An automatic rule", model: "An AI model" } as const;
 const words = (s: string) => s.replace(/_/g, " ");
 
@@ -58,6 +60,41 @@ export function EvidenceBody({ data }: { data: Evidence }) {
         </>
       ) : (
         <p>Only one report so far, so nothing was grouped.</p>
+      )}
+
+      {data.variety && data.variety.score !== null && (
+        <>
+          <h3>How varied the coverage is</h3>
+          <p>
+            {data.variety.score} out of 100: {VARIETY[data.variety.level]}. {data.variety.outlets} outlets,{" "}
+            {data.variety.separateOrigins === 1 ? "all sharing one owner, agency or text" : data.variety.separateOrigins === data.variety.outlets ? "with no shared owner, agency or text found" : `from ${data.variety.separateOrigins} separate owners or agencies`}. Their headlines
+            differ in about {Math.round(data.variety.parts.wording * 100)}% of the main words.
+          </p>
+          {data.variety.different.length > 0 && (
+            <ul className="evidence__list">
+              {data.variety.different.map((d) => (
+                <li key={d.storyId}>
+                  <strong>{d.sourceName}:</strong> <Out to={d} />
+                  <p className="panel__meta">Only this headline mentions: {d.onlyHere.join(", ")}.</p>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="panel__meta">{data.variety.note}</p>
+        </>
+      )}
+
+      {data.variety?.settled && (
+        <>
+          <h3>What the evidence says</h3>
+          <p>
+            {data.variety.settled.statement} Source:{" "}
+            <a href={data.variety.settled.url} target="_blank" rel="noopener noreferrer">
+              {data.variety.settled.source}
+            </a>
+            . Lean scores describe how outlets write about this, not how strong the evidence is on each side.
+          </p>
+        </>
       )}
 
       {!!data.grouping.keptApart?.length && (

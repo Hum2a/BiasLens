@@ -20,6 +20,13 @@ describe("evidence panel (PRJ-6003)", () => {
     expect(renderToStaticMarkup(<EvidenceBody data={data} />)).not.toContain("kept separate");
   });
 
+  it("says how varied the coverage is and what the evidence shows (PRJ-6195)", () => {
+    const variety = { score: 21, level: "same_account" as const, outlets: 6, separateOrigins: 1, parts: { wording: 0.2 }, different: [{ ...line("d", "Metro"), onlyHere: ["nurses", "march"] }], settled: { statement: "Vaccines do not cause autism.", source: "World Health Organization", url: "https://www.who.int/x" }, note: "Note." };
+    const html = renderToStaticMarkup(<EvidenceBody data={{ ...data, variety }} />);
+    for (const text of ["21 out of 100: mostly one account repeated", "6 outlets, all sharing one owner", "20% of the main words", "Only this headline mentions: nurses, march.", "Vaccines do not cause autism.", 'href="https://www.who.int/x"']) expect(html).toContain(text);
+    expect(renderToStaticMarkup(<EvidenceBody data={{ ...data, variety: { ...variety, score: null, settled: null } }} />)).not.toContain("How varied");
+  });
+
   it("links every headline and shows names, words, signals, rule versions and past changes", () => {
     const html = renderToStaticMarkup(<EvidenceBody data={data} />);
     for (const text of ["71% match with Metro", "Same names: Vatican", "Same words: puppy", "graphic violence: killed", "same-event-v2", "scores-v9", "Changed the topics", "revoked", "Wrong topic"]) expect(html).toContain(text);

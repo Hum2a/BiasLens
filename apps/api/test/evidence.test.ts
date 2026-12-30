@@ -37,6 +37,19 @@ describe("GET /api/v1/clusters/:id/evidence (PRJ-6003)", () => {
     expect(after.text).not.toContain('"author"');
   });
 
+  it("scores how varied the reports are and states settled evidence, here and in the bundle (PRJ-6195)", async () => {
+    const { req, store } = await createSandbox();
+    const cluster = (await store.listClusters()).find((c) => new Set(c.sourceIds).size > 1)!;
+    const { variety } = (await req("GET", `/api/v1/clusters/${cluster.id}/evidence`)).json;
+    expect(variety).toMatchObject({ version: "story-angles-v1", settled: null });
+    expect(variety.score).toBeGreaterThanOrEqual(0);
+    const story = (await store.getStory(cluster.articleIds[0]!))!;
+    await store.upsertStoriesAndClusters([{ ...story, title: "Report ties floods to climate change" }], []);
+    const bundle = (await req("GET", `/api/v1/clusters/${cluster.id}/bundle`)).json;
+    expect(bundle.variety.settled).toMatchObject({ topic: "climate change", source: "NASA" });
+    expect(bundle.viewpointDiversity).toMatchObject({ mode: "consensus", balanceGap: false });
+  });
+
   it("answers 404 for an unknown story", async () => {
     expect((await (await createSandbox()).req("GET", "/api/v1/clusters/cl_nothere00/evidence")).status).toBe(404);
   });
