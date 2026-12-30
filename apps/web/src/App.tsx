@@ -46,6 +46,7 @@ import {
 } from "./lib";
 import { BriefDrawer, ClusterCompare, Methodology, Onboarding, RiverCard, SavedLibrary, SourceHealth, loadSharedStory } from "./components";
 import { ActivityFeed } from "./activity";
+import { FOLLOWED_NAMES_KEY, NamePage, nameFromHash, namesFollowed, readFollowedNames, saveFollowedNames, toggleName } from "./namePage";
 import { ReviewInbox } from "./review";
 import { Gallery } from "./gallery";
 import { cardPositions, playMoves } from "./motion";
@@ -112,7 +113,25 @@ function linkedStory(): string | null {
 }
 
 export default function App() {
-  const [view, setView] = useState<"river" | "clusters" | "queue" | "methodology" | "sources" | "saved" | "insights" | "activity" | "review" | "gallery">(() => (window.location.hash.startsWith("#sources") ? "sources" : window.location.hash === "#review" ? "review" : window.location.hash === "#gallery" ? "gallery" : "river"));
+  const [view, setView] = useState<"river" | "clusters" | "queue" | "methodology" | "sources" | "saved" | "insights" | "activity" | "review" | "gallery" | "name">(() => (nameFromHash(window.location.hash) ? "name" : window.location.hash.startsWith("#sources") ? "sources" : window.location.hash === "#review" ? "review" : window.location.hash === "#gallery" ? "gallery" : "river"));
+  const [nameSlug, setNameSlug] = useState(() => nameFromHash(window.location.hash));
+  useEffect(() => {
+    const onHash = () => {
+      const slug = nameFromHash(window.location.hash);
+      if (slug) {
+        setNameSlug(slug);
+        setView("name");
+        window.scrollTo(0, 0);
+        setTimeout(() => document.getElementById("name-title")?.focus({ preventScroll: true }));
+      } else setView((v) => (v === "name" ? "river" : v));
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  // Leaving the page by the menu also leaves its address, so the same name can be opened again.
+  useEffect(() => {
+    if (view !== "name" && nameFromHash(window.location.hash)) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+  }, [view]);
   /** On phones the menu and the filters start folded away, so headlines come first (PRJ-6014). */
   const [menuOpen, setMenuOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -277,6 +296,9 @@ export default function App() {
   const [savedOnly, setSavedOnly] = useState(false);
   const [sourcePrefs, setSourcePrefs] = useState<SourcePrefs>(() => readSourcePrefs(readStored));
   const mutedSources = sourcePrefs.muted;
+  const [followedNames, setFollowedNames] = useState(() => readFollowedNames(readStored(FOLLOWED_NAMES_KEY)));
+  useEffect(() => saveFollowedNames(followedNames, store), [followedNames]);
+  const following = sourcePrefs.followed.length + followedNames.length;
   const [followedOnly, setFollowedOnly] = useState(startSetup.followedOnly);
   const [muteUndo, setMuteUndo] = useState<{ message: string; before: SourcePrefs } | null>(null);
   const [shownMuted, setShownMuted] = useState<string[]>([]);
@@ -394,6 +416,10 @@ export default function App() {
     setSearchOpen(false);
     if (hit.kind === "outlet") {
       window.location.assign(`/sources/${encodeURIComponent(hit.id)}`);
+      return;
+    }
+    if (hit.kind === "name") {
+      window.location.hash = `name=${encodeURIComponent(hit.id)}`;
       return;
     }
     setView("river");
@@ -699,8 +725,8 @@ export default function App() {
   /** The reader's own outlet trust changes the ranked order only, never a sort they asked for. */
   const rankedItems = useMemo(() => (sort || chronological ? feed?.items ?? [] : applyTrust(feed?.items ?? [], sourcePrefs.trust)), [feed, sort, chronological, sourcePrefs.trust]);
   const visibleItems = useMemo(
-    () => rankedItems.filter((i) => (view !== "clusters" || i.otherHeadlines.length > 0) && (!followedOnly || sourcePrefs.followed.includes(i.sourceName)) && (!savedOnly || savedIds.includes(i.clusterId))),
-    [rankedItems, view, followedOnly, sourcePrefs.followed, savedOnly, savedIds],
+    () => rankedItems.filter((i) => (view !== "clusters" || i.otherHeadlines.length > 0) && (!followedOnly || sourcePrefs.followed.includes(i.sourceName) || namesFollowed([i.headline, ...i.otherHeadlines.map((h) => h.headline)], followedNames)) && (!savedOnly || savedIds.includes(i.clusterId))),
+    [rankedItems, view, followedOnly, sourcePrefs.followed, followedNames, savedOnly, savedIds],
   );
   const pendingDiff = useMemo(() => (feed && pendingFeed ? diffFeedItems(feed.items, pendingFeed.items) : null), [feed, pendingFeed]);
   const sortedVisible = useMemo(() => (chronological ? chronologicalSort(visibleItems) : visibleItems), [visibleItems, chronological]);
@@ -1032,6 +1058,8 @@ export default function App() {
           </>
         ) : view === "activity" ? (
           <ActivityFeed onBack={() => setView("river")} />
+        ) : view === "name" && nameSlug ? (
+          <NamePage key={nameSlug} slug={nameSlug} followed={followedNames} onFollow={(n) => setFollowedNames((l) => toggleName(l, n))} onBack={() => goTo("river")} />
         ) : view === "review" ? (
           <ReviewInbox onBack={() => goTo("river")} />
         ) : view === "gallery" ? (
@@ -1506,9 +1534,24 @@ export default function App() {
                 <button type="button" className="btn btn--ghost" onClick={openSetup}>
                   Set up my feed
                 </button>
-                <button type="button" className="btn btn--ghost" aria-pressed={followedOnly} disabled={!followedOnly && sourcePrefs.followed.length === 0} onClick={() => setFollowedOnly((v) => !v)}>
-                  Followed only ({sourcePrefs.followed.length})
+                <button type="button" className="btn btn--ghost" aria-pressed={followedOnly} disabled={!followedOnly && following === 0} onClick={() => setFollowedOnly((v) => !v)}>
+                  Followed only ({following})
                 </button>
+                {followedNames.length > 0 && (
+                  <details className="muted-sources">
+                    <summary>Followed names ({followedNames.length})</summary>
+                    <ul className="name-links">
+                      {followedNames.map((n) => (
+                        <li key={n.slug}>
+                          <a href={`#name=${encodeURIComponent(n.slug)}`}>{n.name}</a>{" "}
+                          <button type="button" className="link-btn" onClick={() => setFollowedNames((l) => toggleName(l, n))} aria-label={`Stop following ${n.name}`}>
+                            Stop following
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
                 {mutedSources.length > 0 && (
                   <details className="muted-sources">
                     <summary>Muted sources ({mutedSources.length})</summary>

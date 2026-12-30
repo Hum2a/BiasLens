@@ -87,6 +87,22 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           responses: { "200": { description: "Grouping reasons, score signals with rule versions, and the history of changes", content: json({ type: "object" }) }, "404": errResp, "410": errResp },
         },
       },
+      "/api/v1/names": {
+        get: {
+          tags: ["Stories"],
+          summary: "People, places and organisations in current headlines (get_name_coverage)",
+          parameters: [{ name: "q", in: "query", schema: { type: "string", maxLength: 80 } }, { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 50, default: 10 } }],
+          responses: { "200": { description: "Names, most reported first", content: json({ type: "object" }) } },
+        },
+      },
+      "/api/v1/names/{slug}": {
+        get: {
+          tags: ["Stories"],
+          summary: "Coverage of one name, or a list to choose from when several share it (get_name_coverage)",
+          parameters: [{ name: "slug", in: "path", required: true, schema: { type: "string", maxLength: 80 }, example: "donald-trump" }],
+          responses: { "200": { description: "Coverage, with status found or choose", content: json({ type: "object" }) }, "404": { description: "Too few reports for a page" } },
+        },
+      },
       "/api/v1/agents": {
         get: {
           tags: ["Agents"],

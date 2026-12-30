@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { createSandbox } from "../src/sandbox";
+
+async function setup() {
+  const { store, app } = await createSandbox();
+  const stories = (await store.listStories()).filter((s) => !s.duplicateOf && s.clusterId && (s.lifecycle === "active" || s.lifecycle === "ingested"));
+  const sources = [...new Set(stories.map((s) => s.sourceId))];
+  const bySource = (n: number, i: number) => stories.filter((s) => s.sourceId === sources[n])[i]!;
+  const write = (s: (typeof stories)[number], title: string) => store.upsertStoriesAndClusters([{ ...s, title, excerpt: null }], []);
+  const picked = [bySource(0, 0), bySource(1, 0), bySource(2, 0)];
+  for (const s of picked) await write(s, "Voters cheer Ruth Quillfeather in Zanzibar");
+  const other = stories.filter((s) => !picked.includes(s)).filter((s, i, all) => all.findIndex((x) => x.sourceId === s.sourceId) === i).slice(0, 3);
+  for (const s of other) await write(s, "Fans welcome David Quillfeather after match");
+  const get = async (path: string) => {
+    const r = await app.request(`/api/v1/names${path}`);
+    return { status: r.status, body: (await r.json()) as any };
+  };
+  return { store, picked, get };
+}
+
+describe("name pages (PRJ-5987)", () => {
+  it("gives the coverage of one name and names the people it could be confused with", async () => {
+    const { get, picked } = await setup();
+    const { body } = await get("/ruth-quillfeather");
+    expect(body).toMatchObject({ status: "found", name: "Ruth Quillfeather", reports: 3, outlets: 3 });
+    expect(body.notThese.map((n: any) => n.slug)).toEqual(["david-quillfeather"]);
+    expect(body.related.map((n: any) => n.slug)).toContain("zanzibar");
+    expect(new Set(body.groups.map((g: any) => g.clusterId))).toEqual(new Set(picked.map((s) => s.clusterId)));
+    expect(body.days.reduce((n: number, d: any) => n + d.reports, 0)).toBe(3);
+  });
+
+  it("asks which one is meant for a shared surname", async () => {
+    const { get } = await setup();
+    const { body } = await get("/quillfeather");
+    expect(body.status).toBe("choose");
+    expect(body.choices.map((c: any) => c.slug).sort()).toEqual(["david-quillfeather", "ruth-quillfeather"]);
+  });
+
+  it("opens the only match for a surname, and says when a bare surname could be several people", async () => {
+    const { store, get, picked } = await setup();
+    const all = await store.listStories();
+    const david = all.filter((s) => s.title.includes("David Quillfeather"));
+    await store.upsertStoriesAndClusters(david.map((s) => ({ ...s, title: "Fans welcome the team" })), []);
+    expect((await get("/quillfeather")).body).toMatchObject({ status: "found", slug: "ruth-quillfeather", mixed: false });
+    const spare = all.filter((s) => s.clusterId && !s.duplicateOf && ![...picked, ...david].some((x) => x.id === s.id)).slice(0, 4);
+    const titles = ["Crowds cheer Quillfeather", "Rivals praise Quillfeather", "Mark Quillfeather sings"];
+    await store.upsertStoriesAndClusters([...david.slice(0, 2).map((s, i) => ({ ...s, title: titles[i]!, excerpt: null })), { ...picked[0]!, title: "Critics mock Quillfeather", excerpt: null }, { ...spare[0]!, title: titles[2]!, excerpt: null }], []);
+    expect((await get("/quillfeather")).body).toMatchObject({ status: "found", slug: "quillfeather", mixed: true });
+  });
+
+  it("finds names from the start of any word", async () => {
+    const { get } = await setup();
+    expect((await get("?q=quill")).body.items).toHaveLength(2);
+    expect((await get("?q=feather")).body.items).toHaveLength(0);
+  });
+
+  it("has no page for a name with too few reports, and drops hidden stories at once", async () => {
+    const { store, get, picked } = await setup();
+    expect((await get("/ruth-quillfeather")).status).toBe(200);
+    const hidden = (await store.getStory(picked[0]!.id))!;
+    await store.upsertStoriesAndClusters([{ ...hidden, lifecycle: "takedown" }], []);
+    expect((await get("/ruth-quillfeather")).status).toBe(404);
+    expect((await get("/nobody-at-all")).status).toBe(404);
+  });
+});

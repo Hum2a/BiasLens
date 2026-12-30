@@ -38,6 +38,18 @@ const VIEWS: Record<string, (page: Page) => Promise<void>> = {
   activity: (page) => open(page, "Activity"),
   clusters: (page) => open(page, "Clusters"),
   "meme queue": (page) => open(page, "Meme queue"),
+  "name page": async (page) => {
+    // The sample stories name nobody three times, so the answer is fixed here.
+    const lean = { median: -12, spread: 20, basis: "words" };
+    const day = { day: "2026-12-28", reports: 3, outlets: 2 };
+    const group = { clusterId: "c1", page: "/?cluster=c1", headline: "Ruth Jones wins seat", url: "https://example.com/a", sourceName: "BBC News", reports: 3, outlets: 2, newestAt: "2026-12-28T10:00:00.000Z", lean };
+    await page.route("**/api/v1/names/ruth-jones", (r) =>
+      r.fulfill({ json: { status: "found", slug: "ruth-jones", name: "Ruth Jones", alsoWritten: ["Jones"], mixed: false, reports: 3, outlets: 2, lean, days: [day], groupTotal: 1, groups: [group], related: [{ slug: "wales", name: "Wales", together: 2 }], notThese: [{ slug: "david-jones", name: "David Jones", reports: 4 }], note: "Names are found by rule." } }),
+    );
+    await page.goto("/#name=ruth-jones");
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Reports by day" })).toBeVisible();
+  },
   gallery: async (page) => {
     await page.goto("/#gallery");
     await page.reload();

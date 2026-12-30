@@ -394,6 +394,12 @@ import {
   ACTIVITY_VERSION,
   PUBLIC_AUDIT_ACTIONS,
   agentProfiles,
+  buildNameIndex,
+  nameSlug,
+  ownsLastWord,
+  NAME_PAGES_VERSION,
+  type NameEntry,
+  type NameIndex,
   AGENT_PROFILES_VERSION,
   activityStoryRef,
   auditToActivity,
@@ -463,6 +469,7 @@ import {
   GROUP_EVIDENCE_VERSION,
   HEADLINE_CONTRAST_VERSION,
   sensitiveTermsIn,
+  computeBiasDistribution,
 } from "@biaslens/core";
 import { SafeFetcher, buildSourceMaps, checkSafeUrl, discoverFeedsFromHomepage, redactUrlSecrets, resolveAdaptiveCadence, resolveAdaptiveCadencePolicy, validateRegistry } from "@biaslens/ingestion";
 import { clusterStories, CLUSTERING_VERSION, EVENT_MATCH, mergeCandidates, sha256Hex, idFromHash } from "@biaslens/core";
@@ -5181,6 +5188,99 @@ export class BiasLensService {
       items: shown.slice(0, limit),
       note: "Tone is counted from good-news and bad-news words in each headline, by rule. It can miss sarcasm and quotes, and two headlines may stress different parts of one event. Neither outlet is being called right or wrong.",
       endpoint: "GET /api/v1/contrasts",
+    };
+  }
+
+  private nameCache: { key: string; index: NameIndex; stories: Map<string, Story>; clusters: Map<string, StoryCluster> } | null = null;
+
+  /** Reading every headline for names takes a moment, so the result is kept until the stories change. */
+  private async nameIndex() {
+    const [stories, clusters] = await Promise.all([this.store.listStories(), this.store.listClusters()]);
+    const shown = new Map(clusters.filter((c) => !["takedown", "quarantined"].includes(c.lifecycle)).map((c) => [c.id, c]));
+    const visible = stories.filter((s) => !s.duplicateOf && (s.lifecycle === "active" || s.lifecycle === "ingested") && s.clusterId && shown.has(s.clusterId));
+    const key = visible.map((s) => `${s.id} ${s.title} ${s.excerpt?.length ?? 0}`).join("\n");
+    // Clusters and stories are always the fresh ones, so something hidden a moment ago never shows.
+    const index = this.nameCache?.key === key ? this.nameCache.index : buildNameIndex(visible);
+    return (this.nameCache = { key, index, stories: new Map(visible.map((s) => [s.id, s])), clusters: shown });
+  }
+
+  /** People in the news for one event have no page: a name needs several reports from more than one outlet. */
+  private static readonly NAME_MIN = { reports: 3, outlets: 2 } as const;
+  private hasNamePage(e: NameEntry, stories: Map<string, Story>): boolean {
+    const own = e.storyIds.flatMap((id) => stories.get(id) ?? []);
+    return own.length >= BiasLensService.NAME_MIN.reports && new Set(own.map((s) => s.sourceId)).size >= BiasLensService.NAME_MIN.outlets;
+  }
+
+  /** People, places and organisations in the current headlines, most reported first (PRJ-5987). */
+  async listNames(raw: Record<string, unknown> = {}) {
+    const limit = Math.min(50, Math.max(1, Math.floor(Number(raw.limit ?? 10)) || 10));
+    const q = nameSlug(String(raw.q ?? "").slice(0, 80));
+    const { index, stories } = await this.nameIndex();
+    const items = [...index.entries.values()]
+      .filter((e) => (!q || `-${e.slug}`.includes(`-${q}`)) && this.hasNamePage(e, stories))
+      .sort((a, b) => b.storyIds.length - a.storyIds.length || a.slug.localeCompare(b.slug));
+    return { version: NAME_PAGES_VERSION, total: items.length, items: items.slice(0, limit).map((e) => ({ slug: e.slug, name: e.name, reports: e.storyIds.length })), endpoint: "GET /api/v1/names" };
+  }
+
+  /** Everything reported about one name: groups, spread of lean, reports by day and names it appears with (PRJ-5987). */
+  async nameCoverage(rawSlug: string) {
+    let slug = nameSlug(String(rawSlug ?? "").slice(0, 80));
+    const { index, stories, clusters } = await this.nameIndex();
+    const brief = (e: NameEntry) => ({ slug: e.slug, name: e.name, reports: e.storyIds.length });
+    const word = slug.slice(slug.lastIndexOf("-") + 1);
+    const sharing = (index.byLastWord.get(word) ?? []).filter((s) => s !== slug).map((s) => index.entries.get(s)!);
+    let sameWord = sharing.filter((e) => this.hasNamePage(e, stories)).sort((a, b) => b.storyIds.length - a.storyIds.length);
+    let entry = index.entries.get(slug);
+    // "Trump" opens Donald Trump when no other Trump has a page.
+    if (!slug.includes("-") && sameWord.length === 1 && !entry) {
+      entry = sameWord[0]!;
+      slug = entry.slug;
+      sameWord = [];
+    }
+    const base = { version: NAME_PAGES_VERSION, slug, endpoint: "GET /api/v1/names/:slug" };
+    if (!entry || !this.hasNamePage(entry, stories)) {
+      if (!slug.includes("-") && sameWord.length) return { ...base, status: "choose" as const, choices: sameWord.map(brief) };
+      throw new ApiError(404, "NOT_FOUND", "Too few reports about this name for a page. A name needs 3 reports from 2 outlets.");
+    }
+    const own = entry.storyIds.map((id) => stories.get(id)!);
+    const fuller = slug.includes("-") ? [] : sharing.filter((e) => ownsLastWord(e.name));
+    const at = (s: Story) => s.publishedAt ?? s.fetchedAt;
+    const lean = (list: Story[]) => {
+      const { median, spread } = computeBiasDistribution(list);
+      return { median, spread, basis: leanBasis(list) };
+    };
+    const byCluster = new Map<string, Story[]>();
+    for (const s of own) byCluster.set(s.clusterId!, [...(byCluster.get(s.clusterId!) ?? []), s]);
+    const days = new Map<string, Story[]>();
+    for (const s of own) days.set(at(s).slice(0, 10), [...(days.get(at(s).slice(0, 10)) ?? []), s]);
+    const mine = new Set(entry.storyIds);
+    const groups = [...byCluster].map(([id, list]) => {
+      const lead = list.find((s) => s.id === clusters.get(id)!.representativeArticleId) ?? list[0]!;
+      const newest = list.reduce((m, s) => (at(s) > m ? at(s) : m), "");
+      return { clusterId: id, page: `/?cluster=${encodeURIComponent(id)}`, headline: lead.title, url: lead.canonicalUrl || lead.url, sourceName: this.sourceName(lead.sourceId), reports: list.length, outlets: new Set(list.map((s) => s.sourceId)).size, newestAt: newest, lean: lean(list) };
+    });
+    return {
+      ...base,
+      status: "found" as const,
+      name: entry.name,
+      alsoWritten: entry.alsoWritten,
+      /** A surname several people share, not a place that also ends some longer names: the longer names are used at least half as often. */
+      mixed: fuller.length > 1 && fuller.reduce((n, e) => n + e.storyIds.length, 0) * 2 >= own.length,
+      reports: own.length,
+      outlets: new Set(own.map((s) => s.sourceId)).size,
+      lean: lean(own),
+      days: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([day, list]) => ({ day, reports: list.length, outlets: new Set(list.map((s) => s.sourceId)).size })),
+      groupTotal: groups.length,
+      groups: groups.sort((a, b) => b.outlets - a.outlets || b.newestAt.localeCompare(a.newestAt)).slice(0, 30),
+      related: [...index.entries.values()]
+        .filter((e) => e.slug !== slug && this.hasNamePage(e, stories))
+        .map((e) => ({ slug: e.slug, name: e.name, together: e.storyIds.filter((id) => mine.has(id)).length }))
+        .filter((e) => e.together >= 2)
+        .sort((a, b) => b.together - a.together || a.slug.localeCompare(b.slug))
+        .slice(0, 8),
+      /** Others whose name ends in the same word, so nobody is mistaken for someone else. */
+      notThese: sameWord.map(brief).slice(0, 6),
+      note: "Names are found by rule in headlines and short summaries from the last few days. Different people with exactly the same name cannot be told apart.",
     };
   }
 
