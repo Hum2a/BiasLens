@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { MEMEABILITY_RISK_BLOCK_SCORE, MEMEABILITY_RISK_DEMOTE_SCORE, MEMEABILITY_RISK_DEMOTION, MEMEABILITY_WEIGHTS, PRESET_VERSION } from "@biaslens/shared";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { MEMEABILITY_RISK_BLOCK_SCORE, MEMEABILITY_RISK_DEMOTE_SCORE, MEMEABILITY_RISK_DEMOTION, MEMEABILITY_WEIGHTS, PRESET_VERSION, wordingNotes } from "@biaslens/shared";
 import { Icon, IconGallery, type IconName } from "./icons";
 import { usePanelFocus } from "./panelFocus";
 import { MyReports, ReportStory } from "./reports";
@@ -328,6 +328,40 @@ export function RiverCard({
   );
 }
 
+/** The words in one headline that judge or leave someone out, with a plainer version beside the original (PRJ-5951). */
+function PlainWording({ headline }: { headline: string }) {
+  const { notes, plainer } = wordingNotes(headline);
+  if (!notes.length) return null;
+  const parts: ReactNode[] = [];
+  let at = 0;
+  for (const n of notes) {
+    parts.push(headline.slice(at, n.start), <mark key={n.start}>{n.original}</mark>);
+    at = n.end;
+  }
+  parts.push(headline.slice(at));
+  return (
+    <details className="wording">
+      <summary>Look at the wording ({notes.length})</summary>
+      <p>
+        <strong>Original:</strong> {parts}
+      </p>
+      {plainer && (
+        <p>
+          <strong>Plainer:</strong> {plainer}
+        </p>
+      )}
+      <ul>
+        {notes.map((n) => (
+          <li key={n.start}>
+            “{n.original}”{n.plainer === null ? "" : n.plainer === "" || /^an?$/i.test(n.plainer) ? " → left out" : ` → “${n.plainer}”`}. {n.why}
+          </li>
+        ))}
+      </ul>
+      <p className="panel__meta">Found by fixed rules, not checked by a person. The plainer version is ours, not the outlet's. Quoted words are left alone.</p>
+    </details>
+  );
+}
+
 export function ClusterCompare({ item, onClose, tour = false, offerTour = false, onTour }: { item: FeedItem; onClose: () => void; tour?: boolean; offerTour?: boolean; onTour?: (open: boolean) => void }) {
   const [blind, setBlind] = useState(false);
   const heading = usePanelFocus(item.clusterId);
@@ -409,6 +443,7 @@ export function ClusterCompare({ item, onClose, tour = false, offerTour = false,
                     {h.headline}
                   </a>
                   {!blind && h.representative && <span className="tag">representative</span>}
+                  <PlainWording headline={h.headline} />
                 </td>
                 <td data-label="Lean estimate">
                   {blind ? (

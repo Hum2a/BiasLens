@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createSandbox } from "../src/sandbox";
-import { renderSourcePage } from "../src/source-page";
+import { renderSourcePage, renderWordingChart } from "../src/source-page";
 
 async function setup() {
   const { app, store } = await createSandbox();
@@ -83,5 +83,28 @@ describe("outlet profile (PRJ-5975)", () => {
     expect(((await res.json()) as any).result.structuredContent.id).toBe(sourceId);
     const workerFirst = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8").match(/run_worker_first = (.*)/)![1];
     for (const p of ["/sources/*", "/sitemap.xml", "/robots.txt", "/.well-known/security.txt"]) expect(workerFirst).toContain(`"${p}"`);
+  });
+
+  it("charts headline wording with a table of the same numbers and a source for every event (PRJ-5976)", async () => {
+    const { profile, app, sourceId } = await setup();
+    const { body } = await profile();
+    expect(body.headlineWording.points.reduce((n: number, x: any) => n + x.headlines, 0)).toBeGreaterThan(0);
+    for (const e of body.headlineWording.events) expect(e.source).toBeTruthy();
+    const html = await (await app.request(`/sources/${sourceId}`)).text();
+    expect(html).toContain("Headline wording over time");
+    expect(html).toContain("Table of these numbers");
+
+    const points = [
+      { from: "2026-12-28", to: "2026-12-28", headlines: 1, mean: -5, low: -44, high: 34 },
+      { from: "2026-12-30", to: "2026-12-30", headlines: 80, mean: 3, low: -1, high: 7 },
+    ];
+    const event = (date: string, text: string) => ({ date, kind: "correction" as const, text, source: "The outlet's own notice", sourceUrl: "https://example.com/notice" });
+    const chart = renderWordingChart({ version: "v", period: "day", points, events: [event("2020-01-01", "Old <b>event</b>"), event("2026-12-29", "Correction")] });
+    expect(chart.match(/class="event"/g)).toHaveLength(1);
+    expect(chart).toContain("fall outside its dates");
+    expect(chart).not.toContain("<b>event");
+    expect(chart).toContain('href="https://example.com/notice"');
+    expect(chart.match(/<tr><th scope="row">/g)).toHaveLength(2);
+    expect(renderWordingChart({ version: "v", period: "day", points: [], events: [] })).toContain("No scored headlines yet");
   });
 });

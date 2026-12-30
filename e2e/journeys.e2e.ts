@@ -40,6 +40,23 @@ test("compare how outlets worded one story", async ({ page }) => {
   await expect(panel).toBeHidden();
 });
 
+test("see which words judge, with the original kept beside the plainer version", async ({ page }) => {
+  const original = "Studio boss slams rivals after shocking finale";
+  await page.route("**/api/v1/feed*", async (route) => {
+    const reply = await route.fetch();
+    const body = await reply.json();
+    for (const i of body.items ?? []) if (i.otherHeadlines?.length) i.otherHeadlines[0].headline = original;
+    await route.fulfill({ response: reply, json: body });
+  });
+  await openComparison(page);
+  const row = comparison(page).locator("td", { hasText: original });
+  await row.getByText("Look at the wording (2)").click();
+  await expect(row.locator("mark")).toHaveText(["slams", "shocking"]);
+  await expect(row).toContainText("Studio boss criticises rivals after finale");
+  await expect(row.getByRole("link", { name: original })).toBeVisible();
+  await expect(row.getByRole("listitem")).toHaveCount(2);
+});
+
 test("a shared link opens the same story", async ({ page }) => {
   await openShare(page);
   const headline = await comparison(page).getByRole("heading", { level: 2 }).innerText();
