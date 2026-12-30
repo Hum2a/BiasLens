@@ -1,4 +1,5 @@
 /** Satire/parody detection: source registry + article-level classifier (PRJ-5674). */
+import { hasWholeTerm } from "@biaslens/shared";
 import {
   SATIRE_BORDERLINE_THRESHOLD,
   SATIRE_EXPLICIT_MARKERS,
@@ -24,8 +25,7 @@ export const SATIRE_RULE =
   "satire source registry match -> isSatire (0.98); else explicit markers + template cues weighted score >= 0.6 -> isSatire; 0.25..0.6 -> borderline low confidence";
 
 function hasTerm(hayLower: string, term: string): boolean {
-  const esc = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?:^|[^a-z0-9])${esc}(?:$|[^a-z0-9])`, "i").test(hayLower);
+  return hasWholeTerm(hayLower, term);
 }
 
 export function detectSatire(input: {

@@ -14,6 +14,10 @@ binding = "ASSETS"
 not_found_handling = "single-page-application"
 run_worker_first = ["/api/*", "/bot", "/security.txt", "/status", "/status.xml", "/sources/*", "/sitemap.xml", "/robots.txt", "/.well-known/security.txt"]
 
+# An update needs up to about 20 seconds of CPU. The default limit is 30, and passing it kills the update (PRJ-6068).
+[limits]
+cpu_ms = 120000
+
 [vars]
 ENVIRONMENT = "production"
 ALLOW_ANON_READ = "1"

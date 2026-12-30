@@ -1,4 +1,5 @@
 /** Multi-label topic classification with calibrated confidence + subtopics (PRJ-5687). */
+import { hasWholeTerm } from "@biaslens/shared";
 import {
   TOPIC_LABEL_THRESHOLDS,
   TOPIC_MIN_HITS,
@@ -24,14 +25,8 @@ export interface TopicClassification {
   multiLabel: boolean;
 }
 
-function escapeRegex(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 function matchesTerm(lowerHaystack: string, term: string): boolean {
-  const t = term.toLowerCase();
-  const rx = new RegExp(`(?:^|[^a-z0-9])${escapeRegex(t)}(?:$|[^a-z0-9])`, "i");
-  return rx.test(lowerHaystack);
+  return hasWholeTerm(lowerHaystack, term);
 }
 
 /** Feed category/tag aliases mapped to BiasLens topic verticals (PRJ-5595). */

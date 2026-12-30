@@ -1,4 +1,5 @@
 /** UK calendar hooks: bank holidays, exams, football, weather and transport (PRJ-5796). */
+import { hasWholeTerm } from "@biaslens/shared";
 import { UK_CALENDAR_HOOKS, UK_CALENDAR_VERSION } from "@biaslens/shared";
 
 export interface CalendarHook {
@@ -16,12 +17,8 @@ export interface UkCalendarHookResult {
   hooks: CalendarHook[];
 }
 
-function escapeRegex(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 function hasTerm(hayLower: string, term: string): boolean {
-  return new RegExp(`(?:^|[^a-z0-9])${escapeRegex(term.toLowerCase())}(?:$|[^a-z0-9])`, "i").test(hayLower);
+  return hasWholeTerm(hayLower, term);
 }
 
 export function identifyUkCalendarHooks(title: string, excerpt?: string | null): UkCalendarHookResult {

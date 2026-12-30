@@ -1,4 +1,5 @@
 /** Visual-potential and format-fit rubric for every headline (PRJ-5762, PRJ-5763, PRJ-5765, PRJ-5766, PRJ-5767, PRJ-5769). */
+import { termPattern } from "./terms";
 import { MEME_FORMATS, scoreFormatFit, type MemeFormatDef } from "./formatCatalogue";
 
 export const VISUAL_POTENTIAL_VERSION = "visual-potential-v1";
@@ -131,13 +132,9 @@ export interface VisualPotentialInput {
   catalogue?: (MemeFormatDef & { assetPolicy: string })[];
 }
 
-function escapeRegex(term: string): string {
-  return term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 function findSpans(text: string, field: "headline" | "excerpt", term: string, dimension: VisualDimension, out: VisualEvidenceSpan[]): boolean {
-  if (!text) return false;
-  const rx = new RegExp(`(?:^|[^a-z0-9])(${escapeRegex(term)})(?=$|[^a-z0-9])`, "i");
+  if (!text || !text.toLowerCase().includes(term.toLowerCase())) return false;
+  const rx = termPattern(term);
   const m = rx.exec(text);
   if (!m) return false;
   const matched = m[1];

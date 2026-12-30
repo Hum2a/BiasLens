@@ -70,8 +70,8 @@ export function editionProblem(stories: Story[], clusters: StoryCluster[]): stri
 class IngestionStore extends D1Store {
   captured: { stories: Story[]; clusters: StoryCluster[] } | null = null;
   private neonFeedStates: Record<string, FeedSyncState> | null = null;
-  /** Feeds that sent stories in this run. */
-  private fetched: string[] = [];
+  /** What to send next time so a feed can answer "not modified". Kept back until this run's stories are published. */
+  private validators: { feedId: string; etag: string | null; lastModified: string | null }[] = [];
 
   constructor(db: D1Like, registry: SourceRegistry, private neon: NeonWorkingStore | null, private r2Counter: { ops: number }) {
     super(db, registry);
@@ -84,7 +84,10 @@ class IngestionStore extends D1Store {
   }
 
   override async saveFeedResult(feedId: string, result: FeedFetchResult): Promise<void> {
-    if (result.status === "ok") this.fetched.push(feedId);
+    if (result.status === "ok") {
+      this.validators.push({ feedId, etag: result.etag ?? null, lastModified: result.lastModified ?? null });
+      result = { ...result, etag: null, lastModified: null };
+    }
     if (!this.neon) return super.saveFeedResult(feedId, result);
     const prev = this.neonFeedStates?.[feedId];
     await this.neon.saveFeedResult(feedId, result, prev);
@@ -94,13 +97,13 @@ class IngestionStore extends D1Store {
   }
 
   /**
-   * The stories of this run did not all reach readers. The feeds are already marked as read, so without this they would
-   * answer "not modified" next time and the stories would be lost (PRJ-6068).
+   * Marks this run's feeds as read. If a run fails or is killed before this, the feeds are fetched in full next time, so
+   * its stories are not lost (PRJ-6068).
    */
-  async fetchAgainNextTime(): Promise<void> {
-    if (!this.fetched.length) return;
-    await this.neon?.forgetFeedValidators(this.fetched);
-    await this.forgetFeedValidators(this.fetched);
+  async markFeedsRead(): Promise<void> {
+    if (!this.validators.length) return;
+    if (this.neon) await this.neon.saveFeedValidators(this.validators);
+    await this.saveFeedValidators(this.validators);
   }
 
   override async saveIngestionRun(run: IngestionRunSummary): Promise<void> {
@@ -166,12 +169,18 @@ export async function runBudgetedIngestion(opts: {
     return { status: "skipped_budget", runId, reasons: gate.reasons, d1RowsRead: meter.rowsRead, d1RowsWritten: meter.rowsWritten, neonActiveMs: 0 };
   }
 
+  // Written first, because a run that Cloudflare kills cannot record anything afterwards.
+  const cutOff = await db
+    .prepare(`UPDATE usage_runs SET status = 'killed' WHERE status = 'running' AND started_at < ? RETURNING run_id`)
+    .bind(new Date(startedAt.getTime() - 20 * 60_000).toISOString())
+    .all<{ run_id: string }>();
+  for (const r of cutOff.results) await recordAlert(db, "ingestion_run_killed", { runId: r.run_id });
+  await db.prepare(`INSERT INTO usage_runs (run_id, started_at, trigger, status) VALUES (?,?,?,'running')`).bind(runId, startedAt.toISOString(), opts.trigger).run();
+
   const registry = opts.registry ?? SOURCE_REGISTRY_SEED;
   const conn = env.HYPERDRIVE?.connectionString ?? env.NEON_DATABASE_URL;
   let neon: NeonWorkingStore | null = null;
   let neonStart = 0;
-  let store: IngestionStore | null = null;
-  let published = false;
   const r2Counter = { ops: 0 };
   const result: BudgetedRunResult = { status: "ok", runId, d1RowsRead: 0, d1RowsWritten: 0, neonActiveMs: 0 };
   try {
@@ -190,7 +199,7 @@ export async function runBudgetedIngestion(opts: {
       await neon.saveRawArchives(await d1.listRawArchive());
     }
 
-    store = new IngestionStore(db, registry, neon, r2Counter);
+    const store = new IngestionStore(db, registry, neon, r2Counter);
     const webhooks = new WebhookService({ store: d1, registry, env: envVars, resolveHost: opts.resolveHost });
     const summary = await runIngestion({
       store,
@@ -208,7 +217,8 @@ export async function runBudgetedIngestion(opts: {
 
     const captured = store.captured ?? { stories: [], clusters: [] };
     const stats = await syncChangedToD1({ d1, neon, incoming: captured, meter, budgets, day, db, envVars, runId, now: nowFn });
-    published = !stats.stories.capped;
+    // Stories over the write limit are fetched again too.
+    if (!stats.stories.capped) await store.markFeedsRead();
     result.stories = stats.stories;
     result.clusters = stats.clusters;
 
@@ -242,9 +252,6 @@ export async function runBudgetedIngestion(opts: {
     result.error = String((err as Error)?.message ?? err).slice(0, 500);
     console.error(JSON.stringify({ event: "ingestion_error", runId, errorName: (err as Error)?.name ?? "Error", errorMessage: result.error }));
   } finally {
-    if (!published) {
-      await store?.fetchAgainNextTime().catch((err: unknown) => console.error(JSON.stringify({ event: "forget_feed_validators_error", runId, errorName: (err as Error)?.name ?? "Error" })));
-    }
     if (neon) await neon.close();
   }
   const neonActiveMs = neon ? Date.now() - neonStart : 0;
@@ -255,7 +262,9 @@ export async function runBudgetedIngestion(opts: {
   await db
     .prepare(
       `INSERT INTO usage_runs (run_id, started_at, finished_at, trigger, status, d1_rows_read, d1_rows_written, neon_active_ms, stories_new, stories_changed, stories_unchanged, detail_json)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+       ON CONFLICT(run_id) DO UPDATE SET finished_at = excluded.finished_at, status = excluded.status, d1_rows_read = excluded.d1_rows_read, d1_rows_written = excluded.d1_rows_written, neon_active_ms = excluded.neon_active_ms,
+         stories_new = excluded.stories_new, stories_changed = excluded.stories_changed, stories_unchanged = excluded.stories_unchanged, detail_json = excluded.detail_json`,
     )
     .bind(runId, startedAt.toISOString(), finishedAt, opts.trigger, result.status, meter.rowsRead, meter.rowsWritten, neonActiveMs, result.stories?.new ?? 0, result.stories?.changed ?? 0, result.stories?.unchanged ?? 0, JSON.stringify({ stories: result.stories, clusters: result.clusters, retention: result.retention, summary: result.summary ? { feedsAttempted: result.summary.feedsAttempted, feedsOk: result.summary.feedsOk, rawItems: result.summary.rawItems, stories: result.summary.stories, clusters: result.summary.clusters } : null, neonQueries: neon?.queries ?? 0, error: result.error ?? null }))
     .run();

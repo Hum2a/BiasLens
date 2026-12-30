@@ -1,4 +1,5 @@
 /** Claim check-worthiness scoring: checkability, harm, public interest, novelty, virality (PRJ-5655). */
+import { hasWholeTerm } from "@biaslens/shared";
 import type { NumericClaimsResult } from "./numericClaims";
 
 export const CHECK_WORTHINESS_VERSION = "check-worthiness-v1";
@@ -48,9 +49,8 @@ export interface CheckWorthinessResult {
 }
 
 function hasTerm(hay: string, term: string): boolean {
-  const esc = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   if (/^[^a-z0-9]/i.test(term) || !/[a-z]/i.test(term)) return hay.includes(term.toLowerCase());
-  return new RegExp(`(?:^|[^a-z0-9])${esc}(?:$|[^a-z0-9])`, "i").test(hay);
+  return hasWholeTerm(hay, term);
 }
 
 export function computeCheckWorthiness(input: {

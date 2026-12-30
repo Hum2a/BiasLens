@@ -51,6 +51,29 @@ function parseTimestamp(raw: string | null | undefined, now: Date): { iso: strin
   return { iso: new Date(t).toISOString(), clockSkew: false };
 }
 
+function excerptLimit(feed: Feed): { metadataOnly: boolean; limit: number } {
+  const metadataOnly = feed.licenceStatus === "metadata_only" || feed.licenceStatus === "licensed_wire";
+  const limitRaw = Math.min(feed.excerptLimit ?? 280, 280);
+  return { metadataOnly, limit: metadataOnly || feed.paywall ? Math.min(limitRaw, 160) : limitRaw };
+}
+
+function cleanExcerpt(item: FeedItem, feed: Feed): string | null {
+  const { metadataOnly, limit } = excerptLimit(feed);
+  return (!metadataOnly && limit > 0 && item.excerpt && sanitizeText(item.excerpt, limit)) || null;
+}
+
+/** The stored story, if the feed still says the same about it. Feeds repeat most stories in every update. */
+function unchangedStory({ item, feed }: PipelineItem, recentByUrl: ReadonlyMap<string, Story>, now: Date): Story | null {
+  const url = sanitizeUrl(item.url);
+  const known = url ? recentByUrl.get(`${feed.sourceId}\0${canonicalizeUrl(url)}`) : undefined;
+  if (!known?.scores || !known.clusterId || (known.lifecycle !== "active" && known.lifecycle !== "ingested")) return null;
+  const published = parseTimestamp(item.publishedAt, now);
+  const updated = parseTimestamp(item.updatedAt, now);
+  if (published.clockSkew || updated.clockSkew || updated.iso !== (known.updatedAt ?? null)) return null;
+  if (computeContentHash(sanitizeText(item.title, 500), cleanExcerpt(item, feed), published.iso) !== known.contentHash) return null;
+  return { ...known, rawHash: item.rawHash ?? known.rawHash ?? null, duplicateOf: null };
+}
+
 export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {}): Story | null {
   const { item, feed, publisher } = input;
   const now = opts.now ?? new Date();
@@ -61,14 +84,8 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
   const canonicalUrl = canonicalizeUrl(url);
   if (!canonicalUrl) return null;
 
-  const metadataOnly = feed.licenceStatus === "metadata_only" || feed.licenceStatus === "licensed_wire";
-  const limitRaw = Math.min(feed.excerptLimit ?? 280, 280);
-  const limit = metadataOnly || feed.paywall ? Math.min(limitRaw, 160) : limitRaw;
-  let excerpt: string | null = null;
-  if (!metadataOnly && limit > 0 && item.excerpt) {
-    const clean = sanitizeText(item.excerpt, limit);
-    excerpt = clean ? clean : null;
-  }
+  const { limit } = excerptLimit(feed);
+  const excerpt = cleanExcerpt(item, feed);
 
   const pub = parseTimestamp(item.publishedAt, now);
   const upd = parseTimestamp(item.updatedAt, now);
@@ -250,10 +267,16 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
   const normalized: Story[] = [];
   let rejected = 0;
   const failed: PipelineFailure[] = [];
+  // A story seen in an earlier update keeps its id and its group.
+  const recentById = new Map((opts.recent ?? []).map((s) => [s.id, s]));
+  const recentByUrl = new Map((opts.recent ?? []).map((s) => [`${s.sourceId}\0${s.canonicalUrl}`, s]));
+  const reused = new Set<string>();
   for (const it of items) {
     let s: Story | null;
     try {
-      s = normalizeArticle(it, { now });
+      s = unchangedStory(it, recentByUrl, now);
+      if (s) reused.add(s.id);
+      else s = normalizeArticle(it, { now });
     } catch (err) {
       failed.push({ feedId: it.feed.id, sourceId: it.feed.sourceId, url: String(it.item?.url ?? "").slice(0, 500), errorClass: (err as Error)?.name ?? "Error", errorMessage: String((err as Error)?.message ?? err).slice(0, 300) });
       continue;
@@ -261,12 +284,10 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
     if (s) normalized.push(s);
     else rejected++;
   }
-  // A story seen in an earlier update keeps its id and its group.
-  const recentById = new Map((opts.recent ?? []).map((s) => [s.id, s]));
-  const recentByUrl = new Map((opts.recent ?? []).map((s) => [`${s.sourceId}\0${s.canonicalUrl}`, s]));
   for (const s of normalized) {
     const known = recentById.get(s.id) ?? recentByUrl.get(`${s.sourceId}\0${s.canonicalUrl}`);
-    if (known) s.id = known.id;
+    if (!known) continue;
+    s.id = known.id;
   }
   // De-duplicate identical IDs produced within the same batch (same URL from overlapping feeds/sources).
   const seenIds = new Set<string>();
@@ -309,7 +330,7 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
     ownershipTypeBySource,
     sourceNameBySource,
     assigned,
-    changed: incomingIds,
+    changed: new Set(deduped.filter((s) => !reused.has(s.id) || (s.duplicateOf ?? null) !== (recentById.get(s.id)?.duplicateOf ?? null)).map((s) => s.id)),
     ...(opts.cluster ?? {}),
   });
   const stories = grouped.stories.filter((s) => incomingIds.has(s.id));
@@ -348,6 +369,7 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
   }
   // Corpus novelty per story vs recent batch headlines (PRJ-5778) and new-angle vs rehashed per cluster (PRJ-5779).
   for (const s of stories) {
+    if (reused.has(s.id)) continue;
     const corpus = stories.filter((o) => o.id !== s.id).slice(0, 80).map((o) => ({ title: o.title, excerpt: o.excerpt }));
     s.novelty = scoreCorpusNovelty({
       title: s.title,

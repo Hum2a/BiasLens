@@ -10,7 +10,7 @@ Stories go from publisher feeds to a ranked list that readers and agents use. On
 
 ## Decision
 
-One scheduled Worker runs every stage in order. There is no queue. A run takes well under a minute, the free plan limits writes more than time, and one process makes the all-or-nothing publish simple. The message contracts for queues exist (`docs/ops/PIPELINE_QUEUE_CONTRACTS.md`) and stay unused until a run no longer fits in one Worker.
+One scheduled Worker runs every stage in order. There is no queue. A run takes up to about 90 seconds, D1's daily write limit matters more than time, and one process makes the all-or-nothing publish simple. The message contracts for queues exist (`docs/ops/PIPELINE_QUEUE_CONTRACTS.md`) and stay unused until a run no longer fits in one Worker.
 
 ```mermaid
 flowchart LR
@@ -41,19 +41,22 @@ flowchart LR
 | Normalise | Story with a fixed id, clean link and short excerpt | The id comes from outlet and link | Only that item is left out and added to the failed list |
 | Dedupe, group, score | Stories, groups, versioned scores | Stored stories keep their id and group | These look at all stories together, so the run stops and nothing is published |
 | Check | Yes or no | It only reads | Too many stories without a headline, link or score: nothing is published and an alert is recorded |
-| Publish | A new edition | Unchanged rows are not written | The transaction is undone. Readers keep the previous edition, and feeds are fetched in full next time |
+| Publish | A new edition | Unchanged rows are not written | The transaction is undone. Readers keep the previous edition, and the feeds are fetched in full next time |
 | Rank | One saved ranking per preset | A new one replaces the old | The first reader's request makes the ranking |
 
-**States of a run** (`usage_runs.status`): `skipped_budget`, `ok` or `error`. A run that is killed leaves no row, and the freshness check on the live site notices the missing update.
+**States of a run** (`usage_runs.status`): `running`, then `ok` or `error`. If Cloudflare stops a run, its row stays `running`. The next run marks it `killed` and records an alert. Runs skipped for budget are recorded as alerts.
 
 ## Targets
 
-- One run finishes in under 60 seconds.
-- A story reaches readers within 7 hours of the outlet publishing it during the day, and within 10 hours overnight. That is the gap between updates. The free plan's write limit, not the pipeline, prevents running more often.
+- One run uses under 20 seconds of CPU. The limit is 120 (`[limits]` in `apps/api/wrangler.toml`).
+- One run finishes in under 2 minutes.
+- A story reaches readers within 7 hours of the outlet publishing it during the day, and within 10 hours overnight. That is the gap between updates. The daily write limit, not the pipeline, prevents running more often.
 - Site caches show a new edition within 2 minutes.
 
 ## Consequences
 
 - A crash while grouping stops the whole update. The previous stories stay up and the next run starts again from the feeds.
 - If a feed drops a story before the next successful run, that story is missed. The raw copy still has it when the fetch itself worked.
-- Move fetching to a queue when a run passes 60 seconds, or when outlets must be polled at different times of day.
+- Feeds are marked as read only after their stories are published. A failed or killed run therefore costs one extra full fetch, not stories.
+- Stories that a feed repeats unchanged are not worked out again. This halved the CPU time of an update.
+- Move fetching to a queue when a run passes 60 seconds of CPU, or when outlets must be polled at different times of day.

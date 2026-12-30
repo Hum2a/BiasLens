@@ -32,7 +32,8 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Fixed
 - One headline that cannot be processed no longer stops the update for every outlet. It is left out and listed with the failed feeds.
-- When an update fails to publish, or hits the daily write limit, its feeds are fetched in full next time. Before, they answered "not modified" and the stories could be missed.
+- Updates no longer stop half-way at Cloudflare's CPU limit, as happened on 29 December at 20:00 UTC. They use half the CPU, the limit is higher, and a stopped update is recorded with an alert.
+- When an update fails, is stopped or hits the daily write limit, its feeds are fetched in full next time. Before, they answered "not modified" and the stories could be missed.
 - Repeat visits to public pages are answered from Cloudflare's cache for up to 2 minutes, without reading the database. If the database is unavailable, the last good copy is shown (`X-BiasLens-Cache`).
 - Comparison and brief panels now take focus when they open, and return it when they close. Before, they opened off screen.
 - The `j` and `k` keys move real focus, so screen readers announce each story. "Skip to headlines" now reaches the headlines.

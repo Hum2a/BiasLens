@@ -1309,9 +1309,11 @@ export class D1Store implements Store {
     });
   }
 
-  /** Makes the next run fetch these feeds in full instead of getting "not modified". */
-  async forgetFeedValidators(feedIds: string[]): Promise<void> {
-    await this.db.prepare(`UPDATE feeds SET etag = NULL, last_modified = NULL WHERE id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(feedIds)).run();
+  async saveFeedValidators(rows: { feedId: string; etag: string | null; lastModified: string | null }[]): Promise<void> {
+    await this.db
+      .prepare(`UPDATE feeds SET etag = json_extract(j.value, '$.etag'), last_modified = json_extract(j.value, '$.lastModified') FROM json_each(?) j WHERE feeds.id = json_extract(j.value, '$.feedId')`)
+      .bind(JSON.stringify(rows))
+      .run();
   }
 
   async saveFeedResult(feedId: string, result: import("@biaslens/ingestion").FeedFetchResult) {

@@ -1,4 +1,5 @@
 /** UK relevance rubric with evidence on every headline (PRJ-5795). Deterministic, auditable, devolved-nations balanced. */
+import { hasWholeTerm } from "@biaslens/shared";
 export const UK_RELEVANCE_VERSION = "uk-relevance-v1";
 
 export interface UkRelevanceEvidence {
@@ -224,12 +225,8 @@ export const UK_RELEVANCE_ANCHORS: AnchorGroup[] = [
   },
 ];
 
-function escapeRegex(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 function hasTerm(haystackLower: string, term: string): boolean {
-  return new RegExp(`(?:^|[^a-z0-9])${escapeRegex(term.toLowerCase())}(?:$|[^a-z0-9])`, "i").test(haystackLower);
+  return hasWholeTerm(haystackLower, term);
 }
 
 export function computeUkRelevance(title: string, excerpt?: string | null): UkRelevance {
