@@ -238,6 +238,11 @@ export class NeonWorkingStore {
     );
   }
 
+  /** Makes the next run fetch these feeds in full. */
+  async forgetFeedValidators(feedIds: string[]): Promise<void> {
+    await this.q(`UPDATE neon_feed_states SET state = state || '{"etag":null,"lastModified":null}'::jsonb, updated_at = now() WHERE feed_id IN (SELECT jsonb_array_elements_text($1::jsonb))`, [JSON.stringify(feedIds)]);
+  }
+
   async saveIngestionRun(run: IngestionRunSummary, extra: Record<string, unknown> = {}): Promise<void> {
     await this.q(
       `INSERT INTO neon_ingestion_runs (run_id, started_at, finished_at, stats) VALUES ($1, $2, $3, $4::jsonb)

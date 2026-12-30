@@ -2,7 +2,7 @@
 import type { RankResult } from "@biaslens/core";
 import type { RankedItem, Story, StoryCluster } from "@biaslens/shared";
 
-export const RANKING_SNAPSHOT_VERSION = "ranking-snapshot-v1";
+export const RANKING_SNAPSHOT_VERSION = "ranking-snapshot-v2";
 /** Freshness falls with time, so a ranking is redone after this long even if no story changed. */
 export const RANKING_SNAPSHOT_MAX_AGE_MINUTES = 30;
 /** Stories kept per preset. The feed shows 60. `pick_for_meme` ranks live if it runs out. */
@@ -59,6 +59,19 @@ export function buildRankingSnapshot(input: {
     stories: [...new Set(clusters.flatMap((c) => c.articleIds))].map((id) => input.storiesById.get(id)).filter((s): s is Story => Boolean(s)),
     latestFetchedAt,
   };
+}
+
+/** Gzip, then base64 because D1 is read as text. About a sixth of the size. */
+export async function packText(text: string): Promise<string> {
+  const bytes = new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(binary);
+}
+
+export async function unpackText(packed: string): Promise<string> {
+  const bytes = Uint8Array.from(atob(packed), (c) => c.charCodeAt(0));
+  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
 }
 
 /** Cuts text into parts of at most `maxBytes` UTF-8 bytes. */

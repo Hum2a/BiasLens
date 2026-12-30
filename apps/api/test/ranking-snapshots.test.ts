@@ -5,7 +5,7 @@ import { PRESETS, SOURCE_REGISTRY_SEED } from "@biaslens/shared";
 import { createApp } from "../src/app";
 import { makeApiKeyRecord } from "../src/auth";
 import { D1Store, type D1Like } from "../src/d1";
-import { cutText, RANKING_SNAPSHOT_MAX_AGE_MINUTES } from "../src/ranking-snapshot";
+import { cutText, packText, unpackText, RANKING_SNAPSHOT_MAX_AGE_MINUTES } from "../src/ranking-snapshot";
 import { buildSandboxPipeline, SANDBOX_NOW_ISO } from "../src/sandbox";
 import { BiasLensService } from "../src/service";
 
@@ -154,7 +154,11 @@ describe("saved rankings (PRJ-6081)", () => {
     expect((db.prepare("SELECT count(DISTINCT snapshot_id) AS n FROM ranking_snapshot_parts").get() as any).n).toBe(presets);
   });
 
-  it("cuts long text into parts that join back exactly", () => {
+  it("compresses text and cuts it into parts that join back exactly", async () => {
+    const long = JSON.stringify(Array.from({ length: 3000 }, (_, i) => ({ headline: `Café “reopens” 😀 ${i % 50}`, score: i })));
+    const packed = await packText(long);
+    expect(packed.length).toBeLessThan(long.length / 5);
+    expect(await unpackText(cutText(packed, 1000).join(""))).toBe(long);
     const text = "a😀é".repeat(500);
     const parts = cutText(text, 100);
     expect(parts.join("")).toBe(text);

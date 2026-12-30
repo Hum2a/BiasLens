@@ -1,17 +1,19 @@
 # Pipeline and lifecycle
 
+What each stage promises, and what happens when it fails: `docs/adr/0008-pipeline-stages.md`.
+
 - **Tickets:** PRJ-5431, PRJ-5444, PRJ-5446, PRJ-5448, PRJ-5451, PRJ-5446, PRJ-5630, PRJ-6068 (concept)
 
 ```
-Cron (5–15 min)
-  → enqueue feed jobs (D1 job/queue, per-host fairness)
+Cron (06:00, 13:00, 20:00 UTC)
+  → choose the feeds that are due (fair across outlets)
   → fetch (robots check, conditional GET, rate limit, retry/circuit breaker, SSRF guard, size/timeout caps)
   → parse (RSS/Atom/GDELT JSON/Guardian JSON) + sanitise
   → normalise (canonical URL, excerpt cap, UTC dates, language, rights, IDs)
   → dedupe (exact hash → SimHash near-dup → canonical election; merge audit)
   → cluster (incremental same-story assignment, representative, spread, lifecycle)
   → score (versioned deterministic rubrics: bias, sensationalism, virality, memeability, freshness, risk)
-  → rank materialisation (`ranking-snapshot-v1`: every preset ranked and saved in one transaction; site, API, MCP and picks read it)
+  → rank materialisation (`ranking-snapshot-v2`: every preset ranked and saved in one transaction; site, API, MCP and picks read it)
   → publish (atomic active edition pointer, stale-while-revalidate, ETag)
   → serve REST + MCP + reader UI; record usage/audit/health
 ```

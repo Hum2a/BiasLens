@@ -233,14 +233,31 @@ export interface PipelineResult {
   clusters: StoryCluster[];
   duplicateGroups: DedupeGroup[];
   normalizationRejected: number;
+  /** Items whose code path threw. They are left out so one bad headline cannot stop the update for every outlet (PRJ-6068). */
+  failed: PipelineFailure[];
+}
+
+export interface PipelineFailure {
+  feedId: string;
+  sourceId: string;
+  url: string;
+  errorClass: string;
+  errorMessage: string;
 }
 
 export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): PipelineResult {
   const now = opts.now ?? new Date();
   const normalized: Story[] = [];
   let rejected = 0;
+  const failed: PipelineFailure[] = [];
   for (const it of items) {
-    const s = normalizeArticle(it, { now });
+    let s: Story | null;
+    try {
+      s = normalizeArticle(it, { now });
+    } catch (err) {
+      failed.push({ feedId: it.feed.id, sourceId: it.feed.sourceId, url: String(it.item?.url ?? "").slice(0, 500), errorClass: (err as Error)?.name ?? "Error", errorMessage: String((err as Error)?.message ?? err).slice(0, 300) });
+      continue;
+    }
     if (s) normalized.push(s);
     else rejected++;
   }
@@ -352,5 +369,5 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
       .map((s) => ({ title: s.title, excerpt: s.excerpt, sourceId: s.sourceId, publishedAt: s.publishedAt ?? null }));
     cluster.angleNovelty = classifyAngleNovelty({ story: { title: rep.title, excerpt: rep.excerpt }, recentCoverage, now });
   }
-  return { stories, clusters, duplicateGroups: groups, normalizationRejected: rejected };
+  return { stories, clusters, duplicateGroups: groups, normalizationRejected: rejected, failed };
 }

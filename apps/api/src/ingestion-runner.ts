@@ -70,6 +70,8 @@ export function editionProblem(stories: Story[], clusters: StoryCluster[]): stri
 class IngestionStore extends D1Store {
   captured: { stories: Story[]; clusters: StoryCluster[] } | null = null;
   private neonFeedStates: Record<string, FeedSyncState> | null = null;
+  /** Feeds that sent stories in this run. */
+  private fetched: string[] = [];
 
   constructor(db: D1Like, registry: SourceRegistry, private neon: NeonWorkingStore | null, private r2Counter: { ops: number }) {
     super(db, registry);
@@ -82,12 +84,23 @@ class IngestionStore extends D1Store {
   }
 
   override async saveFeedResult(feedId: string, result: FeedFetchResult): Promise<void> {
+    if (result.status === "ok") this.fetched.push(feedId);
     if (!this.neon) return super.saveFeedResult(feedId, result);
     const prev = this.neonFeedStates?.[feedId];
     await this.neon.saveFeedResult(feedId, result, prev);
     // Mirror feed-state changes to D1 (source health reads D1) but never write fetch_attempts rows to D1.
     if (result.status === "ok" || result.status === "not_modified") await this.mirrorFeedSuccess(feedId, result);
     else if (result.status === "error") await this.mirrorFeedError(feedId, result);
+  }
+
+  /**
+   * The stories of this run did not all reach readers. The feeds are already marked as read, so without this they would
+   * answer "not modified" next time and the stories would be lost (PRJ-6068).
+   */
+  async fetchAgainNextTime(): Promise<void> {
+    if (!this.fetched.length) return;
+    await this.neon?.forgetFeedValidators(this.fetched);
+    await this.forgetFeedValidators(this.fetched);
   }
 
   override async saveIngestionRun(run: IngestionRunSummary): Promise<void> {
@@ -157,6 +170,8 @@ export async function runBudgetedIngestion(opts: {
   const conn = env.HYPERDRIVE?.connectionString ?? env.NEON_DATABASE_URL;
   let neon: NeonWorkingStore | null = null;
   let neonStart = 0;
+  let store: IngestionStore | null = null;
+  let published = false;
   const r2Counter = { ops: 0 };
   const result: BudgetedRunResult = { status: "ok", runId, d1RowsRead: 0, d1RowsWritten: 0, neonActiveMs: 0 };
   try {
@@ -175,7 +190,7 @@ export async function runBudgetedIngestion(opts: {
       await neon.saveRawArchives(await d1.listRawArchive());
     }
 
-    const store = new IngestionStore(db, registry, neon, r2Counter);
+    store = new IngestionStore(db, registry, neon, r2Counter);
     const webhooks = new WebhookService({ store: d1, registry, env: envVars, resolveHost: opts.resolveHost });
     const summary = await runIngestion({
       store,
@@ -193,6 +208,7 @@ export async function runBudgetedIngestion(opts: {
 
     const captured = store.captured ?? { stories: [], clusters: [] };
     const stats = await syncChangedToD1({ d1, neon, incoming: captured, meter, budgets, day, db, envVars, runId, now: nowFn });
+    published = !stats.stories.capped;
     result.stories = stats.stories;
     result.clusters = stats.clusters;
 
@@ -226,6 +242,9 @@ export async function runBudgetedIngestion(opts: {
     result.error = String((err as Error)?.message ?? err).slice(0, 500);
     console.error(JSON.stringify({ event: "ingestion_error", runId, errorName: (err as Error)?.name ?? "Error", errorMessage: result.error }));
   } finally {
+    if (!published) {
+      await store?.fetchAgainNextTime().catch((err: unknown) => console.error(JSON.stringify({ event: "forget_feed_validators_error", runId, errorName: (err as Error)?.name ?? "Error" })));
+    }
     if (neon) await neon.close();
   }
   const neonActiveMs = neon ? Date.now() - neonStart : 0;
