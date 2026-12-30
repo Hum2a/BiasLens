@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Press releases - RSS</title>
+    <link>https://10.226.41.22:1051/commission/presscorner/api/rss?language=EN&amp;pagesize=10&amp;pagenumber=0</link>
+    <description>Search={format=RSS,size=10}</description>
+    <language>EN</language>
+    <copyright>Copyright European Commission DG COMM</copyright>
+    <item>
+      <title>Statement by President von der Leyen on Cuba</title>
+      <link>https://ec.europa.eu/commission/presscorner/detail/en/statement_26_2928</link>
+      <description>European Commission Statement Brussels, 28 Dec 2026 We are actively monitoring the situation in Cuba after the US military strikes.
+We call for maximum restraint, rapid de-escalation and respect for international...</description>
+      <category>POLICY_AREA=HREXTRELS</category>
+      <pubDate>Mon, 28 Dec 2026 15:10:48 GMT</pubDate>
+      <guid>https://ec.europa.eu/commission/presscorner/detail/en/statement_26_2928</guid>
+    </item>
+    <item>
+      <title>Commission disburses more than €33 billion in final payments to Italy, Romania and Slovakia, closing a landmark chapter in Europe's recovery and transformation</title>
+      <link>https://ec.europa.eu/commission/presscorner/detail/en/ip_26_2892</link>
+      <description>European Commission Press release Brussels, 28 Dec 2026 Today, the European Commission disbursed €33 billion in final payments under the Recovery and Resilience Facility (RRF) to Italy, Romania and Slovakia, bringing this landmark instrument to a close.</description>
+      <category>POLICY_AREA=RECOVERY</category>
+      <pubDate>Sun, 27 Dec 2026 23:00:00 GMT</pubDate>
+      <guid>https://ec.europa.eu/commission/presscorner/detail/en/ip_26_2892</guid>
+    </item>
+  </channel>
+</rss>

@@ -57,12 +57,12 @@ describe("Fetcher security and feed URL redirect tracking integration (PRJ-5613,
     expect(cli.status, cli.stderr).toBe(0);
     const parsed = JSON.parse(cli.stdout);
     expect(parsed.version).toBe("feed-url-audit-v1");
-    expect(parsed.summary).toEqual({ total: 45, nonCanonical: 1, enabledNonCanonical: 0 });
+    expect(parsed.summary).toEqual({ total: 61, nonCanonical: 1, enabledNonCanonical: 0 });
     expect(parsed.nonCanonical[0]).toMatchObject({ feedId: "google-news-rss", enabled: false, changed: true });
     expect(parsed.nonCanonical[0].reasons).toContain("normalised");
 
     const report = readFileSync(path.join(root, "docs/ops/FEED_URL_AUDIT_REPORT.md"), "utf8");
-    for (const term of ["PRJ-5505", "feed-url-audit-v1", "google-news-rss", "**1** non-canonical feed URLs (0 enabled)", "45 feeds", "Redirect tracking", "finalUrl", "redirectCount"]) expect(report, term).toContain(term);
+    for (const term of ["PRJ-5505", "feed-url-audit-v1", "google-news-rss", "**1** non-canonical feed URLs (0 enabled)", "61 feeds", "Redirect tracking", "finalUrl", "redirectCount"]) expect(report, term).toContain(term);
     const urlDoc = readFileSync(path.join(root, "docs/ops/FEED_URL_CANONICALISATION.md"), "utf8");
     for (const term of ["PRJ-5505", "canonicaliseFeedUrl", "redactUrlSecrets", "summariseFeedUrlRedirect", "auditRegistryFeedUrls", "0028_feed_url_redirect_tracking", "finalUrl", "redirectCount", "urlUpdateRecommended", "feeds:audit", "Known gaps"]) expect(urlDoc).toContain(term);
     const secDoc = readFileSync(path.join(root, "docs/ops/FETCHER_SECURITY_REVIEW.md"), "utf8");

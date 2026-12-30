@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>ONS Release Calendar RSS Feed.</title>
+    <link>https://www.ons.gov.uk/releasecalendar</link>
+    <description>Latest ONS releases</description>
+    <item>
+      <title>Foreign direct investment, contributions to UK trade: 2023</title>
+      <link>https://www.ons.gov.uk/releases/foreigndirectinvestmentcontributionstotradeuk2023</link>
+      <description>Insights on the contributions of companies with foreign direct investment links to UK trade. </description>
+      <guid>https://www.ons.gov.uk/releases/foreigndirectinvestmentcontributionstotradeuk2023</guid>
+      <pubDate>Wed, 23 Dec 2026 09:30:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Business investment in the UK: July to September 2026 revised results</title>
+      <link>https://www.ons.gov.uk/releases/businessinvestmentintheukjulytoseptember2026revisedresults</link>
+      <description>Estimates of short-term indicators of investment in non-financial assets; business investment, and asset and sector breakdowns of total gross fixed capital formation.</description>
+      <guid>https://www.ons.gov.uk/releases/businessinvestmentintheukjulytoseptember2026revisedresults</guid>
+      <pubDate>Tue, 22 Dec 2026 09:30:00 +0000</pubDate>
+    </item>
+  </channel>
+</rss>
