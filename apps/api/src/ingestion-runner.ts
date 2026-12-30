@@ -13,6 +13,7 @@ import { D1Store, type D1Like } from "./d1";
 import { runIngestion, type IngestionRunSummary } from "./ingest";
 import type { RawArchiveBucket } from "./archive";
 import { WebhookService } from "./webhooks";
+import { loadKillSwitches } from "./service";
 import { NeonWorkingStore, type HyperdriveLike } from "./neon";
 import { addLedgerUsage, evaluateGate, meterD1, recordAlert, resolveBudgets, type D1Meter } from "./usage-gate";
 
@@ -49,6 +50,19 @@ function days(env: Record<string, string | undefined>, key: string, fallback: nu
 
 function storyFingerprint(s: { contentHash?: string | null; title: string; excerpt?: string | null; clusterId?: string | null; duplicateOf?: string | null; lifecycle?: string | null; updatedAt?: string | null }): string {
   return JSON.stringify([s.contentHash ?? null, s.title, s.excerpt ?? null, s.clusterId ?? null, s.duplicateOf ?? null, s.lifecycle ?? null, s.updatedAt ?? null]);
+}
+
+/** More bad records than this and the update is refused. A few are normal feed noise; many mean something broke. */
+const MAX_BAD_SHARE = 0.05;
+
+/** Checks an update before readers see it (PRJ-6082). Returns why it must not be published, or null. */
+export function editionProblem(stories: Story[], clusters: StoryCluster[]): string | null {
+  const badScore = (scores: object | null | undefined) => Object.values(scores ?? {}).some((v) => typeof v === "number" && !Number.isFinite(v));
+  const badStories = stories.filter((s) => !s.title?.trim() || !/^https?:\/\//i.test(s.url) || badScore(s.scores)).length;
+  const badClusters = clusters.filter((c) => !c.representativeHeadline?.trim() || !c.articleIds.length || badScore(c.scores)).length;
+  if (badStories > stories.length * MAX_BAD_SHARE) return `${badStories} of ${stories.length} stories have no headline, no link or a broken score`;
+  if (badClusters > clusters.length * MAX_BAD_SHARE) return `${badClusters} of ${clusters.length} clusters have no headline, no stories or a broken score`;
+  return null;
 }
 
 /** Store view used by ingestion: D1 for the read model, Neon for ingestion-side state and logs. */
@@ -175,7 +189,7 @@ export async function runBudgetedIngestion(opts: {
     result.summary = summary;
 
     const captured = store.captured ?? { stories: [], clusters: [] };
-    const stats = await syncChangedToD1({ d1, neon, incoming: captured, meter, budgets, day, db, envVars });
+    const stats = await syncChangedToD1({ d1, neon, incoming: captured, meter, budgets, day, db, envVars, runId, now: nowFn });
     result.stories = stats.stories;
     result.clusters = stats.clusters;
 
@@ -236,6 +250,8 @@ async function syncChangedToD1(args: {
   day: string;
   db: D1Like;
   envVars: Record<string, string | undefined>;
+  runId: string;
+  now: () => Date;
 }) {
   const { d1, neon, incoming } = args;
   // Existing read-model fingerprints.
@@ -317,11 +333,11 @@ async function syncChangedToD1(args: {
   });
   const newClusterIds = new Set(clustersToWrite.filter((c) => !existingClusters.has(c.id)).map((c) => c.id));
 
-  // 4. Per-run write cap: estimate ~8 D1 rows written per story (row + indexes + FTS) and ~4 per cluster.
+  // 4. Per-run write cap: estimate ~9 D1 rows written per story (row + indexes + FTS + undo copy).
   const ledger = await evaluateGate(args.db, args.envVars, new Date());
   const remainingDay = Math.max(0, ledger.budgets.d1RowsWrittenPerDay - ledger.day.d1RowsWritten - args.meter.rowsWritten);
   const runCap = Math.min(ledger.budgets.d1RowsWrittenPerRun, remainingDay);
-  const maxStories = Math.max(0, Math.floor(runCap / 8));
+  const maxStories = Math.max(0, Math.floor(runCap / 9));
   let storiesForD1 = toWrite;
   let capped = false;
   if (toWrite.length > maxStories) {
@@ -341,9 +357,16 @@ async function syncChangedToD1(args: {
     await neon.upsertStories(stories);
     await neon.upsertClusters(clusters);
   }
-  // 6. D1 receives only new/changed rows.
+  // 6. D1 receives only new/changed rows, all at once. If this throws, readers keep the previous edition (PRJ-6082).
   if (storiesForD1.length || clustersForD1.length) {
-    await d1.upsertStoriesAndClusters(storiesForD1, clustersForD1);
+    const problem = editionProblem(storiesForD1, clustersForD1);
+    if (problem) {
+      await recordAlert(args.db, "edition_refused", { runId: args.runId, problem });
+      throw new Error(`Update not published: ${problem}`);
+    }
+    // An admin may have rolled back and stopped updates while this run was fetching.
+    if (!(await loadKillSwitches(d1, args.envVars)).ingestionEnabled) throw new Error("Update not published: ingestion was switched off during the run");
+    await d1.upsertStoriesAndClusters(storiesForD1, clustersForD1, { editionId: `ed_${args.runId}_${crypto.randomUUID().slice(0, 8)}`, createdAt: args.now().toISOString() });
   }
   return {
     stories: { incoming: stories.length, new: nNew, changed: nChanged, unchanged: nUnchanged, writtenToD1: storiesForD1.length, capped },

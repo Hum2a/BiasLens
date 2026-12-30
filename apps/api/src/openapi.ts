@@ -202,6 +202,12 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
       "/api/v1/election-mode": {
         get: { tags: ["Reader"], summary: "Whether election mode is on, with the official voting links", responses: { "200": { description: "Election mode", content: json({ type: "object" }) } } },
       },
+      "/api/v1/admin/editions": {
+        get: { tags: ["Admin"], summary: "Recent story updates that can be undone, newest first (admin scope, PRJ-6082)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Editions", content: json({ type: "object" }) }, "401": errResp, "403": errResp } },
+      },
+      "/api/v1/admin/editions/{id}/rollback": {
+        post: { tags: ["Admin"], summary: "Undo this update and every later one, and switch ingestion off (admin scope, PRJ-6082)", security: [{ bearerAuth: [] }], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { "200": { description: "Rolled back", content: json({ type: "object" }) }, "401": errResp, "403": errResp, "404": errResp, "409": errResp } },
+      },
       "/api/v1/admin/election-mode": {
         post: {
           tags: ["Admin"],

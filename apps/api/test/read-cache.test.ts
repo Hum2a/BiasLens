@@ -18,6 +18,7 @@ async function setup() {
   const prepare = (sql: string) => {
     let params: any[] = [];
     const stmt = {
+      reads: /^\s*SELECT/i.test(sql), // D1 batches return the rows of a SELECT.
       bind: (...a: any[]) => ((params = a), stmt),
       first: async () => (log.push(sql), db.prepare(sql).get(...params) ?? null),
       all: async () => (log.push(sql), { results: db.prepare(sql).all(...params), meta: {} }),
@@ -25,7 +26,7 @@ async function setup() {
     };
     return stmt;
   };
-  const DB = { prepare, batch: async (list: any[]) => { const out = []; for (const s of list) out.push(await s.run()); return out; } } as any;
+  const DB = { prepare, batch: async (list: any[]) => { const out = []; for (const s of list) out.push(await (s.reads ? s.all() : s.run())); return out; } } as any;
   // Stands for another Worker instance: it shares the database but not the memory.
   const other = new D1Store(DB, SOURCE_REGISTRY_SEED);
   const sample = await createSandbox();
@@ -93,7 +94,7 @@ describe("read cache (PRJ-6142)", () => {
     let now = 0;
     let loads = 0;
     const cache = new ReadCache(() => now);
-    const read = () => cache.rows("k", "v", async () => [++loads]);
+    const read = () => cache.together(["k"], "v", async () => ({ k: [++loads] })).then((r) => r.k);
     await read();
     now = READ_CACHE_MAX_AGE_MS - 1;
     expect(await read()).toEqual([1]);
@@ -104,7 +105,7 @@ describe("read cache (PRJ-6142)", () => {
   it("wraps every statement that writes these tables", () => {
     // Prepared upserts and batch helpers only run inside upsertStoriesAndClusters and replaceDataset.
     const src = readFileSync(new URL("../src/d1.ts", import.meta.url), "utf8");
-    const allowed = ["prepareUpsertStory", "prepareUpsertCluster", "upsertClustersBatch", "upsertStoriesInFkOrder", "pruneTables"];
+    const allowed = ["prepareUpsertStory", "prepareUpsertCluster", "clusterWrites", "storyWritesInFkOrder", "pruneTables"];
     const methods = src.split(/\n  (?=(?:private )?(?:async )?[a-zA-Z]+\()/);
     const writers = methods.filter((m) => /(INSERT[^`]*INTO|UPDATE|DELETE FROM) (articles|story_clusters|cluster_articles)\b/.test(m));
     expect(writers.length).toBeGreaterThan(4);

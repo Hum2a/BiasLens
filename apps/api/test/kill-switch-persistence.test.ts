@@ -17,6 +17,7 @@ function setup(extra: Record<string, string> = {}) {
   const prepare = (sql: string) => {
     let params: any[] = [];
     const stmt = {
+      reads: /^\s*SELECT/i.test(sql), // D1 batches return the rows of a SELECT.
       bind: (...a: any[]) => ((params = a), stmt),
       first: async () => db.prepare(sql).get(...params) ?? null,
       all: async () => ({ results: db.prepare(sql).all(...params), meta: {} }),
@@ -25,7 +26,7 @@ function setup(extra: Record<string, string> = {}) {
     return stmt;
   };
   const env = {
-    DB: { prepare, batch: async (list: any[]) => Promise.all(list.map((s) => s.run())) },
+    DB: { prepare, batch: async (list: any[]) => Promise.all(list.map((s) => (s.reads ? s.all() : s.run()))) },
     API_KEYS_JSON: JSON.stringify([
       { agent: "ops", scopes: ["admin", "stories:read"], key: ADMIN_KEY },
       { agent: "scout", scopes: ["stories:read", "stories:claim"], key: AGENT_KEY },

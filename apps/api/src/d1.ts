@@ -50,7 +50,7 @@ import type {
 import type { ReadCache } from "./read-cache";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
-import type { ActivityStoryRow, AuditEventRecord, HandoffRecord, IdempotencyRecord, Store } from "./store";
+import type { ActivityStoryRow, AuditEventRecord, EditionRecord, HandoffRecord, IdempotencyRecord, Store } from "./store";
 
 export interface D1Stmt {
   bind(...values: unknown[]): D1Stmt;
@@ -262,6 +262,33 @@ function rowToAuditEvent(r: any): AuditEventRecord {
 
 const READ_VERSION_KEY = "read_version";
 
+const READ_MODEL_SQL = {
+  stories: `SELECT * FROM articles WHERE lifecycle IN ('active','ingested')`,
+  clusters: `SELECT * FROM story_clusters`,
+  links: `SELECT cluster_id, article_id FROM cluster_articles ORDER BY added_at`,
+};
+
+/** Editions that can be undone: about two days at three updates a day. */
+const EDITIONS_KEPT = 6;
+
+/** The columns an update can change, from the upserts below. publish-editions.test.ts checks that none is missing. */
+const STORY_UNDO_COLUMNS = "title excerpt content_hash simhash updated_at cluster_id duplicate_of lifecycle scores_json explanation_json updated_at_ts last_seen_at language_confidence language_low_confidence language_method provenance_json geo_json translation_json uk_relevance_json entities_json topic_labels_json sentiment_json satire_json syndication_json uk_calendar_hooks_json personas_json numeric_claims_json fandom_json novelty_json ownership_json visual_json raw_hash".split(" ");
+const CLUSTER_UNDO_COLUMNS = "representative_headline representative_article_id source_ids_json last_seen_at topics_json bias_json scores_json lifecycle confidence summary updated_at status_since status_signals_json summary_as_of summary_version summary_material_hash summary_stale summary_stale_since keyphrases_json topic_counts_json bullets_json bullets_as_of bullets_version bullets_material_hash bullets_stale bullets_stale_since summary_variants_json source_roles_json syndication_groups_json corroboration_credits corroboration_json angle_novelty_json syndication_graph_json".split(" ");
+
+/** D1 allows 32 arguments per function, so wide rows are built in parts. json_patch drops nulls, which read back as null. */
+function rowAsJson(columns: string[]): string {
+  let sql = "'{}'";
+  for (let i = 0; i < columns.length; i += 15) sql = `json_patch(${sql}, json_object(${columns.slice(i, i + 15).map((c) => `'${c}', t.${c}`).join(", ")}))`;
+  return sql;
+}
+
+interface ClusterWrites {
+  stmts: D1Stmt[];
+  /** [cluster id, story id] */
+  added: [string, string][];
+  removed: [string, string][];
+}
+
 export class D1Store implements Store {
   private db: D1Like;
   private registry?: SourceRegistry;
@@ -271,6 +298,8 @@ export class D1Store implements Store {
   readCache?: ReadCache;
   /** The version stamp for this request, so three lists cost one lookup. Cleared by our own writes. */
   private readVersion?: Promise<string>;
+  /** The three lists for this request, so asking for two at once loads them once. Cleared with the stamp. */
+  private readModel?: Promise<Record<keyof typeof READ_MODEL_SQL, readonly unknown[]>>;
   /** Cluster/article links already stored, so re-ingestion does not re-issue INSERT OR IGNORE writes (free-tier write budget). */
   private skipExistingLinks?: Set<string>;
   /** Per-run counters for the ingestion report (stories/clusters sent to D1 vs skipped as unchanged). */
@@ -281,16 +310,32 @@ export class D1Store implements Store {
     this.registry = registry;
   }
 
-  private async cachedRows<T>(key: string, load: () => Promise<T[]>): Promise<readonly T[]> {
-    if (!this.readCache) return load();
+  /**
+   * One of the three lists behind the feed. With a cache, all three are read in one transaction and kept together, so an
+   * update that lands in between cannot mix old clusters with new stories (PRJ-6082).
+   */
+  private async readModelRows<T>(name: keyof typeof READ_MODEL_SQL): Promise<readonly T[]> {
+    if (!this.readCache || !this.db.batch) return (await this.db.prepare(READ_MODEL_SQL[name]).all<any>()).results;
+    const names = Object.keys(READ_MODEL_SQL) as (keyof typeof READ_MODEL_SQL)[];
+    const load = async () => {
+      const res = (await this.db.batch!(names.map((n) => this.db.prepare(READ_MODEL_SQL[n])))) as { results: unknown[] }[];
+      return Object.fromEntries(names.map((n, i) => [n, res[i].results])) as Record<keyof typeof READ_MODEL_SQL, unknown[]>;
+    };
     let version: string;
     try {
       version = await (this.readVersion ??= this.getRuntimeSetting(READ_VERSION_KEY).then((v) => String(v ?? "0")));
     } catch {
       this.readVersion = undefined;
-      return load();
+      return (await load())[name] as T[];
     }
-    return this.readCache.rows(key, version, load);
+    const cache = this.readCache;
+    const lists = (this.readModel ??= cache.together(names, version, load));
+    try {
+      return (await lists)[name] as readonly T[];
+    } catch (err) {
+      this.readModel = undefined;
+      throw err;
+    }
   }
 
   /**
@@ -305,6 +350,7 @@ export class D1Store implements Store {
       return result;
     } finally {
       this.readVersion = undefined;
+      this.readModel = undefined;
       if (failed || changed()) await this.saveRuntimeSetting(READ_VERSION_KEY, crypto.randomUUID(), "system", new Date().toISOString());
     }
   }
@@ -441,8 +487,9 @@ export class D1Store implements Store {
       );
   }
 
-  private async upsertClustersBatch(clusters: StoryCluster[], stories: Story[]): Promise<number> {
-    if (!clusters.length) return 0;
+  private async clusterWrites(clusters: StoryCluster[], stories: Story[]): Promise<ClusterWrites> {
+    const out: ClusterWrites = { stmts: [], added: [], removed: [] };
+    if (!clusters.length) return out;
     const now = new Date().toISOString();
     const fetchedById = new Map(stories.map((s) => [s.id, s.fetchedAt]));
     const { results: existingRows } = await this.db
@@ -460,13 +507,12 @@ export class D1Store implements Store {
       clusterStmts.push(this.prepareUpsertCluster(c, repFetched, existingById.get(c.id), now));
       for (const articleId of c.articleIds) {
         if (this.skipExistingLinks?.has(`${c.id}\0${articleId}`)) continue;
+        out.added.push([c.id, articleId]);
         linkStmts.push(
           this.db.prepare(`INSERT OR IGNORE INTO cluster_articles (cluster_id, article_id, added_at) VALUES (?,?,?)`).bind(c.id, articleId, now),
         );
       }
     }
-    let changed = await this.execBatch(clusterStmts);
-    changed += await this.execBatch(linkStmts);
     // A story belongs to one cluster. Drop the links it left behind when it moved, or its old cluster keeps ranking it.
     const batchClusterIds = new Set(clusters.map((c) => c.id));
     const homeByStory = new Map(stories.filter((s) => s.clusterId && batchClusterIds.has(s.clusterId)).map((s) => [s.id, s.clusterId as string]));
@@ -480,10 +526,12 @@ export class D1Store implements Store {
     for (const key of allLinks) {
       const [clusterId, articleId] = key.split("\0");
       if (staleLink(clusterId, articleId)) {
+        out.removed.push([clusterId, articleId]);
         staleStmts.push(this.db.prepare(`DELETE FROM cluster_articles WHERE cluster_id = ? AND article_id = ?`).bind(clusterId, articleId));
       }
     }
-    return changed + (await this.execBatch(staleStmts));
+    out.stmts = [...clusterStmts, ...linkStmts, ...staleStmts];
+    return out;
   }
 
   private async resolveStoryIds(stories: Story[], clusters: StoryCluster[]): Promise<{ stories: Story[]; clusters: StoryCluster[]; existingArticleIds: Set<string> }> {
@@ -541,7 +589,7 @@ export class D1Store implements Store {
     return { stories: Array.from(dedupedStories.values()), clusters: remappedClusters, existingArticleIds };
   }
 
-  private async upsertStoriesInFkOrder(stories: Story[], existingArticleIds: Set<string>): Promise<number> {
+  private storyWritesInFkOrder(stories: Story[], existingArticleIds: Set<string>): D1Stmt[] {
     const batchIds = new Set(stories.map((s) => s.id));
     const canonicalIds = new Set<string>();
     const pass1: D1Stmt[] = [];
@@ -567,27 +615,76 @@ export class D1Store implements Store {
       }
     }
 
-    return (await this.execBatch(pass1)) + (await this.execBatch(pass2)) + (await this.execBatch(deferredDupUpdates));
+    return [...pass1, ...pass2, ...deferredDupUpdates];
   }
 
+  /** Restores a backup in small batches: a whole dataset is too large for one. */
   async replaceDataset(stories: Story[], clusters: StoryCluster[]) {
     await this.ensureRegistryRows();
     const resolved = await this.resolveStoryIds(stories, clusters);
     let changed = 0;
     await this.writeReadModel(async () => {
-      changed += await this.upsertStoriesInFkOrder(resolved.stories, resolved.existingArticleIds);
-      changed += await this.upsertClustersBatch(resolved.clusters, resolved.stories);
+      changed += await this.execBatch(this.storyWritesInFkOrder(resolved.stories, resolved.existingArticleIds));
+      changed += await this.execBatch((await this.clusterWrites(resolved.clusters, resolved.stories)).stmts);
     }, () => changed > 0);
   }
 
-  async upsertStoriesAndClusters(stories: Story[], clusters: StoryCluster[]) {
+  /**
+   * Saves everything in one transaction: a run that dies part-way changes nothing (PRJ-6082). With `edition`, the rows it
+   * replaces are kept so `rollbackEditions` can put them back.
+   */
+  async upsertStoriesAndClusters(stories: Story[], clusters: StoryCluster[], edition?: { editionId: string; createdAt: string }) {
     await this.ensureRegistryRows();
     const resolved = await this.resolveStoryIds(stories, clusters);
     let changed = 0;
     await this.writeReadModel(async () => {
-      changed += await this.upsertStoriesInFkOrder(resolved.stories, resolved.existingArticleIds);
-      changed += await this.upsertClustersBatch(resolved.clusters, resolved.stories);
+      const links = await this.clusterWrites(resolved.clusters, resolved.stories);
+      const stmts = [...this.storyWritesInFkOrder(resolved.stories, resolved.existingArticleIds), ...links.stmts];
+      if (edition && stmts.length) stmts.unshift(...this.keepForRollback(edition, resolved.stories, resolved.clusters, links));
+      changed += await this.execBatch(stmts, stmts.length);
     }, () => changed > 0);
+  }
+
+  /** Runs inside the publishing transaction, before the new rows are written. */
+  private keepForRollback(edition: { editionId: string; createdAt: string }, stories: Story[], clusters: StoryCluster[], links: ClusterWrites): D1Stmt[] {
+    const { editionId, createdAt } = edition;
+    const rows = (kind: "story" | "cluster", table: string, columns: string[], ids: string[]) => [
+      this.db.prepare(`INSERT INTO read_model_edition_rows (edition_id, kind, row_id, before_json) SELECT ?, '${kind}', t.id, ${rowAsJson(columns)} FROM ${table} t WHERE t.id IN (SELECT value FROM json_each(?))`).bind(editionId, JSON.stringify(ids)),
+      this.db.prepare(`INSERT INTO read_model_edition_rows (edition_id, kind, row_id, before_json) SELECT DISTINCT ?, '${kind}', j.value, NULL FROM json_each(?) j WHERE j.value NOT IN (SELECT id FROM ${table})`).bind(editionId, JSON.stringify(ids)),
+    ];
+    return [
+      this.db.prepare(`INSERT INTO read_model_editions (edition_id, created_at, stories, clusters) VALUES (?,?,?,?)`).bind(editionId, createdAt, stories.length, clusters.length),
+      ...rows("story", "articles", STORY_UNDO_COLUMNS, stories.map((s) => s.id)),
+      ...rows("cluster", "story_clusters", CLUSTER_UNDO_COLUMNS, clusters.map((c) => c.id)),
+      this.db.prepare(`INSERT OR IGNORE INTO read_model_edition_rows (edition_id, kind, row_id, before_json) SELECT ?, 'link_added', j.value, NULL FROM json_each(?) j`).bind(editionId, JSON.stringify(links.added.map((l) => JSON.stringify(l)))),
+      this.db.prepare(`INSERT OR IGNORE INTO read_model_edition_rows (edition_id, kind, row_id, before_json) SELECT ?, 'link_removed', json_array(cluster_id, article_id), json_array(added_at) FROM cluster_articles WHERE json_array(cluster_id, article_id) IN (SELECT value FROM json_each(?))`).bind(editionId, JSON.stringify(links.removed.map((l) => JSON.stringify(l)))),
+      this.db.prepare(`DELETE FROM read_model_edition_rows WHERE edition_id NOT IN (SELECT edition_id FROM read_model_editions ORDER BY created_at DESC, edition_id DESC LIMIT ${EDITIONS_KEPT})`),
+      this.db.prepare(`DELETE FROM read_model_editions WHERE edition_id NOT IN (SELECT edition_id FROM read_model_editions ORDER BY created_at DESC, edition_id DESC LIMIT ${EDITIONS_KEPT})`),
+    ];
+  }
+
+  async listEditions(): Promise<EditionRecord[]> {
+    const { results } = await this.db.prepare(`SELECT * FROM read_model_editions ORDER BY created_at DESC, edition_id DESC`).all<any>();
+    return results.map((r) => ({ editionId: r.edition_id, createdAt: r.created_at, stories: r.stories, clusters: r.clusters, rolledBackAt: r.rolled_back_at ?? null, rolledBackBy: r.rolled_back_by ?? null }));
+  }
+
+  /**
+   * Undoes these editions, newest first, in one transaction. Existing rows go back to what they were, and rows the edition
+   * added are archived, because claims and feedback may point at them. Removed or quarantined stories stay that way.
+   */
+  async rollbackEditions(editionIds: string[], by: string, atIso: string): Promise<void> {
+    const restore = (table: string, columns: string[]) => `UPDATE ${table} SET ${columns.map((c) => `${c} = json_extract(r.before_json, '$.${c}')`).join(", ")} FROM read_model_edition_rows r WHERE r.edition_id = ? AND r.kind = ? AND r.row_id = ${table}.id AND r.before_json IS NOT NULL AND ${table}.lifecycle NOT IN ('takedown','quarantined')`;
+    const hide = (table: string) => `UPDATE ${table} SET lifecycle = 'archived' WHERE lifecycle NOT IN ('takedown','quarantined') AND id IN (SELECT row_id FROM read_model_edition_rows WHERE edition_id = ? AND kind = ? AND before_json IS NULL)`;
+    const stmts = editionIds.flatMap((id) => [
+      this.db.prepare(restore("articles", STORY_UNDO_COLUMNS)).bind(id, "story"),
+      this.db.prepare(hide("articles")).bind(id, "story"),
+      this.db.prepare(restore("story_clusters", CLUSTER_UNDO_COLUMNS)).bind(id, "cluster"),
+      this.db.prepare(hide("story_clusters")).bind(id, "cluster"),
+      this.db.prepare(`DELETE FROM cluster_articles WHERE (cluster_id, article_id) IN (SELECT json_extract(row_id, '$[0]'), json_extract(row_id, '$[1]') FROM read_model_edition_rows WHERE edition_id = ? AND kind = 'link_added')`).bind(id),
+      this.db.prepare(`INSERT OR IGNORE INTO cluster_articles (cluster_id, article_id, added_at) SELECT c.id, a.id, json_extract(r.before_json, '$[0]') FROM read_model_edition_rows r JOIN story_clusters c ON c.id = json_extract(r.row_id, '$[0]') JOIN articles a ON a.id = json_extract(r.row_id, '$[1]') WHERE r.edition_id = ? AND r.kind = 'link_removed'`).bind(id),
+      this.db.prepare(`UPDATE read_model_editions SET rolled_back_at = ?, rolled_back_by = ? WHERE edition_id = ?`).bind(atIso, by, id),
+    ]);
+    await this.writeReadModel(() => this.execBatch(stmts, stmts.length));
   }
 
   async getStory(id: string) {
@@ -596,7 +693,7 @@ export class D1Store implements Store {
   }
 
   async listStories() {
-    const rows = await this.cachedRows("stories", async () => (await this.db.prepare(`SELECT * FROM articles WHERE lifecycle IN ('active','ingested')`).all<any>()).results);
+    const rows = await this.readModelRows<any>("stories");
     return rows.map(rowToStory);
   }
 
@@ -664,8 +761,8 @@ export class D1Store implements Store {
 
   async listClusters() {
     // Bulk-load cluster members in 2 queries total (avoids N+1 reads on the hot feed path, PRJ-6102).
-    const results = await this.cachedRows("clusters", async () => (await this.db.prepare(`SELECT * FROM story_clusters`).all<any>()).results);
-    const links = await this.cachedRows("links", async () => (await this.db.prepare(`SELECT cluster_id, article_id FROM cluster_articles ORDER BY added_at`).all<{ cluster_id: string; article_id: string }>()).results);
+    const results = await this.readModelRows<any>("clusters");
+    const links = await this.readModelRows<{ cluster_id: string; article_id: string }>("links");
     const byCluster = new Map<string, string[]>();
     for (const l of links) {
       const arr = byCluster.get(l.cluster_id) ?? [];

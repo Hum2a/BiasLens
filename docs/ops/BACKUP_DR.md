@@ -47,6 +47,22 @@ wrangler d1 migrations apply biaslens-db --remote
 - Restore drill before public launch and quarterly after; results logged in Projects ticket PRJ-6140 fast-follow.
 - Free-tier limits: keep exports < R2 10GB; prune backups per retention.
 
+## Undo a bad story update (PRJ-6082)
+
+Each update is saved in one transaction. If a run fails part-way, nothing changes and readers keep the previous stories. An update is also refused, with an `edition_refused` alert, if more than 5% of its stories or clusters have no headline, no link, no stories or a broken score.
+
+To undo an update that was published but is wrong, use an admin key:
+
+1. `GET /api/v1/admin/editions` lists the last 6 updates, newest first.
+2. `POST /api/v1/admin/editions/{id}/rollback` undoes that update and every later one. It takes seconds, and cached pages follow within 2 minutes. It also switches ingestion off, or the next run would publish the same stories again.
+3. Fix the cause, then switch ingestion back on: `POST /api/v1/admin/kill` with `{"ingestion": true}`.
+
+What it does and does not change:
+
+- Stories and clusters the update changed go back to what they were. Ones it added are archived, not deleted, because claims and feedback may point at them.
+- Stories that were removed or quarantined after the update stay that way.
+- Other admin edits made after the update, such as a merged cluster or a new summary, are undone if the update touched the same story or cluster.
+
 ## Known gaps
 
 - Automated nightly export workflow and versioning enablement require Cloudflare credentials (operator to enable).
