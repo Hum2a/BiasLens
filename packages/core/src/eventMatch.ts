@@ -44,7 +44,7 @@ const EXCERPT_WEIGHT = 0.5;
 const MIN_CORPUS = 150;
 
 /** Drops possessives and simple plurals, so "chancellor's" and "chancellors" both match "chancellor". */
-function singular(word: string): string {
+export function singular(word: string): string {
   const w = word.replace(/['’](s)?$/, "");
   if (w.length <= 4) return w;
   if (w.endsWith("ies")) return `${w.slice(0, -3)}y`;

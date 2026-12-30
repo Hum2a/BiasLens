@@ -54,7 +54,7 @@ function When({ iso }: { iso: string }) {
   );
 }
 
-function useJson<T>(url: string) {
+export function useJson<T>(url: string) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<LoadError | null>(null);
   const [tries, setTries] = useState(0);
@@ -73,7 +73,7 @@ function useJson<T>(url: string) {
   return { data, error, retry: () => setTries((n) => n + 1) };
 }
 
-function Waiting({ what, error, retry }: { what: string; error: LoadError | null; retry: () => void }) {
+export function Waiting({ what, error, retry }: { what: string; error: LoadError | null; retry: () => void }) {
   if (error) return <Failure what={what} error={error} onRetry={retry} />;
   return (
     <div className="skeleton-lines" role="status" aria-label={`Loading ${what.toLowerCase()}`}>

@@ -3414,3 +3414,72 @@ body {
     grid-column: 1 / -1;
   }
 }
+
+/* Two outlets, one event, different tone (PRJ-5970). */
+.contrasts {
+  list-style: none;
+  margin: 0.75rem 0;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+}
+.contrast {
+  border-top: 1px solid var(--line);
+  padding-top: 0.9rem;
+}
+.contrast__pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 0.75rem;
+}
+.contrast__side {
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+}
+.contrast__side p {
+  margin: 0.35rem 0 0;
+}
+.contrast__meter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.6rem 0;
+}
+.contrast__meter meter {
+  width: 9rem;
+  height: 0.8rem;
+}
+.contrast__serious {
+  margin: 0.4rem 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+}
+
+/* Why a story was grouped and scored (PRJ-6003). */
+.evidence {
+  width: min(720px, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  overflow-y: auto;
+}
+.evidence__inner {
+  padding: 1rem;
+}
+.evidence__list {
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+.evidence__list li {
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.evidence__list p {
+  margin: 0.25rem 0 0;
+}

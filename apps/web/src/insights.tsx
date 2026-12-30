@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { FeedItem } from "./lib";
 import { Icon } from "./icons";
+import { HeadlineContrasts } from "./headlineContrasts";
 import {
   CHART_META,
   OPPORTUNITY_THRESHOLDS,
@@ -197,6 +198,8 @@ export function Insights({ items, generatedAt, onQueue, onBack }: { items: FeedI
           </button>
         </div>
       </div>
+
+      <HeadlineContrasts />
 
       <ChartCard meta={meta("pulse")} caption={pulseCaption} svgRef={pulseRef} filename="biaslens-river-pulse.png" isEmpty={!pulseHasData} table={{ head: ["Hour", "Stories", "Left", "Centre", "Right", "Breaking"], rows: pulse.map((b) => [b.hourLabel, b.total, b.left, b.centre, b.right, b.breaking]) }}>
         <svg ref={pulseRef} viewBox={`0 0 ${W} 280`} width="100%" height="280" role="img" aria-label="River pulse: story volume and left/centre/right balance by hour over the last 24 hours">

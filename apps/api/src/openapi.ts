@@ -79,6 +79,25 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           responses: { "200": { description: "Current wording and each change", content: json({ type: "object" }) }, "404": errResp, "410": errResp },
         },
       },
+      "/api/v1/clusters/{id}/evidence": {
+        get: {
+          tags: ["Agents"],
+          summary: "Why a story was grouped, scored and flagged, and what people changed (get_evidence)",
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          responses: { "200": { description: "Grouping reasons, score signals with rule versions, and the history of changes", content: json({ type: "object" }) }, "404": errResp, "410": errResp },
+        },
+      },
+      "/api/v1/contrasts": {
+        get: {
+          tags: ["Agents"],
+          summary: "Stories where two outlets' headlines differ most in tone (get_headline_contrasts)",
+          parameters: [
+            { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 30, default: 12 } },
+            { name: "includeSerious", in: "query", schema: { type: "boolean", default: true } },
+          ],
+          responses: { "200": { description: "Pairs of headlines, widest tone gap first and serious subjects last", content: json({ type: "object" }) } },
+        },
+      },
       "/api/v1/clusters/{id}/omissions": {
         get: {
           tags: ["Agents"],

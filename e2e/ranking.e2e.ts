@@ -28,6 +28,7 @@ test("try new weights, discard them, then use them and share the link", async ({
   expect(await order(page)).toEqual(first);
 
   await buzz.fill("100");
+  await page.locator("#ranking-tuner").getByLabel(/^Freshness/).fill("0");
   await preview.getByRole("button", { name: "Use this ranking" }).click();
   await expect(page.getByText("With changed weights.")).toBeVisible();
   await page.getByRole("button", { name: "Copy a link to this ranking" }).click();
@@ -39,6 +40,7 @@ test("try new weights, discard them, then use them and share the link", async ({
   const asked = other.waitForRequest((r) => r.url().includes("/api/v1/feed?") && r.url().includes("weights="));
   await other.goto(link);
   expect(decodeURIComponent((await asked).url())).toContain('"virality":1');
+  expect(decodeURIComponent((await asked).url())).toContain('"freshness":0');
   await expect(other.getByText("You opened a shared ranking.")).toBeVisible();
   await other.getByRole("button", { name: "Back to my ranking" }).click();
   await expect(other).not.toHaveURL(/rank=/);

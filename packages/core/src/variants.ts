@@ -7,6 +7,8 @@ const SENSITIVE_EVENT_TERMS = [
   "killed", "dead", "death", "died", "victims", "victim", "children", "child", "abuse", "attack", "tragedy", "tragic",
   "funeral", "injured", "missing", "hospital", "shooting", "stabbing", "suicide", "self-harm", "rape", "sexual",
 ];
+/** Words that mark a death, an injury or abuse. */
+export const sensitiveTermsIn = (text: string): string[] => SENSITIVE_EVENT_TERMS.filter((t) => new RegExp(`(?:^|[^a-z])${t}(?:$|[^a-z])`, "i").test(text));
 const MISINFO_FLAGS = new Set(["health_misinfo", "election_integrity"]);
 
 /**
@@ -27,7 +29,7 @@ export function buildSummaryVariants(input: {
   const flagTypes = [...new Set(flags.map((f) => f.type))];
   const riskScore = story.scores?.risk.score ?? cluster.scores?.risk ?? 0;
   const hay = `${story.title} ${excerpt}`.toLowerCase();
-  const sensitiveTerms = SENSITIVE_EVENT_TERMS.filter((t) => new RegExp(`(?:^|[^a-z])${t}(?:$|[^a-z])`, "i").test(hay));
+  const sensitiveTerms = sensitiveTermsIn(hay);
   const riskNotes: string[] = [];
   if (flagTypes.length) {
     const terms = [...new Set(flags.map((f) => f.term).filter((t): t is string => Boolean(t)))].slice(0, 4);

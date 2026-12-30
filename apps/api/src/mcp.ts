@@ -233,6 +233,16 @@ export const MCP_TOOLS: McpToolDef[] = [
     inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string" } } },
   },
   {
+    name: "get_evidence",
+    description: "Why BiasLens grouped, scored and flagged a story: shared names and words per headline, the signals behind each score, rule versions, and every change a person made (PRJ-6003).",
+    inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string" } } },
+  },
+  {
+    name: "get_headline_contrasts",
+    description: "Recent stories where two outlets' headlines differ most in tone, with both headlines, the words behind each tone and a two-panel format. Serious subjects are marked and get no format (PRJ-5970).",
+    inputSchema: { type: "object", additionalProperties: false, properties: { limit: { type: "integer", minimum: 1, maximum: 30, default: 12 }, includeSerious: { type: "boolean", default: true } } },
+  },
+  {
     name: "get_updates",
     description: "Cursor-based updates feed of material changes, verdict moves and corrections, filterable by topic/entity, with idempotent event IDs (PRJ-5704).",
     inputSchema: { type: "object", additionalProperties: false, properties: { cursor: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 100, default: 20 }, topic: { type: "string" }, entity: { type: "string" }, since: { type: "string" } } },
@@ -333,6 +343,12 @@ export async function handleMcpRequest(body: unknown, service: BiasLensService, 
         break;
       case "get_omissions":
         result = await service.clusterOmissions(asString(args.id));
+        break;
+      case "get_evidence":
+        result = await service.clusterEvidence(asString(args.id));
+        break;
+      case "get_headline_contrasts":
+        result = await service.headlineContrasts(args);
         break;
       case "get_what_changed": {
         const since = typeof args.since === "string" ? { since: args.since } : {};
