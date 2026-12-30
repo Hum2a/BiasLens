@@ -1,7 +1,10 @@
-/** Follow, mute and personal trust for each outlet (PRJ-5979). Kept in this browser only; ranking is never changed. */
+/** Follow, mute and personal trust for each outlet (PRJ-5979). Kept in this browser only; trust moves stories in this reader's own list (PRJ-5964). */
 import { createContext, useContext } from "react";
 
-export type SourceTrust = "more" | "less";
+/** Points added to the ranking score (0-100) of stories led by the outlet. */
+export type SourceTrust = number;
+export const TRUST_LIMIT = 20;
+export const TRUST_STEP = 5;
 export interface SourcePrefs {
   muted: string[];
   followed: string[];
@@ -18,6 +21,12 @@ function parse(raw: string | null): unknown {
   }
 }
 
+/** Earlier versions stored "more" and "less". */
+function trustPoints(v: unknown): number {
+  const n = v === "more" ? 10 : v === "less" ? -10 : typeof v === "number" && Number.isFinite(v) ? v : 0;
+  return Math.max(-TRUST_LIMIT, Math.min(TRUST_LIMIT, Math.round(n / TRUST_STEP) * TRUST_STEP)) || 0;
+}
+
 const names = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string"))] : []);
 
 export function readSourcePrefs(read: (key: string) => string | null): SourcePrefs {
@@ -25,7 +34,7 @@ export function readSourcePrefs(read: (key: string) => string | null): SourcePre
   return {
     muted: names(parse(read(KEYS.muted))),
     followed: names(parse(read(KEYS.followed))),
-    trust: trust && typeof trust === "object" && !Array.isArray(trust) ? Object.fromEntries(Object.entries(trust).filter((e): e is [string, SourceTrust] => e[1] === "more" || e[1] === "less")) : {},
+    trust: trust && typeof trust === "object" && !Array.isArray(trust) ? Object.fromEntries(Object.entries(trust).map(([name, v]): [string, SourceTrust] => [name, trustPoints(v)]).filter(([, v]) => v !== 0)) : {},
   };
 }
 
@@ -68,6 +77,7 @@ export function SourceControls({ name }: { name: string }) {
   if (!api) return null;
   const followed = api.prefs.followed.includes(name);
   const muted = api.prefs.muted.includes(name);
+  const trust = api.prefs.trust[name] ?? 0;
   return (
     <span className="source-controls" role="group" aria-label={`Your settings for ${name}`}>
       <button type="button" className="btn btn--ghost" aria-pressed={followed} aria-label={`${followed ? "Following" : "Follow"} ${name}`} onClick={() => api.onFollow(name)}>
@@ -76,10 +86,13 @@ export function SourceControls({ name }: { name: string }) {
       <button type="button" className="btn btn--ghost" aria-pressed={muted} aria-label={`${muted ? "Muted" : "Mute"} ${name}`} onClick={() => api.onMute(name)}>
         {muted ? "Muted" : "Mute"}
       </button>
-      <select aria-label={`Your trust in ${name}`} title="Your own label. It does not change scores or ranking." value={api.prefs.trust[name] ?? ""} onChange={(e) => api.onTrust(name, (e.target.value || null) as SourceTrust | null)}>
+      <select aria-label={`Your trust in ${name}`} title="Your own setting. It moves this outlet's stories in your list only." value={trust || ""} onChange={(e) => api.onTrust(name, Number(e.target.value) || null)}>
         <option value="">Trust: not set</option>
-        <option value="more">I trust this more</option>
-        <option value="less">I trust this less</option>
+        <option value={20}>A lot more</option>
+        <option value={10}>I trust this more</option>
+        <option value={-10}>I trust this less</option>
+        <option value={-20}>A lot less</option>
+        {trust % 10 !== 0 && <option value={trust}>{trust > 0 ? "+" : "−"}{Math.abs(trust)} points</option>}
       </select>
       {api.idByName[name] && (
         <a href={`/sources/${encodeURIComponent(api.idByName[name])}`} aria-label={`About ${name}: ownership, lean and corrections`}>

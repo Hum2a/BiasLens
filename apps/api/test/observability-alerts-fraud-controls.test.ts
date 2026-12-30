@@ -24,7 +24,7 @@ describe("Operational alerts: freshness, ranking and moderation (PRJ-6212)", () 
   it("raises outage/stale/ranking/moderation alerts with <=10 min on-call window and stale banner", () => {
     expect(OBSERVABILITY_ALERTS_VERSION).toBe("observability-alerts-v1");
     const policy = resolveAlertPolicy({});
-    expect(policy).toMatchObject({ onCallMinutes: 10, staleFeedMinutes: 30, rankingP95WarnMs: 500, target: "on_call", staleBannerMinutes: 30 });
+    expect(policy).toMatchObject({ onCallMinutes: 10, staleFeedMinutes: 780, rankingP95WarnMs: 500, target: "on_call", staleBannerMinutes: 30 });
     const res = evaluateOperationalAlerts({
       now: NOW,
       feeds: [

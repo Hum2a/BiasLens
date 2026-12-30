@@ -18,19 +18,19 @@ describe("source controls (PRJ-5979)", () => {
     const disk = new Map<string, string>([["biaslens_hidden_sources", '["The Sun"]']]);
     const read = (k: string) => disk.get(k) ?? null;
     expect(readSourcePrefs(read).muted).toEqual(["The Sun"]);
-    const prefs = setTrust(toggleFollowed(readSourcePrefs(read), "BBC News"), "BBC News", "more");
+    const prefs = setTrust(toggleFollowed(readSourcePrefs(read), "BBC News"), "BBC News", 15);
     writeSourcePrefs(prefs, (k, v) => disk.set(k, v));
     expect(readSourcePrefs(read)).toEqual(prefs);
     expect(setTrust(prefs, "BBC News", null).trust).toEqual({});
     expect(readSourcePrefs(() => "{oops")).toEqual(empty);
-    expect(readSourcePrefs(() => '{"a":"max","b":3}')).toEqual(empty);
+    expect(readSourcePrefs(() => '{"a":"max","b":null}')).toEqual(empty);
   });
 
   it("shows the current state, and nothing outside the app", () => {
-    const api = { idByName: { Metro: "metro-uk" }, prefs: { muted: ["Metro"], followed: [], trust: { Metro: "less" as const } }, onMute: () => {}, onFollow: () => {}, onTrust: () => {} };
+    const api = { idByName: { Metro: "metro-uk" }, prefs: { muted: ["Metro"], followed: [], trust: { Metro: -10 } }, onMute: () => {}, onFollow: () => {}, onTrust: () => {} };
     const html = renderToStaticMarkup(createElement(SourcePrefsContext.Provider, { value: api }, createElement(SourceControls, { name: "Metro" })));
     expect(html).toContain('aria-pressed="true" aria-label="Muted Metro">Muted');
-    expect(html).toContain('<option value="less" selected="">');
+    expect(html).toContain('<option value="-10" selected="">');
     expect(html).toContain('href="/sources/metro-uk"');
     expect(renderToStaticMarkup(createElement(SourceControls, { name: "Metro" }))).toBe("");
   });

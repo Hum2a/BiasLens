@@ -6,7 +6,7 @@
 ## Stale detection, auto-disable and alerting (PRJ-5601)
 
 - `assessFeedLifecycle(feed, state, now)` reports status `ok|stale|auto_disabled|licence_expired|disabled`, stale hours, failures, `stopPolling`, `flagStoredItems`, and alerts:
-  - `feed_stale` warning when last success is older than `FEED_STALE_ALERT_HOURS` (default 6h);
+  - `feed_stale` warning when last success is older than `FEED_STALE_ALERT_HOURS` (default 13h, because updates are up to 10 hours apart);
   - `feed_auto_disabled` critical when consecutive failures reach `FEED_AUTO_DISABLE_FAILURES` (default 5) or `autoDisabledAt` is set;
   - `licence_expired` critical / `licence_expiring` warning (14-day window); expired licences stop polling and flag stored items for retention review.
 - `runIngestion` evaluates each attempted feed, emits alerts in the run summary (`alerts[]`, `autoDisabledFeedIds[]`) and auto-disables a feed on reaching the failure threshold via `markFeedAutoDisabled`; scheduler `selectDueFeeds` skips auto-disabled feeds and expired licences unless `includeAutoDisabled` (admin replay path).

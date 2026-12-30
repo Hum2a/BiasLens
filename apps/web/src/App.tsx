@@ -19,6 +19,7 @@ import {
   removeSavedSearch,
   restoreSavedSearch,
   savedSearchAlertPreview,
+  savedSearchQuery,
   setSavedSearchAlert,
   textSizeStep,
   chronologicalSort,
@@ -61,6 +62,9 @@ import { AttributionLegend } from "./badges";
 import { Icon } from "./icons";
 import { SourcePrefsContext, readSourcePrefs, setTrust, toggleFollowed, toggleMuted, writeSourcePrefs, type SourcePrefs } from "./sourcePrefs";
 import { SourceDirectory } from "./sourceDirectory";
+import { applyTrust, readRankingLink, type SharedRanking } from "./rankingProfiles";
+import { OutletTrust, RankingTuner, type TrustOutlet } from "./rankingTuner";
+import { StatusStrip, updateNote } from "./statusStrip";
 
 const TOPICS = ["politics", "world", "business", "tech", "science", "sport", "culture", "weird", "general"];
 const ONBOARD_KEY = "biaslens_onboarding_seen";
@@ -135,7 +139,9 @@ export default function App() {
   const [beforeSetup, setBeforeSetup] = useState<{ setup: FeedSetup; prefs: SourcePrefs } | null>(null);
   const [tour, setTour] = useState(false);
   const [tourSeen, setTourSeen] = useState(() => readStored(TOUR_KEY) === "seen");
-  const [preset, setPreset] = useState(startSetup.preset);
+  /** A ranking someone shared by link, until the reader keeps it or goes back to their own (PRJ-5961). */
+  const [sharedRanking, setSharedRanking] = useState<SharedRanking | null>(() => readRankingLink(window.location.search));
+  const [preset, setPreset] = useState(sharedRanking?.preset ?? startSetup.preset);
   const [qInput, setQInput] = useState("");
   const [q, setQ] = useState("");
   const [topic, setTopic] = useState(startSetup.topics.join(","));
@@ -156,7 +162,7 @@ export default function App() {
   const [refreshTick, setRefreshTick] = useState(0);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState(false);
-  const [sources, setSources] = useState<{ id: string; name: string }[]>([]);
+  const [sources, setSources] = useState<TrustOutlet[]>([]);
 
   const [compareItem, setCompareItem] = useState<FeedItem | null>(null);
   const riverRef = useRef<HTMLElement>(null);
@@ -266,7 +272,8 @@ export default function App() {
   const [deletedSearch, setDeletedSearch] = useState<DeletedSearchRecord | null>(null);
   const [alertPreviewId, setAlertPreviewId] = useState<string | null>(null);
   const [alertBanner, setAlertBanner] = useState<{ search: SavedSearch; preview: ReturnType<typeof savedSearchAlertPreview> } | null>(null);
-  const [weightOverride, setWeightOverride] = useState<Record<string, number> | null>(null);
+  const [weightOverride, setWeightOverride] = useState<Record<string, number> | null>(sharedRanking?.weights ?? null);
+  const [openedViewId, setOpenedViewId] = useState<string | null>(null);
   const [savedOnly, setSavedOnly] = useState(false);
   const [sourcePrefs, setSourcePrefs] = useState<SourcePrefs>(() => readSourcePrefs(readStored));
   const mutedSources = sourcePrefs.muted;
@@ -461,9 +468,10 @@ export default function App() {
 
   const presetConfig = PRESETS.find((p) => p.id === preset) ?? PRESETS[0];
   const presetWeights = (SHARED_PRESETS[preset as keyof typeof SHARED_PRESETS]?.weights ?? {}) as Record<string, number>;
-  const sliderState = sliders ?? sliderDefaults(presetWeights);
+  const customRanking = Boolean(sliders || weightOverride);
   const legacyWeights = legacyProfile ? previousProfileWeights(preset) : null;
   const customWeights = sliders ? slidersToWeights(presetWeights, sliders) : weightOverride ?? legacyWeights;
+  const sliderState = sliders ?? sliderDefaults(customWeights ?? presetWeights);
 
   const query = useMemo(
     () => buildFeedQuery({ preset, q, topic: topic || undefined, sourceId: sourceId || undefined, minMeme, hideRisky, weights: customWeights, sort: sort || undefined }),
@@ -539,7 +547,7 @@ export default function App() {
     fetch("/api/v1/sources")
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
-        if (!cancelled && j?.publishers) setSources(j.publishers.map((p: { id: string; name: string }) => ({ id: p.id, name: p.name })));
+        if (!cancelled && j?.publishers) setSources(j.publishers.map(({ id, name, trustTier, ownership, active }: TrustOutlet) => ({ id, name, trustTier, ownership, active })));
       })
       .catch(() => {});
     const stop = pollWhileVisible(() => void loadHealth(), 60_000);
@@ -588,6 +596,12 @@ export default function App() {
     setBeatId(null);
   }, []);
 
+  const leaveSharedRanking = () => {
+    if (!sharedRanking) return;
+    setSharedRanking(null);
+    window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+  };
+
   const applySavedSearch = (s: SavedSearch) => {
     setPreset(s.preset);
     setQInput(s.q);
@@ -601,6 +615,8 @@ export default function App() {
     setChronological(s.chronological);
     setSliders(null);
     setWeightOverride(s.weights);
+    leaveSharedRanking();
+    setOpenedViewId(s.id);
     setLegacyProfile(false);
     setBeatId(null);
   };
@@ -621,6 +637,8 @@ export default function App() {
       weights: customWeights,
     });
     setSavedSearches((prev) => [...prev, created]);
+    setOpenedViewId(created.id);
+    leaveSharedRanking();
     setSavingSearchName(null);
   };
 
@@ -654,21 +672,35 @@ export default function App() {
     setWeightOverride(null);
   };
 
-  const filtersOn = [q, topic, sourceId, minMeme > 0, hideRisky, sliders, savedOnly, followedOnly, chronological, sort].filter(Boolean).length;
+  /** The saved view on screen, until something in it is changed. */
+  const openedView = savedSearches.find((s) => s.id === openedViewId && savedSearchQuery(s) === query && s.groupBy === groupBy && s.chronological === chronological);
+  const choosePreset = (id: string) => {
+    if (openedView) clearFilters();
+    setOpenedViewId(null);
+    setPreset(id);
+    setSliders(null);
+    setWeightOverride(null);
+    leaveSharedRanking();
+    markCustom();
+  };
+
+  const filtersOn = [q, topic, sourceId, minMeme > 0, hideRisky, customRanking, savedOnly, followedOnly, chronological, sort].filter(Boolean).length;
   const showsRiver = (view === "river" || view === "clusters") && !shareToken;
   const goTo = (next: typeof view) => {
     setView(next);
     window.scrollTo(0, 0);
   };
-  const hasFilters = Boolean(q || topic || sourceId || minMeme > 0 || hideRisky || sliders);
+  const hasFilters = Boolean(q || topic || sourceId || minMeme > 0 || hideRisky || customRanking);
   /** Settings in use inside the closed "More filters" part, so nothing hidden changes the list unseen. */
-  const extraFilters = [sort, groupBy !== "none", sourceId, minMeme > 0, hideRisky, savedOnly, chronological, followedOnly, livePaused, sliders].filter(Boolean).length;
+  const extraFilters = [sort, groupBy !== "none", sourceId, minMeme > 0, hideRisky, savedOnly, chronological, followedOnly, livePaused, customRanking].filter(Boolean).length;
   const stale = Boolean(health?.freshness.stale) || healthError;
   const disabled = Boolean(health?.killSwitches && !health.killSwitches.mcpWritesEnabled);
 
+  /** The reader's own outlet trust changes the ranked order only, never a sort they asked for. */
+  const rankedItems = useMemo(() => (sort || chronological ? feed?.items ?? [] : applyTrust(feed?.items ?? [], sourcePrefs.trust)), [feed, sort, chronological, sourcePrefs.trust]);
   const visibleItems = useMemo(
-    () => (feed?.items ?? []).filter((i) => (view !== "clusters" || i.otherHeadlines.length > 0) && (!followedOnly || sourcePrefs.followed.includes(i.sourceName)) && (!savedOnly || savedIds.includes(i.clusterId))),
-    [feed, view, followedOnly, sourcePrefs.followed, savedOnly, savedIds],
+    () => rankedItems.filter((i) => (view !== "clusters" || i.otherHeadlines.length > 0) && (!followedOnly || sourcePrefs.followed.includes(i.sourceName)) && (!savedOnly || savedIds.includes(i.clusterId))),
+    [rankedItems, view, followedOnly, sourcePrefs.followed, savedOnly, savedIds],
   );
   const pendingDiff = useMemo(() => (feed && pendingFeed ? diffFeedItems(feed.items, pendingFeed.items) : null), [feed, pendingFeed]);
   const sortedVisible = useMemo(() => (chronological ? chronologicalSort(visibleItems) : visibleItems), [visibleItems, chronological]);
@@ -797,7 +829,7 @@ export default function App() {
       setMuteUndo(null);
       setSourcePrefs(toggleFollowed(sourcePrefs, name));
     },
-    onTrust: (name: string, value: "more" | "less" | null) => setSourcePrefs(setTrust(sourcePrefs, name, value)),
+    onTrust: (name: string, value: number | null) => setSourcePrefs(setTrust(sourcePrefs, name, value)),
   };
 
   const renderCard = (item: FeedItem) => (
@@ -906,14 +938,45 @@ export default function App() {
 
       {stale && (
         <div className="banner banner--stale" role="status">
-          <strong>Data may be stale.</strong>{" "}
+          <strong>{healthError ? "BiasLens is not answering." : "These headlines are older than usual."}</strong>{" "}
           {healthError
-            ? "Health check failed — the API may be unreachable or degraded."
+            ? "What you see may be out of date."
             : health?.freshness.latestFetchedAt
-              ? `Latest ingested story fetched ${formatClock(health.freshness.latestFetchedAt)} (${health.freshness.lagMinutes ?? "?"} min ago; target ${health.freshness.targetMinutes} min). Showing last known data honestly.`
-              : "No fetched timestamp yet; showing last known data."}{" "}
+              ? `They were last updated ${formatClock(health.freshness.latestFetchedAt)}. ${updateNote(health.updates)}`
+              : `There has been no update yet. ${updateNote(health?.updates)}`}{" "}
           <button type="button" className="btn btn--ghost" onClick={() => setRefreshTick((t) => t + 1)}>
             Retry
+          </button>
+        </div>
+      )}
+      {showsRiver && (health ? <StatusStrip health={health} /> : <p className="status-strip status-strip--waiting">{healthError ? "Update times are not available right now." : "Checking when headlines were updated…"}</p>)}
+      {sharedRanking && showsRiver && (
+        <div className="banner" role="status">
+          <strong>You opened a shared ranking.</strong> It uses the {presetConfig.label} preset with changed weights. The link says nothing about you or the sender.{" "}
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={() => {
+              const more = document.getElementById("more-filters");
+              if (more instanceof HTMLDetailsElement) more.open = true;
+              setFiltersOpen(true);
+              setSavingSearchName(`Shared ${presetConfig.label}`);
+              setTimeout(() => document.querySelector<HTMLInputElement>(".saved-search-save input")?.focus());
+            }}
+          >
+            Save it as a view
+          </button>{" "}
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={() => {
+              setPreset(startSetup.preset);
+              setWeightOverride(null);
+              setSliders(null);
+              leaveSharedRanking();
+            }}
+          >
+            Back to my ranking
           </button>
         </div>
       )}
@@ -1113,11 +1176,11 @@ export default function App() {
                 <label className="field">
                   <span>Ranking preset</span>
                   <select
-                    value={preset}
+                    value={openedView ? `view:${openedView.id}` : preset}
                     onChange={(e) => {
-                      setPreset(e.target.value);
-                      setSliders(null);
-                      markCustom();
+                      const view = savedSearches.find((s) => `view:${s.id}` === e.target.value);
+                      if (view) applySavedSearch(view);
+                      else choosePreset(e.target.value);
                     }}
                   >
                     {PRESETS.map((p) => (
@@ -1125,6 +1188,15 @@ export default function App() {
                         {p.label}
                       </option>
                     ))}
+                    {savedSearches.length > 0 && (
+                      <optgroup label="Your saved views">
+                        {savedSearches.map((s) => (
+                          <option value={`view:${s.id}`} key={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
                   </select>
                 </label>
                 <label className="field">
@@ -1165,12 +1237,12 @@ export default function App() {
                 ) : (
                   <>
                     <strong>{presetConfig.label}:</strong> {presetConfig.description}{" "}
-                    {sliders
-                      ? "Custom weights active."
+                    {customRanking
+                      ? "With changed weights."
                       : legacyProfile && legacyWeights
                         ? ` Previous ranking profile (${PREVIOUS_RANKING_PROFILE.version}) active — `
                         : ""}
-                    {!sliders && legacyProfile && legacyWeights && (
+                    {!customRanking && legacyProfile && legacyWeights && (
                       <button type="button" className="link-btn" onClick={() => setLegacyProfile(false)}>
                         restore current defaults
                       </button>
@@ -1456,42 +1528,31 @@ export default function App() {
                   </details>
                 )}
               </div>
+              <OutletTrust outlets={sources} trust={sourcePrefs.trust} onTrust={sourcePrefsApi.onTrust} onMethodology={() => goTo("methodology")} />
               <details className="tuner" id="ranking-tuner">
                 <summary>Tune ranking weights (advanced)</summary>
-                <div className="tuner__grid">
-                  {SLIDER_FACTORS.map((f) => (
-                    <label className="field" key={f.id}>
-                      <span>
-                        {f.label}: {sliderState[f.id]}%
-                      </span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        step={5}
-                        value={sliderState[f.id] ?? 0}
-                        onChange={(e) => {
-                          setSliders({ ...sliderState, [f.id]: Number(e.target.value) });
-                          setWeightOverride(null);
-                          markCustom();
-                        }}
-                      />
-                    </label>
-                  ))}
-                </div>
-                <p className="panel__note">Sliders override the preset factors and are normalised; safe presets keep a minimum risk weight. Custom weights are non-personalised and shown in every explanation.</p>
-                <button
-                  type="button"
-                  className="btn btn--ghost"
-                  onClick={() => {
-                    setSliders(null);
+                <RankingTuner
+                  preset={preset}
+                  presetWeights={presetWeights}
+                  applied={sliderState}
+                  weights={customWeights ?? presetWeights}
+                  custom={customRanking}
+                  current={feed?.items ?? []}
+                  trust={sourcePrefs.trust}
+                  buildQuery={(weights) => buildFeedQuery({ preset, q, topic: topic || undefined, sourceId: sourceId || undefined, minMeme, hideRisky, weights })}
+                  onApply={(next) => {
+                    setSliders(next);
                     setWeightOverride(null);
+                    leaveSharedRanking();
                     markCustom();
                   }}
-                  disabled={!sliders}
-                >
-                  Reset to preset weights
-                </button>
+                  onReset={() => {
+                    setSliders(null);
+                    setWeightOverride(null);
+                    leaveSharedRanking();
+                    markCustom();
+                  }}
+                />
                 <details className="ranking-changelog" id="ranking-changelog">
                   <summary>Ranking changelog ({RANKING_CHANGELOG.length} entr{RANKING_CHANGELOG.length === 1 ? "y" : "ies"})</summary>
                   {RANKING_CHANGELOG.map((entry) => (
@@ -1644,7 +1705,7 @@ export default function App() {
                   )}
                   <p>
                     Showing <strong>{feed.items.length}</strong> ranked {feed.items.length === 1 ? "story" : "stories"} for <strong>{presetConfig.label}</strong> · updated {formatClock(feed.generatedAt)} ·{" "}
-                    {feed.excludedCount} excluded by risk/policy · personalisation off
+                    {feed.excludedCount} excluded by risk/policy · {rankedItems === feed.items ? "personalisation off" : "your outlet trust is on"}
                   </p>
                   <p className="swipe-hint">{memes ? "Swipe a story right to save it, or left to send it to the meme queue. The buttons do the same." : "Swipe a story right to save it. The button does the same."}</p>
                 </div>

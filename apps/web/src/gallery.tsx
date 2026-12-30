@@ -49,7 +49,7 @@ function MotionDemo() {
         <button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close the comparison" : "Open a comparison"}</button>
       </div>
       {open && <div className="panel cluster-panel">An example comparison.</div>}
-      <div ref={list} className="gallery__cards">
+      <div ref={list} className="gallery__stack">
         {shown.map((i) => (
           <article key={i} className="card" data-story={String(i)}>
             <h4 className="card__headline">{DEMO[i]}</h4>
