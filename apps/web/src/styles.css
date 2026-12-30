@@ -128,6 +128,7 @@ html[data-text-size="xxlarge"] {
 
 body {
   margin: 0;
+  overflow-wrap: break-word; /* a long word never makes the page wider than the screen */
   min-height: 100vh;
   background: var(--paper);
 }
@@ -1843,6 +1844,7 @@ kbd {
 }
 
 .card__headline {
+  overflow-wrap: anywhere;
   font-family: var(--font-headline);
   font-size: clamp(1.25rem, 2.4vw, 1.6rem);
   line-height: 1.22;

@@ -1,0 +1,29 @@
+name: All browsers
+
+# Every view at nine screen sizes in Chromium, Firefox and WebKit (PRJ-6235). Weekly, by hand, and when the check itself changes.
+on:
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths: ["e2e/devices.e2e.ts", "e2e/layout.ts", "e2e/views.ts", ".github/workflows/devices.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  devices:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium firefox webkit
+        timeout-minutes: 10
+      - run: npm run test:e2e
+        env:
+          ALL_BROWSERS: "1"
