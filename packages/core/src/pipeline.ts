@@ -19,6 +19,7 @@ import { idFromHash } from "./hash";
 import { detectLanguage } from "./language";
 import { geoTagFor } from "./geo";
 import { computeUkRelevance } from "./ukRelevance";
+import { guardianSectionTopic } from "./guardianSections";
 import { classifyTopicsDetailed } from "./topics";
 import { extractNamedEntities } from "./ner";
 import { computeSentimentDivergence } from "./sentiment";
@@ -113,7 +114,7 @@ export function normalizeArticle(input: PipelineItem, opts: NormalizeOptions = {
     clockSkewSuspected,
   };
   // Multi-label topics with confidence/evidence (PRJ-5687); legacy topics = top 2 labels.
-  const topicClass = classifyTopicsDetailed(`${title} ${excerpt ?? ""}`, { max: 3, categories: item.categories ?? [] });
+  const topicClass = classifyTopicsDetailed(`${title} ${excerpt ?? ""}`, { max: 3, categories: item.categories ?? [], section: guardianSectionTopic(canonicalUrl) });
   const topics = topicClass.labels.slice(0, 2).map((l) => l.topic);
   // Named entities with spans/types/confidence (PRJ-5688) and headline/body sentiment divergence (PRJ-5680).
   const ner = extractNamedEntities(title, excerpt);

@@ -86,7 +86,7 @@ export function applyOverrides(
         ...nextStory,
         topics: values,
         topicLabels: {
-          version: "topics-v1",
+          version: "topics-v2",
           labels: values.map((topic) => ({ topic, score: 100, confidence: 1, matchedTerms: ["override"], subtopics: [] })),
         },
       };

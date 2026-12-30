@@ -3,6 +3,18 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-30 — topics for Guardian stories (`topics-v2`, `guardian-sections-v1`)
+
+**Why.** "UK news" counted as world news. "Get our free app" in a summary made a car fire a technology story.
+
+- The section the Guardian filed a story under is its main topic. Sections that say where or how, such as UK news, society and opinion, decide nothing.
+- "UK news" no longer means world, and tags like "US news" no longer add "general".
+- Adverts in summaries are ignored when choosing topics. The summary people read is unchanged.
+
+**Evidence.** Of 97 live stories from three Guardian feeds, 65 are in a section that names a topic. All 65 now lead with it.
+
+**Limits.** Stored stories keep their old topics until the Guardian changes them. UK news, society and education still depend on matching words.
+
 ## 2026-12-30 — tricks to win ranking (`gaming-detection-v2`, `disguised-text-v1`)
 
 **Why.** Putting "Cat dog goose duck penguin" in front of a dull headline raised its meme score from 42 to 100. Invisible or lookalike letters in "killed" and "shooting" dropped the risk score from 84 to 0, so the story passed the safety check.
