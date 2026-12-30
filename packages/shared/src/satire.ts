@@ -1,5 +1,5 @@
 /** Satire/parody source registry + article classifier constants (PRJ-5674). */
-export const SATIRE_VERSION = "satire-v1";
+export const SATIRE_VERSION = "satire-v2";
 
 export interface SatireSourceDef {
   id: string;
@@ -9,7 +9,7 @@ export interface SatireSourceDef {
 }
 
 export const SATIRE_SOURCES: SatireSourceDef[] = [
-  { id: "the-onion", name: "The Onion", domains: ["theonion.com"], aliases: ["the onion", "onion"] },
+  { id: "the-onion", name: "The Onion", domains: ["theonion.com"], aliases: ["the onion"] },
   { id: "babylon-bee", name: "The Babylon Bee", domains: ["babylonbee.com"], aliases: ["babylon bee"] },
   { id: "daily-mash", name: "The Daily Mash", domains: ["thedailymash.co.uk"], aliases: ["the daily mash", "daily mash"] },
   { id: "newsthump", name: "NewsThump", domains: ["newsthump.com"], aliases: ["newsthump"] },
@@ -24,28 +24,21 @@ export const SATIRE_SOURCES: SatireSourceDef[] = [
   { id: "satirewire", name: "SatireWire", domains: ["satirewire.com"], aliases: ["satirewire"] },
 ];
 
-/** Explicit satire markers + satirical headline templates for article-level classification on general outlets. */
-export const SATIRE_EXPLICIT_MARKERS = ["satire", "satirical", "parody", "spoof", "not real", "fictional", "this is a joke", "fake news (satire)"];
+/** The story says it is satire: a label at either end of the headline, or a plain statement in the summary. A review of a satire does not. */
+export const SATIRE_TITLE_LABEL = /^\s*[[(]?(?:satire|parody|spoof)(?:[\])]|\s*[:|–—-])|[[(](?:satire|parody|spoof)[\])]\s*$/i;
+export const SATIRE_STATEMENT = /\bthis (?:article|story|post|piece|column) is (?:a )?(?:satire|satirical|parody|spoof)\b|\bthis is (?:a )?(?:satire|satirical article|parody|spoof)\b/i;
+export const SATIRE_URL_SECTION = /\/(?:satire|parody|spoof)\//i;
 
+/** Phrases common in satire. Real news uses them too, so together they can only make a story "possibly satirical". */
 export const SATIRE_TEMPLATE_CUES: { cue: string; weight: number; label: string }[] = [
   { cue: "area man", weight: 0.5, label: "area man template" },
   { cue: "area woman", weight: 0.5, label: "area woman template" },
-  { cue: "local man", weight: 0.35, label: "local man template" },
-  { cue: "local woman", weight: 0.35, label: "local woman template" },
-  { cue: "nation's", weight: 0.4, label: "nation's framing" },
-  { cue: "experts baffled", weight: 0.55, label: "experts baffled" },
-  { cue: "scientists baffled", weight: 0.55, label: "scientists baffled" },
-  { cue: "officials confirm that", weight: 0.35, label: "officials confirm that" },
-  { cue: "in a stunning move", weight: 0.4, label: "stunning move" },
-  { cue: "reportedly", weight: 0.2, label: "reportedly" },
-  { cue: "everyone agrees", weight: 0.45, label: "everyone agrees" },
-  { cue: "nobody asked", weight: 0.5, label: "nobody asked" },
-  { cue: "study finds what everyone already knew", weight: 0.6, label: "study finds what everyone already knew" },
-  { cue: "man who", weight: 0.45, label: "man who template" },
-  { cue: "woman who", weight: 0.45, label: "woman who template" },
-  { cue: "in a shocking turn", weight: 0.45, label: "shocking turn" },
-  { cue: "unsurprisingly", weight: 0.25, label: "unsurprisingly" },
+  { cue: "local man", weight: 0.25, label: "local man template" },
+  { cue: "local woman", weight: 0.25, label: "local woman template" },
+  { cue: "everyone agrees", weight: 0.35, label: "everyone agrees" },
+  { cue: "nobody asked for", weight: 0.35, label: "nobody asked for" },
+  { cue: "study finds what everyone already knew", weight: 0.55, label: "study finds what everyone already knew" },
 ];
 
-export const SATIRE_THRESHOLD = 0.6;
-export const SATIRE_BORDERLINE_THRESHOLD = 0.25;
+export const SATIRE_BORDERLINE_THRESHOLD = 0.5;
+export const SATIRE_BORDERLINE_MAX = 0.55;

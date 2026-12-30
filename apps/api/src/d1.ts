@@ -70,6 +70,12 @@ export interface D1Like {
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+/** Leaves out labels from satire-v1's phrase list, which were wrong for every live story they were on (PRJ-5741). */
+export function storedSatire(json: string | null | undefined): Pick<Story, "satire"> {
+  const satire = json ? JSON.parse(json) : null;
+  return satire && !(satire.version === "satire-v1" && satire.kind === "article_classifier") ? { satire } : {};
+}
+
 function rowToStory(r: any): Story {
   return {
     id: r.id,
@@ -113,7 +119,7 @@ function rowToStory(r: any): Story {
     ...(r.uk_relevance_json ? { ukRelevance: JSON.parse(r.uk_relevance_json) } : {}),
     ...(r.topic_labels_json ? { topicLabels: JSON.parse(r.topic_labels_json) } : {}),
     ...(r.sentiment_json ? { sentiment: JSON.parse(r.sentiment_json) } : {}),
-    ...(r.satire_json ? { satire: JSON.parse(r.satire_json) } : {}),
+    ...storedSatire(r.satire_json),
     ...(r.syndication_json ? { syndication: JSON.parse(r.syndication_json) } : {}),
     ...(r.uk_calendar_hooks_json ? { ukCalendarHooks: JSON.parse(r.uk_calendar_hooks_json) } : {}),
     ...(r.personas_json ? { personas: JSON.parse(r.personas_json) } : {}),

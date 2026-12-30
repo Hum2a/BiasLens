@@ -382,7 +382,7 @@ export function buildMemeBrief(opts: BriefOptions): BuiltBrief {
     topicLabels: story.topicLabels,
     sentiment: story.sentiment,
     topicCounts: cluster.topicCounts,
-    leanAxes: story.scores?.bias.axes ?? computeLeanAxes(story.title, story.excerpt),
+    leanAxes: story.scores?.bias.axes ?? computeLeanAxes(story.title, story.excerpt, { satire: story.satire?.isSatire }),
     bullets: cluster.bulletsStale
       ? undefined
       : (cluster.bullets ?? buildClusterBullets(cluster, opts.members, { sourceNameBySource: opts.sourceNameBySource })),

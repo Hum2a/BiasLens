@@ -1,6 +1,6 @@
 {
-  "version": "lean-calibration-v1",
-  "note": "Calibration set for separate topic lean, framing lean and institutional trust axes; targets are anchored band estimates (-90..90) and neutral items target 0.",
+  "version": "lean-calibration-v2",
+  "note": "Calibration set for separate topic lean, framing lean and institutional trust axes; targets are anchored band estimates (-90..90) and neutral items target 0. v2 adds quoted, attributed and satirical items: framing and trust read only the outlet's own words, and satire gets no framing.",
   "items": [
     {
       "id": "lean1",
@@ -100,6 +100,105 @@
       "topicTarget": 0,
       "framingTarget": 0,
       "trustTarget": 0
+    },
+    {
+      "id": "quote1",
+      "title": "Union leader calls budget 'cruel and heartless'",
+      "excerpt": "The union published its response on Tuesday.",
+      "topicTarget": 0,
+      "framingTarget": 0,
+      "trustTarget": 0
+    },
+    {
+      "id": "quote2",
+      "title": "Cruel and heartless budget leaves families abandoned",
+      "excerpt": "The budget was published on Tuesday.",
+      "topicTarget": 0,
+      "framingTarget": -90,
+      "trustTarget": 0
+    },
+    {
+      "id": "quote3",
+      "title": "Backbencher says ministers are 'woke bureaucrats'",
+      "excerpt": "The remark was made in a debate.",
+      "topicTarget": 0,
+      "framingTarget": 0,
+      "trustTarget": 0
+    },
+    {
+      "id": "quote4",
+      "title": "Woke bureaucrats spend another year on forms",
+      "excerpt": "The forms were released on Monday.",
+      "topicTarget": 0,
+      "framingTarget": 90,
+      "trustTarget": -90
+    },
+    {
+      "id": "quote5",
+      "title": "“Nanny state” row over sugar rules",
+      "excerpt": "Shops have until June to change labels.",
+      "topicTarget": 0,
+      "framingTarget": 0,
+      "trustTarget": 0
+    },
+    {
+      "id": "quote6",
+      "title": "Council says rubbish strike was 'a shambles'",
+      "excerpt": "Collections restart on Monday.",
+      "topicTarget": 0,
+      "framingTarget": 0,
+      "trustTarget": 0
+    },
+    {
+      "id": "quote7",
+      "title": "Protesters accuse police of a 'cover-up'",
+      "excerpt": "The force said it would respond in writing.",
+      "topicTarget": 0,
+      "framingTarget": 0,
+      "trustTarget": 0
+    },
+    {
+      "id": "quote8",
+      "title": "Police cover-up hid report for ten years",
+      "excerpt": "The report was released on Friday.",
+      "topicTarget": 0,
+      "framingTarget": -90,
+      "trustTarget": -90
+    },
+    {
+      "id": "quote9",
+      "title": "Charity warns 'vulnerable' people are being missed",
+      "excerpt": "It wants a campaign.",
+      "topicTarget": 0,
+      "framingTarget": 0,
+      "trustTarget": 0
+    },
+    {
+      "id": "satire1",
+      "title": "Woke bureaucrats ban Tuesdays",
+      "excerpt": "Unelected officials say Wednesdays are next.",
+      "topicTarget": 0,
+      "framingTarget": 0,
+      "trustTarget": 0,
+      "satire": true
+    },
+    {
+      "id": "satire2",
+      "title": "Heartless minister slashed own sandwich in half",
+      "excerpt": "Fury as crusts abandoned.",
+      "topicTarget": 0,
+      "framingTarget": 0,
+      "trustTarget": 0,
+      "satire": true
+    },
+    {
+      "id": "satire3",
+      "title": "Nanny state to tuck in all adults by nine",
+      "excerpt": "A quango will read the story.",
+      "topicTarget": 0,
+      "framingTarget": 0,
+      "trustTarget": 0,
+      "satire": true
     }
   ]
 }

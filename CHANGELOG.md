@@ -11,6 +11,8 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Fixed: real news labelled as satire (PRJ-5741, `satire-v2`):** phrases like "man who" made crime stories "possibly satirical", and reviews of satires counted as satire. All 13 labels on 2,107 live stories were wrong. Only a satire site or a satire label counts now.
+- **Quoted words are not the outlet's slant (PRJ-5741, `lean-axes-v2`):** the framing and trust axes skip quotes and claims by a named speaker. Satire gets no lean score.
 - **Try new model versions safely (PRJ-5715, `model-rollout-v1`):** a new topic classifier can run beside the current one without being seen, then be used for a share of new stories. If it misbehaves, its answers are dropped in the same update and it is switched off. Admins control it at `/api/v1/admin/model-rollout`. Paid versions are refused. See `docs/ops/MODEL_ROLLOUT.md`.
 - **Test that undoing an update restores the earlier ranking (PRJ-6056).**
 - **Nearly every story has a topic** (PRJ-6061): new topics for crime and courts and for emergencies and weather, better words for the rest, and the outlet's own section used for nine outlets. On 150 unseen live stories the main topic is right for 82% (was 51%) and 5% have none (was 40%). `topics-v3`, `taxonomy-v2`: `topics` can now hold `crime` and `emergencies`; nothing was removed or renamed.

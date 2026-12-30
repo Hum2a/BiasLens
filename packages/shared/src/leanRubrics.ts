@@ -1,6 +1,6 @@
 /** Lean axes rubrics v1: separate topic lean, framing lean and institutional trust (PRJ-5737, PRJ-5740, PRJ-5743). */
 
-export const LEAN_AXES_VERSION = "lean-axes-v1";
+export const LEAN_AXES_VERSION = "lean-axes-v2";
 export const NEUTRAL_LEAN_MIDPOINT = 0;
 
 export const TOPIC_LEAN_ANCHORS = {

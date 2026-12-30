@@ -1,6 +1,6 @@
-# Lean axes rubric v1: topic lean, framing lean, institutional trust (PRJ-5737, PRJ-5740, PRJ-5743)
+# Lean axes rubric v2: topic lean, framing lean, institutional trust (PRJ-5737, PRJ-5740, PRJ-5743)
 
-- **Version:** `lean-axes-v1` (`LEAN_AXES_VERSION` in `packages/shared/src/leanRubrics.ts`; computed by `computeLeanAxes` in `packages/core/src/leanAxes.ts`).
+- **Version:** `lean-axes-v2` (`LEAN_AXES_VERSION` in `packages/shared/src/leanRubrics.ts`; computed by `computeLeanAxes` in `packages/core/src/leanAxes.ts`).
 - **Purpose:** separate *what the story is about* (topic lean), *how the headline is worded* (framing lean), and *trust/distrust toward institutions* (establishment axis), and calibrate the neutral midpoint for genuinely neutral reporting.
 - **Scale:** each axis scores `-100..100` (`left`/`distrust` negative, `right`/`trust` positive, `centre`/`mixed` around 0); bands `left`/`right`/`centre` at ±15 thresholds (trust: `distrust`/`trust`/`mixed`). Scores are explainable estimates, not verdicts.
 
@@ -26,10 +26,26 @@ Every band below publishes **>= 20 anchors** (enforced in `apps/api/test/lean-bu
 - `framingVsTopicGap = |topicLean.score - framingLean.score|`; a gap `>= 30` flags that headline framing diverges from the underlying topic.
 - Non-English stories: English cue/anchor models are not applied to framing; axes are still emitted for transparency but carry no prior weight.
 
+## Quoted speech and satire (PRJ-5741)
+
+| Words | Topic lean | Framing lean and trust | Main lean score |
+| --- | --- | --- | --- |
+| The outlet's own | Counted | Counted | Counted |
+| In quotation marks, or a claim by a named speaker ("..., union leader warns") | Counted, because the story is still about it | Not counted | Not counted; listed as `attributed_cue` |
+| In a satire | Counted | Not counted | Always 0 with confidence 0.15 and the signal `satire_gate`, whatever the outlet |
+
+Satire often says the opposite of what it means, so its words cannot be read as a position. It is also left out of a story group's middle and spread when the group has factual reports.
+
+A story is satire only if the outlet is a known satire site, or the story is labelled satire in its headline, summary or address (`satire-v2`). Phrases such as "area man" can only make it "possibly satirical", which changes no score.
+
+**Effect.** On the 24 calibration items the average framing error fell from 46.0 to 8.5 and the trust error from 35.4 to 10.4. Half of those items were written for this change by the same author. Of 2,107 live stories, 19 lost a framing score that rested only on quoted words, out of 111 that had one, and 4 lost a trust score.
+
+**Limits.** Choosing which quote to put in a headline is itself framing, and this does not measure it. Unlabelled satire on an unknown site is missed.
+
 ## Neutral midpoint calibration (PRJ-5743)
 
 - **Midpoint:** `NEUTRAL_LEAN_MIDPOINT = 0`; genuinely neutral, procedural reporting with only centre anchors scores exactly 0 on topic and framing axes (null/zero lean before any outlet prior).
-- **Calibration set:** `fixtures/evals/lean-calibration.json` (12 items: left/right/centre, mixed, framing-loaded, trust/distrust and 3 `neutral: true` items).
+- **Calibration set:** `fixtures/evals/lean-calibration.json` (24 items: quoted, attributed and satirical headlines, left/right/centre, mixed, framing-loaded, trust/distrust and 3 `neutral: true` items).
 - **Agreed thresholds (enforced in tests):** topic-lean MAE `<= 20`; framing-lean MAE `<= 20`; institutional-trust MAE `<= 20`; neutral midpoint error (mean absolute topic-lean score on `neutral: true` items) `<= 8` (actual 0). Targets are anchored band estimates (`±90`/`0`), so a perfect classification has MAE 10.
-- **Recalibration:** if anchor or threshold changes shift MAE or midpoint error beyond thresholds, revise anchors and re-measure on this fixture; record changes in `CHANGELOG.md` and bump `lean-axes-v1` if the meaning of an axis changes.
+- **Recalibration:** if anchor or threshold changes shift MAE or midpoint error beyond thresholds, revise anchors and re-measure on this fixture; record changes in `CHANGELOG.md` and bump `lean-axes-v2` if the meaning of an axis changes.
 - **Exposure:** `scores.bias.axes` on every scored story; full dossier (`?mode=full`), MemeBrief full mode (`leanAxes`), and feed items (`leanAxes`). Compact pick bundles omit axes to preserve the 2.2k token budget.
