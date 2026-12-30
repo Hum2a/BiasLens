@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { SOURCE_REGISTRY_SEED, validateEvent, type Claim, type Feed, type FeedItem, type Publisher, type SourceRegistry, type StoryCluster } from "@biaslens/shared";
+import { SOURCE_REGISTRY_SEED, inQuietHours, validateEvent, type Claim, type Feed, type FeedItem, type Publisher, type SourceRegistry, type StoryCluster } from "@biaslens/shared";
 import { SafeFetcher, parseFeedXml, parseGdeltResponse } from "@biaslens/ingestion";
 import { runPipeline } from "@biaslens/core";
 import { createApp } from "../src/app";
@@ -417,6 +417,68 @@ describe("Subscriptions, webhook delivery and events (PRJ-5906..5913)", () => {
     nowMs += 61 * 60_000;
     const r6 = await webhooks.dispatchNewClusters([A], stories, new Date(nowMs));
     expect(r6.breaking).toBe(0);
+  });
+
+  it("filters breaking alerts, sends the strongest first and lets older stories take off (PRJ-5441)", async () => {
+    const { store, registry, pipeline, receiver } = await setup();
+    let at = new Date("2026-12-28T12:30:00Z");
+    const webhooks = new WebhookService({ store, registry, env: {}, now: () => at, fetchImpl: receiver.fetchImpl });
+    const auth = authFor("meme-agent");
+    const sent = () => receiver.state.calls.map((c) => JSON.parse(c.body)).filter((e) => e.type === "story.matched").map((e) => e.data.clusterId);
+    const [a, b, c] = pipeline.clusters.slice(0, 3).map((x) => ({ ...x, topics: ["science"] }));
+    await webhooks.createSubscription({ url: "https://receiver.example/breaking", kind: "breaking", filters: { topic: "sport,science", maxRisk: 100 } }, auth);
+    const weaker = withHighScores(a, 80, 80, 80);
+    const stronger = withHighScores(b, 95, 80, 80);
+    const wrongTopic = { ...withHighScores(c, 99, 90, 90), topics: ["politics"] };
+    expect((await webhooks.dispatchNewClusters([weaker, wrongTopic, stronger], pipeline.stories, at)).breaking).toBe(1);
+    expect(sent()).toEqual([b.id]);
+    // An older story that changed can alert later, even when this update did not load its text.
+    at = new Date("2026-12-28T20:00:00Z");
+    expect((await webhooks.dispatchNewClusters([], [], at, [weaker, stronger])).breaking).toBe(1);
+    expect(sent()).toEqual([b.id, a.id]);
+  });
+
+  it("holds alerts in quiet hours, then sends the best one that is still up (PRJ-5441)", async () => {
+    const { store, registry, pipeline, receiver } = await setup();
+    let at = new Date("2026-12-28T06:00:00Z");
+    const webhooks = new WebhookService({ store, registry, env: {}, now: () => at, fetchImpl: receiver.fetchImpl });
+    const auth = authFor("meme-agent");
+    const sent = () => receiver.state.calls.map((c) => JSON.parse(c.body)).filter((e) => e.type === "story.matched").map((e) => e.data.clusterId);
+    const sub = await webhooks.createSubscription({ url: "https://receiver.example/breaking", kind: "breaking", breaking: { minMeme: 75, quietHours: { start: "22:00", end: "08:00" } } }, auth);
+    expect(sub.breaking).toMatchObject({ minMeme: 75, quietHours: { timeZone: "Europe/London" } });
+    const [a, b] = pipeline.clusters.slice(0, 2);
+    const night = [withHighScores(a, 95, 80, 80), withHighScores(b, 85, 80, 80)];
+    expect((await webhooks.dispatchNewClusters(night, pipeline.stories, at)).breaking).toBe(0);
+    expect((await webhooks.dispatchNewClusters([], [], at, night)).breaking).toBe(0);
+    expect(sent()).toEqual([]);
+    expect((await webhooks.listSubscriptions(auth)).items[0].pendingDigestItems).toBe(2);
+    // The strongest was taken down overnight.
+    await store.upsertStoriesAndClusters([], [{ ...a, lifecycle: "takedown" }]);
+    at = new Date("2026-12-28T13:00:00Z");
+    expect((await webhooks.dispatchNewClusters([], [], at)).breaking).toBe(1);
+    expect(sent()).toEqual([b.id]);
+    expect((await webhooks.listSubscriptions(auth)).items[0].pendingDigestItems).toBe(0);
+    // Changing one setting keeps the others, and null turns quiet hours off.
+    expect((await webhooks.updateSubscription(sub.subscriptionId, { breaking: { cooldownMinutes: 90 } }, auth)).breaking).toMatchObject({ minMeme: 75, cooldownMinutes: 90, quietHours: { start: "22:00" } });
+    expect((await webhooks.updateSubscription(sub.subscriptionId, { breaking: { quietHours: null } }, auth)).breaking).toMatchObject({ minMeme: 75, quietHours: null });
+  });
+
+  it("drops held alerts after 12 hours and refuses bad quiet hours (PRJ-5441)", async () => {
+    const { store, registry, pipeline, receiver } = await setup();
+    let at = new Date("2026-12-28T06:00:00Z");
+    const webhooks = new WebhookService({ store, registry, env: {}, now: () => at, fetchImpl: receiver.fetchImpl });
+    const auth = authFor("meme-agent");
+    await webhooks.createSubscription({ url: "https://receiver.example/breaking", kind: "breaking", breaking: { quietHours: { start: "22:00", end: "08:00" } } }, auth);
+    await webhooks.dispatchNewClusters([withHighScores(pipeline.clusters[0], 95, 80, 80)], pipeline.stories, at);
+    at = new Date("2026-12-28T20:00:00Z");
+    expect((await webhooks.dispatchNewClusters([], [], at)).breaking).toBe(0);
+    for (const quietHours of [{ start: "25:00", end: "08:00" }, { start: "08:00", end: "08:00" }, { start: "22:00", end: "08:00", timeZone: "Mars/Base" }])
+      await expect(webhooks.createSubscription({ url: "https://receiver.example/b", kind: "breaking", breaking: { quietHours } }, auth)).rejects.toMatchObject({ status: 400 });
+    // London is an hour ahead of UTC in summer.
+    const quiet = { start: "22:00", end: "08:00", timeZone: "Europe/London" };
+    expect(inQuietHours(quiet, new Date("2026-07-01T07:30:00Z"))).toBe(false);
+    expect(inQuietHours(quiet, new Date("2026-07-01T21:30:00Z"))).toBe(true);
+    expect(inQuietHours({ ...quiet, start: "09:00", end: "17:00" }, new Date("2026-12-01T17:00:00Z"))).toBe(false);
   });
 
   it("emits catalogue-valid claim.expiring, post.published and meme.completed events (PRJ-5908)", async () => {

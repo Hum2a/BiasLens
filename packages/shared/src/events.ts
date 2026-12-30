@@ -190,12 +190,43 @@ export const SubscriptionFiltersSchema = SearchQuerySchema.pick({
 }).partial();
 export type SubscriptionFilters = z.infer<typeof SubscriptionFiltersSchema>;
 
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM, 24-hour");
+/** Hours in which no breaking alert is sent (PRJ-5441). The window may run past midnight. */
+export const QuietHoursSchema = z
+  .object({ start: clock, end: clock, timeZone: z.string().max(60).refine(isTimeZone, "Unknown time zone. Use a name such as Europe/London").default("Europe/London") })
+  .refine((q) => q.start !== q.end, "start and end must differ");
+export type QuietHours = z.infer<typeof QuietHoursSchema>;
+
+function isTimeZone(timeZone: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function inQuietHours(quiet: QuietHours | null | undefined, at: Date): boolean {
+  if (!quiet) return false;
+  const now = new Intl.DateTimeFormat("en-GB", { timeZone: quiet.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
+  return quiet.start < quiet.end ? now >= quiet.start && now < quiet.end : now >= quiet.start || now < quiet.end;
+}
+
+/** An alert held through quiet hours is dropped after this long. */
+export const HELD_ALERT_HOURS = 12;
+
 export const BreakingConfigSchema = z.object({
   minMeme: z.number().int().min(0).max(100).default(70),
   minVelocity: z.number().int().min(0).max(100).default(65),
   cooldownMinutes: z.number().int().min(1).max(1440).default(60),
+  quietHours: QuietHoursSchema.nullable().optional(),
 });
 export type BreakingConfig = z.infer<typeof BreakingConfigSchema>;
+
+/** What a request may send. No defaults here, or changing one setting would reset the others. */
+const BreakingPatchSchema = z
+  .object({ minMeme: z.number().int().min(0).max(100), minVelocity: z.number().int().min(0).max(100), cooldownMinutes: z.number().int().min(1).max(1440), quietHours: QuietHoursSchema.nullable() })
+  .partial();
 
 export const CreateSubscriptionRequestSchema = z.object({
   name: z.string().min(1).max(80).optional(),
@@ -204,7 +235,7 @@ export const CreateSubscriptionRequestSchema = z.object({
   mode: z.enum(SUBSCRIPTION_MODES).optional(),
   digestLimit: z.number().int().min(1).max(20).optional(),
   kind: z.enum(["watch", "breaking"]).optional(),
-  breaking: BreakingConfigSchema.partial().optional(),
+  breaking: BreakingPatchSchema.optional(),
   enabled: z.boolean().optional(),
 });
 export type CreateSubscriptionRequest = z.infer<typeof CreateSubscriptionRequestSchema>;
@@ -216,7 +247,7 @@ export const UpdateSubscriptionRequestSchema = z.object({
   mode: z.enum(SUBSCRIPTION_MODES).optional(),
   digestLimit: z.number().int().min(1).max(20).optional(),
   kind: z.enum(["watch", "breaking"]).optional(),
-  breaking: BreakingConfigSchema.partial().optional(),
+  breaking: BreakingPatchSchema.optional(),
   enabled: z.boolean().optional(),
 });
 export type UpdateSubscriptionRequest = z.infer<typeof UpdateSubscriptionRequestSchema>;

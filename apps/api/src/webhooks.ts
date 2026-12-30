@@ -2,7 +2,9 @@ import {
   BreakingConfigSchema,
   CreateSubscriptionRequestSchema,
   EVENT_VERSION,
+  HELD_ALERT_HOURS,
   UpdateSubscriptionRequestSchema,
+  inQuietHours,
   publicSubscription,
   validateEvent,
   type BiasLensEvent,
@@ -24,6 +26,13 @@ import { checkSafeUrl, isPrivateIp, buildSourceMaps } from "@biaslens/ingestion"
 import { ApiError } from "./errors";
 import { requireAuth, requireScope, type AuthContext } from "./auth";
 import type { Store } from "./store";
+
+const NO_SCORES = { memeability: 0, risk: 0, virality: 0, freshness: 0, diversity: 0 };
+
+function passesFilters(sub: WebhookSubscription, cluster: StoryCluster, members: Story[]): boolean {
+  const filters = sub.filters ?? {};
+  return !Object.values(filters).some((v) => v !== undefined && v !== "") || matchesFilters(cluster, members, filters);
+}
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 export type HostResolver = (hostname: string) => Promise<string[]>;
@@ -528,14 +537,28 @@ export class WebhookService {
     await this.emitToSubscription(sub, "story.matched", data);
   }
 
+  private async matchData(sub: WebhookSubscription, cluster: StoryCluster, rep: Story): Promise<StoryMatchedEventData> {
+    const scores = cluster.scores ?? NO_SCORES;
+    return {
+      subscriptionId: sub.subId,
+      clusterId: cluster.id,
+      storyId: rep.id,
+      headline: rep.title,
+      sourceName: this.sourceNames[rep.sourceId] ?? rep.sourceId,
+      url: rep.canonicalUrl || rep.url,
+      publishedAt: rep.publishedAt ?? null,
+      scores: { memeability: scores.memeability, risk: scores.risk, virality: scores.virality, freshness: scores.freshness, bias: cluster.bias.median },
+      claimStatus: await this.claimStatusFor(rep.id, cluster.id),
+    };
+  }
+
   /**
-   * Ingest-cycle dispatch (PRJ-5906, 5913): match new clusters against watch subscriptions and
-   * breaking-alert subscriptions (high memeability + velocity, once per cluster, rate-capped).
+   * Ingest-cycle dispatch (PRJ-5906, 5913): match new clusters against watch subscriptions and breaking-alert
+   * subscriptions. `changed` holds older clusters this update touched: they can still become breaking (PRJ-5441).
    */
-  async dispatchNewClusters(clusters: StoryCluster[], stories: Story[], at: Date = this.now()): Promise<{ matched: number; breaking: number; digestsSent: number }> {
+  async dispatchNewClusters(clusters: StoryCluster[], stories: Story[], at: Date = this.now(), changed: StoryCluster[] = []): Promise<{ matched: number; breaking: number; digestsSent: number }> {
     const subs = (await this.store.listSubscriptions()).filter((s) => s.enabled && s.verified);
     const storyById = new Map(stories.map((s) => [s.id, s]));
-    const atIso = at.toISOString();
     let matched = 0;
     let breaking = 0;
     for (const cluster of clusters) {
@@ -543,62 +566,78 @@ export class WebhookService {
       const rep = storyById.get(cluster.representativeArticleId);
       if (!rep) continue;
       const members = cluster.articleIds.map((id) => storyById.get(id)).filter((s): s is Story => Boolean(s));
-      const claimStatus = await this.claimStatusFor(rep.id, cluster.id);
-      const scores = cluster.scores ?? { memeability: 0, risk: 0, virality: 0, freshness: 0, diversity: 0 };
-      const velocity = Math.round(0.5 * scores.virality + 0.5 * scores.freshness);
       for (const sub of subs) {
-        if (sub.kind === "breaking") {
-          if (scores.memeability < sub.breaking.minMeme || velocity < sub.breaking.minVelocity) continue;
-          if (await this.store.hasBreakingAlert(sub.subId, cluster.id)) continue;
-          // Rate cap: at most one breaking alert per subscription per cooldown window.
-          const recent = await this.store.listEvents({ agent: sub.agent, limit: 1000 });
-          const cooldownStart = at.getTime() - sub.breaking.cooldownMinutes * 60_000;
-          const capped = recent.some(
-            (e) =>
-              e.type === "story.matched" &&
-              e.subscriptionId === sub.subId &&
-              (e.payload as { data?: { reason?: string } }).data?.reason === "breaking_alert" &&
-              Date.parse(e.createdAt) > cooldownStart,
-          );
-          if (capped) continue;
-          await this.store.recordBreakingAlert(sub.subId, cluster.id, atIso);
-          const data: StoryMatchedEventData = {
-            subscriptionId: sub.subId,
-            clusterId: cluster.id,
-            storyId: rep.id,
-            headline: rep.title,
-            sourceName: this.sourceNames[rep.sourceId] ?? rep.sourceId,
-            url: rep.canonicalUrl || rep.url,
-            publishedAt: rep.publishedAt ?? null,
-            scores: { memeability: scores.memeability, risk: scores.risk, virality: scores.virality, freshness: scores.freshness, bias: cluster.bias.median },
-            claimStatus,
-            reason: "breaking_alert",
-            velocity,
-          };
-          await this.bufferOrDeliver(sub, data, at);
-          breaking++;
-        } else {
-          const filters = sub.filters ?? {};
-          const hasFilters = Object.values(filters).some((v) => v !== undefined && v !== "");
-          if (hasFilters && !matchesFilters(cluster, members, filters)) continue;
-          const data: StoryMatchedEventData = {
-            subscriptionId: sub.subId,
-            clusterId: cluster.id,
-            storyId: rep.id,
-            headline: rep.title,
-            sourceName: this.sourceNames[rep.sourceId] ?? rep.sourceId,
-            url: rep.canonicalUrl || rep.url,
-            publishedAt: rep.publishedAt ?? null,
-            scores: { memeability: scores.memeability, risk: scores.risk, virality: scores.virality, freshness: scores.freshness, bias: cluster.bias.median },
-            claimStatus,
-          };
-          await this.bufferOrDeliver(sub, data, at);
-          matched++;
-        }
+        if (sub.kind === "breaking" || !passesFilters(sub, cluster, members)) continue;
+        await this.bufferOrDeliver(sub, await this.matchData(sub, cluster, rep), at);
+        matched++;
       }
     }
+    for (const sub of subs) if (sub.kind === "breaking") breaking += await this.dispatchBreaking(sub, [...clusters, ...changed], storyById, at);
     const digestsSent = await this.flushDigests(at);
     return { matched, breaking, digestsSent };
+  }
+
+  /** At most one alert per cooldown window: the strongest story, once per cluster. In quiet hours it is held (PRJ-5441). */
+  private async dispatchBreaking(sub: WebhookSubscription, clusters: StoryCluster[], storyById: Map<string, Story>, at: Date): Promise<number> {
+    const realtime = sub.mode === "realtime";
+    const oldest = at.getTime() - HELD_ALERT_HOURS * 3_600_000;
+    const held = sub.digestBuffer.filter((b) => Date.parse(b.at) >= oldest);
+    const found: { at: string; payload: StoryMatchedEventData }[] = [];
+    for (const cluster of clusters) {
+      if (cluster.lifecycle === "takedown" || cluster.lifecycle === "quarantined") continue;
+      const scores = cluster.scores ?? NO_SCORES;
+      const velocity = Math.round(0.5 * scores.virality + 0.5 * scores.freshness);
+      if (scores.memeability < sub.breaking.minMeme || velocity < sub.breaking.minVelocity) continue;
+      if (await this.store.hasBreakingAlert(sub.subId, cluster.id)) continue;
+      const members: Story[] = [];
+      for (const id of new Set([cluster.representativeArticleId, ...cluster.articleIds])) {
+        const story = storyById.get(id) ?? (await this.store.getStory(id));
+        if (story) storyById.set(id, story), members.push(story);
+      }
+      const rep = storyById.get(cluster.representativeArticleId);
+      if (!rep || !passesFilters(sub, cluster, members)) continue;
+      found.push({ at: at.toISOString(), payload: { ...(await this.matchData(sub, cluster, rep)), reason: "breaking_alert", velocity } });
+    }
+    if (!realtime) {
+      for (const { payload } of found) {
+        await this.store.recordBreakingAlert(sub.subId, payload.clusterId, at.toISOString());
+        await this.bufferOrDeliver(sub, payload, at);
+      }
+      return found.length;
+    }
+    const fresh = new Set(found.map((c) => c.payload.clusterId));
+    const waiting = [...found, ...held.filter((h) => !fresh.has(h.payload.clusterId))].sort((a, b) => b.payload.scores.memeability - a.payload.scores.memeability || (b.payload.velocity ?? 0) - (a.payload.velocity ?? 0) || a.payload.clusterId.localeCompare(b.payload.clusterId));
+    const keep = async (items: typeof waiting) => {
+      if (!items.length && !sub.digestBuffer.length) return;
+      sub.digestBuffer = items.slice(0, 5);
+      sub.updatedAt = at.toISOString();
+      await this.store.updateSubscription(sub);
+    };
+    if (inQuietHours(sub.breaking.quietHours, at)) {
+      await keep(waiting);
+      return 0;
+    }
+    if (!waiting.length) {
+      await keep([]);
+      return 0;
+    }
+    const cooldownStart = at.getTime() - sub.breaking.cooldownMinutes * 60_000;
+    const recent = await this.store.listEvents({ agent: sub.agent, limit: 1000 });
+    if (recent.some((e) => e.type === "story.matched" && e.subscriptionId === sub.subId && (e.payload as { data?: { reason?: string } }).data?.reason === "breaking_alert" && Date.parse(e.createdAt) > cooldownStart)) return 0;
+    for (const { payload } of waiting) {
+      if (!fresh.has(payload.clusterId)) {
+        // Held for hours: it may have been taken down or claimed since.
+        const now = await this.store.getCluster(payload.clusterId);
+        if (!now || now.lifecycle === "takedown" || now.lifecycle === "quarantined") continue;
+        payload.claimStatus = await this.claimStatusFor(payload.storyId, payload.clusterId);
+      }
+      await keep([]);
+      await this.store.recordBreakingAlert(sub.subId, payload.clusterId, at.toISOString());
+      await this.bufferOrDeliver(sub, payload, at);
+      return 1;
+    }
+    await keep([]);
+    return 0;
   }
 
   /** Send due hourly/daily digest events: top-N by memeability, deduped, claim status refreshed at send time (PRJ-5910). */
@@ -607,6 +646,7 @@ export class WebhookService {
     let sent = 0;
     for (const sub of subs) {
       if (sub.digestBuffer.length === 0) continue;
+      if (sub.kind === "breaking" && inQuietHours(sub.breaking.quietHours, at)) continue;
       const interval = this.modeIntervalMs(sub.mode as "hourly" | "daily");
       const anchor = sub.lastDigestAt ? Date.parse(sub.lastDigestAt) : Date.parse(sub.createdAt);
       if (Number.isFinite(anchor) && at.getTime() - anchor < interval) continue;
