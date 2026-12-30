@@ -459,6 +459,7 @@ import { clusterStories, CLUSTERING_VERSION, EVENT_MATCH, mergeCandidates, sha25
 import { ApiError, validationError } from "./errors";
 import { ALL_SCOPES, makeApiKeyRecord, requireAuth, requireScope, type AuthContext } from "./auth";
 import type { RankResult } from "@biaslens/core";
+import { wordingDrift } from "@biaslens/core";
 import { buildRankingSnapshot, RANKING_SNAPSHOT_ITEMS, RANKING_SNAPSHOT_MAX_AGE_MINUTES, RANKING_SNAPSHOT_VERSION, type RankingRun, type RankingSnapshot } from "./ranking-snapshot";
 import type { HandoffRecord, Store } from "./store";
 import { SOURCE_REGISTRY_SEED } from "@biaslens/shared";
@@ -7320,12 +7321,21 @@ export class BiasLensService {
         .map((r) => ({ score: r.score, rater: r.raterName, reviewedAt: r.reviewedAt }))
         .sort((a, b) => a.reviewedAt.localeCompare(b.reviewedAt)),
       leanNote: "These are BiasLens's own estimates, not independent ratings and not verdicts.",
+      headlineWording: { ...wordingDrift(stories), events: this.sourceEvents(sourceId, corrections) },
       corrections: corrections.map((c) => ({ type: c.type, severity: c.severity, summary: c.note, publishedAt: c.publishedAt, sourceUrl: c.sourceUrl })),
       storyCount: stories.length,
       topics: [...topicCounts].map(([topic, count]) => ({ topic, count })).sort((a, b) => b.count - a.count || a.topic.localeCompare(b.topic)).slice(0, 5),
       recentHeadlines: stories.slice(0, 10).map((s) => ({ storyId: s.id, title: s.title, url: s.canonicalUrl || s.url, publishedAt: s.publishedAt ?? null })),
       page: `/sources/${encodeURIComponent(pub.id)}`,
     };
+  }
+
+  /** Dated things that could explain a move on the wording chart. Each names where it comes from. Editor changes are not recorded. */
+  private sourceEvents(sourceId: string, corrections: CorrectionRecord[]) {
+    const owners = OWNERSHIP_HISTORY.filter((e) => e.sourceIds.includes(sourceId) && !/fixture/i.test(e.source) && e.effectiveFrom !== "1970-01-01").map((e) => ({ date: e.effectiveFrom.slice(0, 10), kind: "ownership" as const, text: `Owner: ${e.ownerName}`, source: e.source, sourceUrl: null as string | null }));
+    const major = corrections.filter((c) => c.type === "retraction" || c.severity === "critical" || c.severity === "major").map((c) => ({ date: c.publishedAt.slice(0, 10), kind: "correction" as const, text: c.note, source: "The outlet's own notice", sourceUrl: c.sourceUrl ?? null }));
+    const ratings = (outletRatingRecordFor(sourceId)?.ratings ?? []).filter((r) => !r.illustrative).map((r) => ({ date: r.reviewedAt.slice(0, 10), kind: "rating" as const, text: `Lean estimated at ${r.score > 0 ? "+" : ""}${r.score}`, source: r.raterName, sourceUrl: null as string | null }));
+    return [...owners, ...major, ...ratings].sort((a, b) => a.date.localeCompare(b.date));
   }
 
   /** Two outlets side by side, with events both covered (PRJ-5977). Descriptive only: it never says which is better. */

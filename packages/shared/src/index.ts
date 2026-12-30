@@ -62,6 +62,7 @@ export * from "./sourceCost";
 export * from "./apiKeyUsage";
 export * from "./backfill";
 export * from "./headlineStyle";
+export * from "./wordingNotes";
 export * from "./names";
 export * from "./storyVersions";
 export * from "./omissions";
