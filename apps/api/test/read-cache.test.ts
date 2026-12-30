@@ -50,10 +50,19 @@ describe("reading only the rows a story needs", () => {
   it("builds claims and an evidence pack without loading every story", async () => {
     const { get, stories } = await setup();
     const id = stories.find((s) => s.clusterId)!.id;
-    for (const path of ["claims", "evidence-pack"]) {
+    for (const path of ["claims", "evidence-pack", "claim-graph"]) {
       const r = await get(`/api/v1/stories/${id}/${path}`);
       expect([path, r.status, r.scans]).toEqual([path, 200, 0]);
     }
+  });
+
+  it("finds recent stories by a word in the headline, taking % and _ as they are", async () => {
+    const { other, stories } = await setup();
+    const word = stories[0]!.title.split(" ")[0]!;
+    const find = async (w: string) => (await other.listStories({ headlineHas: { words: [w], since: "2000-01-01T00:00:00.000Z" } })).map((s) => s.id);
+    expect(await find(word)).toContain(stories[0]!.id);
+    expect(await find("%")).toEqual(stories.filter((s) => s.title.includes("%")).map((s) => s.id));
+    expect(await find("_")).toEqual([]);
   });
 
   it("finds copies of a story, and what named outlets published since a time", async () => {

@@ -4184,17 +4184,39 @@ export class BiasLensService {
     return (await this.store.listStories({ from: { sourceIds: Object.keys(OFFICIAL_BODIES), since } })).filter((s) => !s.duplicateOf).map((s) => ({ ...s, url: s.canonicalUrl || s.url }));
   }
 
+  /**
+   * The names in a few stories that we can link to a public record. Without the other stories to compare with, a capital
+   * letter alone does not show that a word is a name. People who asked to have no page are left out.
+   */
+  private namesIn(stories: Story[]): NameEntry[] {
+    const hidden = new Set((this.env.HIDDEN_NAMES ?? "").split(",").map(nameSlug).filter(Boolean));
+    const { entries } = buildNameIndex(stories.map((s) => ({ id: s.id, title: s.title, excerpt: s.excerpt, country: this.registry.publishers.find((p) => p.id === s.sourceId)?.region })));
+    return [...entries.values()].filter((e) => !hidden.has(e.slug) && !e.entity.id.startsWith("bl:"));
+  }
+
+  /** Other recent story groups with each name in a headline, newest first. One query, because loading every story takes seconds. */
+  private async groupsNaming(names: string[], notIn: string): Promise<Map<string, { id: string; headline: string; at: string }[]>> {
+    const wanted = names.slice(0, 20);
+    if (!wanted.length) return new Map();
+    const since = new Date(this.now().getTime() - (this.store.liveDays ?? 3) * 86_400_000).toISOString();
+    const found = (await this.store.listStories({ headlineHas: { words: wanted, since } })).filter((s) => !s.duplicateOf && s.clusterId && s.clusterId !== notIn && (s.lifecycle === "active" || s.lifecycle === "ingested"));
+    const groupsOf = new Map(wanted.map((n) => [n, [...new Set(found.filter((s) => ` ${s.title.replace(/[^\p{L}\p{N}]+/gu, " ")} `.includes(` ${n.replace(/[^\p{L}\p{N}]+/gu, " ")} `)).sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? "")).map((s) => s.clusterId!))].slice(0, 3)]));
+    const clusters = new Map((await this.store.listClusters({ ids: [...new Set([...groupsOf.values()].flat())] })).filter((c) => !["takedown", "quarantined"].includes(c.lifecycle)).map((c) => [c.id, c]));
+    return new Map([...groupsOf].map(([n, ids]) => [n, ids.flatMap((id) => (clusters.has(id) ? [{ id, headline: clusters.get(id)!.representativeHeadline, at: clusters.get(id)!.lastSeenAt }] : []))]));
+  }
+
   /** The claims in a story, and what supports, denies, checks or published each (PRJ-5659). */
   async claimGraph(id: string, raw: Record<string, unknown> = {}) {
     const { story, cluster, members } = await this.resolve(id);
-    const [stories, official, reviews, names] = await Promise.all([this.withCopies(members.length ? members : [story]), this.officialItems(members.length ? members : [story]), this.store.listClaimReviews({ limit: 5000 }), this.nameIndex()]);
+    const [stories, official, reviews] = await Promise.all([this.withCopies(members.length ? members : [story]), this.officialItems(members.length ? members : [story]), this.store.listClaimReviews({ limit: 5000 })]);
     const { claims } = this.canonicalClaims(cluster, stories);
     const claimId = typeof raw.claimId === "string" && raw.claimId ? raw.claimId : undefined;
     if (claimId && !claims.some((c) => c.canonicalId === claimId)) throw new ApiError(404, "NOT_FOUND", `Claim ${claimId} is not in this story`);
     const byId = new Map(stories.map((s) => [s.id, s]));
     const at = (s: Story) => s.publishedAt ?? s.fetchedAt;
-    const mine = new Set(stories.map((s) => s.id));
-    const near = [...names.index.entries.values()].filter((e) => e.storyIds.some((x) => mine.has(x)));
+    const named = this.namesIn(stories);
+    const namesOf = (text: string) => named.filter((e) => ` ${text} `.includes(` ${e.name}`)).slice(0, 5);
+    const elsewhere = await this.groupsNaming([...new Set(claims.slice(0, 25).flatMap((c) => namesOf(c.text).map((e) => e.name)))], cluster.id);
     // Checks each claim against every fact-check, so prepare that work once.
     const checks = reviews.length ? matchFactChecks(claims.map((c) => ({ claimId: c.canonicalId, text: c.text })), reviews, { now: this.now() }) : [];
     return {
@@ -4207,19 +4229,7 @@ export class BiasLensService {
           const from = byId.get(c.firstSource.storyId)!;
           return findPrimarySources({ title: c.text, excerpt: from.title, publishedAt: at(from), sourceId: from.sourceId }, official).found;
         },
-        names: (c) =>
-          near
-            .filter((e) => ` ${c.text} `.includes(` ${e.name}`))
-            .slice(0, 5)
-            .map((e) => {
-              const groups = new Map<string, { id: string; headline: string; at: string }>();
-              for (const x of e.storyIds) {
-                const s = names.stories.get(x);
-                const g = s?.clusterId && s.clusterId !== cluster.id ? names.clusters.get(s.clusterId) : undefined;
-                if (g) groups.set(g.id, { id: g.id, headline: g.representativeHeadline, at: g.lastSeenAt });
-              }
-              return { slug: e.slug, name: e.name, alsoIn: [...groups.values()].sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id)) };
-            }),
+        names: (c) => namesOf(c.text).map((e) => ({ slug: e.slug, name: e.name, alsoIn: elsewhere.get(e.name) ?? [] })),
         now: this.now(),
         limit: Math.floor(Number(raw.limit ?? 10)) || 10,
         claimId,

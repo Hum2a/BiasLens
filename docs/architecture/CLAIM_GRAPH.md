@@ -10,6 +10,7 @@
 | `name` | `names`. A name also links to up to three other stories it is in (`also_in`) |
 | `story_group` | `part_of` |
 
+- Names come from the group's own reports, and only those linked to a public record are used. On 414 real cases this missed 37 (9%), mostly a surname used alone, such as "Trump".
 - Every link has a `source` (who, and the rule that made it) and a time `at`.
 - `orphans` lists every claim that only one report makes, with nothing for or against it. It covers the whole story, whatever the limit.
 - `claimId` returns one claim and what it touches. `limit` is 10 claims by default, 25 at most, with at most 80 nodes. `truncated` says when something was left out.
