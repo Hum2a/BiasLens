@@ -509,6 +509,9 @@ import {
   COVERAGE_ANGLE_VERSION,
   angleGroups,
   coverageAngle,
+  OFFICIAL_BODIES,
+  estimateTokens,
+  findPrimarySources,
   detectIrony,
   withToneCheck,
   computeEmotionRankingFeatures,
@@ -4149,7 +4152,11 @@ export class BiasLensService {
     const budgetTokens = Number.isFinite(budgetRaw) ? Math.min(2000, Math.max(300, Math.floor(budgetRaw))) : 1200;
     const records = (await this.store.listLabelOverrides?.()) ?? [];
     const ov = await this.applyStoryOverrides(story, cluster, records);
-    return this.buildPackWithOverrides(ov.story, ov.cluster ?? cluster, members, corrections, records, budgetTokens, ov.applied);
+    const official = (await this.store.listStories()).filter((s) => OFFICIAL_BODIES[s.sourceId] && !s.duplicateOf).map((s) => ({ ...s, url: s.canonicalUrl || s.url }));
+    const primarySources = findPrimarySources(story, official);
+    // The size asked for covers both, so what is found here comes out of the pack's share.
+    const share = Math.max(300, budgetTokens - estimateTokens(primarySources));
+    return { ...this.buildPackWithOverrides(ov.story, ov.cluster ?? cluster, members, corrections, records, share, ov.applied), primarySources };
   }
 
   private async applyStoryOverrides(story: Story, cluster: StoryCluster | undefined, records?: LabelOverrideRecord[]) {
