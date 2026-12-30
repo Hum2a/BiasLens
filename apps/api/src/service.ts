@@ -456,12 +456,18 @@ import {
   evaluateBreakingBursts,
   resolveBurstPolicy,
   BURST_DETECTION_VERSION,
+  findHeadlineContrast,
+  groupEvidence,
+  GROUP_EVIDENCE_VERSION,
+  HEADLINE_CONTRAST_VERSION,
+  sensitiveTermsIn,
 } from "@biaslens/core";
 import { SafeFetcher, buildSourceMaps, checkSafeUrl, discoverFeedsFromHomepage, redactUrlSecrets, resolveAdaptiveCadence, resolveAdaptiveCadencePolicy, validateRegistry } from "@biaslens/ingestion";
 import { clusterStories, CLUSTERING_VERSION, EVENT_MATCH, mergeCandidates, sha256Hex, idFromHash } from "@biaslens/core";
 import { ApiError, validationError } from "./errors";
 import { ALL_SCOPES, makeApiKeyRecord, requireAuth, requireScope, type AuthContext } from "./auth";
 import type { RankResult } from "@biaslens/core";
+import type { ScoreSignal } from "@biaslens/shared";
 import { leanBasis, wordingDrift, wordingScore } from "@biaslens/core";
 import { buildRankingSnapshot, RANKING_SNAPSHOT_ITEMS, RANKING_SNAPSHOT_MAX_AGE_MINUTES, RANKING_SNAPSHOT_VERSION, type RankingRun, type RankingSnapshot } from "./ranking-snapshot";
 import type { HandoffRecord, Store } from "./store";
@@ -5053,6 +5059,95 @@ export class BiasLensService {
       ),
       ...corrections.map((c) => ({ at: c.publishedAt, kind: c.type, storyId: c.storyId ?? "", sourceId: c.sourceId, sourceName: this.sourceName(c.sourceId), url: c.sourceUrl ?? "", headline: c.correctedHeadline ?? c.originalHeadline, was: c.correctedHeadline ? c.originalHeadline : null, reasons: [c.note], firstFromOutlet: false, wording: null as number | null })),
     ].sort((a, b) => a.at.localeCompare(b.at) || a.storyId.localeCompare(b.storyId));
+  }
+
+  /** Why BiasLens grouped, scored and flagged a story, and every time a person changed it (PRJ-6003). */
+  async clusterEvidence(id: string) {
+    const { story, cluster, members } = await this.resolve(id);
+    const [overrides, decisions, merges] = await Promise.all([this.store.listLabelOverrides?.() ?? [], this.store.listReviewDecisions(), this.store.listClusterMerges?.() ?? []]);
+    const byId = new Map(members.map((m) => [m.id, m]));
+    const line = (sid: string | null) => {
+      const m = sid ? byId.get(sid) : undefined;
+      return m ? { storyId: m.id, sourceName: this.sourceName(m.sourceId), headline: m.title, url: m.canonicalUrl || m.url } : null;
+    };
+    const s = story.scores;
+    const signals = (list: ScoreSignal[] | undefined) => (list ?? []).slice(0, 8).map((x) => ({ type: x.type, term: x.term ?? null, value: x.value ?? x.weight ?? null, evidence: x.evidence ?? null }));
+    const score = (name: string, v: { score: number; confidence: number; signals?: ScoreSignal[] } | undefined) => (v ? [{ name, score: v.score, confidence: v.confidence, signals: signals(v.signals) }] : []);
+    const mine = new Set(members.map((m) => m.id));
+    // Names of people stay out of this public answer. What was changed and why is what a reader needs.
+    const history = [
+      ...expireOverrides(overrides, this.now()).records
+        .filter((o) => (o.storyId ? mine.has(o.storyId) : o.clusterId === cluster.id))
+        .map((o) => ({ at: o.createdAt, by: "person" as const, what: `Changed the ${{ verdict: "verdict", cluster: "group", topics: "topics", biasLabel: "lean label" }[o.targetType]}`, reason: o.reason as string | null, state: o.status === "active" ? "in force" : o.status })),
+      ...decisions.filter((d) => d.clusterId === cluster.id).map((d) => ({ at: d.decidedAt, by: "person" as const, what: `Checked "${d.call}": ${d.decision}`, reason: null, state: "in force" })),
+      ...merges
+        .filter((m) => m.toClusterId === cluster.id || m.fromClusterId === cluster.id)
+        .map((m) => ({ at: m.createdAt, by: m.actorType === "human" ? ("person" as const) : m.actorType, what: "Joined two groups into one", reason: m.reason, state: m.revertedAt ? "undone" : "in force" })),
+    ].sort((a, b) => b.at.localeCompare(a.at));
+    return {
+      version: GROUP_EVIDENCE_VERSION,
+      storyId: story.id,
+      clusterId: cluster.id,
+      headline: line(story.id),
+      grouping: {
+        rule: cluster.grouping?.version ?? CLUSTERING_VERSION,
+        confidence: cluster.confidence,
+        items: groupEvidence(members).map((g) => ({ ...line(g.storyId)!, match: g.match, closest: line(g.closestStoryId), sharedNames: g.sharedNames, sharedWords: g.sharedWords })),
+        note: "Worked out again now with the same rule that groups stories. Headlines and short summaries only.",
+      },
+      scores: s
+        ? {
+            rule: s.rubricVersion,
+            computedAt: s.computedAt,
+            items: [...score("Meme potential", s.memeability), ...score("Freshness", s.freshness), ...score("Buzz", s.virality), ...score("Risk", { ...s.risk, signals: s.risk.flags }), ...score("Lean estimate", s.bias)],
+          }
+        : null,
+      flags: explainStoryLabels(story, cluster),
+      history,
+      endpoint: "GET /api/v1/clusters/:id/evidence",
+    };
+  }
+
+  /** Recent stories where two outlets' headlines differ most in tone (PRJ-5970). Serious subjects come last and get no format. */
+  async headlineContrasts(raw: Record<string, unknown> = {}) {
+    const limit = Math.min(30, Math.max(1, Math.floor(Number(raw.limit ?? 12)) || 12));
+    const includeSerious = raw.includeSerious !== "false" && raw.includeSerious !== false && raw.includeSerious !== "0";
+    const since = new Date(this.now().getTime() - 72 * 3600_000).toISOString();
+    const [clusters, stories] = await Promise.all([this.store.listClusters(), this.store.listStories()]);
+    const byId = new Map(stories.map((s) => [s.id, s]));
+    const items = clusters
+      .filter((c) => (c.sourceIds?.length ?? 0) > 1 && c.lastSeenAt >= since && !["takedown", "quarantined", "archived"].includes(c.lifecycle))
+      .flatMap((c) => {
+        const members = c.articleIds.map((id) => byId.get(id)).filter((s): s is Story => Boolean(s));
+        const found = findHeadlineContrast(members);
+        if (!found) return [];
+        const pair = [found.warmer.story, found.colder.story];
+        const risk = Math.max(c.scores?.risk ?? 0, ...pair.map((s) => s.scores?.risk.score ?? 0));
+        const terms = sensitiveTermsIn(pair.map((s) => `${s.title} ${s.excerpt ?? ""}`).join(" "));
+        const flags = [...new Set(pair.flatMap((s) => s.scores?.risk.flags.map((f) => f.type) ?? []))];
+        const serious = risk >= REVIEW_RISK || terms.length > 0 || flags.some((f) => f === "health_misinfo" || f === "election_integrity");
+        const side = (s: typeof found.warmer) => ({ storyId: s.story.id, sourceId: s.story.sourceId, sourceName: this.sourceName(s.story.sourceId), headline: s.story.title, url: s.story.canonicalUrl || s.story.url, tone: s.tone, toneWords: s.words });
+        return [{
+          clusterId: c.id,
+          page: `/?cluster=${encodeURIComponent(c.id)}`,
+          contrast: found.contrast,
+          sharedWords: found.sharedWords,
+          warmer: side(found.warmer),
+          colder: side(found.colder),
+          risk: { score: risk, serious, terms, flags },
+          format: serious ? null : { name: "Two panels", panels: [found.warmer, found.colder].map((s) => `"${s.story.title}" (${this.sourceName(s.story.sourceId)})`) },
+        }];
+      })
+      .sort((a, b) => Number(a.risk.serious) - Number(b.risk.serious) || b.contrast - a.contrast || a.clusterId.localeCompare(b.clusterId));
+    const shown = items.filter((i) => includeSerious || !i.risk.serious);
+    return {
+      version: HEADLINE_CONTRAST_VERSION,
+      computedAt: this.now().toISOString(),
+      total: shown.length,
+      items: shown.slice(0, limit),
+      note: "Tone is counted from good-news and bad-news words in each headline, by rule. It can miss sarcasm and quotes, and two headlines may stress different parts of one event. Neither outlet is being called right or wrong.",
+      endpoint: "GET /api/v1/contrasts",
+    };
   }
 
   /** Names some outlets put in a headline or summary and others leave out (PRJ-5949). */

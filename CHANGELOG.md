@@ -11,6 +11,9 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **How this was decided (PRJ-6003):** "Why this order?" and the comparison panel open a panel that shows why the headlines are together (same names and words, with links), what each score rests on, the rule versions, and every change a person made, including undone ones. `GET /api/v1/clusters/:id/evidence`, MCP `get_evidence`.
+- **Same story, different tone (PRJ-5970):** Insights pairs the two headlines that differ most in tone for one event, with the words behind it and a two-panel idea. Serious subjects are marked and get no format. `GET /api/v1/contrasts`, MCP `get_headline_contrasts`.
+- **Fixed: shared ranking links (PRJ-5961)** dropped sliders set to 0, so the other person saw a different order.
 - **Your own rankings (PRJ-5961, PRJ-5963, PRJ-5964):** saved views can be picked from the ranking list at the top. Moving a weight slider now shows the top 10 before and after, with each story's move in words, and changes nothing until "Use this ranking". A ranking can be shared as a link that holds only the preset and weights. Each outlet has a trust slider: your points move its stories in your list only, stay in your browser, and are named as yours in "Why this order?". The old "I trust this more/less" labels now count as 10 points.
 - **Status line (PRJ-6002):** one line above the headlines says when they were updated, when the next update is due or why it is paused, and which outlets are missing. Open it for every outlet's last read and the number of stories waiting for a person. `/api/v1/health` gains `updates` and `queues`.
 - **Fixed:** choosing a preset after opening a saved view kept that view's hidden weights. Outlets are no longer called late an hour after an update; they are late once a planned update has passed them by. The movement demo in the gallery now moves on wide screens.

@@ -1,6 +1,6 @@
 /** Ranking links, before/after comparison and each reader's own outlet trust (PRJ-5961, PRJ-5963, PRJ-5964). */
 import { PRESETS } from "@biaslens/shared";
-import type { FeedItem } from "./lib";
+import { SLIDER_FACTORS, type FeedItem } from "./lib";
 
 const FACTORS = new Set(Object.values(PRESETS).flatMap((p) => Object.keys(p.weights)));
 
@@ -29,7 +29,9 @@ export function readRankingLink(search: string): SharedRanking | null {
     if (!m || !FACTORS.has(m[1] as never) || Number(m[2]) > 100) return null;
     weights[m[1]] = Number(m[2]) / 100;
   }
-  return Object.values(weights).some((v) => v > 0) ? { preset, weights } : null;
+  if (!Object.values(weights).some((v) => v > 0)) return null;
+  // The link leaves out sliders set to 0. Say so, or the server would put the preset's own weight back.
+  return { preset, weights: { ...Object.fromEntries(SLIDER_FACTORS.map((f) => [f.id, 0])), ...weights } };
 }
 
 export interface RankingMove {

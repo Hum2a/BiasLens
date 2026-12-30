@@ -25,6 +25,8 @@ export * from "./sentiment";
 export * from "./leanAxes";
 export * from "./bullets";
 export * from "./variants";
+export * from "./headlineContrast";
+export * from "./groupEvidence";
 export * from "./evidencePack";
 export * from "./satire";
 export * from "./syndication";

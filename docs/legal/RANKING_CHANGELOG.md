@@ -3,6 +3,18 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-30 — headline contrasts and evidence (`headline-contrast-v1`, `group-evidence-v1`)
+
+**Why.** Two headlines that tell one event very differently were hidden inside groups, and the reasons for grouping and scoring were not shown.
+
+- A pair needs a tone gap of 30 points or more (out of 200), three shared words, and 40% of the shorter headline's words in common. Opinion pieces are left out.
+- A subject is serious at risk 60 or more, or when it mentions death, injury or abuse, or carries a health or election flag. Those get no meme format.
+- Story ranking is unchanged.
+
+**Evidence.** Read by eye on 124 live groups: 85 loose pairs fell to about ten, most of them one event told differently. Not scored against labels.
+
+**Limits.** Tone is counted from words, so sarcasm, quotes and sport can mislead it. English only.
+
 ## 2026-12-30 — related stories, second pass (`historical-links-v3`)
 
 **Why.** The first live check showed the same headline listed twice, a news story labelled "Sequel", and "Perth US" given as a shared name.

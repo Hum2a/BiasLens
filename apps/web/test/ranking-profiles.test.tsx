@@ -12,7 +12,8 @@ describe("ranking links (PRJ-5961)", () => {
   it("carries the preset and weights and nothing else", () => {
     const url = rankingLink("https://x.test", "balanced", { freshness: 0.4, virality: 0.25, memeability: 0, sneaky: 1 });
     expect(url).toBe("https://x.test/?rank=balanced&w=freshness:40,virality:25");
-    expect(readRankingLink(new URL(url).search)).toEqual({ preset: "balanced", weights: { freshness: 0.4, virality: 0.25 } });
+    // A slider at 0 is left out of the link and must come back as 0, not as the preset's own weight.
+    expect(readRankingLink(new URL(url).search)).toEqual({ preset: "balanced", weights: { freshness: 0.4, virality: 0.25, memeability: 0, diversity: 0, riskInverse: 0 } });
   });
 
   it("refuses links that are broken or made up", () => {

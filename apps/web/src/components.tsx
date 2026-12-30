@@ -1,3 +1,4 @@
+import { EvidenceButton } from "./evidence";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MEMEABILITY_RISK_BLOCK_SCORE, MEMEABILITY_RISK_DEMOTE_SCORE, MEMEABILITY_RISK_DEMOTION, MEMEABILITY_WEIGHTS, PRESET_VERSION, wordingNotes } from "@biaslens/shared";
 import { Icon, IconGallery, type IconName } from "./icons";
@@ -132,6 +133,7 @@ export function WhyOrder({ item }: { item: FeedItem }) {
         Preset <strong>{item.preset}</strong> ({item.presetVersion}) · composite {item.composite.toFixed(1)} · {item.yourTrust ? "your outlet trust is on" : "personalisation off"} · computed {formatClock(item.computedAt)}.
         {item.riskAdjustment.multiplier < 1 ? ` Risk demotion ×${item.riskAdjustment.multiplier}.` : ""}
       </p>
+      <EvidenceButton clusterId={item.clusterId} className="link-btn" />{" "}
       <button type="button" className="link-btn" onClick={() => window.dispatchEvent(new CustomEvent("biaslens:navigate", { detail: "methodology" }))}>
         How scores work (memeability factors, weights &amp; calibration)
       </button>
@@ -401,6 +403,7 @@ export function ClusterCompare({ item, onClose, tour = false, offerTour = false,
           <a className="btn btn--ghost" href={`/briefing/${encodeURIComponent(item.clusterId)}`}>
             Print or save
           </a>
+          <EvidenceButton clusterId={item.clusterId} />
           {onTour && (
             <button type="button" className="btn btn--ghost" onClick={() => onTour(true)}>
               Tour
