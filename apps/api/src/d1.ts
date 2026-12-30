@@ -63,6 +63,8 @@ export interface D1Stmt {
 export interface D1Like {
   prepare(sql: string): D1Stmt;
   batch?(statements: D1Stmt[]): Promise<unknown[]>;
+  /** D1 only: reads from the nearest copy of the database. Each query sees at least what earlier ones in the session saw. */
+  withSession?(start: "first-unconstrained" | "first-primary"): D1Like;
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
