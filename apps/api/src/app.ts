@@ -72,6 +72,42 @@ async function readJson(c: Context): Promise<unknown> {
   }
 }
 
+/**
+ * Requests that still work when the daily budget has run out. Either they are not GET but only read, or stopping them
+ * would leave harm in place: switches, complaints, takedowns, corrections, privacy requests and withdrawing access.
+ * The second kind write a few rows each and are rate limited or need an admin key.
+ */
+const WORKS_OVER_BUDGET = new RegExp(
+  `^/api/v1/(?:${[
+    // only read
+    "stories/batch",
+    "rank",
+    "pick",
+    "captions/validate",
+    "scores/normalise",
+    "scores/extreme-lean/assess",
+    "admin/experiments/validate",
+    // must not wait until tomorrow
+    "reports",
+    "reports/[^/]+/appeal",
+    "outlet-appeals",
+    "stories/[^/]+/report",
+    "queues/shares/[^/]+/revoke",
+    "admin/kill",
+    "admin/cost/kill",
+    "admin/election-mode",
+    "admin/editions/[^/]+/rollback",
+    "admin/reports/[^/]+/decide",
+    "admin/outlet-appeals/[^/]+/decide",
+    "admin/meme-artifacts/[^/]+/moderate",
+    "admin/sources/[^/]+/quarantine",
+    "admin/corrections",
+    "admin/dsar(?:/[^/]+/complete)?",
+    "admin/incidents(?:/.+)?",
+    "admin/keys/[^/]+(?:/rotate)?",
+  ].join("|")})$`,
+);
+
 export function createApp(opts: CreateAppOptions) {
   const registry = opts.registry ?? SOURCE_REGISTRY_SEED;
   const env = opts.env ?? {};
@@ -130,15 +166,14 @@ export function createApp(opts: CreateAppOptions) {
     {
       const method = c.req.method.toUpperCase();
       const pathname = new URL(c.req.url).pathname;
-      // The kill switch, election mode and rollback must still work when the budget has run out.
-      if (opts.rawDb && pathname !== "/api/v1/admin/kill" && pathname !== "/api/v1/admin/election-mode" && !/^\/api\/v1\/admin\/editions\/[^/]+\/rollback$/.test(pathname) && pathname.startsWith("/api/v1/") && !["GET", "HEAD", "OPTIONS"].includes(method)) {
+      if (opts.rawDb && !WORKS_OVER_BUDGET.test(pathname) && pathname.startsWith("/api/v1/") && !["GET", "HEAD", "OPTIONS"].includes(method)) {
         let isWrite = true;
         if (pathname === "/api/v1/mcp") {
           isWrite = false;
           try {
             const body = (await c.req.raw.clone().json()) as { method?: string; params?: { name?: string } } | { method?: string; params?: { name?: string } }[];
             const calls = Array.isArray(body) ? body : [body];
-            const writeTools = new Set(["claim_story", "reserve_story", "claim_batch", "release_story", "heartbeat_claim", "submit_feedback", "report_story_issue"]);
+            const writeTools = new Set(["claim_story", "reserve_story", "claim_batch", "release_story", "heartbeat_claim", "submit_feedback"]);
             isWrite = calls.some((b) => b?.method === "tools/call" && writeTools.has(String(b?.params?.name ?? "")));
           } catch {
             isWrite = false;
