@@ -6,6 +6,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- `zod` 4.6.7 replaces 3.24.1, which could be made to run out of memory by a very large list in a request (GHSA-mrhx-c7xc-m3w5). The same requests are accepted; the wording of some validation messages differs.
 - **Set up my feed** (PRJ-6032): three steps for topics, outlets, story order and meme buttons, with the first stories of the resulting feed shown as you choose. It can be skipped at any step, and changed later under Filters and sorting. Kept in the browser.
 - **Comparison tour** (PRJ-6034): four short steps on a real story, offered once and replayable from the comparison or Methodology.
 - `topic` accepts several topics separated by commas, on the feed and in search.
