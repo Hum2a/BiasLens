@@ -49,4 +49,4 @@ Outlets can submit evidence about bias labels/ownership facts; review SLA 10 bus
 
 ## Cached copies
 
-Public pages are reused for up to 60 seconds, so check a removal after a minute. If the database is down at the time, an older copy of a page can still show the item, up to 24 hours old. The first successful visit after it recovers replaces that copy, so check again then.
+Public pages are reused for up to 2 minutes, so reload the page after 2 minutes and check the removal then. If the database is down at the time, an older copy of a page can still show the item, up to 24 hours old. The first successful visit after it recovers replaces that copy, so check again then.
