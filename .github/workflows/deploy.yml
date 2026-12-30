@@ -66,7 +66,7 @@ jobs:
 
       - name: Deploy Worker biaslens
         if: steps.check.outputs.configured == 'true'
-        run: $WRANGLER deploy --config apps/api/wrangler.toml
+        run: $WRANGLER deploy --config apps/api/wrangler.toml --env=""
 
       - name: Live smoke test (synthetic checks)
         if: steps.check.outputs.configured == 'true'

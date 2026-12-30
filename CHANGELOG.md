@@ -5,6 +5,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 ## [Unreleased]
 
 ### Added
+- Staging and preview environments with their own databases and made-up stories. See `docs/ops/ENVIRONMENTS.md`.
 - Search window for stories, outlets and topics. Open it with Ctrl+K or Command+K, the Search button, or the bottom bar on phones.
 - Every chart on the Insights page can be opened as a table.
 - Accessibility statement at `/accessibility`, and a switch for the single-key shortcuts.

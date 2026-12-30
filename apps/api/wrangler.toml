@@ -15,6 +15,7 @@ not_found_handling = "single-page-application"
 run_worker_first = ["/api/*", "/bot", "/security.txt", "/status", "/status.xml", "/sources/*", "/sitemap.xml", "/robots.txt", "/.well-known/security.txt"]
 
 [vars]
+ENVIRONMENT = "production"
 ALLOW_ANON_READ = "1"
 MEME_EDITOR_URL = "https://meme.humza.website/editor"
 ALLOWED_ORIGINS = "https://biaslens.humza.website,https://meme.humza.website"
@@ -61,3 +62,67 @@ crons = ["0 6,13,20 * * *"]
 [[hyperdrive]]
 binding = "HYPERDRIVE"
 id = "b5874ba5086d40bcbd363675dcc816df"
+
+# Staging and preview (PRJ-6048). Own databases with made-up stories. No cron, no feed fetching, no production R2 or Neon,
+# no secrets. D1's free daily limits are shared by the whole Cloudflare account, so their budgets are small.
+# environments.test.ts fails if either one points at a production resource. See docs/ops/ENVIRONMENTS.md.
+
+[env.staging]
+name = "biaslens-staging"
+workers_dev = true
+preview_urls = false
+routes = []
+
+[env.staging.triggers]
+crons = []
+
+[env.staging.vars]
+ENVIRONMENT = "staging"
+ALLOW_ANON_READ = "1"
+MEME_EDITOR_URL = "https://meme.humza.website/editor"
+ALLOWED_ORIGINS = "https://biaslens-staging.humzab.workers.dev"
+BOT_NAME = "BiasLensBot"
+LEGAL_CONTACT = "biaslens@humza.website"
+AI_SPEND_APPROVED = "false"
+AI_SPEND_CAP_USD = "0"
+MCP_WRITES_ENABLED = "true"
+INGESTION_ENABLED = "false"
+WEEKLY_DIGEST_ENABLED = "false"
+BUDGET_D1_ROWS_WRITTEN_PER_DAY = "5000"
+BUDGET_D1_ROWS_READ_PER_DAY = "250000"
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "biaslens-db-staging"
+database_id = "54e46e7a-91f9-4517-8ecf-964b4e57118e"
+migrations_dir = "../../migrations"
+
+[env.preview]
+name = "biaslens-preview"
+workers_dev = true
+preview_urls = false
+routes = []
+
+[env.preview.triggers]
+crons = []
+
+[env.preview.vars]
+ENVIRONMENT = "preview"
+ALLOW_ANON_READ = "1"
+MEME_EDITOR_URL = "https://meme.humza.website/editor"
+ALLOWED_ORIGINS = "https://biaslens-preview.humzab.workers.dev"
+BOT_NAME = "BiasLensBot"
+LEGAL_CONTACT = "biaslens@humza.website"
+AI_SPEND_APPROVED = "false"
+AI_SPEND_CAP_USD = "0"
+MCP_WRITES_ENABLED = "true"
+INGESTION_ENABLED = "false"
+WEEKLY_DIGEST_ENABLED = "false"
+BUDGET_D1_ROWS_WRITTEN_PER_DAY = "5000"
+BUDGET_D1_ROWS_READ_PER_DAY = "250000"
+
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "biaslens-db-preview"
+database_id = "f42e5e10-c553-47d6-b94e-6eba05487fd9"
+migrations_dir = "../../migrations"
