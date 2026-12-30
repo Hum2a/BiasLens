@@ -1,6 +1,6 @@
 # Adaptive polling cadence and fair global fetcher queue (PRJ-5507, PRJ-5509)
 
-- **Versions:** `adaptive-cadence-v1` (`packages/ingestion/src/adaptiveCadence.ts`), `fair-fetch-queue-v1` (`packages/ingestion/src/fetchQueue.ts`).
+- **Versions:** `adaptive-cadence-v1` (`packages/ingestion/src/adaptiveCadence.ts`), `fair-fetch-queue-v2` (`packages/ingestion/src/fetchQueue.ts`). Since v2 a feed's priority rises one level for each day it waits, so none is left unread (PRJ-6143).
 - **Scope:** scheduler (`selectDueFeeds`), ingestion runner (`runIngestion`), feed state (`itemsPerHour`, migration `0030_feed_velocity_cadence`) and source health (`GET /api/v1/sources/health`).
 
 ## Adaptive cadence (PRJ-5507)

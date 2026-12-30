@@ -32,6 +32,7 @@ export const TERMS_REFUSALS: readonly TermsRefusal[] = [
   { name: "OpenAI", domains: ["openai.com"], tosUrl: "https://openai.com/policies/terms-of-use/", readAt: READ },
   { name: "NOS", domains: ["nos.nl"], tosUrl: "https://over.nos.nl/organisatie/regelgeving/", readAt: READ },
   { name: "MyJoyOnline", domains: ["myjoyonline.com"], tosUrl: "https://www.myjoyonline.com/terms/", readAt: READ },
+  { name: "Brookings Institution", domains: ["brookings.edu"], tosUrl: "https://www.brookings.edu/terms-and-conditions/", readAt: READ },
 ];
 
 /** The refusal covering a website name, including its subdomains. */

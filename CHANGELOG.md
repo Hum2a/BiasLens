@@ -11,6 +11,10 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Fixed: some feeds would never have been read once more than 50 were on** (PRJ-6143). An update reads at most 50 feeds and took the highest priorities first every time. A feed's priority now rises one level for each day it waits (`fair-fetch-queue-v2`). There are 38 feeds today, so none was missed.
+- **Capacity report and exit triggers** (PRJ-6145, PRJ-6143): `docs/ops/CAPACITY_REPORT.md` has the live load test and what breaks first with more readers or more feeds. ADR 0017 lists what would make us move each part, and where to.
+- Brookings is recorded as an outlet whose terms rule out our use.
+
 - **Fixed: callers without a key could use up the day's database writes** (PRJ-6145). Each MCP call wrote six rows to the audit and usage records, so about 8,000 calls would have reached the daily limit and stopped updates. These calls now go only to the log.
 - **Faster search** (PRJ-6145). Matching a search against recent stories takes about a quarter of the time, with the same results. `scripts/capacity-probe.ts` measures how the live site answers as more people ask at once.
 

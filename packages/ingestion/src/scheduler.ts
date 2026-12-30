@@ -1,6 +1,6 @@
 import type { Feed, SourceRegistry } from "@biaslens/shared";
 import { resolveAdaptiveCadence, resolveAdaptiveCadencePolicy, type AdaptiveCadencePolicy, type CadenceBand } from "./adaptiveCadence";
-import { orderFairQueue } from "./fetchQueue";
+import { orderFairQueue, waitingPriority } from "./fetchQueue";
 
 export interface FeedSyncState {
   feedId: string;
@@ -53,7 +53,7 @@ export interface DueFeed {
 
 /**
  * Select feeds due for polling (PRJ-6074): honours per-feed cadence, priority, failure backoff and a cap.
- * Priority: lower number first, then most overdue, then oldest last attempt, then id — deterministic and fair.
+ * Priority: lower number first, one level higher for each day of waiting, then most overdue, then oldest last attempt, then id — deterministic and fair.
  */
 export function selectDueFeeds(
   registry: SourceRegistry,
@@ -105,7 +105,7 @@ export function selectDueFeeds(
     return orderFairQueue(due, { maxFeeds, ...(opts.maxPerSource !== undefined ? { maxPerSource: opts.maxPerSource } : {}) }).items;
   }
   due.sort((a, b) => {
-    if (a.feed.priority !== b.feed.priority) return a.feed.priority - b.feed.priority;
+    if (waitingPriority(a) !== waitingPriority(b)) return waitingPriority(a) - waitingPriority(b);
     if (b.overdueMs !== a.overdueMs) return b.overdueMs - a.overdueMs;
     if (a.feed.id !== b.feed.id) return a.feed.id.localeCompare(b.feed.id);
     return 0;

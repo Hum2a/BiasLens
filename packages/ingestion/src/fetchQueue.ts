@@ -1,6 +1,6 @@
 /** Fair global fetcher queue ordering across sources (PRJ-5509). */
 
-export const FETCH_QUEUE_VERSION = "fair-fetch-queue-v1";
+export const FETCH_QUEUE_VERSION = "fair-fetch-queue-v2";
 
 export interface QueueFeedLike {
   feed: { id: string; sourceId: string; priority: number };
@@ -30,9 +30,19 @@ export interface FairQueueResult<T> {
   stats: FairQueueStats;
 }
 
+const DAY_MS = 86_400_000;
+
+/**
+ * A feed's priority, raised by one level for each day it has waited (PRJ-6143). Without this, once more feeds are due
+ * than one update may read, those with the lowest priority are never read at all.
+ */
+export function waitingPriority(item: QueueFeedLike): number {
+  return item.feed.priority - Math.floor(item.overdueMs / DAY_MS);
+}
+
 /**
  * Order due items fairly across sources:
- * - groups feeds by sourceId; within a source, priority then overdue then id;
+ * - groups feeds by sourceId; within a source, priority (raised by waiting) then overdue then id;
  * - each round serves one feed per eligible source (sorted by next feed priority, overdue, sourceId),
  *   so a source with many feeds cannot starve other sources;
  * - repeats rounds until maxFeeds is reached or every source is exhausted;
@@ -48,7 +58,7 @@ export function orderFairQueue<T extends QueueFeedLike>(items: T[], opts: FairQu
     bySource.set(item.feed.sourceId, list);
   }
   for (const list of bySource.values()) {
-    list.sort((a, b) => a.feed.priority - b.feed.priority || b.overdueMs - a.overdueMs || a.feed.id.localeCompare(b.feed.id));
+    list.sort((a, b) => waitingPriority(a) - waitingPriority(b) || b.overdueMs - a.overdueMs || a.feed.id.localeCompare(b.feed.id));
   }
   const queues = [...bySource.entries()].map(([sourceId, list]) => ({ sourceId, list, index: 0, selected: 0 }));
   const selected: T[] = [];
@@ -62,7 +72,7 @@ export function orderFairQueue<T extends QueueFeedLike>(items: T[], opts: FairQu
       .sort((a, b) => {
         const af = a.list[a.index];
         const bf = b.list[b.index];
-        return af.feed.priority - bf.feed.priority || bf.overdueMs - af.overdueMs || a.sourceId.localeCompare(b.sourceId);
+        return waitingPriority(af) - waitingPriority(bf) || bf.overdueMs - af.overdueMs || a.sourceId.localeCompare(b.sourceId);
       });
     if (eligible.length === 0) break;
     rounds++;
