@@ -94,6 +94,7 @@ const WORKS_OVER_BUDGET = new RegExp(
     "scores/normalise",
     "scores/extreme-lean/assess",
     "admin/experiments/validate",
+    "admin/experiments/ranking",
     // must not wait until tomorrow
     "reports",
     "reports/[^/]+/appeal",
@@ -1272,6 +1273,9 @@ export function createApp(opts: CreateAppOptions) {
     requireAdminScope(auth);
     return c.json(service.rankingQualitySpec());
   });
+  /** Trying new ranking weights in random time slots, with an automatic stop (PRJ-6209). */
+  app.get("/api/v1/admin/experiments/ranking", async (c) => c.json(await service.rankingExperiment(await authOf(c))));
+  app.post("/api/v1/admin/experiments/ranking", async (c) => c.json(await service.setRankingExperiment(await readJson(c), await authOf(c), rid(c))));
   app.post("/api/v1/admin/experiments/validate", async (c) => {
     const auth = await authOf(c);
     if (!auth) throw new ApiError(401, "UNAUTHORIZED", "Admin token required");

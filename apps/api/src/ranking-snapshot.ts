@@ -32,6 +32,8 @@ export interface RankingSnapshot extends RankingRun {
   clusters: StoryCluster[];
   stories: Story[];
   latestFetchedAt: string | null;
+  /** Set while new weights are on trial for this preset (PRJ-6209). */
+  experiment?: { name: string; arm: "current" | "trial" };
 }
 
 export function buildRankingSnapshot(input: {

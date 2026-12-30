@@ -1,0 +1,136 @@
+{
+  "presetVersion": "presets-v2",
+  "stories": 1839,
+  "groups": 1330,
+  "storiesUntil": "2026-12-29T19:06:27.000Z",
+  "presets": {
+    "balanced": {
+      "name": "balanced",
+      "description": "Fresh, spread across sources, with a little meme potential and low risk.",
+      "weights": {
+        "freshness": 0.3,
+        "virality": 0.25,
+        "memeability": 0.2,
+        "diversity": 0.15,
+        "riskInverse": 0.05,
+        "confidence": 0.05
+      },
+      "riskDemoteThreshold": 60,
+      "riskDemoteMultiplier": 0.6,
+      "riskExcludeThreshold": 85,
+      "newsworthyViolence": true
+    },
+    "breaking": {
+      "name": "breaking",
+      "description": "Newest stories with fastest pickup.",
+      "weights": {
+        "freshness": 0.6,
+        "virality": 0.35,
+        "memeability": 0,
+        "diversity": 0.05
+      },
+      "riskDemoteThreshold": 60,
+      "riskDemoteMultiplier": 0.6,
+      "riskExcludeThreshold": 85,
+      "newsworthyViolence": true
+    },
+    "meme-hunt": {
+      "name": "meme-hunt",
+      "description": "Best stories to turn into a meme right now.",
+      "weights": {
+        "memeability": 0.6,
+        "freshness": 0.2,
+        "virality": 0.15,
+        "diversity": 0.05
+      },
+      "riskDemoteThreshold": 60,
+      "riskDemoteMultiplier": 0.5,
+      "riskExcludeThreshold": 85
+    },
+    "lore-drop": {
+      "name": "lore-drop",
+      "description": "Fandom and deep-cut lore potential for @unsolicited.lore.drops.",
+      "weights": {
+        "fandom": 0.55,
+        "freshness": 0.2,
+        "memeability": 0.15,
+        "virality": 0.1,
+        "diversity": 0
+      },
+      "riskDemoteThreshold": 60,
+      "riskDemoteMultiplier": 0.5,
+      "riskExcludeThreshold": 85
+    },
+    "shitpost": {
+      "name": "shitpost",
+      "description": "Absurd, fast and chaotic — still excludes high-risk stories.",
+      "weights": {
+        "absurdity": 0.65,
+        "virality": 0,
+        "freshness": 0.2,
+        "riskInverse": 0.15
+      },
+      "riskDemoteThreshold": 60,
+      "riskDemoteMultiplier": 0.4,
+      "riskExcludeThreshold": 85
+    },
+    "wholesome": {
+      "name": "wholesome",
+      "description": "Uplifting stories with low risk.",
+      "weights": {
+        "positivity": 0.55,
+        "freshness": 0.2,
+        "riskInverse": 0.2,
+        "memeability": 0.05
+      },
+      "riskDemoteThreshold": 30,
+      "riskDemoteMultiplier": 0.4,
+      "riskExcludeThreshold": 85
+    },
+    "safe-viral": {
+      "name": "safe-viral",
+      "description": "Widely picked-up stories, aggressively risk-capped.",
+      "weights": {
+        "virality": 0.55,
+        "riskInverse": 0.25,
+        "freshness": 0.1,
+        "memeability": 0.1
+      },
+      "riskDemoteThreshold": 30,
+      "riskDemoteMultiplier": 0.3,
+      "riskExcludeThreshold": 85
+    },
+    "deep-dive": {
+      "name": "deep-dive",
+      "description": "Stories with wide, diverse coverage to compare across outlets.",
+      "weights": {
+        "diversity": 0.55,
+        "authority": 0.2,
+        "freshness": 0.15,
+        "virality": 0.1,
+        "memeability": 0
+      },
+      "riskDemoteThreshold": 60,
+      "riskDemoteMultiplier": 0.6,
+      "riskExcludeThreshold": 85,
+      "newsworthyViolence": true
+    },
+    "uk-audience": {
+      "name": "uk-audience",
+      "description": "UK-relevant stories weighted above global virality for a UK audience (PRJ-5795).",
+      "weights": {
+        "ukRelevance": 0.4,
+        "freshness": 0.25,
+        "virality": 0.15,
+        "memeability": 0.1,
+        "diversity": 0.05,
+        "riskInverse": 0.05
+      },
+      "riskDemoteThreshold": 60,
+      "riskDemoteMultiplier": 0.6,
+      "riskExcludeThreshold": 85,
+      "newsworthyViolence": true
+    }
+  },
+  "readouts": {}
+}

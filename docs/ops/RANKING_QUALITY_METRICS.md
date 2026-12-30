@@ -23,10 +23,13 @@
 - `primaryMetric` ∈ `cluster_comprehension | source_diversity | correction_rate` (CTR/guardrail metrics rejected with `primaryMetric "ctr" is a guardrail metric only...`)
 - `guardrails.sourceDiversity { minTopOutletShareGuard, maxTopOutletShare, action: stop|review }` — **required**
 - `guardrails.correctionRate { maxCorrectionRate, maxPropagationMinutes, action: stop|review }` — **required**
+- `guardrails.fairnessSlices { maxLeanShift, maxExtremeLeanRise, maxTopicShift, maxRiskyRise, action: stop }` — **required** (PRJ-6209). A plan may lower these limits, never raise them past 10, 5, 25 and 5 percentage points
 - `guardrails.ctr? { maxLiftPp, action: stop|review }` — optional guardrail
 - `stopConditions[]` (non-empty; diversity + correction breach conditions)
 - `fairnessReviewRequired: true` (literal)
 
 `GET /api/v1/admin/experiments/template` returns the spec + default template; `POST /api/v1/admin/experiments/validate` validates a submitted template and returns `{ ok, errors, template, rules }`.
+
+To run a trial on readers, see [RANKING_EXPERIMENTS.md](RANKING_EXPERIMENTS.md).
 
 **Tests:** default template validates; CTR primary rejected; missing diversity or correction guardrails rejected; missing stop conditions rejected; extra unknown fields rejected; API requires admin and returns spec/validation; doc published internally.

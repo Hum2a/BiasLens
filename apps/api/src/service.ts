@@ -569,9 +569,10 @@ import type { ScoreSignal } from "@biaslens/shared";
 import { factorValues, leanBasis, memeSubscales, wordingDrift, wordingScore } from "@biaslens/core";
 import type { PresetName } from "@biaslens/shared";
 import { buildRankingSnapshot, RANKING_SNAPSHOT_ITEMS, RANKING_SNAPSHOT_MAX_AGE_MINUTES, RANKING_SNAPSHOT_VERSION, type RankingRun, type RankingSnapshot } from "./ranking-snapshot";
+import { EXPERIMENT_CACHE_MS, RANKING_EXPERIMENT_KEY, activeExperiment, archive, experimentView, loadExperiment, registerPlan, type ActiveExperiment, type ExperimentState } from "./ranking-experiment";
 import type { HandoffRecord, Store } from "./store";
-import { ModelRolloutRequestSchema, SOURCE_REGISTRY_SEED, TOPIC_DEFINITIONS } from "@biaslens/shared";
-import { TOPIC_CLASSIFIER_VERSION } from "@biaslens/core";
+import { ModelRolloutRequestSchema, RankingExperimentRequestSchema, SOURCE_REGISTRY_SEED, TOPIC_DEFINITIONS } from "@biaslens/shared";
+import { RANKING_EXPERIMENT_VERSION, TOPIC_CLASSIFIER_VERSION, compareExposure, exposureShares, type FairnessReadout } from "@biaslens/core";
 import { MODEL_ROLLOUT_KEY, MODEL_ROLLOUT_VERSION, ROLLOUT_LIMITS, TOPIC_CANDIDATES, loadRollout, promotionBlock } from "./model-rollout";
 import { resolveActiveSourceRegistry } from "./source-registry";
 import { WebhookService, type FetchLike, type HostResolver } from "./webhooks";
@@ -786,15 +787,17 @@ export class BiasLensService {
 
   // ---------- Saved rankings (PRJ-6081) ----------
   /** Everything a default ranking depends on besides the time. */
-  private rankingStateKey(readVersion: string, hidden: { merged: string[]; quarantined: string[] }): string {
-    return idFromHash("rs", JSON.stringify([RANKING_SNAPSHOT_VERSION, PRESET_VERSION, readVersion, hidden.merged.sort(), hidden.quarantined.sort(), [...this.withdrawn].sort(), this.maps.sourceNameBySource, this.maps.trustTierBySource]), 24);
+  private rankingStateKey(readVersion: string, hidden: { merged: string[]; quarantined: string[]; experiment?: ActiveExperiment | null }): string {
+    const e = hidden.experiment;
+    return idFromHash("rs", JSON.stringify([RANKING_SNAPSHOT_VERSION, PRESET_VERSION, readVersion, hidden.merged.sort(), hidden.quarantined.sort(), [...this.withdrawn].sort(), this.maps.sourceNameBySource, this.maps.trustTierBySource, ...(e ? [e.planHash, e.slot] : [])]), 24);
   }
 
   /** Ranks every preset and saves them together. Runs after each story update. */
   async publishRankings(): Promise<RankingRun[]> {
     if (!this.store.rankings) return [];
     const candidates = await this.rankingCandidates();
-    const made = Object.keys(PRESETS).map((p) => this.makeSnapshot(p as keyof typeof PRESETS, candidates, "ingestion"));
+    const made: RankingSnapshot[] = [];
+    for (const p of Object.keys(PRESETS)) made.push(await this.makeSnapshot(p as keyof typeof PRESETS, candidates, "ingestion"));
     await this.store.rankings.save(made);
     return made.map(({ snapshotId, preset, stateKey, createdAt, builtBy, durationMs, candidates: n, ranked, excluded, presetVersion }) => ({ snapshotId, preset, stateKey, createdAt, builtBy, durationMs, candidates: n, ranked, excluded, presetVersion }));
   }
@@ -1896,8 +1899,8 @@ export class BiasLensService {
 
   /** Stories hidden from every ranking: groups merged into another, and quarantined outlets. */
   private async rankingHidden() {
-    const [merges, activeQuarantines] = await Promise.all([this.store.listClusterMerges?.() ?? [], this.store.listSourceQuarantines(true)]);
-    return { merged: merges.filter((m) => m.status === "active").map((m) => m.fromClusterId), quarantined: activeQuarantines.map((q) => q.sourceId), activeQuarantines };
+    const [merges, activeQuarantines, experiment] = await Promise.all([this.store.listClusterMerges?.() ?? [], this.store.listSourceQuarantines(true), this.runningExperiment()]);
+    return { merged: merges.filter((m) => m.status === "active").map((m) => m.fromClusterId), quarantined: activeQuarantines.map((q) => q.sourceId), activeQuarantines, experiment };
   }
 
   /** All groups and stories that can be ranked, with their scores brought up to date. */
@@ -1920,7 +1923,7 @@ export class BiasLensService {
     }
     const now = this.now();
     const live = refreshSnapshot(clusters, new Map(stories.map((s) => [s.id, s])), { now, trustTierBySource: this.maps.trustTierBySource });
-    return { now, stories, live, stateKey: readVersion === null ? null : this.rankingStateKey(readVersion, hidden), loadMs: Date.now() - started };
+    return { now, stories, live, experiment: hidden.experiment, stateKey: readVersion === null ? null : this.rankingStateKey(readVersion, hidden), loadMs: Date.now() - started };
   }
 
   private rankCandidates(preset: keyof typeof PRESETS, c: Awaited<ReturnType<typeof this.rankingCandidates>>, extra: { weights?: any; filters?: any; allowRisky?: boolean } = {}) {
@@ -1935,16 +1938,105 @@ export class BiasLensService {
     });
   }
 
-  private makeSnapshot(preset: keyof typeof PRESETS, c: Awaited<ReturnType<typeof this.rankingCandidates>>, builtBy: RankingRun["builtBy"]): RankingSnapshot {
+  // ---------- Trying new ranking weights (PRJ-6209) ----------
+  private experimentCache: { at: number; state: ExperimentState } | null = null;
+
+  /** Never throws: without an answer, readers get the current order. */
+  private async runningExperiment(): Promise<ActiveExperiment | null> {
+    try {
+      if (!this.experimentCache || Date.now() - this.experimentCache.at > EXPERIMENT_CACHE_MS) this.experimentCache = { at: Date.now(), state: await loadExperiment(this.store) };
+      return activeExperiment(this.experimentCache.state.now, this.now());
+    } catch {
+      return null;
+    }
+  }
+
+  private async saveExperiment(state: ExperimentState, by: string, action: string, meta: Record<string, unknown>, requestId?: string | null) {
+    const ts = this.now().toISOString();
+    await this.store.saveRuntimeSetting(RANKING_EXPERIMENT_KEY, state, by, ts);
+    this.experimentCache = { at: Date.now(), state };
+    if (action) await this.store.addAuditEvent({ ts, actor: by, action, targetType: "ranking_experiment", targetId: state.now?.planHash.slice(0, 16) ?? "none", requestId: requestId ?? undefined, meta });
+  }
+
+  /** Both orders from the same stories, and what the change does to what readers see. */
+  private readExposure(plan: { preset: keyof typeof PRESETS; weights: Record<string, number | undefined>; guardrails: Parameters<typeof compareExposure>[2] }, c: Awaited<ReturnType<typeof this.rankingCandidates>>): { current: RankResult; trial: RankResult; readout: FairnessReadout } {
+    const current = this.rankCandidates(plan.preset, c);
+    // Weights left out are 0, not today's value: the plan says exactly what is tried.
+    const trial = this.rankCandidates(plan.preset, c, { weights: { ...Object.fromEntries(Object.keys(current.weights).map((f) => [f, 0])), ...plan.weights } });
+    const clusterById = new Map(c.live.clusters.map((x) => [x.id, x]));
+    const shares = (r: RankResult) => exposureShares(r.items, clusterById, (i) => c.live.storiesById.get(i.storyId)?.sourceId);
+    return { current, trial, readout: compareExposure(shares(current), shares(trial), plan.guardrails) };
+  }
+
+  /** The order for readers now. A trial that crosses a limit is stopped here, before anyone is shown it. */
+  private async rankForReaders(preset: keyof typeof PRESETS, c: Awaited<ReturnType<typeof this.rankingCandidates>>): Promise<{ ranked: RankResult; experiment?: RankingSnapshot["experiment"] }> {
+    if (c.experiment?.preset !== preset) return { ranked: this.rankCandidates(preset, c) };
+    const { arm, slot, name, planHash } = c.experiment;
+    try {
+      const state = await loadExperiment(this.store);
+      if (state.now?.planHash !== planHash || state.now.stage !== "running") return { ranked: this.rankCandidates(preset, c) };
+      const { current, trial, readout } = this.readExposure(state.now.plan, c);
+      const stop = readout.breaches.length > 0;
+      if (stop || !state.now.readouts.some((r) => r.slot === slot)) {
+        const at = c.now.toISOString();
+        const now = { ...state.now, readouts: [...state.now.readouts.filter((r) => r.slot !== slot), { ...readout, slot, arm: stop ? ("current" as const) : arm, at }] };
+        if (stop) Object.assign(now, { stage: "stopped", stoppedAt: at, stoppedWhy: readout.breaches.join("; ") });
+        await this.saveExperiment({ ...state, now }, "system", stop ? "ranking_experiment.stopped" : "", { automatic: true, slot, breaches: readout.breaches });
+      }
+      if (stop) return { ranked: current };
+      return { ranked: arm === "trial" ? trial : current, experiment: { name, arm } };
+    } catch (err) {
+      console.error(JSON.stringify({ event: "ranking_experiment_failed", preset, errorName: (err as Error)?.name ?? "Error" }));
+      return { ranked: this.rankCandidates(preset, c) };
+    }
+  }
+
+  async rankingExperiment(auth: AuthContext | null) {
+    this.requireAdmin(auth);
+    const state = await loadExperiment(this.store);
+    return { version: RANKING_EXPERIMENT_VERSION, experiment: state.now ? experimentView(state.now, this.now()) : null, past: state.past };
+  }
+
+  async setRankingExperiment(raw: unknown, auth: AuthContext | null, requestId?: string | null) {
+    const admin = this.requireAdmin(auth);
+    const req = this.parse(RankingExperimentRequestSchema, raw ?? {});
+    const state = await loadExperiment(this.store);
+    const now = this.now();
+    const running = state.now && experimentView(state.now, now).stage === "running";
+    if (req.step === "register") {
+      if (running) throw new ApiError(409, "EXPERIMENT_RUNNING", "Stop the running trial before registering another");
+      const next = registerPlan(req.plan, admin.agent, now.toISOString());
+      const { readout } = this.readExposure(req.plan, await this.rankingCandidates());
+      await this.saveExperiment({ now: next, past: archive(state, now) }, admin.agent, "ranking_experiment.registered", { name: req.plan.name, planHash: next.planHash, breaches: readout.breaches }, requestId);
+      return { ...(await this.rankingExperiment(auth)), readout };
+    }
+    if (!state.now) throw new ApiError(404, "NOT_FOUND", "No trial is registered");
+    if (req.step === "stop") {
+      if (!running) throw new ApiError(409, "EXPERIMENT_NOT_RUNNING", "No trial is running");
+      await this.saveExperiment({ ...state, now: { ...state.now, stage: "stopped", stoppedAt: now.toISOString(), stoppedWhy: req.reason } }, admin.agent, "ranking_experiment.stopped", { automatic: false, reason: req.reason }, requestId);
+      return this.rankingExperiment(auth);
+    }
+    if (state.now.stage !== "registered") throw new ApiError(409, "EXPERIMENT_NOT_READY", "This trial has already run. Register a new plan");
+    if (req.planHash !== state.now.planHash) throw new ApiError(409, "EXPERIMENT_NOT_READY", "planHash is not the registered plan");
+    if (!this.store.rankings) throw new ApiError(503, "NOT_CONFIGURED", "This store keeps no saved rankings, so a trial cannot run");
+    const { readout } = this.readExposure(state.now.plan, await this.rankingCandidates());
+    if (readout.breaches.length) throw new ApiError(409, "EXPERIMENT_GUARDRAIL", `Not started. ${readout.breaches.join("; ")}`);
+    const endsAt = new Date(now.getTime() + state.now.plan.durationDays * 86400_000).toISOString();
+    await this.saveExperiment({ ...state, now: { ...state.now, stage: "running", startedAt: now.toISOString(), endsAt, fairnessReview: req.fairnessReview } }, admin.agent, "ranking_experiment.started", { planHash: req.planHash, endsAt, fairnessReview: req.fairnessReview, readout }, requestId);
+    return { ...(await this.rankingExperiment(auth)), readout };
+  }
+
+  private async makeSnapshot(preset: keyof typeof PRESETS, c: Awaited<ReturnType<typeof this.rankingCandidates>>, builtBy: RankingRun["builtBy"]): Promise<RankingSnapshot> {
     const started = Date.now();
-    const ranked = this.rankCandidates(preset, c);
+    const { ranked, experiment } = await this.rankForReaders(preset, c);
     const createdAt = c.now.toISOString();
-    return buildRankingSnapshot({
+    const snapshot = buildRankingSnapshot({
       run: { snapshotId: idFromHash("rank", `${c.stateKey}|${preset}|${createdAt}|${crypto.randomUUID()}`, 16), preset, stateKey: c.stateKey ?? "", createdAt, builtBy, durationMs: c.loadMs + (Date.now() - started) },
       ranked,
       clusters: c.live.clusters,
       storiesById: c.live.storiesById,
     });
+    return experiment ? { ...snapshot, experiment } : snapshot;
   }
 
   /** The saved ranking for a preset, made and saved now if there is none. Null if it cannot be read, so callers rank live. */
@@ -1955,7 +2047,7 @@ export class BiasLensService {
       const since = new Date(this.now().getTime() - RANKING_SNAPSHOT_MAX_AGE_MINUTES * 60_000).toISOString();
       const saved = await rankings.get(preset, this.rankingStateKey(await rankings.readVersion(), hidden), since);
       if (saved) return saved;
-      const made = this.makeSnapshot(preset, await this.rankingCandidates(hidden), "request");
+      const made = await this.makeSnapshot(preset, await this.rankingCandidates(hidden), "request");
       await rankings.save([made]).catch((err: unknown) => console.error(JSON.stringify({ event: "ranking_snapshot_save_failed", preset, errorName: (err as Error)?.name ?? "Error" })));
       return made;
     } catch (err) {
@@ -1975,14 +2067,14 @@ export class BiasLensService {
     const saved = isDefault ? await this.savedRanking(preset, hidden) : null;
     if (saved?.items.length) {
       const ranked: RankResult = { preset, weights: saved.weights, items: saved.items, excludedCount: saved.excluded, rankingKey: saved.snapshotId, presetVersion: saved.presetVersion };
-      return { req, preset, ranked, clusters: saved.clusters, stories: saved.stories, activeQuarantines, total: saved.ranked, sourceIds: saved.sourceIds, latestFetchedAt: saved.latestFetchedAt, snapshot: { id: saved.snapshotId, createdAt: saved.createdAt, version: RANKING_SNAPSHOT_VERSION } };
+      return { req, preset, ranked, clusters: saved.clusters, stories: saved.stories, activeQuarantines, total: saved.ranked, sourceIds: saved.sourceIds, latestFetchedAt: saved.latestFetchedAt, snapshot: { id: saved.snapshotId, createdAt: saved.createdAt, version: RANKING_SNAPSHOT_VERSION }, experiment: saved.experiment };
     }
     const candidates = await this.rankingCandidates(hidden);
     const { clusters } = candidates.live;
     const ranked = this.rankCandidates(preset, candidates, { weights: req.weights, filters: req.filters, allowRisky: opts.allowRisky });
     const clusterById = new Map(clusters.map((c) => [c.id, c]));
     const latestFetchedAt = candidates.stories.reduce<string | null>((max, s) => (!max || s.fetchedAt > max ? s.fetchedAt : max), null);
-    return { req, preset, ranked, clusters, stories: candidates.stories, activeQuarantines, total: ranked.items.length, sourceIds: ranked.items.map((i) => clusterById.get(i.clusterId)?.sourceIds ?? []), latestFetchedAt, snapshot: null };
+    return { req, preset, ranked, clusters, stories: candidates.stories, activeQuarantines, total: ranked.items.length, sourceIds: ranked.items.map((i) => clusterById.get(i.clusterId)?.sourceIds ?? []), latestFetchedAt, snapshot: null, experiment: undefined };
   }
 
   private rankedView(item: RankedItem, mode: Mode, explain: boolean) {
@@ -1995,7 +2087,7 @@ export class BiasLensService {
   }
 
   async rankStories(raw: unknown) {
-    const { req, preset, ranked, total, sourceIds, snapshot } = await this.rankInternal(raw, {});
+    const { req, preset, ranked, total, sourceIds, snapshot, experiment } = await this.rankInternal(raw, {});
     const mode: Mode = req.mode ?? "compact";
     const explain = req.explain !== false;
     const limit = req.limit ?? 20;
@@ -2014,6 +2106,7 @@ export class BiasLensService {
       invalidCount: ranked.invalidCount ?? null,
       total,
       snapshot,
+      ...(experiment ? { experiment } : {}),
       items,
       diversityGuardrail: { ...diversityGuardrail, version: DIVERSITY_GUARDRAIL_VERSION, endpoint: "POST /api/v1/rank", mcpTool: "rank_stories" },
     };
@@ -3477,6 +3570,7 @@ export class BiasLensService {
       presetVersion: ranked.ranked.presetVersion,
       generatedAt: this.now().toISOString(),
       excludedCount: ranked.ranked.excludedCount,
+      ...(ranked.experiment ? { experiment: ranked.experiment } : {}),
       snapshot: ranked.snapshot,
       sort: effectiveSort ?? "preset",
       query: { text: parsedQuery.text, ...(parsedQuery.sourceId ? { sourceId: parsedQuery.sourceId } : {}), ...(parsedQuery.since ? { since: parsedQuery.since } : {}), ...(parsedQuery.until ? { until: parsedQuery.until } : {}), ...(parsedQuery.spectrum ? { spectrum: parsedQuery.spectrum } : {}) },

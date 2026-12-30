@@ -13,7 +13,7 @@ Use the least invasive rung that fixes the measured issue; escalate if the next 
 
 ### Reweight
 - **When:** ranking exposure flags (`source_lean_concentration`, `outlet_concentration`, `topic_concentration`, `unknown_source_lean_share`) or feed slice concentration without a cue/lexicon asymmetry.
-- **Action:** adjust preset diversity/authority/source weights or add a diversity guardrail experiment; bump `PRESET_VERSION` + `RANKING_CHANGELOG` if preset weights change; require experiment template with diversity/correction guardrails; compare exposure slices before/after (`report_exposure_delta`). Prefer reweighting over hard filtering.
+- **Action:** adjust preset diversity/authority/source weights or add a diversity guardrail experiment; bump `PRESET_VERSION` + `RANKING_CHANGELOG` if preset weights change; require experiment template with diversity/correction guardrails and a readout ([RANKING_EXPERIMENTS.md](RANKING_EXPERIMENTS.md)); compare exposure slices before/after (`report_exposure_delta`). Prefer reweighting over hard filtering.
 - **Evidence:** before/after audit report, preset version bump, eval/ranking tests; rollback = restore previous preset profile (`previousRankingProfile`).
 
 ### Recalibrate

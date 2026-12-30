@@ -563,6 +563,17 @@ export function buildOpenApi(baseUrl = "https://biaslens.humza.website") {
           responses: { "200": { description: "Estimate, comparison or saved result", content: json({ type: "object" }) }, "400": errResp, "401": errResp, "403": errResp, "409": errResp, "503": errResp },
         },
       },
+      "/api/v1/admin/experiments/ranking": {
+        get: { tags: ["System"], summary: "The ranking trial that is planned or running, its fairness readouts and its result so far (admin scope, PRJ-6209)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Trial and past trials", content: json({ type: "object" }) }, "401": errResp, "403": errResp } },
+        post: {
+          tags: ["System"],
+          summary: "Register, start or stop a trial of new ranking weights (admin scope, PRJ-6209)",
+          description: "register fixes the plan and returns what it would do to what readers see. start needs the planHash and a written fairness review, and is refused if any limit is crossed. While it runs, chance decides which time slots show the trial order, and it stops itself if a limit is crossed. stop ends it at once. Recorded in the audit log.",
+          security: [{ bearerAuth: [] }],
+          requestBody: { required: true, content: json({ type: "object", required: ["step"], properties: { step: { type: "string", enum: ["register", "start", "stop"] }, plan: { type: "object", description: "For register: the experiment template plus preset, weights and slotHours" }, planHash: { type: "string", description: "For start" }, fairnessReview: { type: "string", minLength: 20, maxLength: 1000, description: "For start" }, reason: { type: "string", minLength: 5, maxLength: 300, description: "For stop" } } }) },
+          responses: { "200": { description: "Trial, with a readout after register and start", content: json({ type: "object" }) }, "400": errResp, "401": errResp, "403": errResp, "404": errResp, "409": errResp, "503": errResp },
+        },
+      },
       "/api/v1/admin/model-rollout": {
         get: { tags: ["System"], summary: "The model version on trial, its comparison reports and whether it may move on (admin scope, PRJ-5715)", security: [{ bearerAuth: [] }], responses: { "200": { description: "Stage, reports and limits", content: json({ type: "object" }) }, "401": errResp, "403": errResp } },
         post: {
