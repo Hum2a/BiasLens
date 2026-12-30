@@ -3,6 +3,17 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-30 — Light a headline puts a name in (`name-tone-v1`)
+
+**Why.** The tone of a whole headline cannot tell "A crushes B" from "B crushes A".
+
+- Rules on the words next to the name decide good, bad or neither. Being a victim, being unlucky and speaking are neither.
+- Shown on name pages only. It changes no ranking and no lean score.
+
+**Evidence.** 99 names in real headlines, in `fixtures/evals/name-tone.json`. See `docs/ops/NAME_TONE.md`.
+
+**Limits.** English headlines only. About one in four names in a good or bad light is missed. One labeller (Claude).
+
 ## 2026-12-30 — reports of one strike grouped together (`same-event-v4`, `group-repair-v2`, `event-frame-v1`)
 
 **Why.** In a big story the words headlines share are too common that week to join them. Only 17% of the pairs reporting one event were found on the tuning headlines, and reactions were grouped with the strike itself.

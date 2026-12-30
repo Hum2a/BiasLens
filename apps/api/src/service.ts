@@ -521,6 +521,7 @@ import {
   storyAngles,
   eventFrame,
   storyConsensus,
+  nameToneProfile,
   GROUP_EVIDENCE_VERSION,
   HEADLINE_CONTRAST_VERSION,
   sensitiveTermsIn,
@@ -5664,6 +5665,8 @@ export class BiasLensService {
       outlets: new Set(own.map((s) => s.sourceId)).size,
       lean: lean(own),
       days: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([day, list]) => ({ day, reports: list.length, outlets: new Set(list.map((s) => s.sourceId)).size })),
+      /** The light each outlet's headlines put this name in (PRJ-5682). */
+      tone: nameToneProfile(own.map((s) => ({ sourceId: s.sourceId, title: s.title, url: s.canonicalUrl || s.url, at: at(s), language: s.language })), [entry.name, ...entry.alsoWritten], (id) => this.sourceName(id)),
       groupTotal: groups.length,
       groups: groups.sort((a, b) => b.outlets - a.outlets || b.newestAt.localeCompare(a.newestAt)).slice(0, 30),
       related: [...index.entries.values()]

@@ -59,6 +59,8 @@ export * from "./languageBoundaries";
 export * from "./claims";
 export * from "./claimDedup";
 export * from "./consensus";
+export * from "./nameTone";
+export * from "./nameToneEval";
 export * from "./claimDenials";
 export * from "./factCheckMatch";
 export * from "./misinformationRisk";

@@ -184,10 +184,12 @@ for (const reducedMotion of ["no-preference", "reduce"] as const)
     const first = page.locator(`[data-story="${fresh}"]`);
     await expect(first.getByText("New", { exact: true })).toBeVisible();
     await expect(page.locator(`[data-story="${moved}"]`).getByText("New", { exact: true })).toHaveCount(0);
-    await page.waitForTimeout(400);
-    const ran = await page.evaluate(() => [...new Set((window as any).ran)].filter((n) => n === "insert" || n === "reorder").sort());
-    if (reducedMotion === "reduce") expect(ran).toEqual([]);
-    else expect(ran).toEqual(["insert", "reorder"]);
+    const ran = () => page.evaluate(() => [...new Set((window as any).ran)].filter((n) => n === "insert" || n === "reorder").sort());
+    // A busy machine can start an animation late, so wait for them. To show there are none, a fixed wait is all we can do.
+    if (reducedMotion === "reduce") {
+      await page.waitForTimeout(400);
+      expect(await ran()).toEqual([]);
+    } else await expect.poll(ran).toEqual(["insert", "reorder"]);
   });
 
 test("a reviewer key with a second step asks for a code, then opens the inbox", async ({ page }) => {
