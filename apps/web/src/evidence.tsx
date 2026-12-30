@@ -11,12 +11,13 @@ interface Line {
 export interface Evidence {
   clusterId: string;
   headline: Line | null;
-  grouping: { rule: string; confidence: number; note: string; items: (Line & { match: number; closest: Line | null; sharedNames: string[]; sharedWords: string[] })[] };
+  grouping: { rule: string; confidence: number; note: string; keptApart?: (Line & { clusterId: string; rule: keyof typeof APART; ours: string[]; theirs: string[] })[]; items: (Line & { match: number; closest: Line | null; sharedNames: string[]; sharedWords: string[] })[] };
   scores: { rule: string; computedAt: string; items: { name: string; score: number; confidence: number; signals: { type: string; term: string | null; value: number | null; evidence: string | null }[] }[] } | null;
   flags: { label: string; reason?: string; summary?: string }[];
   history: { at: string; by: "person" | "rule" | "model"; what: string; reason: string | null; state: string }[];
 }
 
+const APART = { storm_name: "a different storm", age: "someone of a different age", date: "a different date", name_swap: "a different name" } as const;
 const WHO = { person: "A person", rule: "An automatic rule", model: "An AI model" } as const;
 const words = (s: string) => s.replace(/_/g, " ");
 
@@ -57,6 +58,22 @@ export function EvidenceBody({ data }: { data: Evidence }) {
         </>
       ) : (
         <p>Only one report so far, so nothing was grouped.</p>
+      )}
+
+      {!!data.grouping.keptApart?.length && (
+        <>
+          <h3>Similar stories kept separate</h3>
+          <ul className="evidence__list">
+            {data.grouping.keptApart.map((k) => (
+              <li key={k.clusterId}>
+                <strong>{k.sourceName}:</strong> <Out to={k} />
+                <p className="panel__meta">
+                  Worded alike, but about {APART[k.rule]}: {k.ours.join(", ")} here, {k.theirs.join(", ")} there.
+                </p>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       <h3>What the scores rest on</h3>

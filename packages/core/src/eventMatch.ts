@@ -5,10 +5,11 @@
  */
 import { pairKeyFor, type Story } from "@biaslens/shared";
 import { NEWS_WORD_COUNTS, NEWS_WORD_STORIES } from "./newsWords";
+import { cannotLink, everydayWords, readEventFacts, type ConstraintFiring, type EventFacts } from "./eventConstraints";
 import { extractEntitiesFromTexts, tokenize } from "./text";
 
 /** Recorded on every group. Bump it when a rule or a number below changes. */
-export const CLUSTERING_VERSION = "same-event-v2";
+export const CLUSTERING_VERSION = "same-event-v3";
 
 export const EVENT_MATCH = {
   /** The closest story in the group must be at least this similar... */
@@ -74,10 +75,20 @@ export interface EventFeatures {
   norm: number;
   titleWeights: Map<string, number>;
   titleNorm: number;
+  /** Read on first use: only stories alike enough to join are checked for constraints. */
+  facts: () => EventFacts;
+  /** Shared by every story read together. */
+  ordinary: () => ReadonlySet<string>;
+}
+
+function once<T>(make: () => T): () => T {
+  let made: { value: T } | null = null;
+  return () => (made ??= { value: make() }).value;
 }
 
 /** Reads each story once. Comparing them afterwards only looks words up. */
 export function buildEventFeatures(stories: Pick<Story, "title" | "excerpt">[], timeOf: (index: number) => number): EventFeatures[] {
+  const ordinary = once(() => everydayWords(stories, singular));
   const features = stories.map((s, i): EventFeatures => {
     const words = new Set(tokenize(`${s.title} ${s.excerpt ?? ""}`).map(singular));
     return {
@@ -90,6 +101,8 @@ export function buildEventFeatures(stories: Pick<Story, "title" | "excerpt">[], 
       norm: 1,
       titleWeights: new Map(),
       titleNorm: 1,
+      facts: once(() => readEventFacts(s.title, s.excerpt ?? "", singular)),
+      ordinary,
     };
   });
   const usedIn = new Map<string, number>();
@@ -166,6 +179,15 @@ export function fitToGroup(story: EventFeatures, group: EventFeatures[], minBest
   return average + averageRare;
 }
 
+/** The first thing that rules a story out of a group, however alike the wording (PRJ-5632). */
+export function ruledOut(story: EventFeatures, group: EventFeatures[]): ConstraintFiring | null {
+  for (const member of group) {
+    const firing = cannotLink(story.facts(), member.facts(), story.ordinary());
+    if (firing) return firing;
+  }
+  return null;
+}
+
 /** Finds groups worth comparing: those with a member that shares enough specific words. The rest can never match. */
 export class GroupIndex {
   private readonly byWord = new Map<string, { group: number; member: number }[]>();
@@ -240,7 +262,8 @@ export function mergeCandidates(
       const key = pairKeyFor(story.clusterId!, other.clusterId!);
       if (opts.apart?.has(key)) continue;
       const alike = similarity(i, j);
-      if (alike >= MERGE_SUGGEST.minClosest && alike > (closest.get(key)?.similarity ?? 0)) closest.set(key, { a: j, b: i, similarity: alike });
+      if (alike < MERGE_SUGGEST.minClosest || alike <= (closest.get(key)?.similarity ?? 0) || ruledOut(features[i]!, [features[j]!])) continue;
+      closest.set(key, { a: j, b: i, similarity: alike });
     }
     index.add(i, features[i]!);
   });

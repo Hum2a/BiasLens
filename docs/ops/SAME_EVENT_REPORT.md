@@ -1,6 +1,6 @@
 # Same-event grouping report
 
-Made by `npm run eval:same-event`. Rules: `same-event-v2`. Labels: `same-event-gold-v1`, real headlines from 28 and 29 December 2026.
+Made by `npm run eval:same-event`. Rules: `same-event-v3`. Labels: `same-event-gold-v1`, real headlines from 28 and 29 December 2026.
 
 | Set | Stories | Same-event pairs | Precision | Recall | Wrong pairs | Of those, unrelated | Largest group |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

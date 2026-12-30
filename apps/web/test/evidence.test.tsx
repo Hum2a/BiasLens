@@ -14,6 +14,12 @@ const data: Evidence = {
 };
 
 describe("evidence panel (PRJ-6003)", () => {
+  it("says why a look-alike story was kept separate (PRJ-5632)", () => {
+    const keptApart = [{ ...line("c", "Metro"), clusterId: "cl_2", rule: "storm_name" as const, ours: ["Bram"], theirs: ["Chandra"] }];
+    expect(renderToStaticMarkup(<EvidenceBody data={{ ...data, grouping: { ...data.grouping, keptApart } }} />)).toContain("Worded alike, but about a different storm: Bram here, Chandra there.");
+    expect(renderToStaticMarkup(<EvidenceBody data={data} />)).not.toContain("kept separate");
+  });
+
   it("links every headline and shows names, words, signals, rule versions and past changes", () => {
     const html = renderToStaticMarkup(<EvidenceBody data={data} />);
     for (const text of ["71% match with Metro", "Same names: Vatican", "Same words: puppy", "graphic violence: killed", "same-event-v2", "scores-v9", "Changed the topics", "revoked", "Wrong topic"]) expect(html).toContain(text);

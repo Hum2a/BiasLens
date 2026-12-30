@@ -760,6 +760,10 @@ export const StoryClusterSchema = z.object({
       version: z.string(),
       cohesion: z.number().min(0).max(1).nullable(),
       weakest: z.object({ storyId: z.string(), fit: z.number().min(0).max(1) }).nullable(),
+      /** Groups with similar wording that this one was not joined to, and the rule that stopped it (PRJ-5632). */
+      keptApart: z
+        .array(z.object({ clusterId: z.string(), storyId: z.string(), rule: z.enum(["storm_name", "age", "date", "name_swap"]), ours: z.array(z.string()), theirs: z.array(z.string()) }))
+        .optional(),
     })
     .optional(),
   /** Summary provenance + staleness tracking (PRJ-5649). */

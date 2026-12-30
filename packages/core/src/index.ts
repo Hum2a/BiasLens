@@ -6,6 +6,7 @@ export * from "./scoring";
 export * from "./scoreStage";
 export * from "./cluster";
 export * from "./eventMatch";
+export * from "./eventConstraints";
 export * from "./sameEventEval";
 export * from "./ranking";
 export * from "./searchMatch";

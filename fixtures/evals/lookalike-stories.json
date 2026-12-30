@@ -1,0 +1,25 @@
+{
+  "version": "lookalike-stories-v1",
+  "note": "Invented headlines. Each pair in `apart` reports two events in nearly the same words. Each pair in `together` reports one event.",
+  "apart": [
+    { "rule": "storm_name", "a": "Storm Bram: Met Office issues amber wind warning for Scotland", "b": "Storm Chandra: Met Office issues amber wind warning for Scotland" },
+    { "rule": "storm_name", "a": "Hurricane Otto makes landfall in Florida as thousands flee homes", "b": "Thousands flee homes in Florida as Hurricane Paula makes landfall" },
+    { "rule": "name_swap", "a": "Arsenal beat Chelsea 2-1 in Premier League thriller at Emirates", "b": "Arsenal beat Everton 2-1 in Premier League thriller at Emirates" },
+    { "rule": "name_swap", "a": "Tottenham XI vs Brighton: Confirmed team news, predicted lineup and injury latest for Premier League clash at noon kickoff", "b": "Liverpool XI vs Fulham: Confirmed team news, predicted lineup and injury latest for Premier League clash at noon kickoff" },
+    { "rule": "name_swap", "a": "Man jailed for life for murder of teenager in Leeds stabbing", "b": "Man jailed for life for murder of teenager in Bristol stabbing" },
+    { "rule": "name_swap", "a": "John Smith trial: jury retires to consider fraud verdict at Southwark Crown Court", "b": "Peter Jones trial: jury retires to consider fraud verdict at Southwark Crown Court" },
+    { "rule": "name_swap", "a": "Earthquake of magnitude 6.1 strikes off coast of Japan", "b": "Earthquake of magnitude 6.3 strikes off coast of Chile" },
+    { "rule": "name_swap", "a": "Factory fire in Dhaka kills at least 20 garment workers", "b": "Factory fire in Karachi kills at least 20 garment workers" },
+    { "rule": "age", "a": "Man, 34, charged after body found in Manchester canal", "b": "Man, 61, charged after body found in Manchester canal" },
+    { "rule": "date", "a": "Rail strike on 3 January to hit Northern passengers, union RMT confirms", "b": "Rail strike on 17 January to hit Northern passengers, union RMT confirms" }
+  ],
+  "together": [
+    { "a": "Storm Bram: Met Office issues amber wind warning for Scotland", "b": "Met Office upgrades Scotland wind warning to amber as Storm Bram nears" },
+    { "a": "Arsenal beat Chelsea 2-1 in Premier League thriller at Emirates", "b": "Arsenal 2-1 Chelsea: late winner settles Emirates thriller" },
+    { "a": "Factory fire in Dhaka kills at least 20 garment workers", "b": "At least 24 garment workers killed in Dhaka factory fire" },
+    { "a": "Earthquake of magnitude 6.1 strikes off coast of Japan", "b": "Earthquake of magnitude 6.3 strikes off coast of Japan" },
+    { "a": "Britain cannot support strike on Cuba, Foreign Secretary says", "b": "Foreign Secretary says UK cannot support strike on Cuba" },
+    { "a": "Man, 34, charged with murder of woman, 71, in Truro cottage", "b": "Man charged with murder after woman, 71, found dead in Truro cottage" },
+    { "a": "John Smith trial: jury retires to consider fraud verdict at Southwark Crown Court", "b": "Jury retires in John Smith fraud trial at Southwark Crown Court" }
+  ]
+}
