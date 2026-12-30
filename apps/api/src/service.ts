@@ -509,6 +509,10 @@ import {
   COVERAGE_ANGLE_VERSION,
   angleGroups,
   buildClaimGraph,
+  OFFICIAL_DATA_VERSION,
+  OFFICIAL_SERIES,
+  checkOfficialFigures,
+  officialSeriesUrl,
   matchFactChecks,
   coverageAngle,
   OFFICIAL_BODIES,
@@ -570,6 +574,7 @@ import { MODEL_ROLLOUT_KEY, MODEL_ROLLOUT_VERSION, ROLLOUT_LIMITS, TOPIC_CANDIDA
 import { resolveActiveSourceRegistry } from "./source-registry";
 import { WebhookService, type FetchLike, type HostResolver } from "./webhooks";
 import { purgeExpiredRawArchive, restoreRawArchive, type RawArchiveBucket } from "./archive";
+import { checkReports, heldOfficialData } from "./official-data";
 import { compareReplay, planReplay } from "./replay";
 
 export interface ServiceDeps {
@@ -4148,6 +4153,30 @@ export class BiasLensService {
     return { generatedAt: this.now().toISOString(), storiesChecked: stories.length, factChecksCompared: reviews.length, total: items.length, items: items.slice(0, limit) };
   }
 
+  /** Statistics in these stories against the official figures (PRJ-5666). */
+  private async officialChecks(stories: Story[]) {
+    const reports = stories.map((s) => ({ storyId: s.id, title: s.title, excerpt: s.excerpt, publishedAt: s.publishedAt ?? s.fetchedAt, region: this.registry.publishers.find((p) => p.id === s.sourceId)?.region }));
+    return (await checkReports(this.store, reports)).map(({ report, check }) => ({ storyId: report.storyId, ...check }));
+  }
+
+  /** The official figures held, and a check of any line sent with it. */
+  async officialFigures(raw: Record<string, unknown> = {}) {
+    const text = typeof raw.text === "string" ? raw.text.trim().slice(0, 300) : "";
+    const time = Date.parse(String(raw.at ?? ""));
+    const data = await heldOfficialData(this.store);
+    const series = Object.values(data.series).map((s) => {
+      const v = s!.values.at(-1)!;
+      return { id: s!.id, name: OFFICIAL_SERIES[s!.id].name, period: v.period, value: v.value, unit: "%", published: v.published, nextRelease: s!.nextRelease, checkedAt: s!.checkedAt, url: officialSeriesUrl(OFFICIAL_SERIES[s!.id].paths.at(-1)!) };
+    });
+    return {
+      version: OFFICIAL_DATA_VERSION,
+      series,
+      ...(text ? { text, checks: checkOfficialFigures({ title: text, publishedAt: (Number.isNaN(time) ? this.now() : new Date(time)).toISOString(), region: null }, data) } : {}),
+      credit: "Source: Office for National Statistics, licensed under the Open Government Licence v3.0.",
+      note: "Unverified means we could not compare it, not that it is false. UK figures only.",
+    };
+  }
+
   /** What the official bodies we read published around the time of these reports. */
   private async officialItems(reports: Story[]) {
     const first = Math.min(...reports.map((s) => Date.parse(s.publishedAt ?? s.fetchedAt)));
@@ -4208,9 +4237,10 @@ export class BiasLensService {
     const records = (await this.store.listLabelOverrides?.()) ?? [];
     const ov = await this.applyStoryOverrides(story, cluster, records);
     const primarySources = findPrimarySources(story, await this.officialItems([story]));
+    const officialFigures = { version: OFFICIAL_DATA_VERSION, checks: (await this.officialChecks([story])).map(({ storyId: _, ...c }) => c) };
     // The size asked for covers both, so what is found here comes out of the pack's share.
-    const share = Math.max(300, budgetTokens - estimateTokens(primarySources));
-    return { ...this.buildPackWithOverrides(ov.story, ov.cluster ?? cluster, members, corrections, records, share, ov.applied), primarySources };
+    const share = Math.max(300, budgetTokens - estimateTokens({ primarySources, officialFigures }));
+    return { ...this.buildPackWithOverrides(ov.story, ov.cluster ?? cluster, members, corrections, records, share, ov.applied), primarySources, officialFigures };
   }
 
   private async applyStoryOverrides(story: Story, cluster: StoryCluster | undefined, records?: LabelOverrideRecord[]) {
@@ -8357,6 +8387,7 @@ export class BiasLensService {
     const nextOffset = offset + page.length;
     const timelineEvents = extractTimelineEvents({ clusterId: cluster.id, members: this.timelineMembers(allMembers) });
     const related = await this.linkRelated(cluster, story);
+    const officialFigures = await this.officialChecks(allMembers.slice(0, 20));
     const publisher = this.registry.publishers.find((p) => p.id === story.sourceId) ?? null;
     const feed = this.registry.feeds.find((f) => f.id === story.feedId) ?? null;
     const irony = detectIrony(story);
@@ -8376,6 +8407,7 @@ export class BiasLensService {
     return {
       aiCost,
       irony,
+      ...(officialFigures.length ? { officialFigures: { version: OFFICIAL_DATA_VERSION, checks: officialFigures } } : {}),
       coverageAngles: { version: COVERAGE_ANGLE_VERSION, angles: angleGroups(allMembers) },
       emotionRanking,
       valenceArousal,
