@@ -12,7 +12,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 ### Added
 
 - **Look at the wording** (PRJ-5951): in a comparison, headlines with words that judge, or that leave out who acted or who spoke, are marked, explained and shown beside a plainer version. The original always stays. Fixed rules (`wording-notes-v1`), English only, and quoted words are never changed.
-- **Headline wording over time** (PRJ-5976): each outlet page charts the average score of its headlines with a likely range that widens when there are few, dated events with their source, and a table of the same numbers. Also in the outlet profile as `headlineWording` (`wording-drift-v1`).
+- **Loaded words over time** (PRJ-5976): each outlet page charts the share of its headlines with loaded words, with a likely range that widens when there are few, dated events with their source, and a table of the same numbers. Also in the outlet profile as `headlineWording` (`wording-drift-v2`). The first version charted our lean score, which for nearly every headline only repeated our estimate of the outlet.
 - **Browser tests** (PRJ-6154, PRJ-6157, PRJ-6158): reader journeys, WCAG 2.2 AA checks, page shift and reference pictures run in a real browser on every pull request. See `docs/ops/BROWSER_TESTS.md`.
 - Fixed by those checks: the "Brief open" button could hardly be read in the dark theme, small links on the Outlets page, and outlet map links whose spoken name left out their visible letters. Right-to-left headlines now align right.
 - `zod` 4.6.7 replaces 3.24.1, which could be made to run out of memory by a very large list in a request (GHSA-mrhx-c7xc-m3w5). The same requests are accepted; the wording of some validation messages differs.
