@@ -52,3 +52,5 @@ export * from "./factCheckMatch";
 export * from "./misinformationRisk";
 export * from "./groundedSummary";
 export * from "./electionWatch";
+export * from "./sentimentEval";
+export { TONE_WORDS_VERSION } from "./toneWords";

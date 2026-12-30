@@ -4,7 +4,7 @@
  * (PRJ-5681, PRJ-5683, PRJ-5685). Deterministic/offline; no paid model calls.
  */
 import { computeEmotions, EMOTIONS, type EmotionName, type EmotionProfile } from "./emotions";
-import { scoreSentiment } from "./sentiment";
+import { scoreSentiment, SENTIMENT_VERSION } from "./sentiment";
 
 export const EMOTION_FEATURES_VERSION = "emotion-features-v1";
 export const VALENCE_AROUSAL_VERSION = "valence-arousal-v1";
@@ -132,7 +132,7 @@ export function computeValenceArousal(title: string, excerpt?: string | null, op
       weightsVersion: weights.version,
     },
     confidence,
-    provenance: { version: VALENCE_AROUSAL_VERSION, rule: "sentiment-valence + dominant-emotion/intensity-arousal", modelVersion: "sentiment-divergence-v1", inputHash: hash16(text), timestamp: now.toISOString() },
+    provenance: { version: VALENCE_AROUSAL_VERSION, rule: "sentiment-valence + dominant-emotion/intensity-arousal", modelVersion: SENTIMENT_VERSION, inputHash: hash16(text), timestamp: now.toISOString() },
     notes: VALENCE_AROUSAL_NOTES,
   };
 }
@@ -346,7 +346,7 @@ export function auditSentimentCalibration(input: { cases: SentimentAuditCase[]; 
     knownSkews,
     caveats: [...new Set(caveats)],
     rolloutBlocked,
-    provenance: { version: SENTIMENT_AUDIT_VERSION, rule: "slice error rate vs ceiling; breaching slices block rollout or carry published caveat; small samples marked provisional", modelVersion: "sentiment-divergence-v1", evaluatedAt: now.toISOString() },
+    provenance: { version: SENTIMENT_AUDIT_VERSION, rule: "slice error rate vs ceiling; breaching slices block rollout or carry published caveat; small samples marked provisional", modelVersion: SENTIMENT_VERSION, evaluatedAt: now.toISOString() },
     notes: ["Audit report is per release; documented known skews are carried forward until recalibrated.", "Old keyword-bias and VADER fields remain available for comparison."],
   };
 }

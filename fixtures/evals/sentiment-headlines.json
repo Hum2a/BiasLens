@@ -1,0 +1,3612 @@
+{
+ "version": "sentiment-headlines-v1",
+ "labelledBy": "claude",
+ "labelledAt": "2026-12-30",
+ "question": "Would a general reader take this headline as bad news, good news or neither? Conflict, harm and criticism count as bad. Guides, previews and plain announcements are neither.",
+ "sets": {
+  "tuning": [
+   {
+    "id": "st_u5fxkkzmr7n5nn5n",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/culture/music/slide-ocean-tyler-instagram-cannes-b1310363.html",
+    "title": "Rapper Frank Ocean releases first new music since 2021",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.9987
+    }
+   },
+   {
+    "id": "st_nkduxbwikgurksca",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/rugby-union/articles/cmgqq8d7y5glo?at_medium=RSS&at_campaign=rss",
+    "title": "Welsh rugby's reasons to be optimistic in 2027",
+    "label": "positive",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.9897
+    }
+   },
+   {
+    "id": "st_mykoicq9j6bkkgko",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/news/max-guazzini-brigitte-bardot-d-ormale-b3109501.html",
+    "title": "Brigitte Bardot’s partner hits man with stick in inheritance row",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.8069
+    }
+   },
+   {
+    "id": "st_oik6jakihypfixzw",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cw0740mk59ydo?at_medium=RSS&at_campaign=rss",
+    "title": "Why TV prices are beating inflation",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.0053
+    }
+   },
+   {
+    "id": "st_rfwogh8z9zcxzgsl",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/c58jj7p9dzgpo?at_medium=RSS&at_campaign=rss",
+    "title": "GAA boss has 'fond memories' as his tenure winds down",
+    "label": "positive",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.0629
+    }
+   },
+   {
+    "id": "st_mgxzrgbstwm2bmkg",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/sport/football/everton-roberto-fernandez-transfer-news-kofane-luis-suarez-b3109623.html",
+    "title": "Everton settle on priority striker target after considering three options for January",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.0349
+    }
+   },
+   {
+    "id": "st_xf7thps0p9sjzzlr",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/sport/football/how-to-watch-tottenham-vs-brighton-tv-channel-live-stream-premier-league-today-b1310430.html",
+    "title": "How to watch Tottenham vs Brighton: TV channel and live stream for Premier League today",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.9849
+    }
+   },
+   {
+    "id": "st_tzhowcnsxuirtcdp",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/world/americas/crime/las-vegas-gunshot-child-karess-lloyd-b3109572.html",
+    "title": "Vegas mom charged after her toddler accidentally shot with gun that fell out of purse",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0055
+    }
+   },
+   {
+    "id": "st_uxkz6i0bk6bldxwp",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cr2kkgql1k2do?at_medium=RSS&at_campaign=rss",
+    "title": "Billionaire's staff cottages plans branded 'feudal'",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0022
+    }
+   },
+   {
+    "id": "st_xvwwyrfgctieygcq",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/uk-news/2026/dec/29/suspension-of-refugee-family-reunions-cost-my-girl-her-life-father",
+    "title": "Suspension of refugee family reunions cost my girl her life, says UK-based father",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0025
+    }
+   },
+   {
+    "id": "st_bnjywfxizvubu4wz",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/education/2026/dec/28/project-to-shape-teaching-of-black-history-in-uk-to-open-in-liverpools-former-albert-dock-traffic-office",
+    "title": "Project to shape teaching of Black history in UK to open in Liverpool’s former Albert Dock traffic office",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9963
+    }
+   },
+   {
+    "id": "st_s4d2ly6gw7sjkboy",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/world/americas/us-politics/melania-documentary-worst-movie-of-year-b3109654.html",
+    "title": "Melania documentary makes inglorious year-end list",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.8863
+    }
+   },
+   {
+    "id": "st_n8mo5edecx7iyzhw",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/technology/2026/dec/26/artificial-intelligence-economy",
+    "title": "AI is everywhere. Why aren’t more businesses embracing it? | Eduardo Porter",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.0697
+    }
+   },
+   {
+    "id": "st_xx4yibychi0esb5f",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/news/cuba-un-us-attack-trump-b3109171.html",
+    "title": "Cuba urges UN to ‘do its duty’ after US attack",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0629
+    }
+   },
+   {
+    "id": "st_yger4xqs7iv7cdfa",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/lifeandstyle/2026/dec/30/amanda-seyfried-jesse-eisenberg-match-celebrity-quotes-2026",
+    "title": "From Amanda Seyfried to Jesse Eisenberg: match the celebrity to the quote they gave in 2026",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.9976
+    }
+   },
+   {
+    "id": "st_audh8yuvsciscvul",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/football/articles/c6jrr8v1y9e5o?at_medium=RSS&at_campaign=rss",
+    "title": "Everton owners at heart of crisis - but Moyes must also take blame",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0068
+    }
+   },
+   {
+    "id": "st_w9g0vuow0a2dt0fv",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/tv/news/trump-us-cuba-strike-aftermath-havana-video-b3109269.html",
+    "title": "Aftermath of US strikes on Cuba seen in Havana",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.1263
+    }
+   },
+   {
+    "id": "st_jim6pp0ni1qedavp",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/news/donald-trump-cuba-military-strike-b3109612.html",
+    "title": "Defense experts say Cuba’s military threat to US ‘minimal to non-existent’",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.0251
+    }
+   },
+   {
+    "id": "st_q2h57phzilbz2pwe",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/c6eww1rv2evzo?at_medium=RSS&at_campaign=rss",
+    "title": "They told me I'd be dead in three months - a year later, I'll be watching my play in Belfast",
+    "label": "positive",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.0027
+    }
+   },
+   {
+    "id": "st_yqjlfvrtlguinktw",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/world/americas/us-cuba-trump-strikes-live-updates-b3107528.html",
+    "title": "Cuba strikes live updates: Trump says ‘we’re not finished’ as he warns more bombing raids are possible",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0028
+    }
+   },
+   {
+    "id": "st_fcxppvuwxkevkfpl",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/videos/ckdd22kyq81o?at_medium=RSS&at_campaign=rss",
+    "title": "BBC Newsline signed summary",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.0376
+    }
+   },
+   {
+    "id": "st_favgs3qig4zxnk9w",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/tv-and-radio/2026/dec/28/dolphins-my-close-encounters-netflix-review",
+    "title": "Dolphins: My Close Encounters review – a beautiful love letter to the underwater world",
+    "label": "positive",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.9997
+    }
+   },
+   {
+    "id": "st_ywmelc0jcnklbnue",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/rugby-union/articles/cmy00pjykg82o?at_medium=RSS&at_campaign=rss",
+    "title": "Murphy pleased as in-form Ulster show 'ruthless' side",
+    "label": "positive",
+    "models": {
+     "mistral": "positive",
+     "granite": "negative",
+     "distilbert": 0.9986
+    }
+   },
+   {
+    "id": "st_x7bshlugwlkpmfil",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/sport/football/tottenham-transfer-news-january-de-zerbi-b1310432.html",
+    "title": "Roberto De Zerbi reveals new double Tottenham transfer update after talks held",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9779
+    }
+   },
+   {
+    "id": "st_xt1evhqyld4p4f4p",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/horse-racing/articles/c6700qp8rw1po?at_medium=RSS&at_campaign=rss",
+    "title": "Final Demand tears up the script in Savills Chase",
+    "label": "neutral",
+    "models": {
+     "mistral": "positive",
+     "granite": "negative",
+     "distilbert": 0.0024
+    }
+   },
+   {
+    "id": "st_14xmwfg2gy6ql6e4",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/london/london-new-year-s-eve-fireworks-2026-free-b1310085.html",
+    "title": "London’s New Year’s Eve fireworks 2026: Where to watch displays for free across the capital",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9986
+    }
+   },
+   {
+    "id": "st_skwr9ix7r8hxcidw",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/sport/football/tottenham-injury-latest-tonali-kudus-udogie-b1310547.html",
+    "title": "Tottenham hit with triple injury blow as Roberto De Zerbi explains Brighton absences",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0051
+    }
+   },
+   {
+    "id": "st_9zk7tz21zwyok6za",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/lifeandstyle/2026/dec/26/ava-wick-best-phone-picture-savannah-georgia",
+    "title": "‘It was 1am in Savannah, Georgia – it was almost as if the rose were greeting me’: Ava Wick’s best phone picture",
+    "label": "positive",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9995
+    }
+   },
+   {
+    "id": "st_915pafbozvvhfq4n",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/environment/england-people-dave-liverpool-ireland-b1310472.html",
+    "title": "In Pictures: Deep water, scorching sun and heavenly lights in the four seasons",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.9997
+    }
+   },
+   {
+    "id": "st_schk5kyudi0hn1j9",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/environment/2026/dec/28/good-environment-news-trump-rollbacks",
+    "title": "Seven pieces of good US environment news that defied Trump’s rollbacks",
+    "label": "positive",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.9995
+    }
+   },
+   {
+    "id": "st_ljcgkgkld39dxedv",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/david-boreanaz-james-garner-nbc-lord-angel-b3109522.html",
+    "title": "NBC's 'The Rockford Files' is back with David Boreanaz and a blessing from James Garner's daughter",
+    "label": "neutral",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.9994
+    }
+   },
+   {
+    "id": "st_ltublim0xmvrxwpl",
+    "source": "metro",
+    "url": "https://metro.co.uk/2026/12/28/made-chelsea-star-maeva-dascanio-overwhelmed-support-cancer-diagnosis-29864527/",
+    "title": "Made In Chelsea star Maeva D’Ascanio ‘overwhelmed’ by support after cancer diagnosis",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "positive",
+     "distilbert": 0.994
+    }
+   },
+   {
+    "id": "st_54fe9ljhhuufqdwz",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/football/videos/c3ewwx9d49nlo?at_medium=RSS&at_campaign=rss",
+    "title": "The referee 'panicked' - Iraola critical over Hull equaliser",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0024
+    }
+   },
+   {
+    "id": "st_gjvwkrraunzhca66",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/transport/greenwich-foot-tunnel-lift-breaks-e-bikes-b1310446.html",
+    "title": "E-bike firms threatened with ban after cycles dumped in London foot tunnel under the Thames",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0017
+    }
+   },
+   {
+    "id": "st_mvye0s2mj6p6ajyj",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/london/tube-stations-crime-pickpockets-assaults-oxford-circus-stratford-b1309413.html",
+    "title": "Revealed: London’s 10 worst Tube stations for pickpockets and assaults",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0004
+    }
+   },
+   {
+    "id": "st_f8pqxxk0lwpwoeet",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/sport/football/man-utd-injury-latest-cunha-martinez-de-ligt-pochettino-sunderland-b1310537.html",
+    "title": "Mauricio Pochettino issues Manchester United injury update as four stars miss training",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0054
+    }
+   },
+   {
+    "id": "st_uub7ikhoshgdbebb",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/world/americas/us-politics/trump-cuba-strike-reaction-maga-b3109126.html",
+    "title": "Trump sparks MAGA revolt after launching ‘precision’ strike on Cuba: ‘Threat to absolutely no one’",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.85
+    }
+   },
+   {
+    "id": "st_vze8yt8dbk4grftm",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/news/uk-pension-modifications-2027-b3109565.html",
+    "title": "Major pension changes are coming in 2027. Here’s what you need to know",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9935
+    }
+   },
+   {
+    "id": "st_9nbdk2bah7h7l8q4",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cm866l28vx39o?at_medium=RSS&at_campaign=rss",
+    "title": "Man who killed parents and brother jailed for 13 years",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0443
+    }
+   },
+   {
+    "id": "st_tgwlzkpdbtuoohun",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/news/uk-ireland-border-automatic-permission-b3109570.html",
+    "title": "Home Office confirms changes affecting travel between UK and Ireland",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.9991
+    }
+   },
+   {
+    "id": "st_yw9zpqzveu9fvobt",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/showbiz/ruth-jones-james-corden-never-speak-insensitive-joke-b1310427.html",
+    "title": "Ruth Jones vowed to ‘never speak’ to James Corden again after ‘insensitive’ joke",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0043
+    }
+   },
+   {
+    "id": "st_s2jwzquh0kx8n0ct",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/us-news/ng-interactive/2026/dec/29/california-highway-1-pacific-ocean-future-climate",
+    "title": "California’s most scenic highway is crumbling into the Pacific. Can it survive?",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "neutral",
+     "distilbert": 0.0007
+    }
+   },
+   {
+    "id": "st_whh9abym0inrqyj8",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/australia-news/2026/dec/26/iran-designates-australian-navy-as-terrorist-organisation-in-political-retaliation-ntwnfb",
+    "title": "Iran designates Australian navy as terrorist organisation in political retaliation",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0074
+    }
+   },
+   {
+    "id": "st_mns99sdoysinbgaw",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/food/2026/dec/30/lemongrass-poussin-celeriac-som-tam-and-passion-fruit-creme-brulee-recipes-ravinder-bhogal",
+    "title": "Lemongrass poussin, celeriac som tam and passion fruit creme brulee: Ravinder Bhogal’s New Year’s Eve recipes",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.6638
+    }
+   },
+   {
+    "id": "st_fmhdvawpl8srbzjz",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/darts/articles/c9zrrnp8zl7yo?at_medium=RSS&at_campaign=rss",
+    "title": "Bunting sends Barney packing as Chisnall wins again",
+    "label": "positive",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.9995
+    }
+   },
+   {
+    "id": "st_rtldz9e4vjuzst1s",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/world/2026/dec/26/china-targets-childcare-to-arrest-population-decline",
+    "title": "China hopes boosting childcare will address looming demographic crisis",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.1211
+    }
+   },
+   {
+    "id": "st_yos2twm0grfm3ima",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/us-news/live/2026/dec/28/cuba-strike-attack-us-trump-administration-live-updates",
+    "title": "Trump hints at possible further US attacks on Cuba, saying ‘we’re not finished’ amid global condemnation – live",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0371
+    }
+   },
+   {
+    "id": "st_j5yqpqh70wt8sxaj",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/world/2026/dec/28/sheikh-hasina-arrives-india-bangladesh-border-return",
+    "title": "Sheikh Hasina arrives at India border as ousted ex-PM vows to return to Bangladesh",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.8941
+    }
+   },
+   {
+    "id": "st_13wyvwwvphg0yrbs",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/football/articles/c3dxx25428v0o?at_medium=RSS&at_campaign=rss",
+    "title": "Balogun World Cup ban row backfired on USA - Pochettino",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "neutral",
+     "distilbert": 0.009
+    }
+   },
+   {
+    "id": "st_grvc15xp5l5fwgry",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/uk/dup-northern-ireland-government-jonathan-powell-dublin-b1310452.html",
+    "title": "Northern Bank raid had more ‘political impact’ south of the border – Donaldson",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.0538
+    }
+   },
+   {
+    "id": "st_t9mtssrkwnxplnzc",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/world/americas/us-politics/pete-hegseth-dad-brian-cuba-strikes-b3109743.html",
+    "title": "Pete Hegseth’s father mocked for defending son and Trump on Cuba: ‘Defense Secretary’s dad yelling at his TV’",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0026
+    }
+   },
+   {
+    "id": "st_hbtzpcgxjhqsgnxi",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cj5yy4p26143o?at_medium=RSS&at_campaign=rss",
+    "title": "Woman, 41, arrested on suspicion of attempted murder after man in hospital with stab wounds",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0358
+    }
+   },
+   {
+    "id": "st_7r7yulhympg1ig1u",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cm5ynw5gn9wgo?at_medium=RSS&at_campaign=rss",
+    "title": "The ice swimmer who lost her tolerance to cold... and then found it again",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.3414
+    }
+   },
+   {
+    "id": "st_yoqpmp2m8hafszup",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/world/australasia/melbourne-beach-jetski-swimmers-dead-b3109473.html",
+    "title": "Witnesses say out-of-control jetski turned Melbourne beach into ‘war zone’ as two dead swimmers identified",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0057
+    }
+   },
+   {
+    "id": "st_jqbi4pya9hptrlr8",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cmz9dz2z81zdo?at_medium=RSS&at_campaign=rss",
+    "title": "One man's love of two ancient ball games - hundreds of miles apart",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.7387
+    }
+   },
+   {
+    "id": "st_vbopbcryhkyxmppn",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/southern-california-west-virginia-national-weather-service-maine-east-coast-b3109725.html",
+    "title": "Monster storms take aim at California with huge amounts of rain and snow possible",
+    "label": "negative",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.3974
+    }
+   },
+   {
+    "id": "st_loelxtzi7hnqufd2",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/cymrufyw/erthyglau/cjg44lx9yeylo?at_medium=RSS&at_campaign=rss",
+    "title": "Chwarae gyda balŵn neu bêl yn hytrach na sgrin i wella ansawdd bywyd",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.1089
+    }
+   },
+   {
+    "id": "st_ehspo56wrglrzavj",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/world/africa/mozambique-niassa-church-attack-gunmen-b3109569.html",
+    "title": "At least 34 people dead after gunmen open fire in Mozambique church",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0072
+    }
+   },
+   {
+    "id": "st_ije8gacagttli0rt",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cmzxx7wv07e7o?at_medium=RSS&at_campaign=rss",
+    "title": "How the rivalry between the US and Cuba began",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.9122
+    }
+   },
+   {
+    "id": "st_7knhmiaalsr4s3x3",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/world/americas/cuba-pernod-ricard-rum-supply-b3109568.html",
+    "title": "Cuban rum maker Pernod Ricard says it is ‘closely monitoring’ situation after strikes",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.0397
+    }
+   },
+   {
+    "id": "st_ppbyl27qul6ca0om",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/c6lym3mzexzgo?at_medium=RSS&at_campaign=rss",
+    "title": "Doctors played God and let my husband die - they could've saved him",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0014
+    }
+   },
+   {
+    "id": "st_onldtjcaiz81hf9g",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/culture/kaleb-cooper-plane-will-australia-prime-video-b3109256.html",
+    "title": "Kaleb Cooper makes admission after boarding plane for first time",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9976
+    }
+   },
+   {
+    "id": "st_ncpmwcdlzgaerdim",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/arts-entertainment/tv/news/the-wire-cast-photoshoot-police-harlem-b3109713.html",
+    "title": "The Wire star addresses woman who called police on cast reunion photoshoot: ‘It’s disheartening’",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0006
+    }
+   },
+   {
+    "id": "st_trxcfjs6r98qteed",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/news/oregon-military-marriages-online-remote-b3109606.html",
+    "title": "Military members can get married online under new state law",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.0658
+    }
+   },
+   {
+    "id": "st_0mutkarcupylo6ob",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cvlyjy0g99jxo?at_medium=RSS&at_campaign=rss",
+    "title": "Can putting away digital screens make for a happier life?",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.0047
+    }
+   },
+   {
+    "id": "st_fjruiuiidh82kngq",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/commentisfree/picture/2026/dec/29/ella-baron-donald-trump-un-security-council-cuba-cartoon",
+    "title": "Ella Baron on Trump and the rules-based global order – cartoon",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.6889
+    }
+   },
+   {
+    "id": "st_qdbdlyhapo433xp6",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/c8e33z37rpkro?at_medium=RSS&at_campaign=rss",
+    "title": "The 'chatter-and-natter' cafe that has a welcome for everyone",
+    "label": "positive",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.9995
+    }
+   },
+   {
+    "id": "st_kcs9l9aqeoclkgx8",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cq1448d4n7klo?at_medium=RSS&at_campaign=rss",
+    "title": "Man in his 40s dies in single-vehicle crash",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0006
+    }
+   },
+   {
+    "id": "st_ekocf84b1wynrfxt",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/football/blog/2026/dec/29/socceroos-tony-popovic-exit-football-australia-uncertainty",
+    "title": "Socceroos lose their man as timing of Tony Popovic’s exit heralds uncertain times for FA | Joey Lynch",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0002
+    }
+   },
+   {
+    "id": "st_6ewpu9up98gfcfs6",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/sport/andrew-gilding-archie-self-darts-b3109181.html",
+    "title": "Teen Archie Self’s dream run ended by Andrew Gilding at World Darts Championship",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.9578
+    }
+   },
+   {
+    "id": "st_xcnlag0klcelfk1g",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/c81dvdnxgwelo?at_medium=RSS&at_campaign=rss",
+    "title": "How a tragic crash bonded an outback cop and an Italian dog named Grinch McFly",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.2142
+    }
+   },
+   {
+    "id": "st_o6v1pij1h6jcwmwv",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/c6wy43dvdg1ro?at_medium=RSS&at_campaign=rss",
+    "title": "How a Roman goblet could help us deal with nuclear waste",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.3779
+    }
+   },
+   {
+    "id": "st_hnflaonjv5vuzgjo",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/extras/indybest/house-garden/vacuum-cleaners/best-corded-vacuum-cleaners-hoovers-a9694061.html",
+    "title": "12 best corded vacuum cleaners to keep your carpet and floors spotless",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.8
+    }
+   },
+   {
+    "id": "st_k3sdtw9ee8lh92eg",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/football/articles/c6700jl72718o?at_medium=RSS&at_campaign=rss",
+    "title": "Sutton's predictions v superstar DJ Paul Oakenfold",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.9911
+    }
+   },
+   {
+    "id": "st_ud7dkrx33canhifq",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/showbiz/jennifer-saunders-bbc-licence-b1310393.html",
+    "title": "Jennifer Saunders delivers savage verdict on the BBC amid licence fee row",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.9859
+    }
+   },
+   {
+    "id": "st_ov9vdrb2k4exw8nj",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/lifeandstyle/2026/dec/26/blind-date-becca-ben",
+    "title": "Blind date: ‘I accidentally pulled a face when he mentioned a mutual acquaintance’",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.0015
+    }
+   },
+   {
+    "id": "st_lnu4nox54hprslh1",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/books/2026/dec/25/how-to-begin-by-edmund-de-waal-review-what-does-it-take-to-become-an-artist",
+    "title": "How to Begin by Edmund de Waal review – what does it take to become an artist?",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.0133
+    }
+   },
+   {
+    "id": "st_pqytd7ezeevh0ozg",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/crime/stabbing-tottenham-stadium-park-lane-london-christmas-day-b1310420.html",
+    "title": "Man fighting for life after stabbing near Tottenham Hotspur Stadium on Christmas Day",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0106
+    }
+   },
+   {
+    "id": "st_v6wtourd8d1wvhk0",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/world/2026/dec/28/south-africa-spinning-motorsport",
+    "title": "‘Controlled chaos’: the South African spinners looking to take motorsport to new heights",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9797
+    }
+   },
+   {
+    "id": "st_vlkwyxdbsuvc9hin",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/c9e85lljjk7eo?at_medium=RSS&at_campaign=rss",
+    "title": "My festive holiday will be spent building a toilet block for a school in Malawi",
+    "label": "neutral",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.0042
+    }
+   },
+   {
+    "id": "st_i1afcvfcjscmrdtw",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/cricket/articles/cqx22p5z2161o?at_medium=RSS&at_campaign=rss",
+    "title": "Brilliant Bedingham leaves England needing history",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.9978
+    }
+   },
+   {
+    "id": "st_jjlpgpklz47pgved",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/sport/football/chelsea-fc-injury-update-joao-pedro-james-emegha-latest-return-dates-b1310338.html",
+    "title": "Chelsea injury update: Joao Pedro, Reece James, Emmanuel Emegha latest news and return dates",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.9694
+    }
+   },
+   {
+    "id": "st_h6nbjua9lhmi4rfz",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/football/videos/cr3wg3339eeyo?at_medium=RSS&at_campaign=rss",
+    "title": "Rashford scores stunner as Man Utd beat Forest",
+    "label": "positive",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.9794
+    }
+   },
+   {
+    "id": "st_tges2wsyc3rgokoa",
+    "source": "sky-news",
+    "url": "https://news.sky.com/story/israel-warns-it-will-strike-without-mercy-after-killing-hezbollah-commander-in-lebanon-13627948",
+    "title": "Israel warns it will strike 'without mercy' after killing Hezbollah commander in Lebanon",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0088
+    }
+   },
+   {
+    "id": "st_nssgciist3udoa37",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/extras/indybest/boxing-day-sales/best-boxing-day-deals-2026-b3107181.html",
+    "title": "I’ve found the best Boxing Day deals still live at Dyson, Oura and more",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9993
+    }
+   },
+   {
+    "id": "st_skztewpb53dqatfs",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/world/2026/dec/24/singapore-police-fatally-shoot-bus-driver-after-expressway-rampage",
+    "title": "Singapore police fatally shoot bus driver after expressway rampage injures 21 people",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0052
+    }
+   },
+   {
+    "id": "st_jtwcsdgodt3fbica",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/life-style/dog-love-me-walking-owner-human-bond-b3109736.html",
+    "title": "Researchers might have found how dogs choose their favourite owner",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.0128
+    }
+   },
+   {
+    "id": "st_khfg3l2afbfcjd5u",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/uk/prince-charles-northern-ireland-prince-of-wales-british-royal-family-b1310453.html",
+    "title": "Charles prefers light food – what officials were told ahead of 1995 Irish visit",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.4395
+    }
+   },
+   {
+    "id": "st_iv9xqnripwonctuw",
+    "source": "metro",
+    "url": "https://metro.co.uk/2026/12/28/lily-collins-addresses-poorly-edited-emily-paris-scene-fans-cringe-stunt-dummy-29864596/",
+    "title": "Lily Collins addresses poorly edited Emily in Paris scene after fans cringe at ‘stunt dummy’",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.0009
+    }
+   },
+   {
+    "id": "st_lxi89yhi8aylmdj0",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/world/europe/germany-leverkusen-building-collapse-police-b3109674.html",
+    "title": "German police suspect deliberate blast after deadly building collapse",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0231
+    }
+   },
+   {
+    "id": "st_o3ikoc9qhjd2zqn0",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/uk-news/2026/dec/29/left-south-england-moved-house-scotland-heat-climate-change",
+    "title": "Tell us: have you left the south of England and moved to Scotland to escape the heat?",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.0292
+    }
+   },
+   {
+    "id": "st_drnrobf5vamw4p3z",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/politics/cuba-donald-trump-london-emmanuel-macron-antonio-guterres-b1310440.html",
+    "title": "Crowds gather in London to protest against US attack on Cuba",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.9833
+    }
+   },
+   {
+    "id": "st_u6zrgrm6dmb6isaj",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cmx27q23v55eo?at_medium=RSS&at_campaign=rss",
+    "title": "How my childhood inspired me to become a magistrate",
+    "label": "positive",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.9975
+    }
+   },
+   {
+    "id": "st_olsnreixrqhsu294",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/politics/british-british-parliament-northern-ireland-dublin-national-archives-b1310372.html",
+    "title": "Jerry McCabe killers plan feared to cause political difficulties, records show",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0142
+    }
+   },
+   {
+    "id": "st_6y9raz7ff9qs1gry",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/c5399vd1znp3o?at_medium=RSS&at_campaign=rss",
+    "title": "Travel warning as snow and ice expected across most of Scotland",
+    "label": "negative",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.0596
+    }
+   },
+   {
+    "id": "st_o0ikaes4div7a5go",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/uk-news/video/2026/dec/11/cctv-appears-to-show-attempted-abduction-of-three-year-old-girl-in-london-video",
+    "title": "CCTV appears to show attempted abduction of three-year-old girl in London – video",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0028
+    }
+   },
+   {
+    "id": "st_y90m54lklrjqhyk0",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/world/2026/dec/28/monday-briefing-it-doesnt-feel-like-a-ceasefire-the-reality-of-daily-life-in-gaza",
+    "title": "Monday briefing: ‘It doesn’t feel like a ceasefire’ – the reality of daily life in Gaza",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.4463
+    }
+   },
+   {
+    "id": "st_tnbyhm7c6p4mw7m2",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cm2kk5qw33g9o?at_medium=RSS&at_campaign=rss",
+    "title": "'No basis' for border poll, reiterate UK officials, as Irish plans continue",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "neutral",
+     "distilbert": 0.0009
+    }
+   },
+   {
+    "id": "st_4ctmefzu6kqhintk",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/us-news/2026/dec/28/trump-cuba-press-conference",
+    "title": "Trump claims Cuba posed ‘direct threat’ to US as he defends airstrikes",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0605
+    }
+   },
+   {
+    "id": "st_bcolhc9daopp8b4a",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/sport/cricket/england-south-africa-joe-root-harry-brook-kagiso-rabada-b3109581.html",
+    "title": "England slump to 191-run defeat as batters crumble and South Africa level series",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0007
+    }
+   },
+   {
+    "id": "st_pnztl7wy6rwm0guv",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cq700ejlgdl8o?at_medium=RSS&at_campaign=rss",
+    "title": "Why did clubs fail to vote through youth football changes in 2026?",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0021
+    }
+   },
+   {
+    "id": "st_yoreqe9wf4sg54pz",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/culture/2026/dec/28/best-films-2026-you-might-not-have-seen",
+    "title": "The best films of 2026 … you might not have seen",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.9998
+    }
+   },
+   {
+    "id": "st_zf7pljpzmzu0brey",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/football/articles/cwm221j3nvvjo?at_medium=RSS&at_campaign=rss",
+    "title": "'Lethal' Joao Pedro returns in style - did Rogers predict it with FPL reveal?",
+    "label": "positive",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.97
+    }
+   },
+   {
+    "id": "st_zhus3bmuh0wtxdkn",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/news/pension-savings-debt-interest-rates-b3109488.html",
+    "title": "Five things you can do right now to improve your finances in 2027",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9937
+    }
+   },
+   {
+    "id": "st_kvgeoa49r0ixzbfb",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/london/tube-strike-new-year-eve-tssa-union-maryam-eslamdoust-b1305538.html",
+    "title": "Who is Maryam Eslamdoust? The £106,000-a-year union chief behind the New Year’s Eve Tube strike",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0026
+    }
+   },
+   {
+    "id": "st_i0styblyjcbn2jnm",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/iplayer/episode/m00362r5?at_medium=RSS&at_campaign=rss",
+    "title": "Tech Now",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.9928
+    }
+   },
+   {
+    "id": "st_yezk8tvwipmyqjbn",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/uk/tony-blair-bertie-ahern-british-dublin-british-government-b1310465.html",
+    "title": "Tony Blair rejected demands to examine files about Dublin bombings",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0166
+    }
+   },
+   {
+    "id": "st_pddbhe68rn1ukf7u",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/life-style/christmas/when-to-take-christmas-tree-down-collection-b3109231.html",
+    "title": "When should you take your Christmas tree down? Here’s what the experts say",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.0028
+    }
+   },
+   {
+    "id": "st_o65zxu0kzturthml",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/crime/law-manchester-denmark-manchester-crown-court-justice-b1310520.html",
+    "title": "Name change concerns raised by coroner after convicted fraudster ‘killed’ wife",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.009
+    }
+   },
+   {
+    "id": "st_onnbxnxl6w7s1jnu",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/world/2026/dec/28/donald-trump-aggressive-foreign-policy-strikes-dare-cuba-respond",
+    "title": "Trump doubles down on aggressive foreign policy with strikes that dare Cuba to respond",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.9436
+    }
+   },
+   {
+    "id": "st_wkhbfwlfnrdudw85",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cw200dg3jmzyo?at_medium=RSS&at_campaign=rss",
+    "title": "Ukrainian pilot among four killed in plane crash near Nigerian airport",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0432
+    }
+   },
+   {
+    "id": "st_6g9ev3tidiowjckh",
+    "source": "sky-news",
+    "url": "https://news.sky.com/story/trump-wont-sign-ai-chip-export-bill-over-china-concerns-but-it-will-become-law-anyway-13627980",
+    "title": "Trump refuses to sign AI chip export bill - as he calls Taiwan part of China",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0041
+    }
+   },
+   {
+    "id": "st_7v0skqvbi213iopq",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/news/washington-hotel-mini-bottle-ban-shampoo-law-b3109598.html",
+    "title": "Another US state bans hotels from giving out shampoo mini bottles",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.0059
+    }
+   },
+   {
+    "id": "st_wqellhmhwytqmxwx",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/world/americas/us-cuba-trump-strikes-attack-havana-live-updates-b3109379.html",
+    "title": "US-Cuba strikes latest: China warns Trump to avoid ‘dangerous path’ of escalation after Havana attack",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.6613
+    }
+   },
+   {
+    "id": "st_uqvhyfmtcw15fpry",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/videos/cmkggngw9n96o?at_medium=RSS&at_campaign=rss",
+    "title": "How we got here: 7 moments that explain US-Cuba relations",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.5703
+    }
+   },
+   {
+    "id": "st_is9cgictjrzbduys",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/sport/football/man-city-xi-vs-everton-predicted-lineup-confirmed-team-news-injury-latest-premier-league-2026-today-b1310326.html",
+    "title": "Man City XI vs Everton: Starting lineup, confirmed team news, injury latest for Premier League today",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.9678
+    }
+   },
+   {
+    "id": "st_1tdagcmnozlzdyek",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/football/articles/crpddx49058zo?at_medium=RSS&at_campaign=rss",
+    "title": "Hearts find a way amid derby bedlam as Hibs' troubles laid bare",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "positive",
+     "distilbert": 0.5262
+    }
+   },
+   {
+    "id": "st_j7oulyegdzexb2fe",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/arts-entertainment/tv/news/yellowstone-actor-marlin-boots-southerland-cause-of-death-b3109756.html",
+    "title": "Yellowstone actor’s cause of death revealed",
+    "label": "negative",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.0049
+    }
+   },
+   {
+    "id": "st_onrcntqkmujxdcuq",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/c6kgg0r1gg5vo?at_medium=RSS&at_campaign=rss",
+    "title": "Former fetish club site could reopen as church",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.0038
+    }
+   },
+   {
+    "id": "st_fe5rkrnqqoeoipfg",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/world/americas/colorado-hoa-lawsuit-victory-win-b3109731.html",
+    "title": "Colorado woman took on her HOA without a lawyer and won nearly $26,000. Here’s how she did it",
+    "label": "positive",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.9901
+    }
+   },
+   {
+    "id": "st_3i2z4agzaglj35wh",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/games/2026/dec/28/the-10-most-anticipated-video-games-of-2027",
+    "title": "The 10 most anticipated video games of 2027",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.9997
+    }
+   },
+   {
+    "id": "st_xhrr4386q2lq4qge",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/news/gallery/2026/dec/28/explosions-in-beirut-a-romanian-bear-and-snow-in-seoul-photos-of-the-day-tuesday",
+    "title": "Explosions in Beirut, a Romanian ‘bear’ and snow in Seoul: photos of the day – Monday",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.2483
+    }
+   },
+   {
+    "id": "st_dsp2psiguqlo51hr",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/world/2026/dec/29/cuba-market-traders-fear-bombs-lives-harder",
+    "title": "‘The Americans attacking us won’t help’: Cubans fear bombs will make their lives even harder",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0098
+    }
+   },
+   {
+    "id": "st_lwwxfqsn2n6v0pyf",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/culture/netflix-misadventures-cliff-booth-ai-edit-b3109735.html",
+    "title": "What changes has Netflix made to Brad Pitt’s Cliff Booth film after AI backlash?",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.0065
+    }
+   },
+   {
+    "id": "st_0kbdgafnli7etnja",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/lifeandstyle/2026/dec/27/my-libido-is-high-but-my-wife-sees-sex-as-something-to-cross-off-her-to-do-list",
+    "title": "My libido is high, but I feel my wife sees sex as something to cross off her to-do list | Ask Annalisa Barbieri",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.5841
+    }
+   },
+   {
+    "id": "st_f6ufhooogguegens",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/sport/betting/free-bets-b1284409.html",
+    "title": "Free bets UK: Top 20 welcome bonuses & free bet offers (December 2026)",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9932
+    }
+   },
+   {
+    "id": "st_wvja7lgvocnaw9qp",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/commentisfree/2026/dec/30/dementia-changed-my-dad-for-the-better",
+    "title": "My dad wasn’t the father I’d have picked. Then dementia made him lovely – just before he died | Anonymous",
+    "label": "neutral",
+    "models": {
+     "mistral": "positive",
+     "granite": "neutral",
+     "distilbert": 0.9911
+    }
+   },
+   {
+    "id": "st_rzmlbuqypa9uysgs",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/atlanta-juice-copyright-curacao-dutch-b3109142.html",
+    "title": "Freeze the fruit for a bold and celebratory Champagne punch",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9806
+    }
+   },
+   {
+    "id": "st_6fsxmuavjvtdwbqi",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/politics/government-cuba-marco-rubio-donald-trump-foreign-secretary-b1310477.html",
+    "title": "Miliband says UK Government cannot support Trump’s strike against Cuba",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.001
+    }
+   },
+   {
+    "id": "st_qcq1ydihukrxto4p",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/news/cuba-donald-trump-us-attack-uk-statement-b3109688.html",
+    "title": "UK issues fresh statement saying it ‘cannot support’ Trump’s strikes against Cuba",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0068
+    }
+   },
+   {
+    "id": "st_wvmdmi22nifxghcf",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/commentisfree/picture/2026/dec/21/ben-jennings-king-charles-andy-burnham-abolish-house-of-lords-cartoon",
+    "title": "Ben Jennings on King Charles’s reaction to Andy Burnham’s plan to abolish the House of Lords – cartoon",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.947
+    }
+   },
+   {
+    "id": "st_x6ebjbhm6s8i0xqm",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/sport/football/arsenal-fc-player-ratings-crystal-palace-saliba-b1310356.html",
+    "title": "Arsenal player ratings vs Crystal Palace: Stalwart delivers 8/10 masterclass on frustrating evening",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.2437
+    }
+   },
+   {
+    "id": "st_3jildlazxub57enb",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/world/2026/dec/29/whats-next-trump-airstrikes-cuba",
+    "title": "Experts and officials question what’s next after Trump’s strikes on Cuba",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.491
+    }
+   },
+   {
+    "id": "st_dfomg84efgq432qi",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/world/donald-trump-orders-military-strike-cuba-havana-shipyard-destroyed-b1310389.html",
+    "title": "Donald Trump orders military strike on Cuba and brags of destruction in Havana",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0374
+    }
+   },
+   {
+    "id": "st_jcg7oi4y7mwhvclb",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/politics/video/2026/dec/17/andy-burnhams-plan-to-replace-house-of-lords-is-met-with-heckles-from-the-opposition-video",
+    "title": "Andy Burnham's plan to replace House of Lords is met with heckles from the opposition – video",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "neutral",
+     "distilbert": 0.0059
+    }
+   },
+   {
+    "id": "st_oqwai8d43soagv0h",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/sport/football/tottenham-xi-vs-brighton-confirmed-team-news-predicted-lineup-injury-latest-2026-premier-league-b1310334.html",
+    "title": "Tottenham XI vs Brighton: Confirmed team news, predicted lineup, injury latest for Premier League",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9629
+    }
+   },
+   {
+    "id": "st_qzjj1tjyrbxwvl8t",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/music/2026/dec/29/readers-best-albums-of-the-year-music-2026",
+    "title": "‘Hasn’t been off my turntable’: readers’ best albums of the year",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.3321
+    }
+   },
+   {
+    "id": "st_kszjqjy3eilasoor",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/cricket/articles/cwvgge0d2jvpo?at_medium=RSS&at_campaign=rss",
+    "title": "Well-known English cricket figure linked to spiking and sexual assault allegations",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.9943
+    }
+   },
+   {
+    "id": "st_6puu6b7xn9uzvxkh",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/world/americas/us-politics/emi-granma-cuba-strike-trump-military-site-b3109273.html",
+    "title": "New details emerge about Cuba military plant bombed by US forces",
+    "label": "negative",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.9894
+    }
+   },
+   {
+    "id": "st_ri41e7wu6dnblxmx",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/technology/2026/dec/28/singapore-charges-megaspeed-case-linked-nvidia-chips-china",
+    "title": "Singapore charges Megaspeed in case linked to Nvidia AI chip smuggling",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.009
+    }
+   },
+   {
+    "id": "st_mizsrm4ucgngiuoz",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/sport/football/arsenal-fc-crystal-palace-goal-disasi-saliba-var-b1310438.html",
+    "title": "‘Scandalous’: Arsenal get new verdict on Crystal Palace goal controversy",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0341
+    }
+   },
+   {
+    "id": "st_5cvl4zjzly0ivcoc",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/sport/2026/dec/28/sydney-to-hobart-finish-time-supermaxis-set-for-river-showdown",
+    "title": "Celebrity-studded crew on Tribeca Loyal celebrates Sydney-Hobart line honours win",
+    "label": "positive",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.9992
+    }
+   },
+   {
+    "id": "st_bejwko86dujw7h8s",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cm868xvx2gn0o?at_medium=RSS&at_campaign=rss",
+    "title": "Beyond the headlines: Catfishing, cold cases and cameras in court",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.0316
+    }
+   },
+   {
+    "id": "st_j95isjyd7y8fhxyx",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/sport/football/arsenal-fc-xi-vs-fulham-confirmed-team-news-predicted-lineup-injury-latest-premier-league-2026-b1310405.html",
+    "title": "Arsenal XI vs Fulham: Confirmed team news, predicted lineup, injury latest for Premier League",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.958
+    }
+   },
+   {
+    "id": "st_z6ekmkbdcpsdjnvk",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/sport/darts/gary-anderson-credit-pdc-flying-scotsman-nope-b3109319.html",
+    "title": "Gary Anderson gives frosty press conference after progressing at Ally Pally",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.9762
+    }
+   },
+   {
+    "id": "st_bkdcg4s68lcqldvn",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/cricket/articles/crkggxpkk2l2o?at_medium=RSS&at_campaign=rss",
+    "title": "England call up spinner Leach for third Test",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9495
+    }
+   },
+   {
+    "id": "st_b9tucqhie6mhnggn",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/cricket/articles/c61kkmd94lmmo?at_medium=RSS&at_campaign=rss",
+    "title": "Stokesian Sonny shows he can handle the heat",
+    "label": "positive",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.9802
+    }
+   },
+   {
+    "id": "st_mpsa7a164qbaiabg",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/media/2026/dec/26/silver-dollar-influencers-50-plus-influencers-fashion-beauty",
+    "title": "The silver dollar: why 50-plus influencers are fashion and beauty’s hottest ticket",
+    "label": "positive",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9983
+    }
+   },
+   {
+    "id": "st_vbg25l0wgyleglrf",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/politics/audio/2026/dec/23/zack-polanski-green-party-still-relevant-podcast",
+    "title": "‘Greens will rise again’: why Zack Polanski believes his party is still relevant – podcast",
+    "label": "positive",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.529
+    }
+   },
+   {
+    "id": "st_scipas46fgygrmwb",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/sport/football/man-utd-transfer-news-dream-window-b1310068.html",
+    "title": "Manchester United’s dream transfer window revealed as Real Madrid striker snapped up",
+    "label": "neutral",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.9975
+    }
+   }
+  ],
+  "check": [
+   {
+    "id": "st_vtqcpnvsfkgcykfs",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/tv/news/cuba-trump-military-action-us-flag-video-b3109557.html",
+    "title": "American flag burned as anti-Cuba attack protesters rally against Trump strikes",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0029
+    }
+   },
+   {
+    "id": "st_vlcwnxd6tqtnlvct",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/c9zr5epdpynzo?at_medium=RSS&at_campaign=rss",
+    "title": "The AI socks inspired by a great grandmother",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.917
+    }
+   },
+   {
+    "id": "st_a2qxgskonvan4zym",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/politics/cuba-andy-burnham-donald-trump-b1310469.html",
+    "title": "Andy Burnham under mounting pressure to call out Trump over US strike on Cuba",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0251
+    }
+   },
+   {
+    "id": "st_lw2cw4acqbd3dket",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cm8e00xw37lno?at_medium=RSS&at_campaign=rss",
+    "title": "VR glasses, new Xbox and 116-inch TVs - five gadgets to look out for in 2027",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9727
+    }
+   },
+   {
+    "id": "st_oriimkv1emag4zaj",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/nigeria-abuja-anthony-joshua-niger-national-emergency-management-agency-b3109753.html",
+    "title": "An overloaded truck crashes in Nigeria, killing at least 41",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0017
+    }
+   },
+   {
+    "id": "st_medarfsuxc5wkxcp",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/london/london-bank-branch-kpmg-b1310358.html",
+    "title": "Almost half of Londoners recently visited a bank branch as young people behind uptake, figures suggest",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.0882
+    }
+   },
+   {
+    "id": "st_cofz4c1fmxsjqn6x",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/ckj05llp957ro?at_medium=RSS&at_campaign=rss",
+    "title": "Why 2027 could be a bumpy year for NI's health service",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.011
+    }
+   },
+   {
+    "id": "st_jjhfilnlgo7kcapf",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/business/poundstretcher-high-street-jobs-poundland-uk-b1310480.html",
+    "title": "Poundstretcher ‘on brink of administration’ with thousands of high street jobs at risk",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0025
+    }
+   },
+   {
+    "id": "st_u8hze5xwtmp9u6il",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/articles/c5y44l9vk09yo?at_medium=RSS&at_campaign=rss",
+    "title": "Take on BBC Sport's Christmas crossword",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.9767
+    }
+   },
+   {
+    "id": "st_qssz3tpbv8vxqdyo",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/c6p33jxxe242o?at_medium=RSS&at_campaign=rss",
+    "title": "Woman, 79, dies after crashing into parked car",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0018
+    }
+   },
+   {
+    "id": "st_bnzmcjlml6ze845m",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/uk/martin-mcguinness-gerry-adams-tony-blair-bertie-ahern-chequers-b1310377.html",
+    "title": "Adams and McGuinness knew about Northern Bank robbery – Blair",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.5657
+    }
+   },
+   {
+    "id": "st_85veqrdvw8fkitb0",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/us/money/charity-scammers-december-tax-donations-b3109643.html",
+    "title": "Scammers are duplicating legitimate charity sites to swindle year-end givers",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0007
+    }
+   },
+   {
+    "id": "st_oxqcib5qrltbgyad",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/commentisfree/2026/dec/28/trump-cuba-war",
+    "title": "Trump’s war on Cuba is impulsive, ill-conceived and disastrous | Moira Donegan",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0003
+    }
+   },
+   {
+    "id": "st_w9gek54rjiou5bpy",
+    "source": "sky-news",
+    "url": "https://news.sky.com/story/putin-admits-russian-missile-crossed-into-finland-following-technical-malfunction-13628188",
+    "title": "Putin admits Russian missile crossed into Finland",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0229
+    }
+   },
+   {
+    "id": "st_boqfoovuepuxivct",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/london/christmas-toy-warning-magnets-surgery-london-childrens-hospital-b1310353.html",
+    "title": "Christmas toy warning as boy, six, needs surgery at London hospital",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0027
+    }
+   },
+   {
+    "id": "st_likri2y2druzgw7p",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/sport/2026/dec/29/australia-new-zealand-third-test-boxing-day-four-report",
+    "title": "Dogged Steve Smith helps Australia retain hope heading into final day of third NZ Test",
+    "label": "positive",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.9989
+    }
+   },
+   {
+    "id": "st_mjprpm8cu0ljyzpn",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/world/americas/donald-trump-cuba-strike-attack-uk-reaction-b3109498.html",
+    "title": "World leaders react after Donald Trump orders US strikes against Cuba",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.6986
+    }
+   },
+   {
+    "id": "st_cllxjkwecj65stv6",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/showbiz/celebrity-news/mariella-frostrup-aj-odudu-big-brother-emma-willis-itv-b1310503.html",
+    "title": "AJ Odudu thanks those who spoke out during ‘uncomfortable’ I’m A Celebrity race row",
+    "label": "negative",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9793
+    }
+   },
+   {
+    "id": "st_0iq8afumbn0hdvks",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/football/videos/cxj05vve9lr1o?at_medium=RSS&at_campaign=rss",
+    "title": "Alysson double helps 10-man Villa beat Chelsea to extend unbeaten run",
+    "label": "positive",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.9995
+    }
+   },
+   {
+    "id": "st_sxpw0pzpvarw4hpo",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/london/angel-tube-station-exit-only-weekends-disruption-b1310495.html",
+    "title": "Major London Tube station to become exit only at weekends from next week",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.0131
+    }
+   },
+   {
+    "id": "st_zqqdposyjekgpm6y",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/videos/ckr553070prvo?at_medium=RSS&at_campaign=rss",
+    "title": "Why has the US launched an attack on Cuba?",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0043
+    }
+   },
+   {
+    "id": "st_2qnn1drnvxvyaq7j",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/sport/blog/2026/dec/30/jarman-impey-outpouring-grief-testament-human-athlete",
+    "title": "Jarman Impey: outpouring of grief is testament to him as a human and an athlete | Jonathan Horn",
+    "label": "negative",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.9945
+    }
+   },
+   {
+    "id": "st_plsqjvwqy9xhqddf",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/news/david-edwards-stabbing-death-co-durham-b3109747.html",
+    "title": "Family pay tribute to ‘loving father’ fatally stabbed outside home on Christmas Day",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.9806
+    }
+   },
+   {
+    "id": "st_4srcpzf7vvmoy8gj",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/sport/football/west-ham-transfer-news-cullen-parker-b1310504.html",
+    "title": "West Ham interested in Josh Cullen transfer as Scott Parker eyes reunion with Burnley captain",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.7764
+    }
+   },
+   {
+    "id": "st_uiahfp4vpegh5k5h",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/business/2026/dec/29/us-economy-in-charts-2026",
+    "title": "Record-high gas prices, AI and inflation: the 2026 US economy in six charts",
+    "label": "negative",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.152
+    }
+   },
+   {
+    "id": "st_mwswb2hlgwuovqm6",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cm0rrz0pxwe2o?at_medium=RSS&at_campaign=rss",
+    "title": "Eleven-year-old becomes Mongolia's top Buddhist leader",
+    "label": "neutral",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.9996
+    }
+   },
+   {
+    "id": "st_dp9vumuwe97i1ccy",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/business/2026/dec/28/vietjet-australia-qantas-virgin-on-notice-domestic-flights",
+    "title": "VietJet puts Qantas and Virgin on notice as it seeks to ‘shake up’ domestic flights in Australia",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.995
+    }
+   },
+   {
+    "id": "st_8ym6pnpbpux0pstv",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/lifeandstyle/2026/dec/27/nostalgia-is-in-but-constantly-hankering-for-the-past-has-made-me-miserable",
+    "title": "Nostalgia is in – but constantly hankering for the past has made me miserable",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0006
+    }
+   },
+   {
+    "id": "st_os1o2xkcxzxwsz8r",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/c64ggzykj4keo?at_medium=RSS&at_campaign=rss",
+    "title": "Two arrested after man left in critical condition",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.031
+    }
+   },
+   {
+    "id": "st_bjk4gyfa2rjsfu0g",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/culture/is-there-a-new-series-of-silent-witness-b3109620.html",
+    "title": "BBC crime drama Silent Witness returns for 30th anniversary series",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9949
+    }
+   },
+   {
+    "id": "st_wkptjeimlzrz12rf",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/uk-news/2026/dec/29/uk-must-break-rosebank-oilfield-reliance-on-fossil-fuels-says-energy-minister",
+    "title": "UK determined to ‘break link’ with fossil fuels, energy minister says as Rosebank decision looms",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.0115
+    }
+   },
+   {
+    "id": "st_8lzzv1lfqjwrqveq",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/crq88298l0nlo?at_medium=RSS&at_campaign=rss",
+    "title": "The Nairobi roundabout home to 50 churches",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.9957
+    }
+   },
+   {
+    "id": "st_rw4olbxuexvz0upp",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/world/2026/dec/28/extreme-snowfall-deaths-kashmir-india-japan",
+    "title": "Extreme snowfall kills at least nine in Kashmir region",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0066
+    }
+   },
+   {
+    "id": "st_ttva0evf6kmgvze9",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/news/trump-press-conference-cuba-attack-speech-b3109184.html",
+    "title": "Trump issues ominous warning to Cuba after bomb attack",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.1005
+    }
+   },
+   {
+    "id": "st_eb0ybhjva8vig0bx",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/extras/indybest/boxing-day-sales/best-amazon-boxing-day-deals-2026-b3107675.html",
+    "title": "The best Amazon Boxing Day deals, handpicked by shopping writers",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9994
+    }
+   },
+   {
+    "id": "st_spng9vpnl3vmvxjk",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/sport/football/chelsea-fantasy-football-fpl-morgan-rogers-joao-pedro-b3109573.html",
+    "title": "Chelsea tell all staff to delete fantasy football accounts after Joao Pedro leak",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.0004
+    }
+   },
+   {
+    "id": "st_333dduuiwupyvffj",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/world/2026/dec/27/serbias-saicic-set-to-win-presidential-election-exit-polls-suggest",
+    "title": "Political newcomer Saičić declares victory in Serbia’s presidential election",
+    "label": "positive",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9992
+    }
+   },
+   {
+    "id": "st_69geewlsmtght0g7",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/arts-entertainment/tv/news/xo-kitty-cancelled-reason-season-4-anna-cathcart-b3109527.html",
+    "title": "XO, Kitty star responds after learning show was cancelled ‘a few days ago’",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0981
+    }
+   },
+   {
+    "id": "st_los81hnwoqtlc2eg",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/politics/glasgow-cofounder-shakespeare-glasgow-city-council-europe-b1310378.html",
+    "title": "I’d be dead from drugs without ‘godsend’ theatre charity, says former addict",
+    "label": "positive",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.0224
+    }
+   },
+   {
+    "id": "st_rmkcp3qi6biakonw",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/arts-entertainment/films/news/brigitte-bardot-memorial-service-fight-will-b3109486.html",
+    "title": "Brigitte Bardot’s disinherited partner in violent clash at star’s memorial service",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0674
+    }
+   },
+   {
+    "id": "st_wymd8o0p8q1lscl6",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cvzeep431kweo?at_medium=RSS&at_campaign=rss",
+    "title": "Historical church bells restored in time for Christmas",
+    "label": "positive",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.9962
+    }
+   },
+   {
+    "id": "st_i3654t1kuofgnw8t",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/voices/editorials/trump-cuba-attack-donroe-doctrine-international-law-putin-xi-b3109125.html",
+    "title": "Voices: Trump’s attack on Cuba shows how force is replacing international law",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.9364
+    }
+   },
+   {
+    "id": "st_o3thcf1nnwu1c9zx",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/culture/gta-6-update-leak-patch-b3109652.html",
+    "title": "GTA 6 update leak reveals two new features players have been waiting for",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.0046
+    }
+   },
+   {
+    "id": "st_19vz9frjehjyojbo",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/football/articles/cq3dd579rz92o?at_medium=RSS&at_campaign=rss",
+    "title": "EFL preview: Goodbye or good riddance to 2026?",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.0014
+    }
+   },
+   {
+    "id": "st_mmv38fbuy6jdnhpr",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/film/2026/dec/27/scene-cut-bollywood-shah-rukh-khan-king-protests-hindu-nationalists",
+    "title": "Scene cut from Bollywood blockbuster after protests from Hindu nationalists",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.13
+    }
+   },
+   {
+    "id": "st_9z1nkfin1pg5ozkl",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/world/americas/us-politics/trump-strikes-us-cuba-port-havana-b3109037.html",
+    "title": "Why has Trump attacked Cuba and what happens next?",
+    "label": "negative",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.0061
+    }
+   },
+   {
+    "id": "st_lk9invaxfx1o7knn",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/cricket/articles/cq233ngvy10go?at_medium=RSS&at_campaign=rss",
+    "title": "South Africa's Markram fined after bat hits fan",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "neutral",
+     "distilbert": 0.0113
+    }
+   },
+   {
+    "id": "st_tbk4r1enjsegz8kf",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/uk/home-news/uk-burnham-reaction-cube-trump-b3109149.html",
+    "title": "UK calls for international law to be upheld amid Trump’s ‘concerning’ strike on Cuba",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.3074
+    }
+   },
+   {
+    "id": "st_zrhpfexrk0sxscwa",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/uk/crime/david-edwards-death-stabbing-aycliffe-co-durham-b3109691.html",
+    "title": "Man killed in Christmas Day stabbing was ‘trying to keep the peace’, family say",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "positive",
+     "distilbert": 0.0063
+    }
+   },
+   {
+    "id": "st_o1qunk7bnhpk6obd",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/ck0jxxxdny65o?at_medium=RSS&at_campaign=rss",
+    "title": "One of the few dogs in the world to wear contact lenses qualifies for Crufts",
+    "label": "positive",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9819
+    }
+   },
+   {
+    "id": "st_ztpgiuhq2iw80z3q",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/uk-news/2026/dec/27/northern-ireland-leave-uk-nio-simon-harris-reunification",
+    "title": "‘No basis’ to suggest majority in Northern Ireland wish to leave union, says UK government",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.0011
+    }
+   },
+   {
+    "id": "st_yzgu6d5zdlvyhsfl",
+    "source": "metro",
+    "url": "https://metro.co.uk/2026/12/28/emmerdale-finally-confirms-robert-aaron-wedding-details-29864384/",
+    "title": "Emmerdale finally confirms Robert and Aaron wedding details – and when it happens",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9998
+    }
+   },
+   {
+    "id": "st_9jjtbc9ioitn5vid",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/pedro-sanchez-spain-madrid-socialist-popular-party-b3109648.html",
+    "title": "Spain’s king nominates Feijóo for prime minister after wrapping up political consultations",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9559
+    }
+   },
+   {
+    "id": "st_hrjx79fuekdfdes6",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/london/new-years-eve-drug-laced-vapes-warning-police-b1310391.html",
+    "title": "Urgent London New Year’s Eve party warning over drug-laced vapes",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.2758
+    }
+   },
+   {
+    "id": "st_pitrgsujpaozjf89",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/articles/c64gg0rjjzjzo?at_medium=RSS&at_campaign=rss",
+    "title": "Australian rules player Impey dies in boat accident",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.001
+    }
+   },
+   {
+    "id": "st_z142pbxmx2v4kphj",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/horse-racing/articles/c6n00j917994o?at_medium=RSS&at_campaign=rss",
+    "title": "Lossiemouth eases to victory in December Hurdle",
+    "label": "positive",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.9967
+    }
+   },
+   {
+    "id": "st_iozkckm2vtppmql7",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/uk-news/2026/dec/26/labour-mps-fear-ministers-running-out-of-time-to-ban-trail-hunting",
+    "title": "Labour MPs fear ministers running out of time to ban trail hunting",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0025
+    }
+   },
+   {
+    "id": "st_ocnm5zzonxd7jyqs",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/celebritynews/alan-carr-the-masked-singer-traitors-backstage-secrets-b1310421.html",
+    "title": "Alan Carr lets slip backstage secrets as he joins The Masked Singer as panellist",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.0113
+    }
+   },
+   {
+    "id": "st_ih1gio7m2ob5durv",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/world/americas/us-politics/trump-cuba-strikes-polymarket-bets-b3109685.html",
+    "title": "As Trump struck Cuba Polymarket saw flurry of first-time bets raising suspicions",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0087
+    }
+   },
+   {
+    "id": "st_m5nznt8cm9r1vfn8",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/artanddesign/2026/dec/27/charles-dickens-bleak-house-exhibition-175th-anniversary",
+    "title": "Charles Dickens’ Bleak House decoded in new exhibition to mark 175th anniversary",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9979
+    }
+   },
+   {
+    "id": "st_ymtcskydw8q7r3d8",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/world/2026/dec/27/stadium-crush-tiakola-french-rapper-cameroon",
+    "title": "At least 21 die in Cameroon stadium crush before show by French rapper Tiakola",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0136
+    }
+   },
+   {
+    "id": "st_mqchxa39vzsiyzkm",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/videos/cm3vvp4225w6o?at_medium=RSS&at_campaign=rss",
+    "title": "Cuban drone pictures shared by US 'underwhelming' - analyst",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "neutral",
+     "distilbert": 0.002
+    }
+   },
+   {
+    "id": "st_xmpxc1iuy4hmwroz",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/football/articles/cmq88kj9pgk3o?at_medium=RSS&at_campaign=rss",
+    "title": "Liverpool & Chelsea eye Carreras - Tuesday's gossip",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.9803
+    }
+   },
+   {
+    "id": "st_ifsz6i642lkgwohv",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/sport/football/frank-crystal-palace-arsenal-fc-var-b1310368.html",
+    "title": "Thomas Frank fumes at VAR as Arsenal ‘handball goal’ stands: ‘It’s clear’",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.9986
+    }
+   },
+   {
+    "id": "st_7lzakknltcgsjkbx",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/uk/home-news/search-danielle-weightman-missing-la-b3109441.html",
+    "title": "Desperate search launched after British woman, 25, disappears in LA",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0022
+    }
+   },
+   {
+    "id": "st_e8koanth6nruulus",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/arts-entertainment/tv/news/kit-harington-jk-rowling-harry-potter-b3109255.html",
+    "title": "Kit Harington weighs in on JK Rowling controversy ahead of new Harry Potter role",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "positive",
+     "distilbert": 0.9941
+    }
+   },
+   {
+    "id": "st_48mwx4tuid6j70ea",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/world/americas/us-politics/china-wang-condemns-us-cuba-b3109496.html",
+    "title": "China slams Trump’s US strike on Cuba while insisting ties with Washington remain ‘stable’",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0417
+    }
+   },
+   {
+    "id": "st_izalb8kco60wdsgo",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/news/dwp-attendance-allowance-how-to-claim-b3109192.html",
+    "title": "How to claim DWP Attendance Allowance with 1.1m Brits currently missing out",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.0024
+    }
+   },
+   {
+    "id": "st_ouudqlsoj0i1geyd",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/sport/cricket/england-marcus-trescothick-india-edgbaston-durham-b3109242.html",
+    "title": "Marcus Trescothick urges England to believe they can pull off record Test chase",
+    "label": "neutral",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.5402
+    }
+   },
+   {
+    "id": "st_9v00clx0kgpbqpci",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/commentisfree/2026/dec/25/2026-year-political-cartoons-nigel-farage-rise-ai",
+    "title": "2026: a year in political cartoons – from a slithering Nigel Farage to the rise of AI | Martin Rowson, Ella Baron, Ben Jennings and Nicola Jennings",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.9857
+    }
+   },
+   {
+    "id": "st_nqjxxvjhorynboku",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/sport/2026/dec/29/jj-mccarthy-thumb-injury-status-new-york-giants",
+    "title": "JJ McCarthy to miss time for broken thumb with Giants locked in tight playoff race",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.48
+    }
+   },
+   {
+    "id": "st_kucji3vjqerjxzuq",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/crp33jknnz28o?at_medium=RSS&at_campaign=rss",
+    "title": "Murder probe launched after man reported missing",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0072
+    }
+   },
+   {
+    "id": "st_jcywrrtqaycbzzct",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/c6wyy9080x2mo?at_medium=RSS&at_campaign=rss",
+    "title": "Singapore becomes first country to charge Megaspeed in Nvidia chip scandal",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "positive",
+     "distilbert": 0.0652
+    }
+   },
+   {
+    "id": "st_u2i1lxrm31cgopyv",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cmqllyz6n5x6o?at_medium=RSS&at_campaign=rss",
+    "title": "Devastation as boy's racing kart stolen at Christmas",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0006
+    }
+   },
+   {
+    "id": "st_wnrsprjgxecj0dzs",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/ckg55yr1yv29o?at_medium=RSS&at_campaign=rss",
+    "title": "US strike on Havana in maps and images",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.083
+    }
+   },
+   {
+    "id": "st_tlcahk7mf34nldhb",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/athletics/articles/cr868d6wg9w3o?at_medium=RSS&at_campaign=rss",
+    "title": "The athlete who made history 11 seconds too late",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.8785
+    }
+   },
+   {
+    "id": "st_oeszspqttlvfflxm",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/world/2026/dec/28/why-has-the-us-attacked-cuba-and-what-might-happen-next",
+    "title": "Why has the US attacked Cuba, and what might happen next?",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "neutral",
+     "distilbert": 0.0028
+    }
+   },
+   {
+    "id": "st_sznwe8s324lz43ou",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/technology/video/2026/dec/29/black-box-the-chatbots-14-days-episode-2",
+    "title": "Black Box: The Chatbots | 14 Days | Episode 2",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.0085
+    }
+   },
+   {
+    "id": "st_jiwdyxqzt7hlen29",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/showbiz/celebrity-news/tony-robinson-bbc-blackadder-east-end-dad-b1310439.html",
+    "title": "Tony Robinson ‘felt completely at home’ joining EastEnders",
+    "label": "positive",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.9863
+    }
+   },
+   {
+    "id": "st_hs0x89v91ezke9y0",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/london/london-councillor-racism-reform-bromley-council-dean-miller-b1310395.html",
+    "title": "London councillor racially abused while campaigning says Brexit has made attacks worse",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0008
+    }
+   },
+   {
+    "id": "st_v5yxjdnnjifnuppw",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cqrmgdz4rzx0o?at_medium=RSS&at_campaign=rss",
+    "title": "My hearing dog ended my childhood bedtime fears",
+    "label": "positive",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.2623
+    }
+   },
+   {
+    "id": "st_frqi66ftrxsm8uvf",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/uk/department-of-health-students-stormont-belfast-press-association-b1310369.html",
+    "title": "Landmark tobacco ban will spark ‘cultural shift’ in NI, says health minister",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9832
+    }
+   },
+   {
+    "id": "st_rg6wfjdwcvgrbirr",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/media/2026/dec/27/chats-with-strangers-rise-and-grind-ai-agents-and-a-poop-knife-19-podcasts-to-get-you-through-long-summer-drives",
+    "title": "Chats with strangers, ‘rise and grind’ AI agents and a ‘poop knife’: 19 podcasts to get you through long summer drives",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.0177
+    }
+   },
+   {
+    "id": "st_bpoyb5v2sjtsfzih",
+    "source": "sky-news",
+    "url": "https://news.sky.com/story/government-drafts-in-advisors-as-outsourcer-capita-readies-cash-call-13628276",
+    "title": "Government drafts in advisers as outsourcer Capita readies cash call",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.0053
+    }
+   },
+   {
+    "id": "st_r4i4xqfcx6h5tdfg",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/tv/culture/bbc-antiques-roadshow-pirates-caribbean-prop-b3109161.html",
+    "title": "Antiques Roadshow guest lost for words over rare prop’s five-figure valuation",
+    "label": "neutral",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.0035
+    }
+   },
+   {
+    "id": "st_wxqnwpvejee6dskg",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/australia-news/2026/dec/29/pro-cuba-rallies-held-across-australia-to-denounce-us-military-strikes",
+    "title": "Pro-Cuba rallies held across Australia to denounce US military strikes",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.2623
+    }
+   },
+   {
+    "id": "st_oahin8zuyxhibdbt",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/news/finland-anti-drone-radar-system-russia-b3109478.html",
+    "title": "Finland unveils £66 million move after shooting down Russian missile",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "positive",
+     "distilbert": 0.988
+    }
+   },
+   {
+    "id": "st_2w9zn39rg6sv6pji",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cvze72gk09n2o?at_medium=RSS&at_campaign=rss",
+    "title": "I travelled six hours a day by bus to watch my husband die",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0041
+    }
+   },
+   {
+    "id": "st_4cbq5cc77nhi05hu",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/asia/east-asia/south-korea-foreign-adoption-fraud-b3109639.html",
+    "title": "South Korea sees no foreign adoptions for the first time in decades",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.9058
+    }
+   },
+   {
+    "id": "st_lhcykiwlnpclx95o",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/football/articles/c68xx4revy8no?at_medium=RSS&at_campaign=rss",
+    "title": "McInnes warns of Dundee threat to Premiership leaders",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0337
+    }
+   },
+   {
+    "id": "st_cewqjtkczxu7l8x6",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/sport/tottenham-spurs-omar-marmoush-de-zerbi-b3109224.html",
+    "title": "Spurs boss Roberto De Zerbi defends Omar Marmoush comments",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.5694
+    }
+   },
+   {
+    "id": "st_eaai0ztmzlrthag4",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/commentisfree/2026/dec/29/grandparents-wartime-letters-prewar-resilience-britain",
+    "title": "What my grandparents’ wartime letters told me about resilience in a time of uncertainty | Gaby Hinsliff",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.9947
+    }
+   },
+   {
+    "id": "st_ochha5cgpedtqiei",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/world/live/2026/dec/29/us-cuba-strikes-live-updates-protests-un-security-council-meeting",
+    "title": "US and Cuba trade verbal blows in tense UN security council meeting amid widespread condemnation of strikes on Havana – live",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.1155
+    }
+   },
+   {
+    "id": "st_twpenlcszuxpo5nw",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/ckqxxjdl92l7o?at_medium=RSS&at_campaign=rss",
+    "title": "OpenAI shuts down AI model after it created virtual world for 'wedding'",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.0006
+    }
+   },
+   {
+    "id": "st_da2xeajg01rnaepn",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/culture/2026/dec/30/a-book-bound-in-human-skin-and-a-dog-that-convicted-a-killer-tell-us-about-australias-strangest-museum-exhibits",
+    "title": "A book bound in human skin and a dog that convicted a killer: tell us about Australia’s strangest museum exhibits",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.9937
+    }
+   },
+   {
+    "id": "st_jino6rc6g14ffjtw",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cmvgge16pq57o?at_medium=RSS&at_campaign=rss",
+    "title": "Coroner urges action after boy killed by train",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.3642
+    }
+   },
+   {
+    "id": "st_bw10gsmfrcceh7r2",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/australia-news/2026/dec/27/electrolux-online-payments-restored-on-australian-websites-after-malicious-script-discovered-in-cyber-attack",
+    "title": "Bunnings warns all online customers they may have been affected in cyber-attack",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0045
+    }
+   },
+   {
+    "id": "st_kwmworxzj2oaqr7c",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/arts-entertainment/music/news/ethel-cain-reignites-lana-del-rey-feud-with-response-to-leaked-diss-track-b3109185.html",
+    "title": "Ethel Cain reignites Lana Del Rey feud with response to ‘embarrassing’ leaked diss track",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "neutral",
+     "distilbert": 0.0255
+    }
+   },
+   {
+    "id": "st_teyauzyrrsnvphdf",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cv5yyewknr3go?at_medium=RSS&at_campaign=rss",
+    "title": "Japan executes man who stabbed 19 people to death in a care home",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0052
+    }
+   },
+   {
+    "id": "st_dl4ss9saqk99loy2",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/uk/home-news/belfast-race-riots-hate-crimes-peak-b3098955.html",
+    "title": "As hate crimes reach record high in Northern Ireland, Belfast is fighting back",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0195
+    }
+   },
+   {
+    "id": "st_kcpeovce2mliuwqt",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/football/articles/c8kggyk2q14do?at_medium=RSS&at_campaign=rss",
+    "title": "Scoring 1,000 goals would top winning Ballon d'Or - Ronaldo",
+    "label": "neutral",
+    "models": {
+     "mistral": "positive",
+     "granite": "neutral",
+     "distilbert": 0.9995
+    }
+   },
+   {
+    "id": "st_bb5uxqbodbbofkhm",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/football/videos/cmn00ygz8y07o?at_medium=RSS&at_campaign=rss",
+    "title": "How Rashford gave Man Utd something different in number nine role",
+    "label": "neutral",
+    "models": {
+     "mistral": "positive",
+     "granite": "neutral",
+     "distilbert": 0.9961
+    }
+   },
+   {
+    "id": "st_hfm7st9x5okiwysm",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/sport/betting/casino/best-bank-transfer-casinos-b1295514.html",
+    "title": "Best bank transfer casinos in the UK",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.9985
+    }
+   },
+   {
+    "id": "st_49nwd308ugkv6nqs",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/news/donald-trump-iran-war-democrats-b3109670.html",
+    "title": "Trump lashes out at Democrats over plans to curtail war against Iran",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "neutral",
+     "distilbert": 0.0157
+    }
+   },
+   {
+    "id": "st_xyouvyee8gxiy9io",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/commentisfree/2026/dec/29/jetski-altona-beach-melbourne-australia-ntwnfb",
+    "title": "Jetskis, like motor vehicles, can be deadly. Australia’s beaches must be free and safe for all | Paul Daley",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "positive",
+     "distilbert": 0.1035
+    }
+   },
+   {
+    "id": "st_bgnr0luhqs53v4gq",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/news/canada-us-cuba-attack-trump-carney-b3109176.html",
+    "title": "Canada ‘deeply concerned’ by Trump’s strikes on Cuba",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.9953
+    }
+   },
+   {
+    "id": "st_uc7rscjxgqe6gs2g",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/arts-entertainment/films/news/film-flops-2026-digger-madden-b3109447.html",
+    "title": "The six biggest film flops of 2026 and what Hollywood can learn from them",
+    "label": "negative",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.0008
+    }
+   },
+   {
+    "id": "st_cfrrg9ega4e6xifq",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/world/americas/us-politics/trump-cuba-strikes-missiles-havana-b3109667.html",
+    "title": "Trump insiders claim basic instinct led to Cuba strikes: ‘Taste for blood’",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0634
+    }
+   },
+   {
+    "id": "st_4rkkawbfouqbophh",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/iplayer/episode/m003724d?at_medium=RSS&at_campaign=rss",
+    "title": "In Case You Missed It",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.1394
+    }
+   },
+   {
+    "id": "st_re859q8srkhjcphq",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/world/americas/little-havana-celebration-us-cuba-strike-trump-b3109137.html",
+    "title": "Miami’s Little Havana erupts in celebrations after US strikes Cuba",
+    "label": "positive",
+    "models": {
+     "mistral": "negative",
+     "granite": "positive",
+     "distilbert": 0.9974
+    }
+   },
+   {
+    "id": "st_ratqata6wzdthymt",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/uk/crime/hartlepool-philip-quinn-murder-court-b3109153.html",
+    "title": "Man appears in court accused of murdering woman on Christmas Day",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.081
+    }
+   },
+   {
+    "id": "st_gj5uuxxfn4ddzmuz",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/showbiz/celebrity-news/itv-b1310387.html",
+    "title": "Coronation Street to show Debbie Webster’s dementia ‘from her perspective’",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9087
+    }
+   },
+   {
+    "id": "st_srofmhiaumfpvget",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/us-news/2026/dec/28/super-el-nino-california-climate",
+    "title": "Crumbling mansions, piers destroyed: how super El Niño changed the US west",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0026
+    }
+   },
+   {
+    "id": "st_z4ilfmtgk37mlh4y",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/world/americas/us-politics/trump-impeachment-cuba-strikes-democrats-b3109169.html",
+    "title": "Trump blasted as ‘reckless’ over Cuba strikes in backlash to Congress being left in dark",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0096
+    }
+   },
+   {
+    "id": "st_n7dizjykwqezuhsa",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/world/video/2026/dec/29/uk-hasnt-seen-evidence-to-justify-us-strikes-on-cuba-says-ed-miliband-video",
+    "title": "UK hasn't seen evidence to justify US strikes on Cuba, says Ed Miliband – video",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0011
+    }
+   },
+   {
+    "id": "st_d8cgbjodhmemldym",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/uk/national-archives-bertie-ahern-mcdonnell-department-of-justice-psni-b1310451.html",
+    "title": "Robert McCartney’s family believed senior Pira figure was behind his killing",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0537
+    }
+   },
+   {
+    "id": "st_ruh6tt5piuaqhszt",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/world/americas/us-politics/jd-vance-cuba-trump-attacks-b3109235.html",
+    "title": "Where’s JD? Trump says Vance has no problem with Cuba strikes but he’s a no-show at Mar-a-Lago",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0194
+    }
+   },
+   {
+    "id": "st_ipkdhywz0pjbf1hu",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/showbiz/holly-adam-ramsay-peaty-first-anniversary-b1310333.html",
+    "title": "‘Always by your side’: Holly and Adam Ramsay-Peaty mark one year of marriage",
+    "label": "positive",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.9955
+    }
+   },
+   {
+    "id": "st_xutj1z3moshc8zne",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/technology/2026/dec/27/best-gadgets-2026-apple-macbook-neo-oura-ring-5",
+    "title": "MacBook Neo and Oura Ring 5: standout gadgets of 2026, as tested by our consumer tech editor",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9239
+    }
+   },
+   {
+    "id": "st_b7gbchbdiepgnvpe",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/australia-news/2026/dec/28/pro-cuba-rallies-planned-across-australia-after-us-strikes-on-havana-amid-calls-to-end-aukus-in-retaliation",
+    "title": "Pro-Cuba rallies planned across Australia after US strikes on Havana amid calls to end Aukus in retaliation",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "positive",
+     "distilbert": 0.0143
+    }
+   },
+   {
+    "id": "st_phaxni3bcjpv0n6p",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/business/2026/dec/28/bayer-early-uk-access-cancer-drugs-vat-lifted-pharma",
+    "title": "Bayer to resume scheme giving UK patients early access to cancer drugs",
+    "label": "positive",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.0471
+    }
+   },
+   {
+    "id": "st_tnozlbzenuqtbgdd",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/news/noreaster-flight-cancellations-delays-storm-snow-rain-b3109217.html",
+    "title": "Nor’easter sparks mass flight cancellations and delays in US",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0005
+    }
+   },
+   {
+    "id": "st_0tp8oksfl5scdgrx",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/football/2026/dec/28/spain-head-coach-luis-de-la-fuente-football-interview",
+    "title": "Spain’s Luis de la Fuente: ‘I don’t believe in luck – that’s a word the mediocre use’",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.0088
+    }
+   },
+   {
+    "id": "st_q2vpn9fppbuwdydu",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/world/2026/dec/29/images-alleged-cuban-drones-experts-sceptical-threat-us",
+    "title": "‘Very basic and pretty old’: images of alleged Cuban drones leave experts sceptical over threat to US",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0072
+    }
+   },
+   {
+    "id": "st_ek6cgiln6yomx4ze",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/environment/2026/dec/29/petrochemical-companies-toxic-pollution-ineos-dow-basf-analysis",
+    "title": "Three petrochemical companies produce ‘staggering concentration of toxic pollution’",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0184
+    }
+   },
+   {
+    "id": "st_bptm1ypkolt1yfta",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cmqlldq25kn4o?at_medium=RSS&at_campaign=rss",
+    "title": "Mayfair club closed over drugs and spiking fears",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0174
+    }
+   },
+   {
+    "id": "st_tsxwfubxqlhstagl",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/football/videos/ck9ddp7pgdj0o?at_medium=RSS&at_campaign=rss",
+    "title": "Donnarumma needs to be taken out of Man City team - Rooney",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0049
+    }
+   },
+   {
+    "id": "st_f3iaa4lpg9ottxzg",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/showbiz/gordon-ramsay-london-restaurant-wine-b1310475.html",
+    "title": "Gordon Ramsay’s explanation for ‘obscene markup’ at London restaurant after backlash",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0122
+    }
+   },
+   {
+    "id": "st_ozwgadraedqutopy",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/news/travel-impact-cuban-airspace-closure-b3109542.html",
+    "title": "Flight chaos as airlines are told to avoid Cuban airspace after strikes",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0045
+    }
+   },
+   {
+    "id": "st_tjcrpxggklwmkkzl",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/showbiz/celebrity-news/sara-pascoe-bradley-walsh-chris-ramsey-gladiators-george-clarke-b1310461.html",
+    "title": "What have I agreed to do? – Sara Pascoe on Gladiators: Celebrity Special",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.888
+    }
+   },
+   {
+    "id": "st_7q8xkwf2pl81jogz",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/news/2026-small-boat-crossings-drop-b3109458.html",
+    "title": "Huge drop recorded in number of small boats crossing English Channel",
+    "label": "positive",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.9692
+    }
+   },
+   {
+    "id": "st_gmzu9tta2rgeo1gd",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/world/2026/dec/28/trump-justification-cuba-strike-danger-us-analysis",
+    "title": "Trump claims Cuban drones posed a threat to the US. Not everyone is convinced",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "neutral",
+     "distilbert": 0.0012
+    }
+   },
+   {
+    "id": "st_0j2tbbvnbbfuksnq",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/news/bulletin-pm-briefing-monday-28-december-b3109220.html",
+    "title": "Bulletin PM briefing: Trump ‘not finished with Cuba’ and Russia’s threat to UK",
+    "label": "negative",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.0077
+    }
+   },
+   {
+    "id": "st_r1eyel8um5crkifn",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/arts-entertainment/tv/news/david-lascher-nickelodeon-hey-dude-b3109262.html",
+    "title": "Former Nickelodeon child star recalls quitting hit show — and later asking for his job back",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.0025
+    }
+   },
+   {
+    "id": "st_2tqb71r8my3estnm",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/uk/iran-ireland-beirut-english-belfast-b1310449.html",
+    "title": "Iran hinted at release of Brian Keenan in exchange for ban on The Satanic Verses",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "negative",
+     "distilbert": 0.0286
+    }
+   },
+   {
+    "id": "st_ovj0oo8agfaixcgv",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/sport/articles/cqgm30kymzvro?at_medium=RSS&at_campaign=rss",
+    "title": "Can NI and Republic of Ireland book Euros returns in 2027?",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.0027
+    }
+   },
+   {
+    "id": "st_4qbxny01vrljtkdf",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/commentisfree/2026/dec/24/who-runs-britain-andy-burnham-lucy-powell-cabinet",
+    "title": "Who runs Britain? Andy Burnham assisted by Tigger, two chatterboxes and a suck-up | Emma Brockes",
+    "label": "neutral",
+    "models": {
+     "mistral": "negative",
+     "granite": "positive",
+     "distilbert": 0.0018
+    }
+   },
+   {
+    "id": "st_qijugrdu4shuaymy",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/sport/football/paul-pogba-man-utd-evra-b1310512.html",
+    "title": "Patrice Evra responds as Paul Pogba tells Manchester United legends to ‘stop killing the players’",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "positive",
+     "distilbert": 0.9958
+    }
+   },
+   {
+    "id": "st_owmjjsgm5e4smeuo",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/bulletin/news/hawaii-wildfire-kailua-kona-evacuations-b3109750.html",
+    "title": "Hawaii Big Island fire forces mandatory evacuations as blaze spreads",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0675
+    }
+   },
+   {
+    "id": "st_xvlmrbmevhiu495b",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/sport/football/chelsea-fc-transfer-news-dream-window-b1310315.html",
+    "title": "Chelsea’s dream transfer window revealed as two top targets join in January",
+    "label": "positive",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.9913
+    }
+   },
+   {
+    "id": "st_fpvfcpkooksoiohw",
+    "source": "the-guardian",
+    "url": "https://www.theguardian.com/australia-news/2026/dec/28/arrest-made-after-man-and-girl-die-in-jetski-collision-at-melbourne-beach-ntnfb",
+    "title": "Two arrested after man and teenage girl die in jetski incident at Melbourne beach",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0537
+    }
+   },
+   {
+    "id": "st_vygjkjzfshb4ragw",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/iplayer/episode/m0036scq/meet-sebastien-pocognoli?at_mid=WGomdPPPtE&at_campaign=Meet_Sebastien_Pocognoli_Sco_HP&at_medium=display_ad&at_campaign_type=owned&at_nation=SCT&at_product=iplayer&at_brand=p00fqhjg&at_ptr_name=bbc&at_objective=promotion&at_bbc_team=BBC",
+    "title": "Get to know Poco — Scotland boss reflects on life in football",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.9992
+    }
+   },
+   {
+    "id": "st_s4reh98aqjqpvhlh",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/sport/football/chelsea-fc-injury-latest-palestra-alonso-b1310523.html",
+    "title": "Why Marco Palestra missed Chelsea win as Xabi Alonso reveals return timeline",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.0198
+    }
+   },
+   {
+    "id": "st_xu7luyu1dqnbwb3u",
+    "source": "the-independent",
+    "url": "https://www.independent.co.uk/news/world/americas/nor-easter-snow-flood-warning-weather-flight-cancelations-b3109156.html",
+    "title": "Mass travel disruptions as monster storm hammers US from coast to coast",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0015
+    }
+   },
+   {
+    "id": "st_fqtjmukyxvpkavdh",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cqrmg0g40z9ko?at_medium=RSS&at_campaign=rss",
+    "title": "Derek Brockway bids farewell after nearly 30 years presenting Wales' weather",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.0074
+    }
+   },
+   {
+    "id": "st_cmlop4epqw2kq81p",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cvwy00ey4p4do?at_medium=RSS&at_campaign=rss",
+    "title": "Fears new 107-mile power line will have 'devastating effect' on community",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0086
+    }
+   },
+   {
+    "id": "st_njfgmlllrjb25m3e",
+    "source": "bbc-news",
+    "url": "https://www.bbc.co.uk/news/articles/cm3ww8xqgqjlo?at_medium=RSS&at_campaign=rss",
+    "title": "Samantha Morton says being in The Odyssey 'has changed my life'",
+    "label": "positive",
+    "models": {
+     "mistral": "positive",
+     "granite": "positive",
+     "distilbert": 0.9962
+    }
+   },
+   {
+    "id": "st_gou29etp95l857lo",
+    "source": "sky-news",
+    "url": "https://news.sky.com/story/man-charged-with-murder-of-woman-on-christmas-day-13627800",
+    "title": "Man in court charged with murder of partner's friend on Christmas Day",
+    "label": "negative",
+    "models": {
+     "mistral": "negative",
+     "granite": "negative",
+     "distilbert": 0.0368
+    }
+   },
+   {
+    "id": "st_nxik85v3k7bwvllq",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/showbiz/aj-odudu-punched-gladiators-b1310412.html",
+    "title": "AJ Odudu breaks silence on clash with Gladiators star ahead of celebrity special",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "positive",
+     "distilbert": 0.9886
+    }
+   },
+   {
+    "id": "st_1ul0gjbd14p0mdbd",
+    "source": "evening-standard",
+    "url": "https://www.standard.co.uk/news/politics/andy-burnham-british-labour-press-association-prime-minister-b1310458.html",
+    "title": "What will happen in British politics in 2027?",
+    "label": "neutral",
+    "models": {
+     "mistral": "neutral",
+     "granite": "neutral",
+     "distilbert": 0.039
+    }
+   }
+  ]
+ }
+}
