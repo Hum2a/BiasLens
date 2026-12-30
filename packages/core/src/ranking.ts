@@ -1,12 +1,16 @@
 import {
   PRESET_VERSION,
   PRESETS,
+  RANK_FACTORS,
+  RANKING_CONTRACT_VERSION,
+  RankableScoresSchema,
   type PresetName,
+  type RankFactor,
   type RankedItem,
   type Story,
   type StoryCluster,
 } from "@biaslens/shared";
-import { clamp, round2 } from "./hash";
+import { clamp, round2, sha256Hex } from "./hash";
 import { nonViolenceRisk } from "./liveScores";
 import { leanBasis, textScores } from "./scoring";
 import { scoreStaleness } from "./scoreStage";
@@ -14,32 +18,8 @@ import { computeUkRelevance } from "./ukRelevance";
 import { attachRankingUncertainty } from "./uncertainty";
 import { explainClusterMatch, queryTerms } from "./searchMatch";
 
-export type RankFactor =
-  | "freshness"
-  | "virality"
-  | "memeability"
-  | "diversity"
-  | "riskInverse"
-  | "absurdity"
-  | "fandom"
-  | "positivity"
-  | "authority"
-  | "confidence"
-  | "ukRelevance";
-
-const FACTOR_ORDER: RankFactor[] = [
-  "freshness",
-  "virality",
-  "memeability",
-  "diversity",
-  "riskInverse",
-  "absurdity",
-  "fandom",
-  "positivity",
-  "authority",
-  "confidence",
-  "ukRelevance",
-];
+export type { RankFactor };
+const FACTOR_ORDER = RANK_FACTORS;
 
 export interface SearchFilters {
   q?: string;
@@ -199,6 +179,10 @@ export interface RankResult {
   weights: Record<RankFactor, number>;
   items: RankedItem[];
   excludedCount: number;
+  /** Groups left out because a stored score was missing or out of range. */
+  invalidCount?: number;
+  /** The same key always means the same stories in the same order. */
+  rankingKey: string;
   presetVersion: string;
 }
 
@@ -210,6 +194,7 @@ export function rankClusters(input: RankInput): RankResult {
   const computedAt = now.toISOString();
   const items: RankedItem[] = [];
   let excludedCount = 0;
+  let invalidCount = 0;
 
   for (const cluster of input.clusters) {
     if (cluster.lifecycle === "takedown" || cluster.lifecycle === "quarantined") continue;
@@ -220,7 +205,12 @@ export function rankClusters(input: RankInput): RankResult {
     const members = cluster.articleIds.map((id) => getStory(input.storiesById, id)).filter((s): s is Story => Boolean(s));
     if (!matchesFilters(cluster, members, input.filters)) continue;
     const values = factorValues(cluster, rep, input.trustTierBySource);
-    const rawScores = cluster.scores ?? { virality: 0, memeability: 0, freshness: 0, risk: 0, diversity: 0 };
+    const rawScores = cluster.scores;
+    // A missing risk score must not read as "no risk", and one broken number would upset the whole order.
+    if (!rawScores || !RankableScoresSchema.safeParse({ ...rawScores, bias: cluster.bias.median }).success || !FACTOR_ORDER.every((f) => values[f] >= 0 && values[f] <= 100)) {
+      invalidCount++;
+      continue;
+    }
     const risk = rawScores.risk;
 
     // Hard-blocked controversy cases never surface in any preset (PRJ-5771).
@@ -290,6 +280,15 @@ export function rankClusters(input: RankInput): RankResult {
 
   // Each headline ranks once, under the cluster it scores best in.
   const clusterById = new Map(input.clusters.map((c) => [c.id, c]));
+  const rankingKey = `rk_${sha256Hex(
+    JSON.stringify([
+      RANKING_CONTRACT_VERSION,
+      PRESET_VERSION,
+      preset,
+      FACTOR_ORDER.map((f) => weights[f]),
+      items.map((i) => [i.clusterId, i.storyId, i.composite, i.scores.freshness, i.scores.virality, clusterById.get(i.clusterId)!.firstSeenAt]).sort((a, b) => (a[0]! < b[0]! ? -1 : 1)),
+    ]),
+  ).slice(0, 20)}`;
   items.sort((a, b) => {
     if (b.composite !== a.composite) return b.composite - a.composite;
     if (b.scores.freshness !== a.scores.freshness) return b.scores.freshness - a.scores.freshness;
@@ -313,7 +312,7 @@ export function rankClusters(input: RankInput): RankResult {
     return (s.bias.confidence + s.virality.confidence + s.memeability.confidence + s.freshness.confidence + s.risk.confidence) / 5;
   });
 
-  return { preset, weights, items, excludedCount, presetVersion: PRESET_VERSION };
+  return { preset, weights, items, excludedCount, invalidCount, rankingKey, presetVersion: PRESET_VERSION };
 }
 
 /** `wanted` is one topic or several separated by commas. A story matches if it has any of them (PRJ-6032). */
