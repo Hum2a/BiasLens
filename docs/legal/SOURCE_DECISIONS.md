@@ -42,6 +42,16 @@ These are in `packages/shared/src/termsRefusals.ts`. Turning one on fails the re
 | Full Fact | All rights reserved; needs a licence |
 | EurekAlert! | Anything but personal use; no gathering content together |
 | The Intercept | Anything but personal use; no harvesting or storing |
+| ABC News (US) | Robots, scripts, scraping and building a database |
+| Premier League | Anything but personal use; no database; links to the home page only |
+| UEFA | Automated tools and building a database |
+| Scientific American | Crawlers; all text and data mining rights reserved |
+| Nintendo | Robots, crawlers and scrapers |
+| Microsoft | Anything but personal, non-commercial use; no copying or distribution |
+| Apple | Robots, page-scraping and deep links |
+| OpenAI | Extracting data by program |
+| NOS | Bots collecting data without permission |
+| MyJoyOnline | Anything but personal use; no redistribution |
 
 ## Not clear enough
 
@@ -62,14 +72,17 @@ Ask first. Off until there is an answer.
 | openDemocracy | Asks regular republishers to get in touch |
 | Democracy Now!, Carbon Brief, Kyiv Independent, Ukrinform, CNBC | No clear statement on this use |
 | Bank of England | Personal or internal use only, unless it gives permission |
+| FIFA | One clause allows showing its content on a non-commercial site with credit and a link; another limits use to its own site |
+| VnExpress | Its feeds are free for individuals and non-profits with credit. Nothing on passing them on. |
+| SVT, PlayStation | No terms found that cover the news pages |
 | Google blog | Its terms do not say whether posts may be reused |
 
 ## Could not be read
 
 Off until a person reads the terms in a browser.
 
-- **The page refused or did not load:** DW, RTÉ, Le Monde, CBC, Straits Times, Bangkok Post, Condé Nast (Ars Technica, Wired), Vox Media (The Verge, Polygon), Penske (Variety, Hollywood Reporter, Deadline), IGN and Eurogamer, Kotaku, Crunchyroll, AniList, Snopes, The New Humanitarian, PLOS, Nature, USGS, ICIJ, IFS, Institute for Government, YouGov, Ipsos, Sky Sports.
-- **Not looked at yet:** Irish Independent, El País, Der Spiegel, Corriere della Sera, NOS, SVT, Globe and Mail, Toronto Star, ABC News (US), Folha, Clarín, Daily Maverick, News24, Premium Times, Nation Africa, GhanaWeb, MyJoyOnline, Japan Times, Korea Herald, CNA, Taipei Times, Jakarta Post, VnExpress, Dawn, Daily Star, Ada Derana, Arab News, Jerusalem Post, Haaretz, Gulf News, MarketWatch, London Stock Exchange, the sports bodies, Billboard, Official Charts, New Scientist, Scientific American, Science, bioRxiv, PlayStation and Nintendo.
+- **The page refused or did not load:** DW, RTÉ, Le Monde, CBC, Straits Times, Bangkok Post, Condé Nast (Ars Technica, Wired), Vox Media (The Verge, Polygon), Penske (Variety, Hollywood Reporter, Deadline), IGN and Eurogamer, Kotaku, Crunchyroll, AniList, Snopes, The New Humanitarian, PLOS, Nature, USGS, ICIJ, IFS, Institute for Government, YouGov, Ipsos, Sky Sports, Irish Independent, El País, Der Spiegel, Corriere della Sera, Globe and Mail, Toronto Star, Folha, Clarín, Nation Africa, GhanaWeb, Japan Times, CNA, Jakarta Post, MarketWatch, Billboard, New Scientist, Science, bioRxiv, Formula 1, the Olympics.
+- **We could not find the terms page:** Daily Maverick, News24, Premium Times, Korea Herald, Taipei Times, Dawn, Daily Star, Ada Derana, Arab News, Jerusalem Post, Haaretz, Gulf News, London Stock Exchange, Official Charts.
 
 ## State media
 
