@@ -19,6 +19,15 @@
 | `weird` | Weird & offbeat | Quirky, unusual, animal or accidental stories. | "Village elects cat as mayor"; "Giant pumpkin wins record"; "Escaped goat joins commuters" | `animals`, `records`, `mishaps` |
 | `general` | General | Fallback when no top-level label meets its threshold (confidence 0.3). | — | `general` |
 
+## Ids, other names and merges (`taxonomy-ids-v1`, PRJ-6061)
+
+Every topic, subtopic, region and language has one id: `topic:sport`, `topic:sport.football`, `region:GB` (ISO 3166), `language:cy` (ISO 639). People, places and organisations use Wikidata ids instead. The list is in `packages/shared/src/taxonomyIds.ts` and is served by `GET /api/v1/taxonomy` (MCP `get_taxonomy`), with names in English, Welsh, French and Spanish for topics.
+
+- **Filters use ids.** `topic=` accepts an id, a short key, a name in any of those languages or another name, and compares ids. So `football`, `soccer` and `topic:sport.football` are one filter. A word that is no term matches nothing, as before.
+- **Merging.** To fold one term into another, add a line to `TAXONOMY_MERGES` (old id → new id). The old id keeps working, and stories filed under either are found by both. Stored stories are not touched, so nothing is lost and undoing it is removing the line. Never delete a term or reuse its id.
+- **Why it is code and not database tables.** The list is small, changes only with a release, and must be the same in the site, the API and the classifier. A table would add a read to every filter and could drift from the classifier. Git keeps its history. What does belong in the database, each story's topics with confidence and method, is already there (`topic_labels_json`, `geo_json`, `language`).
+- **How many stories have no topic** is in the same answer under `coverage`, overall and by outlet.
+
 ## Classification behaviour (multi-label, PRJ-5687)
 
 - Score per label = top-level term hits + 0.5 × subtopic term hits; a label is emitted when top-level hits ≥ `TOPIC_MIN_HITS[label]` and score ≥ `TOPIC_LABEL_THRESHOLDS[label]` (default 1).

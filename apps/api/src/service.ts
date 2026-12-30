@@ -254,6 +254,10 @@ import {
   BACKFILL_POLICY_VERSION,
   ReplayRequestSchema,
   planRegistryBackfill,
+  findTerm,
+  taxonomyDocument,
+  type TaxonomyKind,
+  topicCoverage,
   HEADLINE_STYLE_VERSION,
   SOURCE_COMPARISON_METRICS,
   fingerprintSourceStyle,
@@ -1613,11 +1617,11 @@ export class BiasLensService {
     let text = parsedQuery.text;
     type Cand = { cluster: StoryCluster; match: ReturnType<typeof explainClusterMatch>; rank?: number };
     const membersOf = (c: StoryCluster) => c.articleIds.map((id) => storyById.get(id)).filter((s): s is Story => Boolean(s));
-    const language = q.language?.toLowerCase();
+    const language = q.language ? (findTerm("language", q.language)?.id.slice("language:".length) ?? q.language.toLowerCase()) : undefined;
     const eligible = clusters
       .filter((c) => c.lifecycle !== "takedown" && c.lifecycle !== "quarantined")
       .filter((c) => {
-        if (f.topic && !matchesTopic(c.topics, String(f.topic))) return false;
+        if (f.topic && !matchesTopic(c.topics, String(f.topic), membersOf(c))) return false;
         if (f.sourceId) {
           const wanted = String(f.sourceId).split(",").map((s) => s.trim()).filter(Boolean);
           if (wanted.length > 0 && !wanted.some((id) => c.sourceIds.includes(id))) return false;
@@ -6209,6 +6213,19 @@ export class BiasLensService {
       },
       endpoints: { policy: "GET /api/v1/review/policy", methodology: "GET /api/v1/methodology" },
     };
+  }
+
+  /** Topics, regions and languages with their ids and other names, and how many current stories got no topic (PRJ-6061). */
+  async taxonomy(raw: Record<string, unknown> = {}) {
+    const kind = (raw.kind === undefined || raw.kind === "" ? undefined : String(raw.kind)) as TaxonomyKind | undefined;
+    if (kind !== undefined && kind !== "topic" && kind !== "region" && kind !== "language") throw new ApiError(400, "VALIDATION_ERROR", "kind must be topic, region or language");
+    const find = typeof raw.find === "string" ? raw.find.trim().slice(0, 80) : "";
+    if (find) {
+      const term = (kind ? [kind] : (["topic", "region", "language"] as TaxonomyKind[])).map((k) => findTerm(k, find)).find(Boolean) ?? null;
+      return { version: taxonomyDocument().version, find, term };
+    }
+    const stories = (await this.store.listStories()).filter((s) => !s.duplicateOf);
+    return { ...taxonomyDocument(kind), coverage: topicCoverage(stories) };
   }
 
   methodology() {
