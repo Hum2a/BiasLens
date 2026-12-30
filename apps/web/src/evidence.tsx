@@ -8,12 +8,23 @@ interface Line {
   headline: string;
   url: string;
 }
+interface Voice {
+  storyId: string;
+  sourceName: string;
+  quote: string;
+}
+interface Consensus {
+  agreed: { statement: string; outlets: Voice[] }[];
+  disputed: ({ kind: "figure"; about: string; latest: number; values: { value: number; qualifier: string | null; outlets: Voice[] }[] } | { kind: "claim"; statement: string; saysSo: Voice[]; saysNot: (Voice & { deniedBy: string | null })[] })[];
+  note: string;
+}
 export interface Evidence {
   clusterId: string;
   headline: Line | null;
   grouping: { rule: string; confidence: number; note: string; keptApart?: (Line & { clusterId: string; rule: keyof typeof APART; ours: string[]; theirs: string[] })[]; items: (Line & { match: number; closest: Line | null; sharedNames: string[]; sharedWords: string[] })[] };
   scores: { rule: string; computedAt: string; items: { name: string; score: number; confidence: number; signals: { type: string; term: string | null; value: number | null; evidence: string | null }[] }[] } | null;
   variety?: { score: number | null; level: keyof typeof VARIETY; outlets: number; separateOrigins: number; parts: { wording: number }; different: (Line & { onlyHere: string[] })[]; settled: { statement: string; source: string; url: string } | null; note: string };
+  consensus?: Consensus;
   flags: { label: string; reason?: string; summary?: string }[];
   history: { at: string; by: "person" | "rule" | "model"; what: string; reason: string | null; state: string }[];
 }
@@ -21,6 +32,8 @@ export interface Evidence {
 const APART = { storm_name: "a different storm", age: "someone of a different age", date: "a different date", name_swap: "a different name" } as const;
 const VARIETY = { one_outlet: "one outlet", same_account: "mostly one account repeated", some_variety: "some variety", varied: "varied" } as const;
 const WHO = { person: "A person", rule: "An automatic rule", model: "An AI model" } as const;
+const COUNTED: Record<string, string> = { deaths: "people killed", injured: "people injured", missing: "people missing", arrests: "people arrested", rescued: "people rescued", evacuated: "people evacuated" };
+const names = (list: Voice[]) => [...new Set(list.map((v) => v.sourceName))].join(", ");
 const words = (s: string) => s.replace(/_/g, " ");
 
 /** "absurdity 40", or "loaded word: slams". */
@@ -61,6 +74,52 @@ export function EvidenceBody({ data }: { data: Evidence }) {
       ) : (
         <p>Only one report so far, so nothing was grouped.</p>
       )}
+
+      {!!data.consensus?.disputed.length && (
+        <>
+          <h3>Where outlets differ</h3>
+          <ul className="evidence__list">
+            {data.consensus.disputed.map((d, i) =>
+              d.kind === "figure" ? (
+                <li key={i}>
+                  <strong>Number of {COUNTED[d.about] ?? d.about}:</strong>
+                  {d.values.map((v) => (
+                    <p key={v.value} className="panel__meta">
+                      {v.qualifier} {v.value.toLocaleString("en-GB")}, says {names(v.outlets)}
+                      {v.value === d.latest && " (most recent report)"}.
+                    </p>
+                  ))}
+                </li>
+              ) : (
+                <li key={i}>
+                  <strong>{d.statement}</strong>
+                  <p className="panel__meta">Reported by {names(d.saysSo)}.</p>
+                  {d.saysNot.map((v) => (
+                    <p key={v.storyId} className="panel__meta">
+                      {v.deniedBy ? `Denied by ${v.deniedBy}, reports ${v.sourceName}.` : `${v.sourceName} says this is not so.`}
+                    </p>
+                  ))}
+                </li>
+              ),
+            )}
+          </ul>
+        </>
+      )}
+
+      {!!data.consensus?.agreed.length && (
+        <>
+          <h3>What outlets agree on</h3>
+          <ul className="evidence__list">
+            {data.consensus.agreed.map((a) => (
+              <li key={a.statement}>
+                {a.statement}
+                <p className="panel__meta">{names(a.outlets)}.</p>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {!!(data.consensus?.agreed.length || data.consensus?.disputed.length) && <p className="panel__meta">{data.consensus!.note}</p>}
 
       {data.variety && data.variety.score !== null && (
         <>
