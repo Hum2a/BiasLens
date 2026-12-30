@@ -39,6 +39,7 @@ export * from "./breach";
 export * from "./degradation";
 export * from "./usageHeadroom";
 export * from "./formatCatalogue";
+export * from "./terms";
 export * from "./visualPotential";
 export * from "./memeDedupe";
 export * from "./cooldowns";

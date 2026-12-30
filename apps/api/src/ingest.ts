@@ -22,6 +22,8 @@ export interface IngestionRunSummary {
   feedsError: number;
   feedsSkipped: number;
   rawItems: number;
+  /** Items left out because processing them failed. */
+  itemsFailed?: number;
   stories: number;
   clusters: number;
   errors: { feedId: string; errorClass?: string; errorMessage?: string }[];
@@ -177,7 +179,15 @@ export async function runIngestion(opts: RunIngestionOptions): Promise<Ingestion
   const recent = items.length ? await ext.listStoriesInRecentGroups?.(new Date(nowFn().getTime() - EVENT_MATCH.windowHours * 3600_000).toISOString()) : undefined;
   const pipeline = items.length
     ? runPipeline(items, { recent, now: nowFn(), publishers: registry.publishers, feeds: registry.feeds })
-    : { stories: [], clusters: [], duplicateGroups: [], normalizationRejected: 0 };
+    : { stories: [], clusters: [], duplicateGroups: [], normalizationRejected: 0, failed: [] };
+  // One record per feed and error, so a feed full of bad items cannot flood the queue.
+  const failures = new Map(pipeline.failed.map((f) => [`${f.feedId}|${f.errorClass}|${f.errorMessage}`, f]));
+  for (const f of failures.values()) {
+    const known = (await opts.store.listDeadLetters({ feedId: f.feedId, status: "pending", limit: 100 })).find((r) => r.kind === "item_rejected" && r.errorClass === f.errorClass && r.errorMessage === f.errorMessage);
+    if (known) await opts.store.updateDeadLetter({ ...known, attempts: known.attempts + 1, lastFailedAt: startedAt });
+    else await opts.store.saveDeadLetter(createDeadLetterRecord({ feedId: f.feedId, sourceId: f.sourceId, kind: "item_rejected", errorClass: f.errorClass, errorMessage: f.errorMessage, itemUrl: f.url, at: startedAt }));
+    dlqWritten++;
+  }
   let newClusters: StoryCluster[] = [];
   if (pipeline.stories.length || pipeline.clusters.length) {
     if (opts.onNewClusters) {
@@ -210,6 +220,7 @@ export async function runIngestion(opts: RunIngestionOptions): Promise<Ingestion
     feedsError: results.filter((r) => r.status === "error").length,
     feedsSkipped: results.filter((r) => !["ok", "not_modified", "error"].includes(r.status)).length,
     rawItems: items.length,
+    itemsFailed: pipeline.failed.length,
     stories: pipeline.stories.length,
     clusters: pipeline.clusters.length,
     errors: results.filter((r) => r.status === "error").map((r) => ({ feedId: r.feedId, errorClass: r.errorClass, errorMessage: r.errorMessage })),

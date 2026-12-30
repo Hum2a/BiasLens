@@ -1,4 +1,5 @@
 /** Publisher-country vs story-location geo tagging (PRJ-5596). Deterministic, evidence-backed. */
+import { hasWholeTerm } from "@biaslens/shared";
 import type { Feed, Publisher } from "@biaslens/shared";
 
 export const GEO_VERSION = "geo-v1";
@@ -109,15 +110,9 @@ const PLACES: PlaceDef[] = [
   { terms: ["egypt", "cairo"], country: "EG", location: "Egypt" },
 ];
 
-function escapeRegex(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 /** Whole-word/phrase matcher that tolerates punctuation but not partial words ("uk" won't match "duke"). */
 function hasTerm(haystackLower: string, term: string): boolean {
-  const t = term.toLowerCase();
-  const rx = new RegExp(`(?:^|[^a-z0-9])${escapeRegex(t)}(?:$|[^a-z0-9])`, "i");
-  return rx.test(haystackLower);
+  return hasWholeTerm(haystackLower, term);
 }
 
 export function geoTagFor(input: {

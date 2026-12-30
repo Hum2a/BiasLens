@@ -1,4 +1,5 @@
 /** Controversy direction (punching up vs down), brand-safety ladder and review triggers (PRJ-5771). */
+import { hasWholeTerm } from "@biaslens/shared";
 export const CONTROVERSY_VERSION = "controversy-v1";
 export const CONTROVERSY_RULE =
   "direction = (up-down)/(up+down)*100; brand-safety ladder: hardBlock -> exclude; risk>=60 or direction<=-50 or controversy>=75 or cues>=4 -> human_review; controversy>=40 or direction<0 -> label_caution; else allow; hardBlock = risk>=85 or hard risk flag or (direction<=-70 and >=2 vulnerable targets with cues)";
@@ -23,8 +24,7 @@ const HARD_BLOCK_FLAGS = new Set(["graphic_violence", "self_harm", "sexual_conte
 function matchTerms(hay: string, terms: string[]): string[] {
   const out: string[] = [];
   for (const t of terms) {
-    const esc = t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    if (new RegExp(`(?:^|[^a-z0-9])${esc}(?:$|[^a-z0-9])`, "i").test(hay)) out.push(t);
+    if (hasWholeTerm(hay, t)) out.push(t);
   }
   return out;
 }

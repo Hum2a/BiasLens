@@ -1,4 +1,5 @@
 /** Relatability personas + absurdity subscale + combination rule (PRJ-5758). */
+import { termPattern } from "@biaslens/shared";
 import {
   ABSURDITY_ANCHORS,
   PERSONAS_VERSION,
@@ -45,14 +46,10 @@ export const PERSONA_COMBINATION_VERSION = "persona-combination-v1";
 export const PERSONA_COMBINATION_RULE =
   "relatability = clamp(round(0.7*topPersonaScore + 0.15*sum(otherPersonaScores)),0,100); memeabilityContribution = clamp(round(0.6*relatability + 0.4*absurdity),0,100)";
 
-function escapeRegex(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 function findSpans(term: string, field: "headline" | "excerpt", text: string, weight: number, max = 2): PersonaSpan[] {
-  if (!text) return [];
+  if (!text || !text.toLowerCase().includes(term.toLowerCase())) return [];
   const out: PersonaSpan[] = [];
-  const rx = new RegExp(`(?:^|[^a-z0-9])(${escapeRegex(term)})(?=$|[^a-z0-9])`, "gi");
+  const rx = termPattern(term, "gi");
   let m: RegExpExecArray | null;
   while ((m = rx.exec(text)) !== null && out.length < max) {
     const matched = m[1];

@@ -249,7 +249,8 @@ export function clusterStories(inputStories: Story[], opts: ClusterOptions = {})
     const rep = electRepresentative(c.members, opts.trustTierBySource);
     // First pass bias distribution uses existing (or fresh) scores.
     for (const m of c.members) {
-      if (!m.scores) {
+      // One story has no spread to work out, so it is scored once, below.
+      if (!m.scores && c.members.length > 1) {
         m.scores = scoreStory(
           {
             title: m.title,

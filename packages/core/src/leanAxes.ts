@@ -1,4 +1,5 @@
 /** Separate topic lean, framing lean and institutional trust axes + calibrated neutral midpoint (PRJ-5737, PRJ-5740, PRJ-5743). */
+import { hasWholeTerm } from "@biaslens/shared";
 import {
   FRAMING_LEAN_ANCHORS,
   INSTITUTIONAL_TRUST_ANCHORS,
@@ -29,12 +30,8 @@ export interface LeanAxes {
   separation: { topicVsFraming: number; interpretation: string };
 }
 
-function escapeRegex(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 function hasTerm(hayLower: string, term: string): boolean {
-  return new RegExp(`(?:^|[^a-z0-9])${escapeRegex(term.toLowerCase())}(?:$|[^a-z0-9])`, "i").test(hayLower);
+  return hasWholeTerm(hayLower, term);
 }
 
 function matchBand(hay: string, anchors: readonly string[]): string[] {

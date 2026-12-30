@@ -1,4 +1,5 @@
 /** Fandom relevance: community size/cadence weighting, deep-cut vs surface, spoiler/canon flags (PRJ-5802). */
+import { hasWholeTerm, termPattern } from "@biaslens/shared";
 export const FANDOM_VERSION = "fandom-v1";
 
 export interface FandomCommunityDef {
@@ -110,14 +111,10 @@ export interface FandomRelevanceResult {
   communities: FandomCommunityScore[];
 }
 
-function escapeRegex(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 function findSpans(term: string, field: "headline" | "excerpt", text: string, kind: "surface" | "deep"): FandomEvidence[] {
-  if (!text) return [];
+  if (!text || !text.toLowerCase().includes(term.toLowerCase())) return [];
   const out: FandomEvidence[] = [];
-  const rx = new RegExp(`(?:^|[^a-z0-9])(${escapeRegex(term)})(?=$|[^a-z0-9])`, "gi");
+  const rx = termPattern(term, "gi");
   let m: RegExpExecArray | null;
   while ((m = rx.exec(text)) !== null) {
     const start = m.index + m[0].lastIndexOf(m[1]);
@@ -192,8 +189,8 @@ export function computeFandomRelevance(input: {
   communities.sort((a, b) => b.score - a.score || b.depthScore - a.depthScore || a.id.localeCompare(b.id));
   const hay = `${input.title ?? ""} ${input.excerpt ?? ""}`.toLowerCase();
   const spoilerList = [...(input.spoilerTerms ?? []), ...FANDOM_SPOILER_TERMS];
-  const spoilerTerms = [...new Set(spoilerList.filter((t) => new RegExp(`(?:^|[^a-z0-9])${escapeRegex(t)}(?=$|[^a-z0-9])`, "i").test(hay)))];
-  const canonHits = FANDOM_CANON_TERMS.filter((t) => new RegExp(`(?:^|[^a-z0-9])${escapeRegex(t)}(?=$|[^a-z0-9])`, "i").test(hay));
+  const spoilerTerms = [...new Set(spoilerList.filter((t) => hasWholeTerm(hay, t)))];
+  const canonHits = FANDOM_CANON_TERMS.filter((t) => hasWholeTerm(hay, t));
   const canonSensitivity: "high" | "medium" | "low" = canonHits.length >= 1 || allDeepHits >= 2 ? "high" : allDeepHits === 1 ? "medium" : "low";
   const depthBand: "deep_cut" | "surface" | "none" = allDeepHits >= 1 ? "deep_cut" : allSurfaceHits >= 1 ? "surface" : "none";
   const depthScore = Math.min(100, allSurfaceHits * 20 + allDeepHits * 40);

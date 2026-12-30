@@ -91,6 +91,6 @@ D1 migrations run automatically from `migrations/*.sql` during `deploy.yml` (`wr
 | `0042_drop_unused_search_index` | Drops `articles_fts` and its triggers | `/api/v1`, MemeBrief 1.0 | Nothing reads the index. It blocked D1 exports. Rebuildable from `articles`. |
 | `0041_read_model_editions` | New tables `read_model_editions`, `read_model_edition_rows` | `/api/v1`, MemeBrief 1.0 | Additive undo copies for the last 6 story updates; old Worker ignores them. |
 | `0040_content_reports` | New table `content_reports` | `/api/v1`, MemeBrief 1.0 | Additive table for anonymous reader reports, decisions and appeals; old Worker ignores it. |
-| `0044_ranking_snapshots` | New tables `ranking_snapshots`, `ranking_snapshot_parts` | `/api/v1`, MemeBrief 1.0 | Additive saved rankings (`ranking-snapshot-v1`), rebuilt if missing; old Worker ignores them. |
+| `0044_ranking_snapshots` | New tables `ranking_snapshots`, `ranking_snapshot_parts` | `/api/v1`, MemeBrief 1.0 | Additive saved rankings (`ranking-snapshot-v2`), rebuilt if missing; old Worker ignores them. |
 
 **Pending/upcoming migrations:** record each new migration here in the same PR (CI enforces `docs/api/VERSIONING.md` changes alongside `migrations/*.sql`).

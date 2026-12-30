@@ -238,6 +238,14 @@ export class NeonWorkingStore {
     );
   }
 
+  async saveFeedValidators(rows: { feedId: string; etag: string | null; lastModified: string | null }[]): Promise<void> {
+    await this.q(
+      `UPDATE neon_feed_states f SET state = f.state || jsonb_build_object('etag', x."etag", 'lastModified', x."lastModified"), updated_at = now()
+       FROM jsonb_to_recordset($1::jsonb) AS x("feedId" text, "etag" text, "lastModified" text) WHERE f.feed_id = x."feedId"`,
+      [JSON.stringify(rows)],
+    );
+  }
+
   async saveIngestionRun(run: IngestionRunSummary, extra: Record<string, unknown> = {}): Promise<void> {
     await this.q(
       `INSERT INTO neon_ingestion_runs (run_id, started_at, finished_at, stats) VALUES ($1, $2, $3, $4::jsonb)

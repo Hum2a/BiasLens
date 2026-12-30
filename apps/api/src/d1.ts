@@ -51,7 +51,7 @@ import type { ReadCache } from "./read-cache";
 import { buildDedupeKeys } from "@biaslens/core";
 import type { ApiKeyRecord } from "./auth";
 import type { ActivityStoryRow, AuditEventRecord, EditionRecord, HandoffRecord, IdempotencyRecord, RankingStore, Store } from "./store";
-import { cutText, type RankingSnapshot } from "./ranking-snapshot";
+import { cutText, packText, unpackText, type RankingSnapshot } from "./ranking-snapshot";
 
 export interface D1Stmt {
   bind(...values: unknown[]): D1Stmt;
@@ -676,7 +676,7 @@ export class D1Store implements Store {
         )
         .bind(preset, stateKey, sinceIso)
         .all<{ body: string }>();
-      return results.length ? (JSON.parse(results.map((r) => r.body).join("")) as RankingSnapshot) : null;
+      return results.length ? (JSON.parse(await unpackText(results.map((r) => r.body).join(""))) as RankingSnapshot) : null;
     },
     save: async (snapshots) => {
       if (!snapshots.length) return;
@@ -687,7 +687,7 @@ export class D1Store implements Store {
           this.db
             .prepare(`INSERT INTO ranking_snapshots (snapshot_id, preset, state_key, created_at, built_by, duration_ms, candidates, ranked, excluded, preset_version) VALUES (?,?,?,?,?,?,?,?,?,?)`)
             .bind(s.snapshotId, s.preset, s.stateKey, s.createdAt, s.builtBy, s.durationMs, s.candidates, s.ranked, s.excluded, s.presetVersion),
-          ...cutText(JSON.stringify(s)).map((body, part) => this.db.prepare(`INSERT INTO ranking_snapshot_parts (snapshot_id, part, body) VALUES (?,?,?)`).bind(s.snapshotId, part, body)),
+          ...cutText(await packText(JSON.stringify(s))).map((body, part) => this.db.prepare(`INSERT INTO ranking_snapshot_parts (snapshot_id, part, body) VALUES (?,?,?)`).bind(s.snapshotId, part, body)),
         );
       }
       const weekAgo = new Date(Date.parse(snapshots[0].createdAt) - 7 * 86400_000).toISOString();
@@ -1307,6 +1307,13 @@ export class D1Store implements Store {
         errors: stats.errors ?? [],
       };
     });
+  }
+
+  async saveFeedValidators(rows: { feedId: string; etag: string | null; lastModified: string | null }[]): Promise<void> {
+    await this.db
+      .prepare(`UPDATE feeds SET etag = json_extract(j.value, '$.etag'), last_modified = json_extract(j.value, '$.lastModified') FROM json_each(?) j WHERE feeds.id = json_extract(j.value, '$.feedId')`)
+      .bind(JSON.stringify(rows))
+      .run();
   }
 
   async saveFeedResult(feedId: string, result: import("@biaslens/ingestion").FeedFetchResult) {

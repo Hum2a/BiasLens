@@ -70,9 +70,11 @@ export const EVENT_SEVERITY_ANCHORS = [
   "arrested", "banned", "court", "ruling", "election", "budget", "strike", "recession", "shortage",
 ];
 
+const countPatterns = new Map<string, RegExp>();
 function countMatches(hay: string, term: string): number {
-  const esc = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const rx = new RegExp(`(?<![a-z0-9])${esc}(?![a-z0-9])`, "gi");
+  if (!hay.includes(term.toLowerCase())) return 0;
+  let rx = countPatterns.get(term);
+  if (!rx) countPatterns.set(term, (rx = new RegExp(`(?<![a-z0-9])${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z0-9])`, "gi")));
   return (hay.match(rx) ?? []).length;
 }
 

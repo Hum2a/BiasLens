@@ -5,7 +5,8 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 ## [Unreleased]
 
 ### Added
-- One saved ranking per preset (`ranking-snapshot-v1`), read by the site, API, MCP and meme picks, so they all show the same order. It is remade after every story update, when a story or outlet is hidden, and after 30 minutes. Responses name it in `snapshot`, and admins can see each run's duration and candidate count at `GET /api/v1/admin/rankings`. The order itself is worked out as before.
+- Pipeline drill: `npm run pipeline:drill -- --env staging` sends made-up stories through every stage and checks that failures stay contained. The stages and what happens when each fails are in ADR 0008.
+- One saved ranking per preset (`ranking-snapshot-v2`), read by the site, API, MCP and meme picks, so they all show the same order. It is remade after every story update, when a story or outlet is hidden, and after 30 minutes. Responses name it in `snapshot`, and admins can see each run's duration and candidate count at `GET /api/v1/admin/rankings`. The order itself is worked out as before.
 - Restore drill on real data, with timings and a rewritten recovery guide. `backup:verify -- --restoring` accepts backups from before the latest migration. See `docs/ops/RESTORE_DRILL_REPORT.md`.
 - Reports of the same event are now grouped across updates (`same-event-v2`), and one claim covers the whole event. Admins can list doubtful groups with `GET /api/v1/admin/clusters/doubtful` and separate stories with `POST /api/v1/admin/clusters/{clusterId}/split`. See `docs/ops/SAME_EVENT_REPORT.md`.
 - Nightly backup of the production database to private R2, test-restored before it is stored. Removed an unused search index that made exports impossible. See `docs/ops/BACKUP_DR.md`.
@@ -30,6 +31,9 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 - Register of visual effects. CI rejects any that are unlisted, too big or ignore reduced motion, and each can be switched off on the live site.
 
 ### Fixed
+- One headline that cannot be processed no longer stops the update for every outlet. It is left out and listed with the failed feeds.
+- Updates no longer stop half-way at Cloudflare's CPU limit, as happened on 29 December at 20:00 UTC. They use half the CPU, the limit is higher, and a stopped update is recorded with an alert.
+- When an update fails, is stopped or hits the daily write limit, its feeds are fetched in full next time. Before, they answered "not modified" and the stories could be missed.
 - Repeat visits to public pages are answered from Cloudflare's cache for up to 2 minutes, without reading the database. If the database is unavailable, the last good copy is shown (`X-BiasLens-Cache`).
 - Comparison and brief panels now take focus when they open, and return it when they close. Before, they opened off screen.
 - The `j` and `k` keys move real focus, so screen readers announce each story. "Skip to headlines" now reaches the headlines.
