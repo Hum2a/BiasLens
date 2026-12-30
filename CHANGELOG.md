@@ -9,7 +9,6 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 - **One update at a time:** an update that starts while another is running is skipped. (PRJ-6047)
 - `GET /api/v1/feed` accepts `limit`, from 1 to 60.
 - Decisions on placement, caching, vector databases, Durable Objects and hosting cost: ADR 0012 to 0016. (PRJ-6049, 6043, 6044, 6047, 6104)
-- **Faster replies:** the Worker now runs beside its database, so a request no longer crosses the Atlantic for every query. Replies that can be cached say `X-BiasLens-Cache: miss` when they were made fresh. (PRJ-6049, PRJ-6043)
 - **Faster replies:** public reads now come from the copy of the database nearest the reader. Usage and audit records are written after the reply is sent. (PRJ-6049)
 - Replies that can be cached say `X-BiasLens-Cache: miss` when they were made fresh. (PRJ-6043)
 - **Scores for every story:** an article carried by two feeds of one outlet could be saved without scores. It is now scored, and stored ones are scored at the next update.
