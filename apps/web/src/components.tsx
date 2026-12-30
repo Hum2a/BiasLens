@@ -6,6 +6,7 @@ import { MyReports, ReportStory } from "./reports";
 import { SourceControls } from "./sourcePrefs";
 import { StoryHistory } from "./storyHistory";
 import { ShareCard } from "./shareCard";
+import { CompareTour } from "./firstRun";
 import { asLoadError, Failure, getJson, type LoadError } from "./load";
 import { useSwipe } from "./swipe";
 import { AttributionBadge, AttributionLegend } from "./badges";
@@ -173,7 +174,8 @@ export function RiverCard({
 }: {
   item: FeedItem;
   onCompare: (item: FeedItem) => void;
-  onSendToMeme: (item: FeedItem) => void;
+  /** Left out when the reader has turned meme actions off. */
+  onSendToMeme?: (item: FeedItem) => void;
   activeBrief: boolean;
   focused?: boolean;
   saved?: boolean;
@@ -187,7 +189,7 @@ export function RiverCard({
   const risk = riskTier(item.scores.risk);
   const spread = item.otherHeadlines.length > 0;
   const card = useRef<HTMLElement>(null);
-  useSwipe(card, onToggleSave ? { label: saved ? "Remove from saved" : "Save", run: () => onToggleSave(item) } : null, { label: "Send to meme queue", run: () => onSendToMeme(item) });
+  useSwipe(card, onToggleSave ? { label: saved ? "Remove from saved" : "Save", run: () => onToggleSave(item) } : null, onSendToMeme ? { label: "Send to meme queue", run: () => onSendToMeme(item) } : null);
   if (mutedBySource)
     return (
       <article className={`card card--muted ${focused ? "card--focused" : ""}`} data-river-card tabIndex={-1} aria-label={`Muted story from ${item.sourceName}`} aria-current={focused ? "true" : undefined}>
@@ -303,9 +305,11 @@ export function RiverCard({
             Compare coverage ({item.otherHeadlines.length + 1})
           </button>
         )}
-        <button type="button" className="btn btn--primary" onClick={() => onSendToMeme(item)} aria-pressed={activeBrief}>
-          {activeBrief ? "Brief open" : "Send to meme queue"}
-        </button>
+        {onSendToMeme && (
+          <button type="button" className="btn btn--primary" onClick={() => onSendToMeme(item)} aria-pressed={activeBrief}>
+            {activeBrief ? "Brief open" : "Send to meme queue"}
+          </button>
+        )}
         {onToggleSave && (
           <button type="button" className="btn btn--ghost" onClick={() => onToggleSave(item)} aria-pressed={Boolean(saved)} aria-label={`${saved ? "Saved" : "Save"}: ${item.headline}`}>
             <Icon name={saved ? "bookmarkFilled" : "bookmark"} size={15} /> {saved ? "Saved" : "Save"}
@@ -324,7 +328,7 @@ export function RiverCard({
   );
 }
 
-export function ClusterCompare({ item, onClose }: { item: FeedItem; onClose: () => void }) {
+export function ClusterCompare({ item, onClose, tour = false, offerTour = false, onTour }: { item: FeedItem; onClose: () => void; tour?: boolean; offerTour?: boolean; onTour?: (open: boolean) => void }) {
   const [blind, setBlind] = useState(false);
   const heading = usePanelFocus(item.clusterId);
   const rows = [
@@ -341,12 +345,17 @@ export function ClusterCompare({ item, onClose }: { item: FeedItem; onClose: () 
           <h2 id="cluster-panel-title" ref={heading} tabIndex={-1}>{item.headline}</h2>
         </div>
         <div className="card__actions">
-          <button type="button" className="btn btn--ghost" onClick={() => setBlind((b) => !b)} aria-pressed={blind}>
+          <button type="button" className="btn btn--ghost" data-tour="blind" onClick={() => setBlind((b) => !b)} aria-pressed={blind}>
             {blind ? "Reveal outlets & leans" : "Blind comparison mode"}
           </button>
           <a className="btn btn--ghost" href={`/briefing/${encodeURIComponent(item.clusterId)}`}>
             Print or save
           </a>
+          {onTour && (
+            <button type="button" className="btn btn--ghost" onClick={() => onTour(true)}>
+              Tour
+            </button>
+          )}
           <button type="button" className="btn btn--ghost" onClick={onClose} aria-label="Close coverage comparison">
             Close
           </button>
@@ -356,12 +365,28 @@ export function ClusterCompare({ item, onClose }: { item: FeedItem; onClose: () 
         {rows.length} outlets · cluster confidence {(item.confidence * 100).toFixed(0)}% · {disagreement} (spread {spread}/100) · cluster {item.clusterId}
         {blind ? " · Blind mode: outlet names and lean estimates hidden — guess the framing, then reveal." : ""}
       </p>
+      {offerTour && !tour && onTour && (
+        <div className="banner" role="note">
+          First comparison? A short tour shows what to look for.
+          <div className="card__actions">
+            <button type="button" className="btn btn--ghost" onClick={() => onTour(true)}>
+              Start the tour
+            </button>
+            <button type="button" className="btn btn--ghost" onClick={() => onTour(false)}>
+              No thanks
+            </button>
+          </div>
+        </div>
+      )}
+      {tour && onTour && <CompareTour key={item.clusterId} onClose={() => onTour(false)} />}
+      <div data-tour="spectrum">
       <Spectrum bias={item.bias.median} spread={spread} confidence={item.scores.biasConfidence} ariaLabel={`Framing spectrum for this cluster: median lean estimate ${item.bias.median}, spread ${spread} out of 100 across ${rows.length} outlets.`} />
+      </div>
       <p className="sr-only" id="cluster-sr-table">
         Framing data for {rows.length} outlets.{" "}
         {rows.map((h, i) => `${blind ? maskOutletName(i) : h.sourceName}: ${h.headline}${blind ? ", lean estimate hidden in blind mode" : h.bias === null ? ", not scored" : `, lean estimate ${h.bias > 0 ? `+${h.bias}` : h.bias} (${biasPlainLabel(h.bias)})`}.`).join(" ")}
       </p>
-      <div className="compare-wrap">
+      <div className="compare-wrap" data-tour="headlines">
         <table className="compare">
           <caption className="sr-only">Headlines covering the same story, side by side</caption>
           <thead>
@@ -629,7 +654,7 @@ export function BriefDrawer({ item, onClose }: { item: FeedItem; onClose: () => 
   );
 }
 
-export function Onboarding({ onDismiss }: { onDismiss: () => void }) {
+export function Onboarding({ onSetup, onTour, onDismiss }: { onSetup: () => void; onTour: (() => void) | null; onDismiss: () => void }) {
   return (
     <aside className="onboarding" aria-label="How to read BiasLens">
       <div>
@@ -646,9 +671,19 @@ export function Onboarding({ onDismiss }: { onDismiss: () => void }) {
       <div className="onboarding__legend">
         <AttributionLegend compact />
       </div>
-      <button type="button" className="btn btn--ghost" onClick={onDismiss}>
-        Got it — hide
-      </button>
+      <div className="card__actions">
+        <button type="button" className="btn btn--primary" onClick={onSetup}>
+          Set up my feed
+        </button>
+        {onTour && (
+          <button type="button" className="btn btn--ghost" onClick={onTour}>
+            Tour a comparison
+          </button>
+        )}
+        <button type="button" className="btn btn--ghost" onClick={onDismiss}>
+          Skip
+        </button>
+      </div>
     </aside>
   );
 }
@@ -1342,7 +1377,7 @@ export function SourceHealth({ onBack }: { onBack: () => void }) {
   );
 }
 
-export function Methodology({ onBack }: { onBack: () => void }) {
+export function Methodology({ onBack, onTour }: { onBack: () => void; onTour: (() => void) | null }) {
   const calibration = (() => {
     try {
       const board = JSON.parse(localStorage.getItem("biaslens_queue_board") ?? "{}");
@@ -1358,9 +1393,16 @@ export function Methodology({ onBack }: { onBack: () => void }) {
           <p className="eyebrow">Methodology hub</p>
           <h2 id="methodology-title">How BiasLens scores and orders stories</h2>
         </div>
-        <button type="button" className="btn btn--ghost" onClick={onBack}>
-          Back to river
-        </button>
+        <div className="card__actions">
+          {onTour && (
+            <button type="button" className="btn btn--ghost" onClick={onTour}>
+              Tour a comparison
+            </button>
+          )}
+          <button type="button" className="btn btn--ghost" onClick={onBack}>
+            Back to river
+          </button>
+        </div>
       </div>
       <h3>Bias / lean estimate (signed −100 … +100)</h3>
       <p>

@@ -400,6 +400,7 @@ import {
 } from "@biaslens/shared";
 import {
   buildMemeBrief,
+  matchesTopic,
   rankClusters,
   refreshCluster,
   refreshSnapshot,
@@ -1541,7 +1542,7 @@ export class BiasLensService {
     const eligible = clusters
       .filter((c) => c.lifecycle !== "takedown" && c.lifecycle !== "quarantined")
       .filter((c) => {
-        if (f.topic && !c.topics.map((t) => t.toLowerCase()).includes(String(f.topic).toLowerCase())) return false;
+        if (f.topic && !matchesTopic(c.topics, String(f.topic))) return false;
         if (f.sourceId) {
           const wanted = String(f.sourceId).split(",").map((s) => s.trim()).filter(Boolean);
           if (wanted.length > 0 && !wanted.some((id) => c.sourceIds.includes(id))) return false;

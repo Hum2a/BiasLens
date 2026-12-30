@@ -3138,3 +3138,88 @@ body {
     min-height: 50rem;
   }
 }
+
+/* First-run setup and comparison tour (PRJ-6032, PRJ-6034) */
+.setup fieldset {
+  border: 0;
+  margin: 0 0 1rem;
+  padding: 0;
+  min-width: 0;
+}
+.setup legend {
+  margin-bottom: 0.6rem;
+  padding: 0;
+}
+.setup .check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-height: 40px;
+}
+.setup__choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+}
+.setup__presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+  gap: 0.5rem 1rem;
+}
+.onboarding .setup__outlets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr));
+  gap: 0.4rem 1.5rem;
+  max-height: 22rem;
+  overflow-y: auto;
+  margin: 0 0 0.75rem;
+  padding: 4px;
+  list-style: none;
+}
+.setup__outlets li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.4rem;
+}
+.setup__preview {
+  min-height: 8.5rem;
+  margin: 1rem 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+.setup__preview h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.setup__preview ol {
+  margin: 0.4rem 0 0;
+  padding-left: 1.4rem;
+}
+.tour {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 40;
+  width: min(26rem, calc(100vw - 2rem));
+  padding: 1rem 1.1rem;
+  background: var(--paper-raised);
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lift);
+}
+.tour h3 {
+  margin: 0;
+}
+.is-toured {
+  outline: 3px solid var(--accent);
+  outline-offset: 4px;
+  scroll-margin-top: 13rem;
+}
+@media (max-width: 640px) {
+  .tour {
+    bottom: 5.5rem;
+  }
+  .is-toured {
+    scroll-margin-top: 5rem;
+  }
+}

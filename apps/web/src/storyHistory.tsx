@@ -229,7 +229,7 @@ export function StoryHistory({ clusterId }: { clusterId: string }) {
         <h3 id="history-timeline">How coverage changed</h3>
         <Timeline key={clusterId} clusterId={clusterId} />
       </section>
-      <section aria-labelledby="history-omissions">
+      <section aria-labelledby="history-omissions" data-tour="omissions">
         <h3 id="history-omissions">Named by some, not by others</h3>
         <Omissions key={clusterId} clusterId={clusterId} />
       </section>
