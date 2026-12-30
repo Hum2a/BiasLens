@@ -876,6 +876,8 @@ export interface FeedResponse {
   presetVersion: string;
   generatedAt: string;
   excludedCount: number;
+  /** Set while a new order is on trial for this preset. */
+  experiment?: { name: string; arm: "current" | "trial" };
   items: FeedItem[];
   recovery?: FeedRecovery;
   election?: { name: string; officialLinks: { label: string; url: string }[] };

@@ -11,7 +11,7 @@
 | MCP tools | JSON-RPC `2025-06-18` (also accepts `2025-11-25` initialize) | Tool names stable; additive fields/optional args allowed; renames keep old name as alias ≥1 version (`reserve_story` → `claim_story`). Schema in `tools/list`. |
 | `MemeBrief` contract | `1.0` (`contractVersion`) | Breaking schema changes require new contract version + migration note; handoff producer/consumer pin version. |
 | Scoring rubrics | `scores-v1`, `lean-v1` | Changes bump version + `docs/legal/RANKING_CHANGELOG.md` + eval gate. |
-| Presets | `presets-v2` | Weight changes bump `PRESET_VERSION` + changelog. |
+| Presets | `presets-v2` | Weight changes bump `PRESET_VERSION` + changelog. Needs a saved readout: `npm run ranking:readout` (PRJ-6209). |
 | CLI | `biaslens-cli 1.0.0` (`--version`) | SemVer; breaking flags/commands = major, new commands/options = minor, fixes = patch. |
 | TypeScript SDK | `SDK_VERSION = 1.0.0`, `SDK_API_VERSION = v1` | SemVer; tracks REST `/v1`; breaking request/response types = major, additive methods = minor. |
 | D1 schema | `migrations/0001_init` + expand-contract | Additive columns/tables first; deploy compatible Worker; contract later. Never destructive in same deploy. |

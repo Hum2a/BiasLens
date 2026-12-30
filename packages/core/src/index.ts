@@ -49,6 +49,7 @@ export * from "./novelty";
 export * from "./angleNovelty";
 export * from "./controversy";
 export * from "./biasAudit";
+export * from "./rankingExperiment";
 export * from "./emotionRanking";
 export * from "./entityGeo";
 export * from "./leanGovernance";

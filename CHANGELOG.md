@@ -11,6 +11,8 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- New ranking weights can be tried on readers in random time slots, with a plan fixed in advance and an automatic stop if the mix of outlets, lean, topics or risky stories moves too far (PRJ-6209).
+- A preset cannot be changed in the code without a saved fairness readout (PRJ-6209).
 - The Saved page lists everything the site keeps in your browser, with buttons to download or delete it all (PRJ-6057).
 - **Fixed:** the privacy notice named only 5 of the things kept in your browser. It now names them all, and a test keeps it complete (PRJ-6057).
 - A written promise that labels, methods and corrections stay free (PRJ-6219).

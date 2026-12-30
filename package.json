@@ -24,6 +24,7 @@
     "breach:drill": "tsx scripts/breach-drill.ts",
     "load:test": "tsx scripts/load-test.ts",
     "audit:bias": "tsx scripts/bias-audit.ts --write docs/ops/BIAS_AUDIT_REPORT.md",
+    "ranking:readout": "tsx scripts/ranking-readout.ts",
     "llm:drill": "tsx scripts/llm-outage-drill.ts --write docs/ops/LLM_OUTAGE_DRILL_REPORT.md",
     "alerts:drill": "tsx scripts/alert-drill.ts --write docs/ops/ALERT_DRILL_REPORT.md",
     "dsar:drill": "tsx scripts/dsar-drill.ts --write docs/ops/DSAR_DRILL_REPORT.md",

@@ -1760,6 +1760,7 @@ export default function App() {
                   <p>
                     Showing <strong>{feed.items.length}</strong> ranked {feed.items.length === 1 ? "story" : "stories"} for <strong>{presetConfig.label}</strong> · updated {formatClock(feed.generatedAt)} ·{" "}
                     {feed.excludedCount} excluded by risk/policy · {rankedItems === feed.items ? "personalisation off" : "your outlet trust is on"}
+                    {feed.experiment && " · we are trying out a new order, shown at some hours and not others"}
                   </p>
                   <p className="swipe-hint">{memes ? "Swipe a story right to save it, or left to send it to the meme queue. The buttons do the same." : "Swipe a story right to save it. The button does the same."}</p>
                 </div>

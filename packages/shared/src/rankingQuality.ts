@@ -1,5 +1,7 @@
 /** Ranking quality north-star metrics and experiment template guardrails (PRJ-6207). */
 import { z } from "zod";
+import { RANK_FACTORS } from "./rankingContract";
+import { PRESET_NAMES } from "./schemas";
 
 export const RANKING_QUALITY_VERSION = "ranking-quality-v1";
 
@@ -63,6 +65,16 @@ export const ExperimentGuardrailSchema = z
         action: z.enum(["stop", "review"]),
       })
       .strict(),
+    /** Largest change allowed in what readers see most. A plan may set lower limits, never higher ones (PRJ-6209). */
+    fairnessSlices: z
+      .object({
+        maxLeanShift: z.number().min(0).max(0.1),
+        maxExtremeLeanRise: z.number().min(0).max(0.05),
+        maxTopicShift: z.number().min(0).max(0.25),
+        maxRiskyRise: z.number().min(0).max(0.05),
+        action: z.literal("stop"),
+      })
+      .strict(),
     ctr: z
       .object({
         maxLiftPp: z.number().min(0).max(100),
@@ -72,6 +84,8 @@ export const ExperimentGuardrailSchema = z
       .optional(),
   })
   .strict();
+
+export type ExperimentGuardrails = z.infer<typeof ExperimentGuardrailSchema>;
 
 export const ExperimentTemplateSchema = z
   .object({
@@ -98,10 +112,12 @@ export function defaultExperimentTemplate(): ExperimentTemplate {
     guardrails: {
       sourceDiversity: { minTopOutletShareGuard: 0.05, maxTopOutletShare: 0.45, action: "stop" },
       correctionRate: { maxCorrectionRate: 0.02, maxPropagationMinutes: 30, action: "stop" },
+      fairnessSlices: { maxLeanShift: 0.05, maxExtremeLeanRise: 0.05, maxTopicShift: 0.15, maxRiskyRise: 0.02, action: "stop" },
       ctr: { maxLiftPp: 10, action: "review" },
     },
     stopConditions: [
       "Stop if source diversity guardrail is breached (top outlet share > maxTopOutletShare).",
+      "Stop if a fairness slice moves past its limit (lean, extreme lean, topic or risky stories).",
       "Stop if correction rate exceeds maxCorrectionRate or propagation exceeds maxPropagationMinutes.",
       "Stop if any safety/risk block or moderation overturn spike is observed.",
     ],
@@ -115,7 +131,7 @@ export interface ExperimentTemplateValidation {
   ok: boolean;
   errors: string[];
   template: ExperimentTemplate | null;
-  rules: { primaryMetricMustBeNorthStar: true; ctrGuardrailOnly: true; diversityGuardrailRequired: true; correctionGuardrailRequired: true };
+  rules: { primaryMetricMustBeNorthStar: true; ctrGuardrailOnly: true; diversityGuardrailRequired: true; correctionGuardrailRequired: true; fairnessSlicesRequired: true };
 }
 
 /** Validate an experiment template: north-star primary metric, mandatory diversity + correction guardrails, CTR guardrail only. */
@@ -129,6 +145,7 @@ export function validateExperimentTemplate(input: unknown): ExperimentTemplateVa
   const guardrails = (obj.guardrails && typeof obj.guardrails === "object" ? obj.guardrails : {}) as Record<string, unknown>;
   if (!guardrails.sourceDiversity || typeof guardrails.sourceDiversity !== "object") errors.push("guardrails.sourceDiversity is required (diversity guardrail)");
   if (!guardrails.correctionRate || typeof guardrails.correctionRate !== "object") errors.push("guardrails.correctionRate is required (correction-rate guardrail)");
+  if (!guardrails.fairnessSlices || typeof guardrails.fairnessSlices !== "object") errors.push("guardrails.fairnessSlices is required (lean, extreme lean, topic and risk limits)");
   const parsed = ExperimentTemplateSchema.safeParse(input);
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
@@ -140,9 +157,25 @@ export function validateExperimentTemplate(input: unknown): ExperimentTemplateVa
     ok: errors.length === 0 && parsed.success,
     errors: [...new Set(errors)],
     template: errors.length === 0 && parsed.success ? parsed.data : null,
-    rules: { primaryMetricMustBeNorthStar: true, ctrGuardrailOnly: true, diversityGuardrailRequired: true, correctionGuardrailRequired: true },
+    rules: { primaryMetricMustBeNorthStar: true, ctrGuardrailOnly: true, diversityGuardrailRequired: true, correctionGuardrailRequired: true, fairnessSlicesRequired: true },
   };
 }
+
+/** A trial of new weights for one preset, shown in random time slots (PRJ-6209). */
+export const RankingExperimentPlanSchema = ExperimentTemplateSchema.extend({
+  /** The only main metric that can be read from the ranking itself. The others need readers or time. */
+  primaryMetric: z.literal("source_diversity"),
+  preset: z.enum(PRESET_NAMES),
+  weights: z.partialRecord(z.enum(RANK_FACTORS), z.number().min(0).max(1)).refine((w) => Object.values(w).some((v) => (v ?? 0) > 0), "at least one weight must be above 0"),
+  slotHours: z.number().int().min(1).max(24).default(8),
+}).strict();
+export type RankingExperimentPlan = z.infer<typeof RankingExperimentPlanSchema>;
+
+export const RankingExperimentRequestSchema = z.discriminatedUnion("step", [
+  z.object({ step: z.literal("register"), plan: RankingExperimentPlanSchema }).strict(),
+  z.object({ step: z.literal("start"), planHash: z.string().regex(/^[0-9a-f]{64}$/), fairnessReview: z.string().trim().min(20).max(1000) }).strict(),
+  z.object({ step: z.literal("stop"), reason: z.string().trim().min(5).max(300) }).strict(),
+]);
 
 export const RANKING_QUALITY_SPEC = {
   version: RANKING_QUALITY_VERSION,
@@ -150,7 +183,7 @@ export const RANKING_QUALITY_SPEC = {
   guardrails: RANKING_GUARDRAIL_METRICS,
   experimentRules: [
     "primaryMetric must be one of cluster_comprehension, source_diversity or correction_rate (CTR is guardrail only).",
-    "guardrails.sourceDiversity and guardrails.correctionRate are mandatory with stop/review actions.",
+    "guardrails.sourceDiversity, guardrails.correctionRate and guardrails.fairnessSlices are mandatory with stop/review actions.",
     "stopConditions must be non-empty and include diversity + correction breach conditions.",
     "fairnessReviewRequired is always true; experiment results are reviewed against diversity and correction guardrails before any rollout.",
   ],
