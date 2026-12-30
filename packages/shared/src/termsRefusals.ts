@@ -22,6 +22,16 @@ export const TERMS_REFUSALS: readonly TermsRefusal[] = [
   { name: "Full Fact", domains: ["fullfact.org"], tosUrl: "https://fullfact.org/terms-and-conditions/", readAt: READ },
   { name: "EurekAlert!", domains: ["eurekalert.org"], tosUrl: "https://www.eurekalert.org/termsAndConditions", readAt: READ },
   { name: "The Intercept", domains: ["theintercept.com"], tosUrl: "https://theintercept.com/terms-use/", readAt: READ },
+  { name: "ABC News (US)", domains: ["abcnews.go.com", "abcnews.com"], tosUrl: "https://disneytermsofuse.com/english/", readAt: READ },
+  { name: "Premier League", domains: ["premierleague.com"], tosUrl: "https://www.premierleague.com/en/terms-and-conditions", readAt: READ },
+  { name: "UEFA", domains: ["uefa.com"], tosUrl: "https://www.uefa.com/termsconditions/", readAt: READ },
+  { name: "Scientific American", domains: ["scientificamerican.com"], tosUrl: "https://www.scientificamerican.com/page/terms-of-use/", readAt: READ },
+  { name: "Nintendo", domains: ["nintendo.com"], tosUrl: "https://www.nintendo.com/us/terms-of-use/", readAt: READ },
+  { name: "Microsoft", domains: ["microsoft.com"], tosUrl: "https://www.microsoft.com/en-us/legal/terms-of-use", readAt: READ },
+  { name: "Apple", domains: ["apple.com"], tosUrl: "https://www.apple.com/legal/internet-services/terms/site.html", readAt: READ },
+  { name: "OpenAI", domains: ["openai.com"], tosUrl: "https://openai.com/policies/terms-of-use/", readAt: READ },
+  { name: "NOS", domains: ["nos.nl"], tosUrl: "https://over.nos.nl/organisatie/regelgeving/", readAt: READ },
+  { name: "MyJoyOnline", domains: ["myjoyonline.com"], tosUrl: "https://www.myjoyonline.com/terms/", readAt: READ },
 ];
 
 /** The refusal covering a website name, including its subdomains. */

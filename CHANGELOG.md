@@ -11,6 +11,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Ten more outlets ruled out by their own terms (PRJ-5537, PRJ-5577, PRJ-5569):** ABC News (US), Premier League, UEFA, Scientific American, Nintendo, Microsoft, Apple, OpenAI, NOS and MyJoyOnline cannot be switched on. See `docs/legal/SOURCE_DECISIONS.md`.
 - **Fixed: hidden letters got past the safety check (PRJ-5835).** Invisible, lookalike or split-up letters are now read as a person would read them.
 - **Tricks to win ranking (PRJ-5835):** headlines stuffed with meme words, or one sentence repeated with different names, now rank lower and are not offered as picks. Tests cover 17 tricks. See `docs/ops/GAMING_DETECTION.md`.
 - **More openly licensed sources:** Global Voices, the Electronic Frontier Foundation, Pew Research Center, the US Federal Reserve and the US SEC. 14 outlets whose terms rule us out can no longer be turned on by mistake, and anyone who suggests one is told why. See `docs/legal/SOURCE_DECISIONS.md`.
