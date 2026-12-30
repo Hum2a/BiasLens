@@ -18,6 +18,11 @@ run_worker_first = ["/api/*", "/bot", "/security.txt", "/status", "/status.xml",
 [limits]
 cpu_ms = 120000
 
+# Runs the Worker beside the database, whose main copy is in Ashburn, Virginia. A request makes up to 9 database trips in a
+# row, and from Europe each one took about 120 ms (PRJ-6049). Pages and scripts are still served near the reader.
+[placement]
+region = "aws:us-east-1"
+
 [vars]
 ENVIRONMENT = "production"
 ALLOW_ANON_READ = "1"
@@ -78,6 +83,7 @@ id = "b5874ba5086d40bcbd363675dcc816df"
 # environments.test.ts fails if either one points at a production resource. See docs/ops/ENVIRONMENTS.md.
 
 [env.staging]
+placement = { mode = "off" } # Its database is in Europe.
 name = "biaslens-staging"
 workers_dev = true
 preview_urls = false
@@ -108,6 +114,7 @@ database_id = "54e46e7a-91f9-4517-8ecf-964b4e57118e"
 migrations_dir = "../../migrations"
 
 [env.preview]
+placement = { mode = "off" }
 name = "biaslens-preview"
 workers_dev = true
 preview_urls = false

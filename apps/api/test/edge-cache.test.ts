@@ -124,7 +124,7 @@ describe("edge cache (PRJ-6142)", () => {
     // A page nobody has opened has no copy to fall back on.
     expect((await get("https://biaslens.test/api/v1/feed?limit=2")).status).toBeGreaterThanOrEqual(500);
     state.down = false;
-    expect(await get()).toMatchObject({ status: 200, cache: null });
+    expect(await get()).toMatchObject({ status: 200, cache: "miss" });
   });
 
   it("never stores or reuses anything private", async () => {
