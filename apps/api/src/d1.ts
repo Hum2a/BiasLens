@@ -292,6 +292,12 @@ const LIVE_SQL: typeof READ_MODEL_SQL = {
   clusters: `SELECT * FROM story_clusters WHERE last_seen_at >= ${SINCE}`,
   links: `SELECT l.cluster_id, l.article_id, l.rowid AS n FROM story_clusters c CROSS JOIN cluster_articles l ON l.cluster_id = c.id WHERE c.last_seen_at >= ${SINCE}`,
 };
+const HEADLINE_COLUMNS = "id, source_id, feed_id, title, excerpt, url, canonical_url, published_at, fetched_at, cluster_id, duplicate_of, lifecycle, language, content_hash, simhash, '{}' AS rights_json";
+const HEADLINE_SQL: typeof READ_MODEL_SQL = {
+  ...LIVE_SQL,
+  stories: LIVE_SQL.stories.replace("*", HEADLINE_COLUMNS),
+  clusters: LIVE_SQL.clusters.replace("*", "id, representative_headline, representative_article_id, first_seen_at, last_seen_at, lifecycle, confidence, summary, topics_json, source_ids_json, '{}' AS bias_json"),
+};
 /** Ids per lookup. D1 allows 100 values in a query, so ids travel as one JSON list. */
 const IDS = `(SELECT value FROM json_each(?1))`;
 
@@ -369,15 +375,20 @@ export class D1Store implements Store {
     }
   }
 
-  private async loadLive(): Promise<Record<keyof typeof READ_MODEL_SQL, unknown[]>> {
+  async listLiveHeadlines() {
+    const rows = await this.loadLive(HEADLINE_SQL, HEADLINE_COLUMNS);
+    return { stories: rows.stories.map(rowToStory), clusters: this.withMembers(rows.clusters, rows.links as { cluster_id: string; article_id: string }[]) };
+  }
+
+  private async loadLive(sql = LIVE_SQL, columns = "*"): Promise<Record<keyof typeof READ_MODEL_SQL, unknown[]>> {
     const names = ["stories", "clusters", "links"] as const;
-    const stmts = names.map((n) => this.db.prepare(LIVE_SQL[n]).bind(new Date().toISOString(), `-${this.liveDays} days`));
+    const stmts = names.map((n) => this.db.prepare(sql[n]).bind(new Date().toISOString(), `-${this.liveDays ?? 36_500} days`));
     const res = (this.db.batch ? await this.db.batch(stmts) : await Promise.all(stmts.map((s) => s.all<any>()))) as { results: any[] }[];
     const [stories, clusters, links] = res.map((r) => r.results);
     links.sort((a, b) => a.n - b.n); // Oldest first. Sorting in SQL would count as thousands more rows read.
     const have = new Set(stories.map((s) => s.id));
     const older = [...new Set(links.map((l) => l.article_id as string))].filter((id) => !have.has(id));
-    if (older.length) stories.push(...(await this.db.prepare(`SELECT * FROM articles WHERE id IN ${IDS} AND +lifecycle IN ('active','ingested')`).bind(JSON.stringify(older)).all<any>()).results);
+    if (older.length) stories.push(...(await this.db.prepare(`SELECT ${columns} FROM articles WHERE id IN ${IDS} AND +lifecycle IN ('active','ingested')`).bind(JSON.stringify(older)).all<any>()).results);
     const linked = new Set(links.map((l) => l.article_id));
     return { stories: stories.filter((s) => linked.has(s.id)), clusters, links };
   }

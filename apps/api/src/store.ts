@@ -162,6 +162,11 @@ export interface Store {
   getStories(ids: string[]): Promise<Story[]>;
   /** Headlines and excerpts an outlet has since replaced, oldest first (PRJ-5625). */
   listStoryVersions(storyIds: string[]): Promise<StoryVersion[]>;
+  /**
+   * The live window with only headlines, excerpts, dates, outlets, topics and links. Scores and the rest are blank. Use it to
+   * search or compare wording: the full lists are many times larger.
+   */
+  listLiveHeadlines(): Promise<{ stories: Story[]; clusters: StoryCluster[] }>;
   /** The first story seen with each of these pictures (PRJ-5665). */
   listPicturesFirstSeen(fingerprints: string[]): Promise<PictureFirstSeen[]>;
   /** Recent updates that can be undone, newest first (PRJ-6082). Only the D1 store keeps them. */
@@ -506,6 +511,10 @@ export class MemoryStore implements Store {
 
   async getStories(ids: string[]) {
     return (await Promise.all(ids.map((id) => this.getStory(id)))).filter((s): s is Story => s !== undefined);
+  }
+
+  async listLiveHeadlines() {
+    return { stories: await this.listStories(), clusters: await this.listClusters() };
   }
 
   private pictures = new Map<string, PictureFirstSeen>();
