@@ -143,6 +143,7 @@ export default function App() {
     };
   }, []);
   const [focusedIndex, setFocusedIndex] = useState(0);
+  const movedByKey = useRef(false);
   /** Single-key shortcuts clash with voice control, so they can be turned off (WCAG 2.1.4, PRJ-6016). */
   const [shortcutsOn, setShortcutsOn] = useState(() => readStored("biaslens_shortcuts") !== "off");
 
@@ -309,9 +310,11 @@ export default function App() {
       const current = Math.min(Math.max(focusedIndex, 0), items.length - 1);
       if (key === "j") {
         e.preventDefault();
+        movedByKey.current = true;
         setFocusedIndex(nextFocusIndex(current, 1, items.length));
       } else if (key === "k") {
         e.preventDefault();
+        movedByKey.current = true;
         setFocusedIndex(nextFocusIndex(current, -1, items.length));
       } else if (key === "o") {
         e.preventDefault();
@@ -334,6 +337,8 @@ export default function App() {
   useEffect(() => {
     const cards = document.querySelectorAll("[data-river-card]");
     cards[focusedIndex]?.scrollIntoView({ block: "nearest" });
+    if (movedByKey.current) (cards[focusedIndex] as HTMLElement | undefined)?.focus({ preventScroll: true });
+    movedByKey.current = false;
   }, [focusedIndex]);
 
   useEffect(() => {
@@ -652,8 +657,8 @@ export default function App() {
 
   return (
     <SourcePrefsContext.Provider value={sourcePrefsApi}>
-      <a className="skip-link" href="#river">
-        Skip to headlines
+      <a className="skip-link" href={view === "river" && !shareToken && feed ? "#headlines" : "#river"}>
+        {view === "river" && !shareToken && feed ? "Skip to headlines" : "Skip to content"}
       </a>
       <header className="site-header">
         <div className="site-header__inner">
@@ -1513,7 +1518,7 @@ export default function App() {
                     </div>
                   </div>
                 ) : (
-                  <section className={`river river--${density} ${groupBy !== "none" ? "river--grouped" : ""}`} aria-label="Ranked headline river">
+                  <section className={`river river--${density} ${groupBy !== "none" ? "river--grouped" : ""}`} aria-label="Ranked headline river" id="headlines" tabIndex={-1}>
                     {groups
                       ? groups.map((group) => (
                           <section className="river-group" key={group.key} aria-labelledby={`river-group-${group.key}`}>
@@ -1558,7 +1563,7 @@ export default function App() {
           <a href="/api/v1/openapi.json" target="_blank" rel="noopener noreferrer">
             API/OpenAPI
           </a>{" "}
-          · <a href="/api/v1/quickstart" target="_blank" rel="noopener noreferrer">Agent quickstart</a>
+          · <a href="/api/v1/quickstart" target="_blank" rel="noopener noreferrer">Agent quickstart</a> · <a href="/accessibility.html">Accessibility</a>
         </p>
       </footer>
     </SourcePrefsContext.Provider>

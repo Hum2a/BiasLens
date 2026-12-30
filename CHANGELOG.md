@@ -5,6 +5,8 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 ## [Unreleased]
 
 ### Added
+- Every chart on the Insights page can be opened as a table.
+- Accessibility statement at `/accessibility`, and a switch for the single-key shortcuts.
 - Outlet profile pages at `/sources/<id>`, listed in a new `sitemap.xml`, plus `GET /api/v1/sources/:sourceId/profile` and MCP `source_profile`. Anything not recorded is shown as unknown.
 - Legacy asset register, and a test for the outlet bias seeds kept from the old build (`docs/migration/SALVAGE_INVENTORY.md`).
 - Election mode (`election-watch-v1`): official voting links on the front page, a note on stories about voting or results, faster review, and no memes about them. An admin turns it on with an end date. See `docs/legal/ELECTION_RULES.md`.
@@ -20,6 +22,9 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 - Register of visual effects. CI rejects any that are unlisted, too big or ignore reduced motion, and each can be switched off on the live site.
 
 ### Fixed
+- Comparison and brief panels now take focus when they open, and return it when they close. Before, they opened off screen.
+- The `j` and `k` keys move real focus, so screen readers announce each story. "Skip to headlines" now reaches the headlines.
+- Button labels match their visible text, faint text has enough contrast, and the page always declares its language as English.
 - A story edited by its publisher is saved once, not on every ingestion run.
 - Public pages no longer reload every story and cluster from the database on each request. They reuse them until something changes, and hidden tabs stop polling. One open tab was using about 0.9 million of the 5 million free daily reads per hour.
 - Shared story links (`/?cluster=...`) now open that story. Before, they opened the front page.

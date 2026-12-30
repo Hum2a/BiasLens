@@ -81,12 +81,15 @@ function exportSvgAsPng(svg: SVGSVGElement | null, filename: string, caption: st
   img.src = url;
 }
 
+const signed = (n: number) => (Math.round(n) > 0 ? `+${Math.round(n)}` : String(Math.round(n)));
+
 function ChartCard({
   meta,
   caption,
   svgRef,
   filename,
   isEmpty,
+  table,
   children,
 }: {
   meta: { id: string; title: string; question: string; emptyMessage: string };
@@ -94,6 +97,8 @@ function ChartCard({
   svgRef: React.RefObject<SVGSVGElement | null>;
   filename: string;
   isEmpty: boolean;
+  /** The same data as text, for anyone who cannot see or use the picture (PRJ-6016). The first cell names its row. */
+  table: { head: string[]; rows: ReactNode[][] };
   children: ReactNode;
 }) {
   return (
@@ -113,6 +118,34 @@ function ChartCard({
         <div className="viz-frame">{children}</div>
       )}
       <p className="viz-caption">{caption}</p>
+      {!isEmpty && (
+        <details className="viz-table">
+          <summary>Show as a table</summary>
+          <div className="viz-table__scroll" role="region" aria-label={`${meta.title} table`} tabIndex={0}>
+            <table>
+              <thead>
+                <tr>
+                  {table.head.map((h) => (
+                    <th key={h} scope="col">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {table.rows.map(([name, ...cells], i) => (
+                  <tr key={i}>
+                    <th scope="row">{name}</th>
+                    {cells.map((c, j) => (
+                      <td key={j}>{c}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
     </section>
   );
 }
@@ -165,7 +198,7 @@ export function Insights({ items, generatedAt, onQueue, onBack }: { items: FeedI
         </div>
       </div>
 
-      <ChartCard meta={meta("pulse")} caption={pulseCaption} svgRef={pulseRef} filename="biaslens-river-pulse.png" isEmpty={!pulseHasData}>
+      <ChartCard meta={meta("pulse")} caption={pulseCaption} svgRef={pulseRef} filename="biaslens-river-pulse.png" isEmpty={!pulseHasData} table={{ head: ["Hour", "Stories", "Left", "Centre", "Right", "Breaking"], rows: pulse.map((b) => [b.hourLabel, b.total, b.left, b.centre, b.right, b.breaking]) }}>
         <svg ref={pulseRef} viewBox={`0 0 ${W} 280`} width="100%" height="280" role="img" aria-label="River pulse: story volume and left/centre/right balance by hour over the last 24 hours">
           <title>River pulse over the last 24 hours</title>
           {(() => {
@@ -219,7 +252,7 @@ export function Insights({ items, generatedAt, onQueue, onBack }: { items: FeedI
         </svg>
       </ChartCard>
 
-      <ChartCard meta={meta("spectrum")} caption={spectrumCaption} svgRef={spectrumRef} filename="biaslens-spectrum-distribution.png" isEmpty={!chosen || dots.length === 0}>
+      <ChartCard meta={meta("spectrum")} caption={spectrumCaption} svgRef={spectrumRef} filename="biaslens-spectrum-distribution.png" isEmpty={!chosen || dots.length === 0} table={{ head: ["Outlet", "Lean estimate"], rows: dots.map((d) => [d.sourceName, signed(d.bias)]) }}>
         <div className="viz-controls">
           <label className="field">
             <span>Cluster</span>
@@ -318,7 +351,7 @@ export function Insights({ items, generatedAt, onQueue, onBack }: { items: FeedI
         </svg>
       </ChartCard>
 
-      <ChartCard meta={meta("scatter")} caption={scatterCaption} svgRef={scatterRef} filename="biaslens-topic-scatter.png" isEmpty={topics.length === 0}>
+      <ChartCard meta={meta("scatter")} caption={scatterCaption} svgRef={scatterRef} filename="biaslens-topic-scatter.png" isEmpty={topics.length === 0} table={{ head: ["Topic", "Stories", "Lean estimate", "Meme potential"], rows: topics.map((t) => [t.topic, t.volume, signed(t.medianBias), Math.round(t.memeability)]) }}>
         <svg ref={scatterRef} viewBox={`0 0 ${W} 300`} width="100%" height="300" role="img" aria-label="Topic scatter: spectrum median on x axis, coverage volume on y axis, bubble size is memeability">
           <title>Coverage volume vs spectrum by topic</title>
           {(() => {
@@ -370,7 +403,24 @@ export function Insights({ items, generatedAt, onQueue, onBack }: { items: FeedI
         </svg>
       </ChartCard>
 
-      <ChartCard meta={meta("heatmap")} caption={heatCaption} svgRef={heatRef} filename="biaslens-loaded-language-heatmap.png" isEmpty={!heatHasData}>
+      <ChartCard meta={meta("heatmap")} caption={heatCaption} svgRef={heatRef} filename="biaslens-loaded-language-heatmap.png" isEmpty={!heatHasData}
+        table={{
+          head: ["Outlet", ...heat.topics],
+          rows: heat.rows.map((row) => [
+            row.sourceName,
+            ...row.cells.map((cell) =>
+              cell.sample === 0 ? (
+                "No stories"
+              ) : (
+                <button type="button" className="link-btn" onClick={() => setSelectedCell({ source: row.sourceName, cell })}>
+                  {cell.loaded} of {cell.sample}
+                  <span className="sr-only"> stories use loaded words. Show examples.</span>
+                </button>
+              ),
+            ),
+          ]),
+        }}
+      >
         {heatHasData && (
           <>
             <svg ref={heatRef} viewBox={`0 0 ${W} ${Math.max(150, 70 + heat.rows.length * 34)}`} width="100%" height={Math.max(150, 70 + heat.rows.length * 34)} role="img" aria-label="Heatmap of loaded-language rate by source and topic with sample sizes">
@@ -443,7 +493,7 @@ export function Insights({ items, generatedAt, onQueue, onBack }: { items: FeedI
         )}
       </ChartCard>
 
-      <ChartCard meta={meta("opportunity")} caption={oppCaption} svgRef={oppRef} filename="biaslens-meme-opportunity.png" isEmpty={opps.length === 0}>
+      <ChartCard meta={meta("opportunity")} caption={oppCaption} svgRef={oppRef} filename="biaslens-meme-opportunity.png" isEmpty={opps.length === 0} table={{ head: ["Story", "Spread", "Meme potential", "Risk", "Opportunity"], rows: opps.map((o) => [o.headline, Math.round(o.spread), Math.round(o.memeability), Math.round(o.risk), o.opportunity ? "Yes" : "No"]) }}>
         <svg ref={oppRef} viewBox={`0 0 ${W} 320`} width="100%" height="320" role="img" aria-label="Scatter of memeability against spectrum spread with the opportunity zone in the top right and risk-flagged points marked">
           <title>Memeability vs spectrum spread</title>
           {(() => {
