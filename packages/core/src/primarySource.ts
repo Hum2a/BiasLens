@@ -7,7 +7,7 @@ import { tokenize } from "./text";
 
 const stem = (w: string) => singular(w).replace(/(?:ing|ed)$/, "");
 
-export const PRIMARY_SOURCE_VERSION = "primary-source-v1";
+export const PRIMARY_SOURCE_VERSION = "primary-source-v2";
 export const PRIMARY_SOURCE = { minScore: 0.6, maxFound: 2, daysBefore: 7, daysAfter: 3 } as const;
 
 /** Bodies whose own feeds are read, with the names a report uses for them. Capitals matter for short names: WHO, not who. */
@@ -30,7 +30,7 @@ export const OFFICIAL_BODIES: Record<string, { name: string; site: string; named
 
 /** Too common in official titles to show that two pieces are about the same thing. */
 const COMMON = new Set(
-  "new first major report plan people thousand million billion government uk us america american trump president say said announce announces release statement year day week month today set more than over national public state country world million major minister service million number change annual update december january november october september week key find result latest result early late part time work make take call support need help high low large most agency commission department federal house white office european europe britain england english british united health care".split(" ").map(stem),
+  "new first major report plan people thousand million billion government uk us america american trump president say said announce announces release statement year day week month today set more than over national public state country world million major minister service million number change annual update december january november october september week key find result latest result early late part time work make take call support need help high low large most agency commission department federal house white office european europe britain england english british united health care sign bill law".split(" ").map(stem),
 );
 
 interface Piece {
@@ -76,6 +76,10 @@ const total = (ws: Iterable<string>) => [...ws].reduce((n, w) => n + weight(w), 
 /** Round-ups and call-outs cover many things at once, so no one document is their source. */
 const ROUND_UP = /\bbriefing\b|\bnews (?:brief|wrap|round-?up)\b|^first thing\b|\btell us\b|\bphotos of\b/i;
 
+/** "Minutes" names the document itself, so a report about a body's minutes is about these minutes. */
+const MINUTES = /\bminutes\b/i;
+const ITS_MINUTES = /^minutes of\b/i;
+
 export function findPrimarySources(report: Piece & { sourceId?: string }, official: OfficialItem[]): PrimarySources {
   if (report.sourceId && OFFICIAL_BODIES[report.sourceId]) return { version: PRIMARY_SOURCE_VERSION, found: [], namedButNotFound: [], isPrimary: true, compared: 0 };
   const t = text(report);
@@ -98,9 +102,19 @@ export function findPrimarySources(report: Piece & { sourceId?: string }, offici
     const same = [...figuresOf(text(item))].filter((f) => figures.has(f));
     // The report has to name the body, or repeat one of its figures. Sharing a subject is not enough: a statement about
     // Cuba from Brussels is not the source of every report about Cuba.
-    if (names ? strong.length + same.length < 2 : !same.length || strong.length < 3) continue;
-    const agree = total(shared) / Math.max(3, Math.min(total(wordsOf(unnamed(report.title))), total(wordsOf(unnamed(item.title)))));
-    const relevance = Math.min(1, 0.65 * Math.min(1, agree) + (names ? 0.2 : 0) + (same.length ? 0.15 : 0));
+    const minutes = names && MINUTES.test(report.title) && ITS_MINUTES.test(item.title);
+    if (minutes) {
+      // The title of a set of minutes says little else, so the words cannot agree.
+    } else if (names ? strong.length + same.length < 2 : !same.length || strong.length < 3) continue;
+    // The headlines must be about the same thing too. The White House needs more, because "Trump" counts as naming it and
+    // two texts about one president share many words by chance.
+    const headline = wordsOf(unnamed(report.title));
+    const title = wordsOf(unnamed(item.title));
+    const inBoth = [...headline].filter((w) => title.has(w) && weight(w) === 1);
+    const sameSubject = item.sourceId === "white-house" ? inBoth.length >= 2 : inBoth.length >= 1 || strong.length >= 4;
+    if (!same.length && !sameSubject && !minutes) continue;
+    const agree = total(shared) / Math.max(3, Math.min(total(headline), total(title)));
+    const relevance = minutes ? 0.8 : Math.min(1, 0.65 * Math.min(1, agree) + (names ? 0.2 : 0) + (same.length ? 0.15 : 0));
     if (relevance < PRIMARY_SOURCE.minScore) continue;
     found.push({ storyId: item.id, sourceId: item.sourceId, body: body.name, title: item.title, url: item.url, publishedAt: item.publishedAt ?? null, relevance: Math.round(relevance * 100) / 100, because: { words: strong.slice(0, 8), names, figures: same.slice(0, 4) } });
   }

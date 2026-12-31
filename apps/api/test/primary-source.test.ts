@@ -21,6 +21,13 @@ describe("the official publication behind a report (PRJ-5663)", () => {
     expect(findPrimarySources({ title: "EU urges restraint after US military strikes on Cuba", publishedAt: at }, [cuba]).found).toMatchObject([{ body: "European Commission", url: cuba.url, because: { names: true } }]);
   });
 
+  it("links minutes to a report about them, and does not join two stories because both name the president", () => {
+    const minutes = { id: "m", sourceId: "federal-reserve", title: "Minutes of the Federal Open Market Committee, December 8-9, 2026", excerpt: "", url: "https://www.federalreserve.gov/m", publishedAt: at };
+    expect(findPrimarySources({ title: "Fed officials see further rate rises, minutes show", publishedAt: at }, [minutes]).found).toHaveLength(1);
+    const farm = { id: "f", sourceId: "white-house", title: "What they are saying: President Trump signs historic farm bill into law", excerpt: "Farmers, sales and trade with China welcomed by the industry", url: "https://www.whitehouse.gov/f", publishedAt: at };
+    expect(findPrimarySources({ title: "Trump signs bill banning Chinese car sales in US until at least 2042", excerpt: "The car industry says trade with China will suffer", publishedAt: at }, [farm]).found).toEqual([]);
+  });
+
   it("ignores publications from the wrong time", () => {
     const report = (days: number) => ({ title: "EU urges restraint after US military strikes on Cuba", publishedAt: new Date(Date.parse(at) + days * 86_400_000).toISOString() });
     expect([-4, -2, 6, 8].map((d) => findPrimarySources(report(d), [cuba]).found.length)).toEqual([0, 1, 1, 0]);
