@@ -329,6 +329,11 @@ export function assessRisk(title: string, excerpt?: string | null): { score: num
         flags.push({ type: rule.category, term, weight: rule.weight / 100 });
       }
     }
+    const found = matched ? null : rule.pattern?.exec(hay);
+    if (found) {
+      matched = true;
+      flags.push({ type: rule.category, term: found[0].length > 40 ? "epstein" : found[0], weight: rule.weight / 100 });
+    }
     if (matched) {
       cats.add(rule.category);
       if (rule.soft) softTotal += rule.weight;

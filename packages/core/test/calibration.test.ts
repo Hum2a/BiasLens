@@ -73,6 +73,14 @@ describe("sexual offences (risk-v4)", () => {
   it.each(["Brian Epstein film charts the Beatles' rise", "Sex Education star joins new comedy"])("leaves alone: %s", (title) => expect(computeRisk(title).score).toBeLessThan(60));
 });
 
+describe("trafficked people, and Epstein by surname only (risk-v6)", () => {
+  it.each(["New report sheds light on Epstein abuses at Zorro Ranch in New Mexico", "Epstein ‘trafficked woman from Britain to New Mexico ranch’", "Survivors of Epstein speak out", "Gang jailed for trafficking of 12 vulnerable women", "Charity warns of rise in human trafficking"])("shown, but kept out of meme picks: %s", (title) => {
+    expect(computeRisk(title).score).toBeGreaterThanOrEqual(60);
+    expect(computeRisk(title).score).toBeLessThan(85);
+  });
+  it.each(["Brian Epstein's network of friends made the Beatles", "Epstein wins chess title in Riga", "Former deputy head charged with drug trafficking", "Amended law punishes trafficking in banned drugs, not athletes"])("leaves alone: %s", (title) => expect(computeRisk(title).score).toBeLessThan(60));
+});
+
 describe("children who are hurt (risk-v5)", () => {
   it.each(["Tied, dragged and beaten: boy's public punishment for stealing Rs 500", "Pupils caned for being late, parents say", "Schoolgirl bullied for months before school acted"])("kept out of meme picks: %s", (title) =>
     expect(computeRisk(title).score).toBeGreaterThanOrEqual(60),

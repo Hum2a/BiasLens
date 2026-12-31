@@ -3,6 +3,18 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-31 — trafficked people, and Epstein by surname (`risk-v6`)
+
+**Why.** "New report sheds light on Epstein abuses" scored 0 for risk, because the rule only knew the full name. "Epstein 'trafficked woman from Britain'" scored 22. Either could have been offered for a meme.
+
+- The surname counts when the story also has a word such as abuse, ranch, victims or trafficking. Brian Epstein, the Beatles' manager, does not count.
+- Trafficking counts when it is of people. Drug trafficking does not.
+- Both score at least 64: shown to readers, kept out of meme picks.
+
+**Evidence.** Of 3,190 stored and live stories, two changed, both of them the ones above.
+
+**Limits.** Written after seeing those headlines. A different Epstein near one of those words would be caught too.
+
 ## 2026-12-31 — which new stories are saved (`interest-v2`)
 
 **Why.** An update saves at most 400 stories. Stories already stored took most of the places, so new ones were left out.
