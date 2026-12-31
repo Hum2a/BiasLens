@@ -1,6 +1,6 @@
 # ADR 0010: Using an embedding model to group stories (PRJ-5628)
 
-- **Status:** Proposed. Needs Humza's approval, because ADR 0002 rules out embeddings in v1 without it
+- **Status:** Approved by Humza on 2026-12-31, with the daily limit. Not built or switched on yet: see "Outlets" below
 - **Date:** 2026-12-30
 - **Evidence:** `docs/ops/EMBEDDING_BENCHMARK.md`
 
@@ -19,6 +19,11 @@ Use Qwen3 Embedding 0.6B on Workers AI together with word matching. Until this i
 | What if it is offline? | That update groups by words, as today, and the missing vectors are made in the next one |
 | What leaves our systems? | Each headline and its excerpt (280 characters at most) goes to Cloudflare, which already hosts the site and database |
 
-## To decide first
+## Outlets
 
-Some outlets' terms restrict automated or AI use of their text. Outlets whose terms do so should be left out, and grouped by words only.
+Only text from outlets whose terms clearly allow this kind of processing may be sent to the model. All others are grouped by words only.
+
+- **Allowed:** GOV.UK, the ONS, the European Commission, ECDC, the White House, BLS, NASA, CDC, FDA, the Federal Reserve, the SEC, Global Voices and EFF. Their text is openly licensed, in the public domain or free to copy.
+- **Not until confirmed:** every other outlet.
+- On 31 December 2026 none of the 2,438 stored stories came from an allowed outlet, so the model would change nothing today. It becomes worth building once at least two news outlets that often cover the same events are allowed.
+- This rule also covers tests: headlines from other outlets are not sent to any AI model.

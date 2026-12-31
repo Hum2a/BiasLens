@@ -11,7 +11,7 @@
 | ADR-0007 | 2026-12-29 | Third-party news providers: direct publisher sources (A) + open datasets such as GDELT (B) first; commercial APIs (C) disabled until written licence, validated attribution/cache/redistribution constraints and explicit paid approval; provider policy enforced by config | Accepted (recommended default) | PRJ-6073 |
 | ADR-0008 | 2026-12-30 | Pipeline stages, and what happens when one fails | Accepted | PRJ-6068 |
 | ADR-0009 | 2026-12-30 | How stories are scored, and what happens when scoring fails | Accepted | PRJ-6080 |
-| ADR-0010 | 2026-12-30 | Use an embedding model to group stories | Proposed, needs Humza's approval | PRJ-5628 |
+| ADR-0010 | 2026-12-30 | Use an embedding model to group stories | Approved 2026-12-31, waiting for outlets that allow it | PRJ-5628 |
 | ADR-0011 | 2026-12-30 | Search recent stories in memory and older ones with FTS5 in a separate D1 database | Accepted | PRJ-6046, 6091 |
 | ADR-0012 | 2026-12-30 | Run near each reader and read from the nearest copy of the database | Accepted | PRJ-6049 |
 | ADR-0013 | 2026-12-30 | Edge cache for replies, D1 for saved rankings; no KV or Redis | Accepted | PRJ-6043 |
