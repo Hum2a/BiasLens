@@ -39,7 +39,7 @@ Do a round when the scorer or rubric changes, or once a month.
 
 ## Round 1, 31 December 2026
 
-72 headlines from 26 to 31 December, labelled by the same two AI raters, who did not see why each was picked. Labels: `fixtures/evals/calibration-rounds.json`.
+72 headlines from recent live stories, labelled by the same two AI raters, who did not see why each was picked. Labels: `fixtures/evals/calibration-rounds.json`.
 
 **Did the picks find more problems?** Yes for risk and jokes, no for loaded wording.
 
