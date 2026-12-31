@@ -50,6 +50,15 @@ describe("scoring stage (PRJ-6080)", () => {
     expect(next.find((s) => /tram/.test(s.title))?.scores?.computedAt ?? "before").toBe("before");
   });
 
+  it("scores a story that has none before anything else waiting", () => {
+    const many = Array.from({ length: RESCORES_PER_UPDATE + 6 }, (_, i) => item(`Report ${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${i} on topic number ${i * 7}`, i));
+    const recent = runPipeline(many, { now, publishers, feeds }).stories.map((s) => ({ ...s, scores: { ...s.scores!, risk: { ...s.scores!.risk, score: 99 } } as typeof s.scores }));
+    const last = recent[recent.length - 1];
+    last.scores = undefined;
+    const next = runPipeline([item("Snail race abandoned after photo finish", 9999)], { now, publishers, feeds, recent });
+    expect(next.stories.find((s) => s.id === last.id)?.scores).toBeTruthy();
+  });
+
   it("moves stories to a new rubric a few at a time, and flags the rest", () => {
     const many = Array.from({ length: RESCORES_PER_UPDATE + 5 }, (_, i) => item(`Report ${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${i} on topic number ${i * 7}`, i));
     const recent = runPipeline(many, { now, publishers, feeds }).stories.map((s) => ({ ...s, scores: { ...s.scores!, rubricVersion: "scores-v0" } }));

@@ -17,7 +17,7 @@ import type { RawArchiveBucket } from "./archive";
 import { WebhookService } from "./webhooks";
 import { loadKillSwitches } from "./service";
 import { NeonWorkingStore, type HyperdriveLike } from "./neon";
-import { addLedgerUsage, evaluateGate, meterD1, recordAlert, resolveBudgets, type D1Meter } from "./usage-gate";
+import { addLedgerUsage, evaluateGate, meterD1, recordAlert, resolveBudgets, unmetered, type D1Meter } from "./usage-gate";
 import { syncSearchIndex, type SearchIndexSync } from "./search-index";
 
 export interface IngestionEnv extends Record<string, unknown> {
@@ -58,7 +58,7 @@ const storyRetentionDays = (env: Record<string, string | undefined>) => days(env
 const storyRetentionCut = (env: Record<string, string | undefined>, now: Date) => new Date(now.getTime() - storyRetentionDays(env) * 86_400_000).toISOString();
 
 function storyFingerprint(s: { contentHash?: string | null; title: string; excerpt?: string | null; clusterId?: string | null; duplicateOf?: string | null; lifecycle?: string | null; updatedAt?: string | null; scores?: Story["scores"] | null }): string {
-  return JSON.stringify([s.contentHash ?? null, s.title, s.excerpt ?? null, s.clusterId ?? null, s.duplicateOf ?? null, s.lifecycle ?? null, s.updatedAt ?? null, s.scores?.rubricVersion ?? null, s.scores?.stale?.since ?? null]);
+  return JSON.stringify([s.contentHash ?? null, s.title, s.excerpt ?? null, s.clusterId ?? null, s.duplicateOf ?? null, s.lifecycle ?? null, s.updatedAt ?? null, s.scores?.rubricVersion ?? null, s.scores?.stale?.since ?? null, s.scores?.risk.score ?? null]);
 }
 
 /** More bad records than this and the update is refused. A few are normal feed noise; many mean something broke. */
@@ -103,7 +103,7 @@ export class IngestionStore extends D1Store {
     await this.neon.saveFeedResult(feedId, result, prev);
     // Mirror feed-state changes to D1 (source health reads D1) but never write fetch_attempts rows to D1.
     if (result.status === "ok" || result.status === "not_modified") await this.mirrorFeedSuccess(feedId, result);
-    else if (result.status === "error") await this.mirrorFeedError(feedId, result);
+    else if (result.status === "error" || result.status === "robots_disallowed") await this.mirrorFeedError(feedId, result);
   }
 
   /**
@@ -170,7 +170,8 @@ export async function runBudgetedIngestion(opts: {
   const runId = `run_${startedAt.getTime().toString(36)}`;
   if (!env.DB) return { status: "error", error: "DB binding missing", d1RowsRead: 0, d1RowsWritten: 0, neonActiveMs: 0 };
   const meter: D1Meter = { rowsRead: 0, rowsWritten: 0 };
-  const db = meterD1(env.DB, meter);
+  // The caller counts its own queries. This run counts itself, so it must not go through the caller's meter as well.
+  const db = meterD1(unmetered(env.DB), meter);
   const day = startedAt.toISOString().slice(0, 10);
   const budgets = resolveBudgets(envVars);
 
@@ -275,7 +276,7 @@ export async function runBudgetedIngestion(opts: {
     // After the retention sweep, so removed stories leave the index too. If it fails, the next update catches up.
     if (env.SEARCH_DB) {
       try {
-        result.searchIndex = await syncSearchIndex({ main: db, index: meterD1(env.SEARCH_DB, meter), sourceName: (id) => registry.publishers.find((p) => p.id === id)?.name ?? id });
+        result.searchIndex = await syncSearchIndex({ main: db, index: meterD1(unmetered(env.SEARCH_DB), meter), sourceName: (id) => registry.publishers.find((p) => p.id === id)?.name ?? id });
       } catch (err) {
         console.error(JSON.stringify({ event: "search_index_sync_error", errorMessage: String((err as Error)?.message ?? err).slice(0, 300) }));
       }
@@ -408,7 +409,7 @@ async function syncChangedToD1(args: {
     } else if (prev.fingerprint !== storyFingerprint(s)) {
       nChanged++;
       toWrite.push(s);
-      if (JSON.stringify(JSON.parse(prev.fingerprint).slice(-2)) !== JSON.stringify(JSON.parse(storyFingerprint(s)).slice(-2))) rescored.add(s.id);
+      if (JSON.stringify(JSON.parse(prev.fingerprint).slice(-3)) !== JSON.stringify(JSON.parse(storyFingerprint(s)).slice(-3))) rescored.add(s.id);
     } else {
       nUnchanged++;
     }

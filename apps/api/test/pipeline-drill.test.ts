@@ -7,6 +7,7 @@ import { createApp } from "../src/app";
 import { D1Store, type D1Like } from "../src/d1";
 import { SafeFetcher } from "@biaslens/ingestion";
 import { IngestionStore, runBudgetedIngestion } from "../src/ingestion-runner";
+import { meterD1 } from "../src/usage-gate";
 import { cleanUpDrill, runPipelineDrill } from "../src/pipeline-drill";
 import { buildSandboxPipeline, SANDBOX_NOW_ISO } from "../src/sandbox";
 
@@ -121,6 +122,40 @@ describe("pipeline drill (PRJ-6068)", () => {
     expect(sent).toEqual([null, null, '"v1"']);
     expect(db.prepare("SELECT status FROM usage_runs ORDER BY started_at").all()).toEqual([{ status: "killed" }, { status: "ok" }, { status: "ok" }]);
     expect(db.prepare("SELECT count(*) AS n FROM usage_alerts WHERE kind = 'ingestion_run_killed'").get()).toEqual({ n: 1 });
+  });
+
+  it("saves a new risk score, counts its writes once, and shows a feed it could not check as failing", async () => {
+    const { db, d1 } = database();
+    const [ok, blocked] = [SOURCE_REGISTRY_SEED.feeds[0], SOURCE_REGISTRY_SEED.feeds.find((f) => f.enabled && f.kind === "rss" && new URL(f.url).host !== new URL(SOURCE_REGISTRY_SEED.feeds[0].url).host)!];
+    const registry = { ...SOURCE_REGISTRY_SEED, feeds: [ok, blocked] };
+    const fetcher = new SafeFetcher({ perHostMinIntervalMs: 0, retries: 0, fetchImpl: async (url) => {
+      if (new URL(url).host === new URL(blocked.url).host) return new Response("no", { status: 403 });
+      if (url.endsWith("/robots.txt")) return new Response("", { status: 404 });
+      return new Response(`<rss version="2.0"><channel><title>x</title><item><title>Three children die in house fire</title><link>https://example.com/a</link><pubDate>${new Date(SANDBOX_NOW_ISO).toUTCString()}</pubDate></item></channel></rss>`, { headers: { "content-type": "application/rss+xml" } });
+    } });
+    // Each change counts as one row written, as D1 reports it.
+    const counted: D1Like = { ...d1, prepare: (sql) => {
+      const wrap = (s: any): any => ({ query: sql, bind: (...a: unknown[]) => wrap(s.bind(...a)), first: () => s.first(), all: () => s.all(), run: async () => { const r = await s.run(); return { ...r, meta: { ...r.meta, rows_written: r.meta.changes } }; } });
+      return wrap(d1.prepare(sql));
+    } };
+    const outer = { rowsRead: 0, rowsWritten: 0 };
+    const run = (h: number) => runBudgetedIngestion({ env: { DB: meterD1(counted, outer) } as never, trigger: "cron", registry, fetcher, forceAll: true, now: () => new Date(Date.parse(SANDBOX_NOW_ISO) + h * 3600_000), resolveHost: async () => ["93.184.216.34"] });
+    const first = await run(1);
+    expect(first.stories).toMatchObject({ new: 1 });
+    expect(first.d1RowsWritten).toBeGreaterThan(0);
+    expect(outer.rowsWritten).toBe(0);
+    expect((db.prepare("SELECT d1_rows_written AS n FROM usage_ledger").get() as any).n).toBe(first.d1RowsWritten);
+
+    const risk = () => (db.prepare("SELECT json_extract(scores_json, '$.risk.score') AS n FROM articles").get() as any).n;
+    const right = risk();
+    db.prepare("UPDATE articles SET scores_json = json_set(scores_json, '$.risk.score', 0)").run();
+    expect((await run(2)).stories).toMatchObject({ changed: 1 });
+    expect(risk()).toBe(right);
+    expect(right).toBeGreaterThanOrEqual(60);
+    expect((await run(3)).stories).toMatchObject({ changed: 0, unchanged: 1 });
+
+    expect(db.prepare("SELECT last_error_class AS c, last_success_at AS s, consecutive_failures AS n FROM feeds WHERE id = ?").get(blocked.id)).toEqual({ c: "ROBOTS_UNAVAILABLE", s: null, n: 3 });
+    expect((db.prepare("SELECT error_message AS m FROM fetch_attempts WHERE feed_id = ? LIMIT 1").get(blocked.id) as any).m).toMatch(/robots_unavailable.*403/);
   });
 
   it("takes made-up stories through every stage, survives failures and cleans up", async () => {

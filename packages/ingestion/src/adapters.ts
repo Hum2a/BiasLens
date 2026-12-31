@@ -147,7 +147,9 @@ export async function fetchFeed(
     if (respectRobots) {
       const check = await robots.check(feed.url);
       if (!check.allowed) {
-        return { ...base, status: "robots_disallowed", robotsReason: check.reason ?? "disallowed" };
+        // Still not read, but recorded as a failure: a feed we cannot check must not look like one we have not tried.
+        if (check.unavailable) return { ...base, status: "error", errorClass: "ROBOTS_UNAVAILABLE", errorMessage: check.reason, robotsReason: check.reason, latencyMs: now() - started };
+        return { ...base, status: "robots_disallowed", errorClass: "ROBOTS_DISALLOWED", robotsReason: check.reason ?? "disallowed" };
       }
     }
     const cond = opts.state ?? {};

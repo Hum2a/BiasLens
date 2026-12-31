@@ -1674,18 +1674,18 @@ export class BiasLensService {
   async searchStories(raw: unknown, _auth: AuthContext | null = null) {
     const q = this.parse(SearchQuerySchema, raw);
     const older = q.older || Boolean(this.decodeSearchCursor(q.cursor).old);
-    const recent = await this.searchLoaded(q, older);
+    // Reservations are loaded once: a lookup per story made a page of 100 take about 14 seconds.
+    const loaded = await Promise.all([this.store.listClusters(), this.store.listSourceQuarantines(true), this.store.listStories(), this.store.listActiveClaims()]);
+    const recent = await this.searchLoaded(q, older, loaded);
     if (older || q.cursor || (recent.total as number) > 0) return recent;
-    const all = await this.searchLoaded(q, true);
+    const all = await this.searchLoaded(q, true, loaded);
     return (all.total as number) > 0 ? all : recent;
   }
 
-  private async searchLoaded(q: SearchQuery, older: boolean): Promise<Record<string, unknown>> {
+  private async searchLoaded(q: SearchQuery, older: boolean, [allClusters, activeQuarantines, allStoriesRaw, activeClaims]: [StoryCluster[], Awaited<ReturnType<Store["listSourceQuarantines"]>>, Story[], Awaited<ReturnType<Store["listActiveClaims"]>>]): Promise<Record<string, unknown>> {
     const mode: Mode = q.mode ?? "compact";
     const limit = q.limit ?? 20;
     const at = this.decodeSearchCursor(q.cursor);
-    // Reservations are loaded once: a lookup per story made a page of 100 take about 14 seconds.
-    const [allClusters, activeQuarantines, allStoriesRaw, activeClaims] = await Promise.all([this.store.listClusters(), this.store.listSourceQuarantines(true), this.store.listStories(), this.store.listActiveClaims()]);
     const found = older && q.q ? await this.olderMatches(this.parseSearchSyntax(q.q).text, "all", allClusters) : null;
     const allStoriesLoaded = found?.stories.length ? [...new Map([...allStoriesRaw, ...found.stories].map((s) => [s.id, s])).values()] : allStoriesRaw;
     let clusters = found ? [...allClusters, ...found.clusters] : allClusters;

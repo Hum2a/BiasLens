@@ -102,6 +102,8 @@ export interface RobotsFetchResult {
   allowed: boolean;
   crawlDelay?: number;
   reason?: string;
+  /** The robots file could not be read, so nothing is known about what it allows. */
+  unavailable?: boolean;
 }
 
 export class RobotsManager {
@@ -153,7 +155,7 @@ export class RobotsManager {
         reason: isAllowed(robots, this.uaToken, pathAndQuery) ? undefined : "disallowed_by_robots",
       };
     } catch (err) {
-      return { allowed: false, reason: `robots_unavailable:${(err as Error).message}` };
+      return { allowed: false, unavailable: true, reason: `robots_unavailable:${(err as Error).message}` };
     }
   }
 }
