@@ -11,6 +11,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- ADR 0010 records that the grouping model is approved with its daily limit, and which outlets' text it may read (PRJ-5627).
 - **Fixed:** stories about a child being beaten, burned, starved or bullied now stay out of meme picks (`risk-v5`). Found in the first round of picked headlines, whose labels and results are in `docs/ops/ACTIVE_LEARNING.md` (PRJ-5818).
 - What the old Firestore database holds, from the archived code, and why none of it is migrated: `docs/migration/FIRESTORE_AUDIT.md` (PRJ-6133, PRJ-6137).
 - **Fixed:** a story's bundle and its related stories loaded every recent story in full to compare headlines. They now load only the headlines, and read scores for just the groups shown.

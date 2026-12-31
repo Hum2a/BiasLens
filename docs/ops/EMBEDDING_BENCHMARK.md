@@ -1,7 +1,7 @@
 # Embedding model benchmark (PRJ-5628)
 
 - **Result:** embeddings group reports of one event better than word matching. Best: Qwen3 Embedding 0.6B combined with word matching.
-- **Status:** not in use. Word matching (`same-event-v2`) stays live until Humza approves the model. See ADR 0010.
+- **Status:** not in use. Word matching (`same-event-v2`) stays live. The model was approved on 31 December 2026 but waits for outlets that allow it. See ADR 0010.
 - **Run on:** 30 December 2026, Cloudflare Workers AI, 374 labelled headlines (`fixtures/evals/same-event-gold.json`)
 
 ## Results
