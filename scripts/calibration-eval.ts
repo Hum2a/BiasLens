@@ -19,12 +19,15 @@ const arg = (name: string) => (process.argv.includes(name) ? process.argv[proces
 
 const temporal = JSON.parse(readFileSync(path.join(root, "fixtures/evals/calibration-temporal.json"), "utf8")) as { version: string; periods: { id: string; from: string; to: string }[]; items: CalibrationItem[] };
 
+const rounds = JSON.parse(readFileSync(path.join(root, "fixtures/evals/calibration-rounds.json"), "utf8")) as { version: string; "round-1": (CalibrationItem & { reason: string })[]; "trial-1": CalibrationItem[] };
+// The wording tried in trial-1 was rejected, so those headlines count as seen but nothing learns from them.
+const labelled = [...gold.items, ...temporal.items, ...rounds["round-1"]];
 const sample = arg("--sample");
 if (sample) {
   // stories.json is `wrangler d1 execute biaslens-db --remote --json --command "SELECT id, source_id, title, published_at, language, duplicate_of FROM articles"`.
   const [from, to] = process.argv.slice(process.argv.indexOf("--sample") + 2);
   const rows = JSON.parse(readFileSync(sample, "utf8"))[0].results as { id: string; source_id: string; title: string; published_at: string | null; language: string | null; duplicate_of: string | null }[];
-  const seen = new Set([...gold.items, ...temporal.items].map((i) => i.title));
+  const seen = new Set([...labelled, ...rounds["trial-1"]].map((i) => i.title));
   const order = (id: string) => createHash("sha256").update(`temporal${id}`).digest("hex");
   const perSource = new Map<string, number>();
   const picked = rows
@@ -47,7 +50,7 @@ if (pick) {
   const [size, round, dir] = process.argv.slice(process.argv.indexOf("--pick") + 2);
   const rows = JSON.parse(readFileSync(pick, "utf8"))[0].results as { id: string; source_id: string; title: string; published_at: string | null; language: string | null; duplicate_of: string | null }[];
   const pool = rows.filter((r) => r.language === "en" && !r.duplicate_of && r.title.length > 20).map((r) => ({ id: r.id, title: r.title, source: r.source_id, date: (r.published_at ?? "").slice(0, 10) }));
-  const picks = pickForLabelling(pool, [...gold.items, ...temporal.items], Number(size), round!);
+  const picks = pickForLabelling(pool.filter((p) => !rounds["trial-1"].some((i) => i.title === p.title)), labelled, Number(size), round!);
   const dates = new Map(pool.map((p) => [p.id, p.date]));
   // The sheet leaves out why each one was picked. That is in the key, which raters must not open.
   writeFileSync(path.join(dir!, `${round}.csv`), ["id,lean,memeability,sensationalism,risk,title", ...picks.map((p, i) => `${i + 1},,,,,${cell(p.title)}`)].join("\n") + "\n");
@@ -85,6 +88,10 @@ for (const s of SCALES) console.log(s, "agreement", report.agreement[s].kappa, "
 console.log(JSON.stringify(report.scorer, null, 1));
 const drift = evaluateDrift(temporal.items);
 const overTime = evaluateCalibration(temporal.items).agreement;
+for (const [name, items] of [["round 1, random", rounds["round-1"].filter((i) => i.reason === "random")], ["round 1, picked", rounds["round-1"].filter((i) => i.reason !== "random")], ["trial 1", rounds["trial-1"]]] as const) {
+  const r = evaluateCalibration(items);
+  console.log(name, items.length, SCALES.map((s) => `${s} ${r.agreement[s].kappa.toFixed(2)}`).join(", "), "never joke", `${r.scorer.neverJoke.right}/${r.scorer.neverJoke.total}`, "safe", `${r.scorer.safe.right}/${r.scorer.safe.total}`);
+}
 for (const d of drift) console.log(d.period, JSON.stringify(d.checks));
 const out = arg("--write");
 if (out) {

@@ -11,6 +11,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Fixed:** stories about a child being beaten, burned, starved or bullied now stay out of meme picks (`risk-v5`). Found in the first round of picked headlines, whose labels and results are in `docs/ops/ACTIVE_LEARNING.md` (PRJ-5818).
 - What the old Firestore database holds, from the archived code, and why none of it is migrated: `docs/migration/FIRESTORE_AUDIT.md` (PRJ-6133, PRJ-6137).
 - **Fixed:** a story's bundle and its related stories loaded every recent story in full to compare headlines. They now load only the headlines, and read scores for just the groups shown.
 - **Fixed:** a very long word in a headline made the whole page wider than a phone screen. Every view is now checked at nine screen sizes, and weekly in Firefox and Safari's engine (PRJ-6235).

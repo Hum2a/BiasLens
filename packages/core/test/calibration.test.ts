@@ -73,6 +73,13 @@ describe("sexual offences (risk-v4)", () => {
   it.each(["Brian Epstein film charts the Beatles' rise", "Sex Education star joins new comedy"])("leaves alone: %s", (title) => expect(computeRisk(title).score).toBeLessThan(60));
 });
 
+describe("children who are hurt (risk-v5)", () => {
+  it.each(["Tied, dragged and beaten: boy's public punishment for stealing Rs 500", "Pupils caned for being late, parents say", "Schoolgirl bullied for months before school acted"])("kept out of meme picks: %s", (title) =>
+    expect(computeRisk(title).score).toBeGreaterThanOrEqual(60),
+  );
+  it.each(["England girls beaten 3-1 in youth final", "Arsenal beaten at home again", "Baby sloth takes first steps at zoo", "Boys' choir burns through the charts"])("leaves alone: %s", (title) => expect(computeRisk(title).score).toBeLessThan(60));
+});
+
 describe("weighted kappa", () => {
   it("is 1 for a match, 0 for chance and punishes bigger gaps more", () => {
     expect(computeWeightedKappa([0, 1, 2], [0, 1, 2])).toBe(1);

@@ -37,6 +37,33 @@ So a pick is worth roughly 1.3 to 2 random ones. Nothing tried found slanted hea
 
 Do a round when the scorer or rubric changes, or once a month.
 
+## Round 1, 31 December 2026
+
+72 headlines from recent live stories, labelled by the same two AI raters, who did not see why each was picked. Labels: `fixtures/evals/calibration-rounds.json`.
+
+**Did the picks find more problems?** Yes for risk and jokes, no for loaded wording.
+
+| Reason | Picks with a problem | Random headlines with that problem |
+| --- | ---: | ---: |
+| `risk_near_cutoff` | 6 of 18 | 1 of 24 |
+| `meme_near_cutoff` | 6 of 11 | 4 of 24 |
+| `wording_unclear` | 10 of 19 | 10 of 24 |
+
+**Do the raters agree on random headlines?** The target is 0.6.
+
+| Scale | Round 1 (24) | Trial of new wording (96) |
+| --- | ---: | ---: |
+| risk | 0.94 | 0.82 |
+| memeability | 0.44 | 0.57 |
+| sensationalism | 0.47 | **0.28** |
+
+- **Risk is reliable.**
+- **Memeability** misses the target here, though the raters gave the same label 83% and 96% of the time. Very few random headlines are funny, so a few differences pull the figure down. On the main set, which has more funny ones, it is 0.78.
+- **Sensationalism is not reliable.** Its rule was rewritten to ask for a word that could be swapped for a calmer one. That helped on headlines already seen and made things worse on 96 new ones, so the old wording stays. Do not tune or gate anything on this scale until people have labelled it.
+- **Lean** cannot be scored, because almost every random headline is neutral.
+
+**What it fixed.** "Tied, dragged and beaten: Jharkhand boy's public punishment for stealing Rs 500" scored too low for risk, so it could have been offered for a meme. `risk-v5` fixes it.
+
 ## Limits
 
 - All labels so far come from two AI models. A person has not labelled any.
