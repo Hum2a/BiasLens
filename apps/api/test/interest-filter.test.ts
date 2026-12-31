@@ -102,5 +102,28 @@ describe("pre-save interestingness filter", () => {
     expect(res.stats.kept).toBe(2);
     expect(res.stats.dropped).toBe(3);
     expect(res.stats.droppedByReason.run_cap).toBe(3);
+    expect(res.cappedFeedIds).toEqual(["bbc-news-top-rss"]);
+  });
+
+  it("gives the per-run places to new stories, not to ones already stored", () => {
+    const stories = Array.from({ length: 6 }, (_, i) => makeStory(`s${i}`, `Parliament passes major NHS budget reform package ${i}`, { topics: ["politics", "health"] }));
+    const dull = makeStory("dull", "A quiet afternoon in the garden with friends");
+    const all = [...stories, dull];
+    const res = filterStoriesByInterest(all, all.map((s) => makeCluster(`cl_${s.id}`, [s.id], ["bbc-news"])), { minScore: 40, maxStoriesPerRun: 2 }, { isStored: (s) => ["s0", "s1", "s2", "dull"].includes(s.id) });
+    expect(res.stories.map((s) => s.id)).toEqual(["s0", "s1", "s2", "s3", "s4", "dull"]);
+    expect(res.stats.droppedByReason).toEqual({ filler: 0, low_score: 0, run_cap: 1, too_old: 0 });
+  });
+
+  it("keeps recent official releases whatever their score, and leaves out stories past retention", () => {
+    const dry = "Index of Private Housing Rental Prices: methods note";
+    const all = [
+      makeStory("ons", dry, { sourceId: "ons", feedId: "ons-releases-rss" }),
+      makeStory("bbc", "A quiet afternoon in the garden with friends"),
+      makeStory("old", "Parliament passes major NHS budget reform package", { sourceId: "who", feedId: "who-news-rss", publishedAt: "2019-11-28T11:54:47.000Z", topics: ["politics"] }),
+    ];
+    const res = filterStoriesByInterest(all, all.map((s) => makeCluster(`cl_${s.id}`, [s.id], [s.sourceId])), { minScore: 40, maxStoriesPerRun: 1 }, { oldestIso: "2026-11-30T08:00:00.000Z" });
+    expect(res.stories.map((s) => s.id)).toEqual(["ons"]);
+    expect(res.clusters.map((c) => c.id)).toEqual(["cl_ons"]);
+    expect(res.stats.droppedByReason).toEqual({ filler: 0, low_score: 1, run_cap: 0, too_old: 1 });
   });
 });

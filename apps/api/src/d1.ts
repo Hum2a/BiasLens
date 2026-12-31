@@ -425,7 +425,7 @@ export class D1Store implements Store {
     return changed;
   }
 
-  private async ensureRegistryRows() {
+  protected async ensureRegistryRows() {
     if (!this.registry) return;
     // Saving an admin revision also writes these rows, so seeding would undo its edits (PRJ-5487).
     try {

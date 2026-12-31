@@ -41,6 +41,7 @@ REQUIRE_ACCOUNT_ANALYTICS = "true"
 # In-memory interestingness filter before saving (reuses local scoring, zero AI spend).
 INTEREST_FILTER_ENABLED = "true"
 INTEREST_MIN_SCORE = "40"
+# New stories only: ones already stored, and official releases, do not count.
 INTEREST_MAX_STORIES_PER_RUN = "400"
 # Retention: ingestion logs/fetch attempts/raw archive links (days) and D1 read-model stories (days).
 LOG_RETENTION_DAYS = "7"
