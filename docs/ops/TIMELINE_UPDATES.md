@@ -1,6 +1,6 @@
 # Story timeline, material changes, what-changed diffs, updates feed and historical context (PRJ-5700, PRJ-5701, PRJ-5702, PRJ-5704, PRJ-5705)
 
-- **Versions:** `timeline-events-v1`, `material-change-v1`, `what-changed-v1`, `updates-feed-v1`, `historical-links-v3`, `story-versions-v1`, `omissions-v2`, `cluster-snapshot-v1` (`packages/shared/src/timelineUpdates.ts`).
+- **Versions:** `timeline-events-v1`, `material-change-v1`, `what-changed-v1`, `updates-feed-v1`, `historical-links-v4`, `story-versions-v1`, `omissions-v2`, `cluster-snapshot-v1` (`packages/shared/src/timelineUpdates.ts`).
 - **Persistence:** migration `0034_cluster_timeline_updates` adds `cluster_versions` and `update_events`; `MemoryStore` and `D1Store` implement save/get/list methods.
 - **Cost/privacy:** deterministic, offline metadata-only extraction from headline/excerpt/publish timestamps; no article bodies, no publisher images, no paid AI/API calls ($0).
 

@@ -11,6 +11,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Fixed:** a story's related list could include unrelated news that only named the same country, such as a steel story under a snow forecast (`historical-links-v4`).
 - **Fixed:** stories about trafficked people, and about Epstein when only the surname is used, now stay out of meme picks (`risk-v6`). Two of this morning's stories had scored 0 and 22.
 - **Fixed:** a report could be linked to an unrelated official publication because both named the president. On live stories, irrelevant links fell from 5 of 9 to 1 of 6, and reports about a body's minutes now link to them (`primary-source-v2`, PRJ-5663).
 - **Fixed:** each update could leave out hundreds of good new stories, because stories already stored and ones over 30 days old used up its 400 places. Only new stories count now, official releases are always kept, and a feed that still loses stories to the limit is read in full next time (`interest-v2`). New feeds also no longer show as "pending" after their first read.

@@ -163,3 +163,13 @@ describe("story pages and endpoints", () => {
     expect(briefingMarkdown(b)).not.toMatch(/\n\n\n| \n|\n\n$/);
   });
 });
+
+describe("related stories that only share a country", () => {
+  it("needs more than the country", () => {
+    const at = "2026-12-30T10:00:00.000Z";
+    const snow = { clusterId: "a", headline: "Where heavy snow will hit the UK on Monday", topics: ["emergencies"], eventDate: at };
+    const steel = { clusterId: "b", headline: "Steel firms press UK ministers for cash", excerpt: "It is five years since the pledge", eventDate: "2026-12-28T10:00:00.000Z" };
+    const more = { clusterId: "c", headline: "Heavy snow closes schools across the UK", topics: ["emergencies"], eventDate: "2026-12-31T10:00:00.000Z" };
+    expect(linkHistoricalContext(snow, [steel, more], { includeWeak: false }).map((l) => l.toClusterId)).toEqual(["c"]);
+  });
+});

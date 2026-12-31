@@ -3,6 +3,17 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-31 — related stories that only share a country (`historical-links-v4`)
+
+**Why.** A snow forecast listed a steel industry story as related, because both named the UK.
+
+- A country on its own no longer links two stories. They also need a shared subject word or another name.
+- "Anniversary" and "sequel" need the same.
+
+**Evidence.** For 300 of 1,500 stored stories, links resting only on a country fell from 82 to 6, and all links from 1,078 to 1,009.
+
+**Limits.** About 25 country names are listed. Others still count as a name.
+
 ## 2026-12-31 — trafficked people, and Epstein by surname (`risk-v6`)
 
 **Why.** "New report sheds light on Epstein abuses" scored 0 for risk, because the rule only knew the full name. "Epstein 'trafficked woman from Britain'" scored 22. Either could have been offered for a meme.

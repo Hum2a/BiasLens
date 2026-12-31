@@ -15,7 +15,7 @@ export const TIMELINE_EVENTS_VERSION = "timeline-events-v1";
 export const MATERIAL_CHANGE_VERSION = "material-change-v1";
 export const WHAT_CHANGED_VERSION = "what-changed-v1";
 export const UPDATES_FEED_VERSION = "updates-feed-v1";
-export const HISTORICAL_LINKS_VERSION = "historical-links-v3";
+export const HISTORICAL_LINKS_VERSION = "historical-links-v4";
 export const CLUSTER_SNAPSHOT_VERSION = "cluster-snapshot-v1";
 
 // ---------------- Timeline event extraction (PRJ-5700) ----------------
@@ -660,6 +660,9 @@ export function extractEntities(text: string): string[] {
   return [...out].sort();
 }
 
+/** Whole countries and unions. Two stories that share only one of these are not about the same thing. */
+const BROAD_PLACES = new Set(["uk", "u.k", "u.k.", "us", "u.s", "u.s.", "usa", "eu", "britain", "great britain", "united kingdom", "united states", "america", "england", "scotland", "wales", "northern ireland", "ireland", "europe", "australia", "india", "china", "russia", "france", "germany", "canada"]);
+
 const INQUIRY_CUES = /\b(inquiry|inquest|hearing|probe|investigation|trial|court|committee|review|watchdog|report|audit|lawsuit|case)\b/i;
 const ANNIVERSARY_CUES = /\b(anniversary|one year|two years|five years|years? since|marks? .*years?|remembering|memorial)\b/i;
 const SEQUEL_CUES = /\b(sequel|prequel|spin[- ]?off|reboot|season (?:2|two)|part (?:2|ii|two))\b/i;
@@ -715,14 +718,14 @@ export function linkHistoricalContext(
     const candTime = cand.eventDate ? Date.parse(cand.eventDate) : NaN;
     const gap = candTime - targetTime;
     const daysApart = Number.isFinite(gap) ? Math.round(Math.abs(gap) / 86_400_000) : null;
-    const rare = sharedKeys.filter((k) => !isCommon(k)).length;
+    const rare = sharedKeys.filter((k, n) => !isCommon(k) && !BROAD_PLACES.has(sharedEntities[n]!)).length;
     const connected = sharedKeys.length > 0 && (rare > 0 || sharedWords > 0);
     let relationship: HistoricalRelationship = "same_names";
     let cueHit = "";
-    if (sharedKeys.length && (ANNIVERSARY_CUES.test(targetText) || ANNIVERSARY_CUES.test(candText))) {
+    if (connected && (ANNIVERSARY_CUES.test(targetText) || ANNIVERSARY_CUES.test(candText))) {
       relationship = "anniversary";
       cueHit = "anniversary wording";
-    } else if (sharedKeys.length && (SEQUEL_CUES.test(target.headline) || SEQUEL_CUES.test(cand.headline))) {
+    } else if (connected && (SEQUEL_CUES.test(target.headline) || SEQUEL_CUES.test(cand.headline))) {
       relationship = "sequel";
       cueHit = "sequel wording";
     } else if (connected && INQUIRY_CUES.test(targetText) && INQUIRY_CUES.test(candText)) {
