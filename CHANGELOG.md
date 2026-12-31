@@ -11,6 +11,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Fixed:** a report could be linked to an unrelated official publication because both named the president. On live stories, irrelevant links fell from 5 of 9 to 1 of 6, and reports about a body's minutes now link to them (`primary-source-v2`, PRJ-5663).
 - **Fixed:** each update could leave out hundreds of good new stories, because stories already stored and ones over 30 days old used up its 400 places. Only new stories count now, official releases are always kept, and a feed that still loses stories to the limit is read in full next time (`interest-v2`). New feeds also no longer show as "pending" after their first read.
 - ADR 0010 records that the grouping model is approved with its daily limit, and which outlets' text it may read (PRJ-5627).
 - **Fixed:** stories about a child being beaten, burned, starved or bullied now stay out of meme picks (`risk-v5`). Found in the first round of picked headlines, whose labels and results are in `docs/ops/ACTIVE_LEARNING.md` (PRJ-5818).
