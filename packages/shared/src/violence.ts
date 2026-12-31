@@ -1,5 +1,5 @@
 /**
- * Violence / tragedy severity model, part of risk-v4.
+ * Violence / tragedy severity model, part of risk-v5.
  *
  * risk-v1 treated all violence as one flat 35-point category matched on a few exact words, so
  * "US launches 'precision strike'" or "killers of seven civilians" scored like a mild topic and could be
@@ -11,9 +11,10 @@
  *
  * risk-v3 adds harm to children and phrasings that risk-v2 scored 0, such as "three children die".
  * risk-v4 adds sexual offences (rubrics.ts); the violence grading is unchanged.
+ * risk-v5 adds children who are beaten, burned, starved or bullied.
  */
 export const VIOLENCE_RUBRIC_VERSION = "violence-v2";
-export const RISK_MODEL_VERSION = "risk-v4";
+export const RISK_MODEL_VERSION = "risk-v5";
 
 export type ViolenceTier = "mass_violence" | "armed_conflict" | "lethal" | "child_harm" | "death_tragedy" | "injury_crime" | "conflict_context";
 export type ViolenceBand = "none" | "low" | "medium" | "high" | "severe";
@@ -94,6 +95,10 @@ function bandFor(score: number): ViolenceBand {
 
 const CHILD = /\b(child(ren)?|baby|babies|infants?|toddlers?|(school)?(boys?|girls?)|pupils?)\b/;
 
+/** Harm that is only a figure of speech or a sports result without a child in the story, so it counts only with one. */
+const CHILD_HURT = /\b(beat(en|ings?)|thrash(ed|ing)|flogg(ed|ing)|can(ed|ing)|whipp(ed|ing)|tied (up|to)|dragged|slapped|chok(ed|ing)|burn(t|ed)|scalded|starv(ed|ing|ation)|mauled|poison(ed|ing)|electrocut(ed|ion)|bull(ied|ying)|corporal punishment)\b/;
+const SPORT_RESULT = /\b(finals?|semi-?finals?|match(es)?|cup|league|championships?|goals?|wickets?|innings|tournament|\d+-\d+)\b/;
+
 /** Grade violence/tragedy in a headline + excerpt. Deterministic; returns evidence terms for explainability. */
 export function assessViolence(title: string, excerpt?: string | null): ViolenceAssessment {
   let text = `${title} . ${excerpt ?? ""}`.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ");
@@ -111,6 +116,8 @@ export function assessViolence(title: string, excerpt?: string | null): Violence
   // An injured or attacked child is never meme material, even when an adult's injury would only need care.
   const child = CHILD.exec(text);
   if (child && matches.some((m) => m.tier === "injury_crime")) matches.push({ tier: "child_harm", term: child[0] });
+  const hurt = child && !SPORT_RESULT.test(text) ? CHILD_HURT.exec(text) : null;
+  if (hurt) matches.push({ tier: "child_harm", term: hurt[0] });
   if (!matches.length) return { version: VIOLENCE_RUBRIC_VERSION, score: 0, band: "none", tier: null, matches };
   const ordered = [...matches].sort((a, b) => VIOLENCE_TIER_SCORES[b.tier] - VIOLENCE_TIER_SCORES[a.tier]);
   const top = ordered[0].tier;

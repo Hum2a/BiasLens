@@ -83,5 +83,6 @@ Thresholds are enforced in tests (`packages/core/test/evals.test.ts`, `packages/
 
 ## Revision history
 
+- **1.2 (2026-12-31):** added `calibration-rounds.json`: 72 picked headlines and 96 random ones. Sensationalism still misses the agreement target after its rule was rewritten and measured again, so nothing may rely on it (PRJ-5818).
 - **1.1 (2026-12-30):** added `calibration-gold.json`, the first set with real headlines labelled on every judgement scale.
 - **1.0 (2026-12-28):** initial card covering offline eval fixtures, thresholds and limitations (PRJ-5819).

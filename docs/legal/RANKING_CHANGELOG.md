@@ -3,6 +3,17 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-31 — children who are hurt (`risk-v5`)
+
+**Why.** A headline about a boy tied, dragged and beaten as a public punishment scored too low for risk, so it could have been offered for a meme.
+
+- A story that names a child and says they were beaten, burned, starved, bullied or similar now scores at least 70. It is still shown, but stays out of meme picks.
+- Sports results, such as "England girls beaten 3-1", are left alone.
+
+**Evidence.** On 2,107 stored stories, one changed: that one. Found in a set of 96 random headlines. See `docs/ops/ACTIVE_LEARNING.md`.
+
+**Limits.** The rule was written after seeing the headline. It needs a word for a child, so a named young person is missed. Older stored stories keep their score.
+
 ## 2026-12-30 — Headline says more than the summary (`headline-support-v1`, `labels-v2`)
 
 **Why.** A headline can state as fact what the outlet's own summary calls possible, alleged or untrue.
