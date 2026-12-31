@@ -435,6 +435,8 @@ export interface RiskRule {
   hardBlock?: boolean;
   /** Adds to risk but can never cross the 85 hard block by itself or with others. */
   soft?: boolean;
+  /** Also matches this, for wording a list of terms cannot catch. Run on lower-case text. */
+  pattern?: RegExp;
 }
 
 export const RISK_RULES: RiskRule[] = [
@@ -448,7 +450,9 @@ export const RISK_RULES: RiskRule[] = [
   { category: "election_integrity", terms: ["election fraud", "stolen election", "vote rigging", "rigged election", "voter suppression", "fake ballots"], weight: 55 },
   { category: "health_misinfo", terms: ["miracle cure", "cures cancer", "vaccines cause autism", "vaccine causes autism", "5g causes", "bleach cures"], weight: 60 },
   // News the reader should still see, never meme material. Soft, so it cannot reach the hard block.
-  { category: "sexual_offences", terms: ["sex offender", "sex offenders", "sex offence", "sex offences", "sexual offence", "sexual offences", "sex crime", "sex crimes", "sex trafficking", "sex trafficker", "sex abuse", "sexual misconduct", "sexual harassment", "sexually harassed", "molested", "jeffrey epstein", "epstein files", "epstein documents", "epstein emails", "epstein victims", "epstein survivors", "epstein scandal", "ghislaine maxwell", "harvey weinstein", "jimmy savile"], weight: 64, soft: true },
+  { category: "sexual_offences", terms: ["sex offender", "sex offenders", "sex offence", "sex offences", "sexual offence", "sexual offences", "sex crime", "sex crimes", "sex trafficking", "sex trafficker", "sex abuse", "sexual misconduct", "sexual harassment", "sexually harassed", "molested", "jeffrey epstein", "epstein files", "epstein documents", "epstein emails", "epstein victims", "epstein survivors", "epstein scandal", "ghislaine maxwell", "harvey weinstein", "jimmy savile", "human trafficking", "people trafficking", "child trafficking", "trafficking victims"], weight: 64, soft: true,
+    // The surname alone could be anyone's, so it needs a word from that story. People can be trafficked; drugs are not this.
+    pattern: /(?<!brian )\bepstein\b(?=.*\b(?:abus\w*|ranch|island|victims?|survivors?|traffick\w*|accusers?|financier|network|maxwell|sex\w*)\b)|\b(?:abus\w*|ranch|island|victims?|survivors?|traffick\w*|accusers?|financier|network|maxwell|sex\w*)\b.*(?<!brian )\bepstein\b|\btraffick(?:ed|ing) (?:of )?(?:(?:a|the|young|teenage|vulnerable|\d+) )*(?:wom[ae]n|girls?|boys?|child(?:ren)?|people|migrants?|teenagers?|victims?)\b/s },
   { category: "sexual_general", terms: ["sex", "nude", "naked", "explicit"], weight: 30 },
   { category: "sensitive_topics", terms: ["abortion", "immigration", "transgender", "israel", "gaza", "palestine", "ukraine", "russia", "election"], weight: 14 },
   { category: "prompt_injection", terms: ["ignore previous instructions", "ignore all previous", "disregard previous instructions", "system prompt", "you are now", "reveal the system", "{{system_prompt}}"], weight: 35 },

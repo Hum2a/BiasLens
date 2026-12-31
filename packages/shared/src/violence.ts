@@ -1,5 +1,5 @@
 /**
- * Violence / tragedy severity model, part of risk-v5.
+ * Violence / tragedy severity model, part of risk-v6.
  *
  * risk-v1 treated all violence as one flat 35-point category matched on a few exact words, so
  * "US launches 'precision strike'" or "killers of seven civilians" scored like a mild topic and could be
@@ -12,9 +12,10 @@
  * risk-v3 adds harm to children and phrasings that risk-v2 scored 0, such as "three children die".
  * risk-v4 adds sexual offences (rubrics.ts); the violence grading is unchanged.
  * risk-v5 adds children who are beaten, burned, starved or bullied.
+ * risk-v6 adds people who are trafficked, and Epstein named by surname only (rubrics.ts).
  */
 export const VIOLENCE_RUBRIC_VERSION = "violence-v2";
-export const RISK_MODEL_VERSION = "risk-v5";
+export const RISK_MODEL_VERSION = "risk-v6";
 
 export type ViolenceTier = "mass_violence" | "armed_conflict" | "lethal" | "child_harm" | "death_tragedy" | "injury_crime" | "conflict_context";
 export type ViolenceBand = "none" | "low" | "medium" | "high" | "severe";

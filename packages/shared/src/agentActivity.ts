@@ -141,6 +141,6 @@ export function runToActivity(run: ActivityRun): ActivityItem[] {
   };
   return [
     { ...base, id: `${run.runId}:clustered`, action: "clustered", summary: `Grouped stories into ${run.clusters} clusters` },
-    { ...base, id: `${run.runId}:ingested`, action: "ingested", summary: `Read ${run.feedsOk + run.feedsNotModified} feeds and kept ${run.stories} stories` },
+    { ...base, id: `${run.runId}:ingested`, action: "ingested", summary: `Read ${run.feedsOk + run.feedsNotModified} feeds and found ${run.stories} stories` },
   ];
 }

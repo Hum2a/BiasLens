@@ -1,6 +1,6 @@
 # Scoring calibration report
 
-Made by `npm run eval:calibration`. Labels: `calibration-gold-v1` (2026-12-30). Risk model: `risk-v5`.
+Made by `npm run eval:calibration`. Labels: `calibration-gold-v1` (2026-12-30). Risk model: `risk-v6`.
 
 144 headlines, each labelled twice on four scales: 108 real ones from six UK outlets and 36 invented tricky ones (satire, quotes, tragedy, contested topics, shock).
 
