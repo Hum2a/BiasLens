@@ -77,6 +77,15 @@ export interface D1Meter {
   rowsWritten: number;
 }
 
+const originals = new WeakMap<D1Like, D1Like>();
+
+/** The database behind a metered one, for work that keeps its own count. Metering it twice would charge the budget twice. */
+export function unmetered(db: D1Like): D1Like {
+  let d = db;
+  while (originals.has(d)) d = originals.get(d)!;
+  return d;
+}
+
 /** Wraps a D1 binding and accumulates meta.rows_read / meta.rows_written from every statement. */
 export function meterD1(db: D1Like, meter: D1Meter): D1Like {
   const add = (res: unknown) => {
@@ -128,6 +137,7 @@ export function meterD1(db: D1Like, meter: D1Meter): D1Like {
     };
     return build(orig);
   };
+  originals.set(wrappedDb, db);
   return wrappedDb;
 }
 

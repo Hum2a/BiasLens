@@ -11,6 +11,10 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Fixed:** new risk scores were worked out in every update but never saved, which also kept 12 stories waiting for their first scores. Both are now saved, and unscored stories go first. Readers were not affected: risk is worked out again when stories are ranked.
+- **Fixed:** each update's database writes were counted twice against the daily budget, so an update could have been skipped with half the budget left.
+- **Fixed:** a feed whose robots file could not be read looked as if it had not been tried yet. It now shows as failing, with the reason. The White House, NASA and Pew feeds are affected.
+- **Fixed:** a search with no recent matches loaded every recent story twice.
 - **Fixed:** a story's related list could include unrelated news that only named the same country, such as a steel story under a snow forecast (`historical-links-v4`).
 - **Fixed:** stories about trafficked people, and about Epstein when only the surname is used, now stay out of meme picks (`risk-v6`). Two of this morning's stories had scored 0 and 22.
 - **Fixed:** a report could be linked to an unrelated official publication because both named the president. On live stories, irrelevant links fell from 5 of 9 to 1 of 6, and reports about a body's minutes now link to them (`primary-source-v2`, PRJ-5663).

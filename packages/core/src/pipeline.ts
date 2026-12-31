@@ -302,10 +302,10 @@ export function runPipeline(items: PipelineItem[], opts: PipelineOptions = {}): 
   const recentByUrl = new Map((opts.recent ?? []).map((s) => [`${s.sourceId}\0${s.canonicalUrl}`, s]));
   const reused = new Set<string>();
   // Stories whose scores are out of date are scored again, whether or not a feed repeats them.
-  // A risk score that today's rules would change goes first, because it decides what may become a meme.
+  // Unscored ones go first: there are few, and they cannot be ranked. Then a risk score that today's rules would change, because it decides what may become a meme.
   const live = (opts.recent ?? []).filter((s) => s.lifecycle === "active" || s.lifecycle === "ingested");
   const riskMoved = live.filter((s) => s.scores && s.scores.risk.score !== computeRisk(s.title, s.excerpt).score);
-  const rescore = new Set([...riskMoved, ...live.filter((s) => (s.scores ? scoreStaleness(s.scores) : !s.duplicateOf))].slice(0, RESCORES_PER_UPDATE).map((s) => s.id));
+  const rescore = new Set([...live.filter((s) => !s.scores && !s.duplicateOf), ...riskMoved, ...live.filter((s) => s.scores && scoreStaleness(s.scores))].slice(0, RESCORES_PER_UPDATE).map((s) => s.id));
   for (const it of items) {
     let s: Story | null;
     try {

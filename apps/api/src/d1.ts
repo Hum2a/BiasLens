@@ -472,7 +472,8 @@ export class D1Store implements Store {
          WHERE articles.content_hash IS NOT excluded.content_hash OR articles.title IS NOT excluded.title OR articles.excerpt IS NOT excluded.excerpt
             OR articles.cluster_id IS NOT excluded.cluster_id OR articles.duplicate_of IS NOT excluded.duplicate_of OR articles.lifecycle IS NOT excluded.lifecycle
             OR articles.updated_at IS NOT excluded.updated_at OR (articles.raw_hash IS NULL AND excluded.raw_hash IS NOT NULL)
-            OR json_extract(articles.scores_json, '$.rubricVersion') IS NOT json_extract(excluded.scores_json, '$.rubricVersion') OR json_extract(articles.scores_json, '$.stale.since') IS NOT json_extract(excluded.scores_json, '$.stale.since')`,
+            OR json_extract(articles.scores_json, '$.rubricVersion') IS NOT json_extract(excluded.scores_json, '$.rubricVersion') OR json_extract(articles.scores_json, '$.stale.since') IS NOT json_extract(excluded.scores_json, '$.stale.since')
+            OR json_extract(articles.scores_json, '$.risk.score') IS NOT json_extract(excluded.scores_json, '$.risk.score')`,
       )
       .bind(
         s.id, s.sourceId, s.feedId, s.title, s.excerpt ?? null, s.url, s.canonicalUrl, s.guid ?? null, s.author ?? null, s.publishedAt ?? null, s.fetchedAt, s.updatedAt ?? null,
@@ -1371,14 +1372,14 @@ export class D1Store implements Store {
   /** Compact fingerprints of the read model, used to skip unchanged stories on re-ingestion. */
   async storyFingerprints(): Promise<{ id: string; sourceId: string; canonicalUrl: string; clusterId: string | null; fingerprint: string }[]> {
     const { results } = await this.db
-      .prepare(`SELECT id, source_id, canonical_url, cluster_id, content_hash, title, excerpt, duplicate_of, lifecycle, updated_at, json_extract(scores_json, '$.rubricVersion') AS rubric, json_extract(scores_json, '$.stale.since') AS stale_since FROM articles`)
+      .prepare(`SELECT id, source_id, canonical_url, cluster_id, content_hash, title, excerpt, duplicate_of, lifecycle, updated_at, json_extract(scores_json, '$.rubricVersion') AS rubric, json_extract(scores_json, '$.stale.since') AS stale_since, json_extract(scores_json, '$.risk.score') AS risk FROM articles`)
       .all<any>();
     return results.map((r: any) => ({
       id: r.id,
       sourceId: r.source_id,
       canonicalUrl: r.canonical_url,
       clusterId: r.cluster_id ?? null,
-      fingerprint: JSON.stringify([r.content_hash ?? null, r.title, r.excerpt ?? null, r.cluster_id ?? null, r.duplicate_of ?? null, r.lifecycle ?? null, r.updated_at ?? null, r.rubric ?? null, r.stale_since ?? null]),
+      fingerprint: JSON.stringify([r.content_hash ?? null, r.title, r.excerpt ?? null, r.cluster_id ?? null, r.duplicate_of ?? null, r.lifecycle ?? null, r.updated_at ?? null, r.rubric ?? null, r.stale_since ?? null, r.risk ?? null]),
     }));
   }
 
@@ -1486,7 +1487,7 @@ export class D1Store implements Store {
         .prepare(`UPDATE feeds SET etag = COALESCE(?, etag), last_modified = COALESCE(?, last_modified), last_success_at = ?, consecutive_failures = 0, final_url = COALESCE(?, final_url), redirect_count = COALESCE(?, redirect_count), items_per_hour = COALESCE(?, items_per_hour), updated_at = ? WHERE id = ?`)
         .bind(result.etag ?? null, result.lastModified ?? null, nowIso, result.finalUrl ?? null, result.redirectCount ?? null, result.itemsPerHour ?? null, nowIso, feedId)
         .run();
-    } else if (result.status === "error") {
+    } else if (result.status === "error" || result.status === "robots_disallowed") {
       await this.db
         .prepare(`UPDATE feeds SET last_error_at = ?, last_error_class = ?, consecutive_failures = consecutive_failures + 1, updated_at = ? WHERE id = ?`)
         .bind(nowIso, result.errorClass ?? "Error", nowIso, feedId)
