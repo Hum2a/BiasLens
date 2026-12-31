@@ -12,25 +12,35 @@
  *   economy, courts, NHS, conflict, official UK stats, major incidents).
  * - Keep multi-outlet stories (>= 2 distinct publishers) so bias comparison always has
  *   coverage from multiple perspectives, unless the item is pure filler (e.g. lottery numbers).
+ * - Never drop a story that is already stored: it costs nothing to see again, and its headline may have changed.
+ * - Always keep recent releases from official bodies: reports are checked against them (primarySource.ts).
  * - Record only aggregate keep/drop counts, never a row per dropped story.
  */
 import type { Story, StoryCluster } from "@biaslens/shared";
 import { scoreSentiment } from "./sentiment";
 import { computeUkRelevance } from "./ukRelevance";
 import { classifyTopics } from "./topics";
+import { OFFICIAL_BODIES } from "./primarySource";
 
-export const INTEREST_FILTER_VERSION = "interest-v1";
+export const INTEREST_FILTER_VERSION = "interest-v2";
 export const DEFAULT_INTEREST_MIN_SCORE = 40;
 export const DEFAULT_INTEREST_MAX_STORIES_PER_RUN = 400;
 
-export type InterestDropReason = "filler" | "low_score" | "run_cap";
+export type InterestDropReason = "filler" | "low_score" | "run_cap" | "too_old";
 
 export interface InterestFilterOptions {
   enabled?: boolean;
   /** Minimum interestingness score (0..100) to keep a story. Default: 35. */
   minScore?: number;
-  /** Maximum stories kept in one ingestion run (top-scoring kept first). Default: 400. */
+  /** Maximum new stories kept in one ingestion run (top-scoring kept first). Default: 400. */
   maxStoriesPerRun?: number;
+}
+
+export interface InterestFilterContext {
+  /** True for a story that is already stored. It is always kept and does not count towards the limit. */
+  isStored?: (story: Story) => boolean;
+  /** Stories published before this are past retention: they would be saved and deleted in the same update. */
+  oldestIso?: string;
 }
 
 export interface InterestEvaluation {
@@ -68,6 +78,8 @@ export interface InterestFilterResult {
   stories: Story[];
   clusters: StoryCluster[];
   stats: InterestFilterStats;
+  /** Feeds that lost a story to the per-run limit. They must be read in full next time, or the story is never seen again. */
+  cappedFeedIds: string[];
   /** In-memory evaluations for dry runs and tests; never persisted per story. */
   evaluations: InterestEvaluation[];
 }
@@ -284,17 +296,19 @@ export function filterStoriesByInterest(
   stories: Story[],
   clusters: StoryCluster[],
   opts: InterestFilterOptions = {},
+  ctx: InterestFilterContext = {},
 ): InterestFilterResult {
   const enabled = opts.enabled ?? true;
   const threshold = opts.minScore ?? DEFAULT_INTEREST_MIN_SCORE;
   const maxStoriesPerRun = opts.maxStoriesPerRun ?? DEFAULT_INTEREST_MAX_STORIES_PER_RUN;
 
-  const droppedByReason: Record<InterestDropReason, number> = { filler: 0, low_score: 0, run_cap: 0 };
+  const droppedByReason: Record<InterestDropReason, number> = { filler: 0, low_score: 0, run_cap: 0, too_old: 0 };
 
   if (!enabled || stories.length === 0) {
     return {
       stories,
       clusters,
+      cappedFeedIds: [],
       evaluations: [],
       stats: {
         version: INTEREST_FILTER_VERSION,
@@ -323,30 +337,33 @@ export function filterStoriesByInterest(
     const c = (s.clusterId ? clusters.find((cl) => cl.id === s.clusterId) : undefined) ?? clusterByStory.get(s.id);
     const distinctSources = c ? (sourceCountByCluster.get(c.id) ?? 1) : 1;
     const clusterSize = c ? c.articleIds.length : 1;
-    return evaluateStoryInterest(s, { distinctSources, clusterSize, minScore: threshold });
+    const ev = evaluateStoryInterest(s, { distinctSources, clusterSize, minScore: threshold });
+    if (ctx.oldestIso && s.publishedAt && Date.parse(s.publishedAt) < Date.parse(ctx.oldestIso)) return { ...ev, keep: false, reason: "too_old" as const };
+    if (ctx.isStored?.(s) || (OFFICIAL_BODIES[s.sourceId] && ev.reason === "low_score")) return { ...ev, keep: true, reason: "kept" as const };
+    return ev;
   });
 
   const evalById = new Map(evaluations.map((e) => [e.storyId, e]));
   let keptStories = stories.filter((s) => evalById.get(s.id)?.keep);
 
   // Enforce per-run cap: keep highest-scoring stories, prioritizing multi-outlet stories first on ties
-  if (keptStories.length > maxStoriesPerRun) {
-    const ranked = [...keptStories].sort((a, b) => {
+  const counted = keptStories.filter((s) => !ctx.isStored?.(s) && !OFFICIAL_BODIES[s.sourceId]);
+  const cappedFeeds = new Set<string>();
+  if (counted.length > maxStoriesPerRun) {
+    const ranked = counted.sort((a, b) => {
       const ea = evalById.get(a.id)!;
       const eb = evalById.get(b.id)!;
       if (eb.score !== ea.score) return eb.score - ea.score;
       if (Number(eb.multiOutlet) !== Number(ea.multiOutlet)) return Number(eb.multiOutlet) - Number(ea.multiOutlet);
       return a.id.localeCompare(b.id);
     });
-    const keepSet = new Set(ranked.slice(0, maxStoriesPerRun).map((s) => s.id));
-    for (const s of keptStories) {
-      if (!keepSet.has(s.id)) {
-        const ev = evalById.get(s.id)!;
-        ev.keep = false;
-        ev.reason = "run_cap";
-      }
+    for (const s of ranked.slice(maxStoriesPerRun)) {
+      const ev = evalById.get(s.id)!;
+      ev.keep = false;
+      ev.reason = "run_cap";
+      cappedFeeds.add(s.feedId);
     }
-    keptStories = stories.filter((s) => keepSet.has(s.id));
+    keptStories = keptStories.filter((s) => evalById.get(s.id)!.keep);
   }
 
   for (const ev of evaluations) {
@@ -367,6 +384,7 @@ export function filterStoriesByInterest(
   return {
     stories: keptStories,
     clusters: keptClusters,
+    cappedFeedIds: [...cappedFeeds],
     evaluations,
     stats: {
       version: INTEREST_FILTER_VERSION,

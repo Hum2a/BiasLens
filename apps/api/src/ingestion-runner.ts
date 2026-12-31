@@ -54,6 +54,9 @@ function days(env: Record<string, string | undefined>, key: string, fallback: nu
   return Number.isFinite(n) && n >= 1 ? Math.floor(n) : fallback;
 }
 
+const storyRetentionDays = (env: Record<string, string | undefined>) => days(env, "READ_MODEL_RETENTION_DAYS", 30);
+const storyRetentionCut = (env: Record<string, string | undefined>, now: Date) => new Date(now.getTime() - storyRetentionDays(env) * 86_400_000).toISOString();
+
 function storyFingerprint(s: { contentHash?: string | null; title: string; excerpt?: string | null; clusterId?: string | null; duplicateOf?: string | null; lifecycle?: string | null; updatedAt?: string | null; scores?: Story["scores"] | null }): string {
   return JSON.stringify([s.contentHash ?? null, s.title, s.excerpt ?? null, s.clusterId ?? null, s.duplicateOf ?? null, s.lifecycle ?? null, s.updatedAt ?? null, s.scores?.rubricVersion ?? null, s.scores?.stale?.since ?? null]);
 }
@@ -83,6 +86,8 @@ export class IngestionStore extends D1Store {
   }
 
   override async getFeedStates(): Promise<Record<string, FeedSyncState>> {
+    // A feed added to the registry needs its row before its first result is saved, or source health calls it "pending".
+    await this.ensureRegistryRows();
     if (!this.neon) return super.getFeedStates();
     this.neonFeedStates = await this.neon.getFeedStates();
     return this.neonFeedStates;
@@ -103,12 +108,13 @@ export class IngestionStore extends D1Store {
 
   /**
    * Marks this run's feeds as read. If a run fails or is killed before this, the feeds are fetched in full next time, so
-   * its stories are not lost (PRJ-6068).
+   * its stories are not lost (PRJ-6068). Feeds in `except` lost stories to the per-run limit, so they are fetched in full too.
    */
-  async markFeedsRead(): Promise<void> {
-    if (!this.validators.length) return;
-    if (this.neon) await this.neon.saveFeedValidators(this.validators);
-    await this.saveFeedValidators(this.validators);
+  async markFeedsRead(except: string[] = []): Promise<void> {
+    const read = this.validators.filter((v) => !except.includes(v.feedId));
+    if (!read.length) return;
+    if (this.neon) await this.neon.saveFeedValidators(read);
+    await this.saveFeedValidators(read);
   }
 
   override async saveIngestionRun(run: IngestionRunSummary): Promise<void> {
@@ -236,14 +242,19 @@ export async function runBudgetedIngestion(opts: {
 
     const captured = store.captured ?? { stories: [], clusters: [] };
     const interestOpts = resolveInterestFilterOptions(envVars);
-    const filtered = filterStoriesByInterest(captured.stories, captured.clusters, interestOpts);
+    const existing = await d1.storyFingerprints();
+    const storedUrls = new Set(existing.map((r) => `${r.sourceId}\0${r.canonicalUrl}`));
+    const filtered = filterStoriesByInterest(captured.stories, captured.clusters, interestOpts, {
+      isStored: (s) => storedUrls.has(`${s.sourceId}\0${s.canonicalUrl}`),
+      oldestIso: storyRetentionCut(envVars, nowFn()),
+    });
     result.interestFilter = filtered.stats;
     if (filtered.stats.dropped > 0) {
       console.log(JSON.stringify({ event: "interest_filter", runId, ...filtered.stats }));
     }
-    const stats = await syncChangedToD1({ d1, neon, incoming: { stories: filtered.stories, clusters: filtered.clusters }, meter, budgets, day, db, envVars, runId, now: nowFn });
+    const stats = await syncChangedToD1({ d1, neon, existing, incoming: { stories: filtered.stories, clusters: filtered.clusters }, meter, budgets, day, db, envVars, runId, now: nowFn });
     // Stories over the write limit are fetched again too.
-    if (!stats.stories.capped) await store.markFeedsRead();
+    if (!stats.stories.capped) await store.markFeedsRead(filtered.cappedFeedIds);
     result.stories = stats.stories;
     result.clusters = stats.clusters;
 
@@ -320,6 +331,7 @@ async function syncChangedToD1(args: {
   d1: D1Store;
   neon: NeonWorkingStore | null;
   incoming: { stories: Story[]; clusters: StoryCluster[] };
+  existing: Awaited<ReturnType<D1Store["storyFingerprints"]>>;
   meter: D1Meter;
   budgets: ReturnType<typeof resolveBudgets>;
   day: string;
@@ -328,9 +340,7 @@ async function syncChangedToD1(args: {
   runId: string;
   now: () => Date;
 }) {
-  const { d1, neon, incoming } = args;
-  // Existing read-model fingerprints.
-  const existing = await d1.storyFingerprints();
+  const { d1, neon, incoming, existing } = args;
   const byId = new Map(existing.map((r) => [r.id, r]));
   const bySourceUrl = new Map(existing.map((r) => [`${r.sourceId}\0${r.canonicalUrl}`, r]));
 
@@ -458,10 +468,10 @@ async function syncChangedToD1(args: {
 
 async function retentionSweep(args: { d1: D1Store; neon: NeonWorkingStore | null; env: Record<string, string | undefined>; now: Date; bucket?: RawArchiveBucket; r2Counter: { ops: number } }) {
   const logDays = days(args.env, "LOG_RETENTION_DAYS", 7);
-  const storyDays = days(args.env, "READ_MODEL_RETENTION_DAYS", 30);
   const out: Record<string, unknown> = {};
   const logCut = new Date(args.now.getTime() - logDays * 86_400_000).toISOString();
-  const storyCut = new Date(args.now.getTime() - storyDays * 86_400_000).toISOString();
+  const storyDays = storyRetentionDays(args.env);
+  const storyCut = storyRetentionCut(args.env, args.now);
   out.d1 = await args.d1.pruneForRetention({ logCut, storyCut, nowIso: args.now.toISOString() });
   // Expired raw archive objects in R2 (metadata in D1).
   const expired = await args.d1.listExpiredRawArchive(args.now.toISOString());

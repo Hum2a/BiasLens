@@ -3,6 +3,19 @@
 - **Ticket:** PRJ-6197
 - **Rule:** Any change to presets, rubrics, lexicons or score thresholds must bump a version string and add an entry here with rationale + eval evidence.
 
+## 2026-12-31 — which new stories are saved (`interest-v2`)
+
+**Why.** An update saves at most 400 stories. Stories already stored took most of the places, so new ones were left out.
+
+- Only new stories count towards the 400. A stored story is always kept, so a changed headline is recorded.
+- Recent releases from official bodies are always kept, because reports are checked against them.
+- Stories older than the 30 days we keep are skipped. They used to be saved and deleted in the same update.
+- The score itself and its threshold of 40 are unchanged.
+
+**Evidence.** In the 31 December 06:00 UTC update, 737 of 1,469 stories passed the score but were left out. ONS, NASA, the CDC, FDA, SEC, White House and ECDC had none saved.
+
+**Limits.** More than 400 good new stories in one update are still cut to the 400 with the highest scores.
+
 ## 2026-12-31 — children who are hurt (`risk-v5`)
 
 **Why.** A headline about a boy tied, dragged and beaten as a public punishment scored too low for risk, so it could have been offered for a meme.
