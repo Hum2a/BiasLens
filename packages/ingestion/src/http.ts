@@ -534,7 +534,7 @@ async function maybeDecompress(bytes: Uint8Array, encoding: string | undefined):
   const algo = enc === "x-gzip" ? "gzip" : enc === "gzip" || enc === "br" || enc === "deflate" ? enc : null;
   if (!algo || typeof DecompressionStream === "undefined") return bytes;
   try {
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(algo as CompressionFormat));
+    const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream(algo as CompressionFormat));
     return new Uint8Array(await new Response(stream).arrayBuffer());
   } catch {
     // Body was already transparently decompressed by fetch, or is not valid compressed data.

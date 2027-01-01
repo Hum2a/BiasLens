@@ -16,6 +16,6 @@
   },
   "dependencies": {
     "@biaslens/shared": "*",
-    "@noble/hashes": "1.7.1"
+    "@noble/hashes": "2.5.1"
   }
 }

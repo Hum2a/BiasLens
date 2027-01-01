@@ -820,9 +820,9 @@
     },
     {
       "type": "library",
-      "bom-ref": "@hono/node-server@1.19.20",
+      "bom-ref": "@hono/node-server@2.2.0",
       "name": "@hono/node-server",
-      "version": "1.19.20",
+      "version": "2.2.0",
       "scope": "required",
       "licenses": [
         {
@@ -831,7 +831,7 @@
           }
         }
       ],
-      "purl": "pkg:npm/%40hono/node-server@1.19.20",
+      "purl": "pkg:npm/%40hono/node-server@2.2.0",
       "externalReferences": [
         {
           "type": "vcs",
@@ -928,9 +928,9 @@
     },
     {
       "type": "library",
-      "bom-ref": "@noble/hashes@1.7.1",
+      "bom-ref": "@noble/hashes@2.5.1",
       "name": "@noble/hashes",
-      "version": "1.7.1",
+      "version": "2.5.1",
       "scope": "required",
       "licenses": [
         {
@@ -939,7 +939,7 @@
           }
         }
       ],
-      "purl": "pkg:npm/%40noble/hashes@1.7.1",
+      "purl": "pkg:npm/%40noble/hashes@2.5.1",
       "externalReferences": [
         {
           "type": "vcs",
@@ -1571,36 +1571,9 @@
     },
     {
       "type": "library",
-      "bom-ref": "@types/prop-types@15.7.15",
-      "name": "@types/prop-types",
-      "version": "15.7.15",
-      "scope": "optional",
-      "licenses": [
-        {
-          "license": {
-            "name": "MIT"
-          }
-        }
-      ],
-      "purl": "pkg:npm/%40types/prop-types@15.7.15",
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped"
-        }
-      ],
-      "properties": [
-        {
-          "name": "biaslens:dev",
-          "value": "true"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "@types/react@18.3.18",
+      "bom-ref": "@types/react@19.3.4",
       "name": "@types/react",
-      "version": "18.3.18",
+      "version": "19.3.4",
       "scope": "optional",
       "licenses": [
         {
@@ -1609,7 +1582,7 @@
           }
         }
       ],
-      "purl": "pkg:npm/%40types/react@18.3.18",
+      "purl": "pkg:npm/%40types/react@19.3.4",
       "externalReferences": [
         {
           "type": "vcs",
@@ -1625,9 +1598,9 @@
     },
     {
       "type": "library",
-      "bom-ref": "@types/react-dom@18.3.5",
+      "bom-ref": "@types/react-dom@19.3.0",
       "name": "@types/react-dom",
-      "version": "18.3.5",
+      "version": "19.3.0",
       "scope": "optional",
       "licenses": [
         {
@@ -1636,7 +1609,7 @@
           }
         }
       ],
-      "purl": "pkg:npm/%40types/react-dom@18.3.5",
+      "purl": "pkg:npm/%40types/react-dom@19.3.0",
       "externalReferences": [
         {
           "type": "vcs",
@@ -1695,6 +1668,558 @@
         {
           "type": "vcs",
           "url": "https://github.com/DefinitelyTyped/DefinitelyTyped"
+        }
+      ],
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@typescript/typescript-aix-ppc64@7.1.2",
+      "name": "@typescript/typescript-aix-ppc64",
+      "version": "7.1.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40typescript/typescript-aix-ppc64@7.1.2",
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        },
+        {
+          "name": "biaslens:optional",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@typescript/typescript-android-arm64@7.1.2",
+      "name": "@typescript/typescript-android-arm64",
+      "version": "7.1.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40typescript/typescript-android-arm64@7.1.2",
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        },
+        {
+          "name": "biaslens:optional",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@typescript/typescript-darwin-arm64@7.1.2",
+      "name": "@typescript/typescript-darwin-arm64",
+      "version": "7.1.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40typescript/typescript-darwin-arm64@7.1.2",
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        },
+        {
+          "name": "biaslens:optional",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@typescript/typescript-darwin-x64@7.1.2",
+      "name": "@typescript/typescript-darwin-x64",
+      "version": "7.1.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40typescript/typescript-darwin-x64@7.1.2",
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        },
+        {
+          "name": "biaslens:optional",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@typescript/typescript-freebsd-arm64@7.1.2",
+      "name": "@typescript/typescript-freebsd-arm64",
+      "version": "7.1.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40typescript/typescript-freebsd-arm64@7.1.2",
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        },
+        {
+          "name": "biaslens:optional",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@typescript/typescript-freebsd-x64@7.1.2",
+      "name": "@typescript/typescript-freebsd-x64",
+      "version": "7.1.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40typescript/typescript-freebsd-x64@7.1.2",
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        },
+        {
+          "name": "biaslens:optional",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@typescript/typescript-linux-arm@7.1.2",
+      "name": "@typescript/typescript-linux-arm",
+      "version": "7.1.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40typescript/typescript-linux-arm@7.1.2",
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        },
+        {
+          "name": "biaslens:optional",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@typescript/typescript-linux-arm64@7.1.2",
+      "name": "@typescript/typescript-linux-arm64",
+      "version": "7.1.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40typescript/typescript-linux-arm64@7.1.2",
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        },
+        {
+          "name": "biaslens:optional",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@typescript/typescript-linux-loong64@7.1.2",
+      "name": "@typescript/typescript-linux-loong64",
+      "version": "7.1.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40typescript/typescript-linux-loong64@7.1.2",
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        },
+        {
+          "name": "biaslens:optional",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@typescript/typescript-linux-mips64el@7.1.2",
+      "name": "@typescript/typescript-linux-mips64el",
+      "version": "7.1.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40typescript/typescript-linux-mips64el@7.1.2",
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        },
+        {
+          "name": "biaslens:optional",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@typescript/typescript-linux-ppc64@7.1.2",
+      "name": "@typescript/typescript-linux-ppc64",
+      "version": "7.1.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40typescript/typescript-linux-ppc64@7.1.2",
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        },
+        {
+          "name": "biaslens:optional",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@typescript/typescript-linux-riscv64@7.1.2",
+      "name": "@typescript/typescript-linux-riscv64",
+      "version": "7.1.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40typescript/typescript-linux-riscv64@7.1.2",
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        },
+        {
+          "name": "biaslens:optional",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@typescript/typescript-linux-s390x@7.1.2",
+      "name": "@typescript/typescript-linux-s390x",
+      "version": "7.1.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40typescript/typescript-linux-s390x@7.1.2",
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        },
+        {
+          "name": "biaslens:optional",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@typescript/typescript-linux-x64@7.1.2",
+      "name": "@typescript/typescript-linux-x64",
+      "version": "7.1.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40typescript/typescript-linux-x64@7.1.2",
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        },
+        {
+          "name": "biaslens:optional",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@typescript/typescript-netbsd-arm64@7.1.2",
+      "name": "@typescript/typescript-netbsd-arm64",
+      "version": "7.1.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40typescript/typescript-netbsd-arm64@7.1.2",
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        },
+        {
+          "name": "biaslens:optional",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@typescript/typescript-netbsd-x64@7.1.2",
+      "name": "@typescript/typescript-netbsd-x64",
+      "version": "7.1.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40typescript/typescript-netbsd-x64@7.1.2",
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        },
+        {
+          "name": "biaslens:optional",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@typescript/typescript-openbsd-arm64@7.1.2",
+      "name": "@typescript/typescript-openbsd-arm64",
+      "version": "7.1.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40typescript/typescript-openbsd-arm64@7.1.2",
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        },
+        {
+          "name": "biaslens:optional",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@typescript/typescript-openbsd-x64@7.1.2",
+      "name": "@typescript/typescript-openbsd-x64",
+      "version": "7.1.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40typescript/typescript-openbsd-x64@7.1.2",
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        },
+        {
+          "name": "biaslens:optional",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@typescript/typescript-sunos-x64@7.1.2",
+      "name": "@typescript/typescript-sunos-x64",
+      "version": "7.1.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40typescript/typescript-sunos-x64@7.1.2",
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        },
+        {
+          "name": "biaslens:optional",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@typescript/typescript-win32-arm64@7.1.2",
+      "name": "@typescript/typescript-win32-arm64",
+      "version": "7.1.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40typescript/typescript-win32-arm64@7.1.2",
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        },
+        {
+          "name": "biaslens:optional",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@typescript/typescript-win32-x64@7.1.2",
+      "name": "@typescript/typescript-win32-x64",
+      "version": "7.1.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40typescript/typescript-win32-x64@7.1.2",
+      "properties": [
+        {
+          "name": "biaslens:dev",
+          "value": "true"
+        },
+        {
+          "name": "biaslens:optional",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "@vitejs/plugin-react@6.4.0",
+      "name": "@vitejs/plugin-react",
+      "version": "6.4.0",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "purl": "pkg:npm/%40vitejs/plugin-react@6.4.0",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/vitejs/vite-plugin-react"
         }
       ],
       "properties": [
@@ -2352,9 +2877,9 @@
     },
     {
       "type": "library",
-      "bom-ref": "hono@4.13.28",
+      "bom-ref": "hono@5.0.6",
       "name": "hono",
-      "version": "4.13.28",
+      "version": "5.0.6",
       "scope": "required",
       "licenses": [
         {
@@ -2363,7 +2888,7 @@
           }
         }
       ],
-      "purl": "pkg:npm/hono@4.13.28",
+      "purl": "pkg:npm/hono@5.0.6",
       "externalReferences": [
         {
           "type": "vcs",
@@ -2401,33 +2926,6 @@
         {
           "name": "biaslens:dev",
           "value": "true"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "js-tokens@4.0.0",
-      "name": "js-tokens",
-      "version": "4.0.0",
-      "scope": "required",
-      "licenses": [
-        {
-          "license": {
-            "name": "MIT"
-          }
-        }
-      ],
-      "purl": "pkg:npm/js-tokens@4.0.0",
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "lydell/js-tokens"
-        }
-      ],
-      "properties": [
-        {
-          "name": "biaslens:dev",
-          "value": "false"
         }
       ]
     },
@@ -2757,33 +3255,6 @@
         {
           "name": "biaslens:optional",
           "value": "true"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "loose-envify@1.4.0",
-      "name": "loose-envify",
-      "version": "1.4.0",
-      "scope": "required",
-      "licenses": [
-        {
-          "license": {
-            "name": "MIT"
-          }
-        }
-      ],
-      "purl": "pkg:npm/loose-envify@1.4.0",
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/zertosh/loose-envify"
-        }
-      ],
-      "properties": [
-        {
-          "name": "biaslens:dev",
-          "value": "false"
         }
       ]
     },
@@ -3385,9 +3856,9 @@
     },
     {
       "type": "library",
-      "bom-ref": "react@18.3.1",
+      "bom-ref": "react@19.3.1",
       "name": "react",
-      "version": "18.3.1",
+      "version": "19.3.1",
       "scope": "required",
       "licenses": [
         {
@@ -3396,11 +3867,11 @@
           }
         }
       ],
-      "purl": "pkg:npm/react@18.3.1",
+      "purl": "pkg:npm/react@19.3.1",
       "externalReferences": [
         {
           "type": "vcs",
-          "url": "https://github.com/facebook/react"
+          "url": "https://github.com/react/react"
         }
       ],
       "properties": [
@@ -3412,9 +3883,9 @@
     },
     {
       "type": "library",
-      "bom-ref": "react-dom@18.3.1",
+      "bom-ref": "react-dom@19.3.1",
       "name": "react-dom",
-      "version": "18.3.1",
+      "version": "19.3.1",
       "scope": "required",
       "licenses": [
         {
@@ -3423,11 +3894,11 @@
           }
         }
       ],
-      "purl": "pkg:npm/react-dom@18.3.1",
+      "purl": "pkg:npm/react-dom@19.3.1",
       "externalReferences": [
         {
           "type": "vcs",
-          "url": "https://github.com/facebook/react"
+          "url": "https://github.com/react/react"
         }
       ],
       "properties": [
@@ -3493,9 +3964,9 @@
     },
     {
       "type": "library",
-      "bom-ref": "scheduler@0.23.2",
+      "bom-ref": "scheduler@0.28.0",
       "name": "scheduler",
-      "version": "0.23.2",
+      "version": "0.28.0",
       "scope": "required",
       "licenses": [
         {
@@ -3504,11 +3975,11 @@
           }
         }
       ],
-      "purl": "pkg:npm/scheduler@0.23.2",
+      "purl": "pkg:npm/scheduler@0.28.0",
       "externalReferences": [
         {
           "type": "vcs",
-          "url": "https://github.com/facebook/react"
+          "url": "https://github.com/react/react"
         }
       ],
       "properties": [
@@ -3736,9 +4207,9 @@
     },
     {
       "type": "library",
-      "bom-ref": "typescript@5.7.2",
+      "bom-ref": "typescript@7.1.2",
       "name": "typescript",
-      "version": "5.7.2",
+      "version": "7.1.2",
       "scope": "optional",
       "licenses": [
         {
@@ -3747,7 +4218,7 @@
           }
         }
       ],
-      "purl": "pkg:npm/typescript@5.7.2",
+      "purl": "pkg:npm/typescript@7.1.2",
       "externalReferences": [
         {
           "type": "vcs",
@@ -4009,11 +4480,9 @@
     {
       "ref": "biaslens@1.0.0",
       "dependsOn": [
-        "@hono/node-server@1.19.20",
-        "@noble/hashes@1.7.1",
-        "hono@4.13.28",
-        "js-tokens@4.0.0",
-        "loose-envify@1.4.0",
+        "@hono/node-server@2.2.0",
+        "@noble/hashes@2.5.1",
+        "hono@5.0.6",
         "pg@8.16.3",
         "pg-cloudflare@1.4.1",
         "pg-connection-string@2.14.1",
@@ -4026,9 +4495,9 @@
         "postgres-bytea@1.0.1",
         "postgres-date@1.0.7",
         "postgres-interval@1.2.0",
-        "react@18.3.1",
-        "react-dom@18.3.1",
-        "scheduler@0.23.2",
+        "react@19.3.1",
+        "react-dom@19.3.1",
+        "scheduler@0.28.0",
         "split2@4.2.0",
         "xtend@4.0.2",
         "zod@4.6.7"
@@ -4159,7 +4628,7 @@
       "dependsOn": []
     },
     {
-      "ref": "@hono/node-server@1.19.20",
+      "ref": "@hono/node-server@2.2.0",
       "dependsOn": []
     },
     {
@@ -4175,7 +4644,7 @@
       "dependsOn": []
     },
     {
-      "ref": "@noble/hashes@1.7.1",
+      "ref": "@noble/hashes@2.5.1",
       "dependsOn": []
     },
     {
@@ -4275,15 +4744,11 @@
       "dependsOn": []
     },
     {
-      "ref": "@types/prop-types@15.7.15",
+      "ref": "@types/react@19.3.4",
       "dependsOn": []
     },
     {
-      "ref": "@types/react@18.3.18",
-      "dependsOn": []
-    },
-    {
-      "ref": "@types/react-dom@18.3.5",
+      "ref": "@types/react-dom@19.3.0",
       "dependsOn": []
     },
     {
@@ -4292,6 +4757,94 @@
     },
     {
       "ref": "@types/ws@8.18.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@typescript/typescript-aix-ppc64@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@typescript/typescript-android-arm64@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@typescript/typescript-darwin-arm64@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@typescript/typescript-darwin-x64@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@typescript/typescript-freebsd-arm64@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@typescript/typescript-freebsd-x64@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@typescript/typescript-linux-arm@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@typescript/typescript-linux-arm64@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@typescript/typescript-linux-loong64@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@typescript/typescript-linux-mips64el@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@typescript/typescript-linux-ppc64@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@typescript/typescript-linux-riscv64@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@typescript/typescript-linux-s390x@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@typescript/typescript-linux-x64@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@typescript/typescript-netbsd-arm64@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@typescript/typescript-netbsd-x64@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@typescript/typescript-openbsd-arm64@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@typescript/typescript-openbsd-x64@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@typescript/typescript-sunos-x64@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@typescript/typescript-win32-arm64@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@typescript/typescript-win32-x64@7.1.2",
+      "dependsOn": []
+    },
+    {
+      "ref": "@vitejs/plugin-react@6.4.0",
       "dependsOn": []
     },
     {
@@ -4391,15 +4944,11 @@
       "dependsOn": []
     },
     {
-      "ref": "hono@4.13.28",
+      "ref": "hono@5.0.6",
       "dependsOn": []
     },
     {
       "ref": "js-tokens@10.0.3",
-      "dependsOn": []
-    },
-    {
-      "ref": "js-tokens@4.0.0",
       "dependsOn": []
     },
     {
@@ -4452,10 +5001,6 @@
     },
     {
       "ref": "lightningcss-win32-x64-msvc@1.33.0",
-      "dependsOn": []
-    },
-    {
-      "ref": "loose-envify@1.4.0",
       "dependsOn": []
     },
     {
@@ -4547,11 +5092,11 @@
       "dependsOn": []
     },
     {
-      "ref": "react@18.3.1",
+      "ref": "react@19.3.1",
       "dependsOn": []
     },
     {
-      "ref": "react-dom@18.3.1",
+      "ref": "react-dom@19.3.1",
       "dependsOn": []
     },
     {
@@ -4563,7 +5108,7 @@
       "dependsOn": []
     },
     {
-      "ref": "scheduler@0.23.2",
+      "ref": "scheduler@0.28.0",
       "dependsOn": []
     },
     {
@@ -4599,7 +5144,7 @@
       "dependsOn": []
     },
     {
-      "ref": "typescript@5.7.2",
+      "ref": "typescript@7.1.2",
       "dependsOn": []
     },
     {

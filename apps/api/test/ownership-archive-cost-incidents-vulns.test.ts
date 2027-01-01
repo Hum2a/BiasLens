@@ -754,8 +754,9 @@ describe("Dependency vulnerability scanning (SCA), SBOM and patch SLA gates (PRJ
     expect(sbom.components.length).toBeGreaterThan(50);
     expect(sbom.components.filter((c: any) => c.scope === "required").length).toBeGreaterThan(0);
     const hono = sbom.components.find((c: any) => c.name === "hono");
-    expect(hono).toMatchObject({ version: "4.13.28", scope: "required", purl: "pkg:npm/hono@4.13.28" });
+    expect(hono).toMatchObject({ version: "5.0.6", scope: "required", purl: "pkg:npm/hono@5.0.6" });
     expect(hono.licenses[0].license.name).toBe("MIT");
+    expect(sbom.components.some((c: any) => c.name === "react" && c.scope === "required")).toBe(true);
     expect(hono.externalReferences?.[0]?.type).toBe("vcs");
     expect(sbom.components.some((c: any) => c.name === "vite" && c.scope === "optional")).toBe(true);
     // Deterministic across calls.

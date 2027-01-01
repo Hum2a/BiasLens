@@ -50,7 +50,7 @@ export function scanLicences(rootDir) {
   const entries = [];
   let skippedOptional = 0;
   for (const [key, meta] of Object.entries(packages)) {
-    if (!key.startsWith("node_modules/")) continue;
+    if (!key.includes("node_modules/")) continue; // includes packages npm keeps inside a workspace
     if (meta.link) continue;
     const name = key.slice(key.lastIndexOf("node_modules/") + "node_modules/".length);
     const pkgPath = path.join(rootDir, key, "package.json");

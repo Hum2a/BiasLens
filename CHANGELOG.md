@@ -11,6 +11,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- Upgraded to React 19, Hono 5, TypeScript 7, @noble/hashes 2 and setup-node 7. No change to what readers or agents see.
 - **Fixed:** new risk scores were worked out in every update but never saved, which also kept 12 stories waiting for their first scores. Both are now saved, and unscored stories go first. Readers were not affected: risk is worked out again when stories are ranked.
 - **Fixed:** each update's database writes were counted twice against the daily budget, so an update could have been skipped with half the budget left.
 - **Fixed:** a feed whose robots file could not be read looked as if it had not been tried yet. It now shows as failing, with the reason. The White House, NASA and Pew feeds are affected.
