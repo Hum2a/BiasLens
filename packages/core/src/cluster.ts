@@ -79,15 +79,18 @@ interface WorkCluster {
   lastMs: number;
 }
 
-export function articleTimeMs(s: Story): number {
+export function articleTimeMs(s: Pick<Story, "publishedAt" | "fetchedAt">): number {
   const p = s.publishedAt ? Date.parse(s.publishedAt) : NaN;
   if (Number.isFinite(p)) return p;
   const f = s.fetchedAt ? Date.parse(s.fetchedAt) : NaN;
   return Number.isFinite(f) ? f : Date.now();
 }
 
-export function electRepresentative(members: Story[], trustTierBySource?: Record<string, number>): Story {
-  const completeness = (s: Story) => (s.excerpt ? 1 : 0) + (s.author ? 1 : 0) + (s.publishedAt ? 1 : 0) + (s.guid ? 1 : 0);
+/** The parts of a story that decide whether it leads its group. */
+export type LeadCandidate = Pick<Story, "id" | "sourceId" | "title" | "excerpt" | "author" | "guid" | "publishedAt" | "fetchedAt">;
+
+export function electRepresentative<S extends LeadCandidate>(members: S[], trustTierBySource?: Record<string, number>): S {
+  const completeness = (s: S) => (s.excerpt ? 1 : 0) + (s.author ? 1 : 0) + (s.publishedAt ? 1 : 0) + (s.guid ? 1 : 0);
   return [...members].sort((a, b) => {
     const ta = trustTierBySource?.[a.sourceId] ?? 3;
     const tb = trustTierBySource?.[b.sourceId] ?? 3;

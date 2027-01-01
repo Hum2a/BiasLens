@@ -1,6 +1,6 @@
 import { MEMEABILITY_VERSION, type ScoreSignal, type Story, type StoryCluster } from "@biaslens/shared";
 import { clamp } from "./hash";
-import { computeBiasDistribution, electRepresentative } from "./cluster";
+import { computeBiasDistribution, electRepresentative, type LeadCandidate } from "./cluster";
 import { computeFreshness, computeMemeability, computeViralityScore, textScores } from "./scoring";
 
 /**
@@ -73,6 +73,16 @@ export function refreshStoryScores(story: Story, ctx: { spread: number; distinct
   };
 }
 
+/** Who a cluster's outlets and lead story are, given the members that still count. */
+export function currentLead(cluster: Pick<StoryCluster, "sourceIds" | "representativeArticleId" | "representativeHeadline">, shrank: boolean, members: LeadCandidate[], trustTierBySource?: Record<string, number>) {
+  const rep = members.find((m) => m.id === cluster.representativeArticleId) ?? electRepresentative(members, trustTierBySource);
+  return {
+    sourceIds: shrank ? [...new Set(members.map((m) => m.sourceId))] : cluster.sourceIds,
+    representativeArticleId: rep.id,
+    representativeHeadline: rep.id === cluster.representativeArticleId ? cluster.representativeHeadline : rep.title,
+  };
+}
+
 /**
  * Bring one cluster up to date with the members that still belong to it. `members` must already exclude stories that
  * moved to another cluster. Returns null when nothing is left.
@@ -84,18 +94,16 @@ export function refreshCluster(
 ): { cluster: StoryCluster; members: Story[] } | null {
   if (!members.length) return null;
   const shrank = members.length < cluster.articleIds.length;
-  const sourceIds = shrank ? [...new Set(members.map((m) => m.sourceId))] : cluster.sourceIds;
+  const lead = currentLead(cluster, shrank, members, opts.trustTierBySource);
+  const { sourceIds } = lead;
   const bias = shrank ? computeBiasDistribution(members) : cluster.bias;
-  const rep = members.find((m) => m.id === cluster.representativeArticleId) ?? electRepresentative(members, opts.trustTierBySource);
   const ctx = { spread: bias.spread, distinctSources: Math.max(1, sourceIds.length), now: opts.now };
   const fresh = members.map((m) => refreshStoryScores(m, ctx));
   const base: StoryCluster = {
     ...cluster,
     articleIds: shrank ? members.map((m) => m.id) : cluster.articleIds,
-    sourceIds,
+    ...lead,
     bias,
-    representativeArticleId: rep.id,
-    representativeHeadline: rep.id === cluster.representativeArticleId ? cluster.representativeHeadline : rep.title,
   };
   const scored = fresh.map((m) => m.scores).filter((s): s is NonNullable<Story["scores"]> => Boolean(s));
   if (!cluster.scores || !scored.length) return { cluster: base, members: fresh };
@@ -113,33 +121,48 @@ export function refreshCluster(
 }
 
 /**
- * Reconcile a whole read-model snapshot. A story that moved between clusters can still be listed by its old one, which
+ * The stories that count in each cluster. A story that moved between clusters can still be listed by its old one, which
  * made the same headline rank several times and made `pick_for_meme` resolve a different (or missing) cluster. A member
- * counts only in the cluster its own `clusterId` names; if that cluster is absent from the snapshot, listing it is enough.
+ * counts only in the cluster its own `clusterId` names; if that cluster is absent, it counts in the newest that lists it.
  */
-export function refreshSnapshot(
-  clusters: StoryCluster[],
-  storiesById: Map<string, Story>,
-  opts: { now: Date; trustTierBySource?: Record<string, number> },
-): { clusters: StoryCluster[]; storiesById: Map<string, Story> } {
-  const present = new Set(clusters.map((c) => c.id));
-  const outStories = new Map(storiesById);
-  const out: StoryCluster[] = [];
-  const orphanOwner = new Set<string>();
-  const newestFirst = [...clusters].sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt) || a.id.localeCompare(b.id));
-  const kept = new Map<string, StoryCluster>();
-  for (const cluster of newestFirst) {
-    const members: Story[] = [];
-    for (const id of cluster.articleIds) {
+export function ownMembers<S extends Pick<Story, "id" | "clusterId">>(clusters: Pick<StoryCluster, "id" | "articleIds" | "lastSeenAt">[], storiesById: Map<string, S>, known?: Map<string, string[]>): Map<string, S[]> {
+  const present = new Set([...(known?.keys() ?? []), ...clusters.map((c) => c.id)]);
+  // A story settled in a known cluster goes back to its own when that one is now included too.
+  const added = new Set(known ? clusters.filter((c) => !known.has(c.id)).map((c) => c.id) : []);
+  const taken = new Set([...(known?.values() ?? [])].flat());
+  const out = new Map<string, S[]>();
+  for (const cluster of [...clusters].sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt) || a.id.localeCompare(b.id))) {
+    const settled = known?.get(cluster.id);
+    const members: S[] = [];
+    for (const id of settled ?? cluster.articleIds) {
       const s = storiesById.get(id);
       if (!s) continue;
-      if (s.clusterId === cluster.id) members.push(s);
+      if (settled ? !s.clusterId || !added.has(s.clusterId) : s.clusterId === cluster.id) members.push(s);
+      else if (settled) continue;
       else if (!s.clusterId || !present.has(s.clusterId)) {
-        if (orphanOwner.has(id)) continue;
-        orphanOwner.add(id);
+        if (taken.has(id)) continue;
+        taken.add(id);
         members.push(s);
       }
     }
+    out.set(cluster.id, members);
+  }
+  return out;
+}
+
+/** Reconcile a whole read-model snapshot, or some of its clusters when `known` holds `ownMembers` ids for all of them. */
+export function refreshSnapshot(
+  clusters: StoryCluster[],
+  storiesById: Map<string, Story>,
+  opts: { now: Date; trustTierBySource?: Record<string, number>; known?: Map<string, string[]> },
+): { clusters: StoryCluster[]; storiesById: Map<string, Story> } {
+  const outStories = new Map(storiesById);
+  const out: StoryCluster[] = [];
+  const owned = ownMembers(clusters, storiesById, opts.known);
+  const kept = new Map<string, StoryCluster>();
+  const newestFirst = [...clusters].sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt) || a.id.localeCompare(b.id));
+  for (const cluster of newestFirst) {
+    const members = owned.get(cluster.id)!;
     if (cluster.lifecycle === "takedown" || cluster.lifecycle === "quarantined" || cluster.lifecycle === "archived") {
       kept.set(cluster.id, cluster);
       continue;

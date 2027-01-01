@@ -1,4 +1,4 @@
-import { picturesOf, type PictureFirstSeen } from "@biaslens/core";
+import { picturesOf, type PictureFirstSeen, type LeadCandidate, type SearchGroup } from "@biaslens/core";
 import type {
   Claim,
   Feedback,
@@ -142,6 +142,15 @@ export interface StoryFilter {
   outline?: boolean;
 }
 
+/** One story group as a search reads it. `letters` is its text from `searchLetters`. */
+export interface SearchText {
+  group: SearchGroup & Pick<StoryCluster, "representativeArticleId" | "lastSeenAt" | "lifecycle">;
+  members: (LeadCandidate & Pick<Story, "clusterId">)[];
+  /** How many stories the group lists, counting any that are hidden or belong to another group. */
+  listed: number;
+  letters: string;
+}
+
 export interface Store {
   /** Days of stories the unfiltered lists cover. Unset means everything kept. */
   liveDays?: number;
@@ -151,6 +160,10 @@ export interface Store {
   storageBytes?(): Promise<number | null>;
   getStory(id: string): Promise<Story | undefined>;
   listStories(filter?: StoryFilter): Promise<Story[]>;
+  /** The text of every current story group, for finding matches without unpacking every story's scores. */
+  searchText?(): Promise<SearchText[]>;
+  /** Current groups by id, with all their stories. */
+  listLiveGroups?(ids: Set<string>): Promise<{ clusters: StoryCluster[]; stories: Story[] }>;
   deleteStory(id: string): Promise<void>;
   getCluster(id: string): Promise<StoryCluster | undefined>;
   listClusters(filter?: Omit<StoryFilter, "sourceId">): Promise<StoryCluster[]>;

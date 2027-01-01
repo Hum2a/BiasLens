@@ -45,7 +45,20 @@ const FIELDS: { field: MatchField; weight: number }[] = [
   { field: "source", weight: 1 },
 ];
 
-function fieldTexts(cluster: StoryCluster, members: Story[], names?: Record<string, string>): Record<MatchField, string> {
+/** The parts of a story group and its stories that a search reads. */
+export type SearchGroup = Pick<StoryCluster, "id" | "representativeHeadline" | "summary" | "topics" | "sourceIds">;
+export type SearchMember = Pick<Story, "title" | "excerpt">;
+
+/** A group's text as plain letters, to keep between searches. Outlet names are left out, because they come from the registry. */
+export const searchLetters = (cluster: SearchGroup, members: SearchMember[]) => plain(Object.values(fieldTexts(cluster, members)).join(" "));
+
+/** False when a group cannot match, which is quick to tell. True only means it is worth a proper look. */
+export function mayMatch(letters: string, cluster: SearchGroup, q: string, names?: Record<string, string>): boolean {
+  let outlets: string | undefined;
+  return queryTerms(q).every((t) => letters.includes(singular(t)) || (outlets ??= plain(cluster.sourceIds.map((id) => names?.[id] ?? "").join(" "))).includes(singular(t)));
+}
+
+function fieldTexts(cluster: SearchGroup, members: SearchMember[], names?: Record<string, string>): Record<MatchField, string> {
   return {
     headline: [cluster.representativeHeadline, ...members.map((m) => m.title)].join(" "),
     summary: [cluster.summary, ...members.map((m) => m.excerpt ?? "")].join(" "),
@@ -55,7 +68,7 @@ function fieldTexts(cluster: StoryCluster, members: Story[], names?: Record<stri
 }
 
 /** Why a story group matches a search: the words found, where, and a relevance score. Null when any word is missing. */
-export function explainClusterMatch(cluster: StoryCluster, members: Story[], q: string | undefined, sourceNameBySource?: Record<string, string>): MatchExplanation | null {
+export function explainClusterMatch(cluster: SearchGroup, members: SearchMember[], q: string | undefined, sourceNameBySource?: Record<string, string>): MatchExplanation | null {
   const terms = queryTerms(q);
   if (terms.length === 0) return null;
   const texts = fieldTexts(cluster, members, sourceNameBySource);
@@ -96,7 +109,7 @@ export function oneTypoApart(a: string, b: string): boolean {
  * Fixes likely typing mistakes, for a search that found nothing. A word of 4 letters or more that is in no story
  * becomes the most common headline word one mistake away. Null when there is nothing to fix.
  */
-export function correctQuery(q: string, clusters: StoryCluster[], members: (c: StoryCluster) => Story[], sourceNameBySource?: Record<string, string>): string | null {
+export function correctQuery<C extends SearchGroup>(q: string, clusters: C[], members: (c: C) => SearchMember[], sourceNameBySource?: Record<string, string>): string | null {
   const headline = new Map<string, number>();
   const all = new Set<string>();
   for (const c of clusters) {

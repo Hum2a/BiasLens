@@ -11,6 +11,7 @@ All notable changes to BiasLens (new build) are documented here. Format loosely 
 
 ### Added
 
+- **Faster search.** A search now checks the text of stories first and unpacks only the ones that match. On about 3,900 live stories, a typical search needs about a fifth of the work it did. Results are the same.
 - **Fixed:** the White House, NASA and Pew feeds could not be read, because our address filter treated their public web host as a private network. Reserved and private addresses are still blocked.
 - Upgraded to React 19, Hono 5, TypeScript 7, @noble/hashes 2 and setup-node 7. No change to what readers or agents see.
 - **Fixed:** new risk scores were worked out in every update but never saved, which also kept 12 stories waiting for their first scores. Both are now saved, and unscored stories go first. Readers were not affected: risk is worked out again when stories are ranked.

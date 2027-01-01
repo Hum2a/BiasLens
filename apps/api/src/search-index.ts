@@ -11,7 +11,7 @@ export const SEARCH_INDEX_VERSION = 1;
 const DOCS = `docs_v${SEARCH_INDEX_VERSION}`;
 const TEXT = `text_v${SEARCH_INDEX_VERSION}`;
 
-/** Stories added or updated in one update. Each costs about 3 row writes; removing one costs about 2. */
+/** Stories added or updated in one update. On the live site each costs about 9 row writes. */
 export const MAX_INDEXED_PER_RUN = 1500;
 /** Story matches read for one search, newest first. This bounds what a search for "the" costs. */
 export const MAX_MATCHES = 300;
