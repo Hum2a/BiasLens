@@ -149,13 +149,13 @@ export function isPrivateIp(host: string): boolean {
   if (!m) return false;
   const parts = m.slice(1).map(Number);
   if (parts.some((p) => p < 0 || p > 255)) return true;
-  const [a, b] = parts;
+  const [a, b, c] = parts;
   if (a === 0 || a === 10 || a === 127) return true;
   if (a === 169 && b === 254) return true;
   if (a === 172 && b >= 16 && b <= 31) return true;
   if (a === 192 && b === 168) return true;
   if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
-  if (a === 192 && b === 0) return true;
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return true; // Reserved. The rest of 192.0.x.x is public: nasa.gov and whitehouse.gov are on 192.0.66.x.
   if (a === 198 && (b === 18 || b === 19)) return true;
   if (a >= 224) return true;
   return false;
