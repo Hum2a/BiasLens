@@ -29,7 +29,7 @@ export function scanLockfileComponents(rootDir) {
   const lock = JSON.parse(readFileSync(path.join(rootDir, "package-lock.json"), "utf8"));
   const entries = [];
   for (const [key, meta] of Object.entries(lock.packages ?? {})) {
-    if (!key.startsWith("node_modules/") || meta.link) continue;
+    if (!key.includes("node_modules/") || meta.link) continue; // includes packages npm keeps inside a workspace
     const name = key.slice(key.lastIndexOf("node_modules/") + "node_modules/".length);
     const pkgPath = path.join(rootDir, key, "package.json");
     const installed = existsSync(pkgPath);

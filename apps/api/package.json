@@ -14,8 +14,8 @@
     "@biaslens/core": "*",
     "@biaslens/ingestion": "*",
     "@biaslens/shared": "*",
-    "@hono/node-server": "1.19.20",
-    "hono": "4.13.28",
+    "@hono/node-server": "2.2.0",
+    "hono": "5.0.6",
     "pg": "^8.16.3"
   },
   "devDependencies": {
