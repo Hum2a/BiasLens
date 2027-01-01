@@ -49,11 +49,11 @@ import type {
 } from "@biaslens/shared";
 import { STRIKE_COUNTS_DAYS, agentKey, memeDisclosure } from "@biaslens/shared";
 import type { ReadCache } from "./read-cache";
-import { picturesOf, buildDedupeKeys } from "@biaslens/core";
+import { picturesOf, buildDedupeKeys, ownMembers, searchLetters } from "@biaslens/core";
 import type { AdminMfaRecord } from "./admin-mfa";
 import type { ApiKeyRecord } from "./auth";
 import { searchIndex } from "./search-index";
-import type { ActivityStoryRow, AuditEventRecord, EditionRecord, HandoffRecord, IdempotencyRecord, RankingStore, Store, StoryFilter } from "./store";
+import type { ActivityStoryRow, AuditEventRecord, EditionRecord, HandoffRecord, IdempotencyRecord, RankingStore, SearchText, Store, StoryFilter } from "./store";
 import { cutText, packText, unpackText, type RankingSnapshot } from "./ranking-snapshot";
 
 export interface D1Stmt {
@@ -321,6 +321,9 @@ interface ClusterWrites {
   added: [string, string][];
   removed: [string, string][];
 }
+
+/** Worked out once for each copy of the rows that the Worker holds. */
+const searchTexts = new WeakMap<readonly unknown[], SearchText[]>();
 
 export class D1Store implements Store {
   private db: D1Like;
@@ -841,6 +844,34 @@ export class D1Store implements Store {
   async storageBytes(): Promise<number | null> {
     const res = (await this.db.prepare(`SELECT 1`).all<any>()) as { meta?: { size_after?: number } };
     return res.meta?.size_after ?? null;
+  }
+
+  async searchText(): Promise<SearchText[]> {
+    const [clusters, links, stories] = await Promise.all([this.readModelRows<any>("clusters"), this.readModelRows<any>("links"), this.readModelRows<any>("stories")]);
+    let texts = searchTexts.get(stories);
+    if (!texts) {
+      const byId = new Map(stories.map((s) => [s.id, { id: s.id as string, title: s.title as string, excerpt: (s.excerpt ?? null) as string | null, sourceId: s.source_id as string, author: (s.author ?? null) as string | null, guid: (s.guid ?? null) as string | null, publishedAt: (s.published_at ?? null) as string | null, fetchedAt: s.fetched_at as string, clusterId: (s.cluster_id ?? null) as string | null }]));
+      const listed = new Map<string, string[]>();
+      for (const l of links) {
+        const ids = listed.get(l.cluster_id);
+        if (ids) ids.push(l.article_id);
+        else listed.set(l.cluster_id, [l.article_id]);
+      }
+      const members = ownMembers(clusters.map((c) => ({ id: c.id, lastSeenAt: c.last_seen_at, articleIds: listed.get(c.id) ?? [] })), byId);
+      texts = clusters.map((c) => {
+        const group = { id: c.id, representativeHeadline: c.representative_headline, summary: c.summary, topics: JSON.parse(c.topics_json ?? "[]"), sourceIds: JSON.parse(c.source_ids_json ?? "[]"), representativeArticleId: c.representative_article_id, lastSeenAt: c.last_seen_at, lifecycle: c.lifecycle };
+        return { group, members: members.get(c.id) ?? [], listed: listed.get(c.id)?.length ?? 0, letters: searchLetters(group, members.get(c.id) ?? []) };
+      });
+      searchTexts.set(stories, texts);
+    }
+    return texts;
+  }
+
+  async listLiveGroups(ids: Set<string>) {
+    const [clusters, links, stories] = await Promise.all([this.readModelRows<any>("clusters"), this.readModelRows<any>("links"), this.readModelRows<any>("stories")]);
+    const own = links.filter((l) => ids.has(l.cluster_id));
+    const wanted = new Set(own.map((l) => l.article_id));
+    return { clusters: this.withMembers(clusters.filter((c) => ids.has(c.id)), own), stories: stories.filter((s) => wanted.has(s.id)).map(rowToStory) };
   }
 
   async listStories(filter: StoryFilter = {}) {

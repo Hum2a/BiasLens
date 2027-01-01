@@ -3,6 +3,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { SOURCE_REGISTRY_SEED } from "@biaslens/shared";
 import { describe, expect, it } from "vitest";
 import { D1Store } from "../src/d1";
+import { ReadCache } from "../src/read-cache";
+import { BiasLensService } from "../src/service";
 import worker, { type WorkerEnv } from "../src/index";
 import { createSandbox } from "../src/sandbox";
 import { MAX_MATCHES, searchIndex, syncSearchIndex } from "../src/search-index";
@@ -43,7 +45,7 @@ async function setup() {
     const res = await worker.fetch(new Request(`https://biaslens.test${path}`), { DB: main.d1, SEARCH_DB: index.d1 } as unknown as WorkerEnv, {});
     return (await res.json()) as any;
   };
-  return { main: main.db, index: index.db, indexD1: index.d1, store, sync, get, stories: await store.listStories() };
+  return { main: main.db, mainD1: main.d1, index: index.db, indexD1: index.d1, store, sync, get, stories: await store.listStories() };
 }
 
 describe("search index (PRJ-6091)", () => {
@@ -103,6 +105,46 @@ describe("search index (PRJ-6091)", () => {
     expect(ids[0]).toBe(`cl_${MAX_MATCHES + 49}`);
     const plan = db.prepare("EXPLAIN QUERY PLAN SELECT d.cluster_id FROM text_v1 CROSS JOIN docs_v1 d ON d.rowid = text_v1.rowid WHERE text_v1 MATCH '\"the\"*' ORDER BY text_v1.rowid DESC LIMIT 300").all().map((r: any) => r.detail).join("; ");
     expect(plan).not.toMatch(/TEMP B-TREE/); // Sorting would read every match.
+  });
+});
+
+describe("quick search", () => {
+  it.each([
+    ["every outlet shown", "", ""],
+    ["an outlet withdrawn", "bbc-news", ""],
+    ["an outlet paused", "", "the-guardian"],
+  ])("gives the same answers as unpacking every story, with %s", async (_, withdrawn, paused) => {
+    const { main, mainD1, indexD1, sync, store, stories } = await setup();
+    const newest = Math.max(...stories.map((s) => Date.parse(s.publishedAt!)));
+    // A story listed by a current group whose own group is older: searching further back gives it back to its own.
+    const moved = stories.find((s) => s.title.startsWith("Dog rescued"))!;
+    const other = stories.find((s) => s.title.startsWith("Scientists discover"))!;
+    main.prepare("INSERT INTO cluster_articles (cluster_id, article_id, added_at) VALUES (?, ?, ?)").run(other.clusterId!, moved.id, moved.publishedAt!);
+    main.prepare("UPDATE story_clusters SET last_seen_at = ? WHERE id = ?").run(new Date(newest - 10 * 86_400_000).toISOString(), moved.clusterId!);
+    await sync();
+    const registry = { ...SOURCE_REGISTRY_SEED, feeds: SOURCE_REGISTRY_SEED.feeds.map((f) => (f.sourceId === withdrawn ? { ...f, licenceStatus: "terms_forbid" as const, enabled: false } : f)) };
+    if (paused) await store.saveSourceQuarantine({ sourceId: paused, reason: "test", quarantinedAt: new Date(newest).toISOString(), quarantinedBy: "test", releasedAt: null, releasedBy: null, incidentOpenedAt: null });
+    const cache = new ReadCache();
+    const search = async (q: object, full: boolean) => {
+      const s = new D1Store(mainD1, registry);
+      s.readCache = cache;
+      s.liveDays = 3;
+      s.searchDb = indexD1;
+      if (full) (s as { searchText?: unknown }).searchText = undefined;
+      return (await new BiasLensService({ store: s, registry, registryResolved: true, env: {}, now: () => new Date(newest + 3600_000) }).searchStories(q)) as any;
+    };
+    const words = [...new Set(stories.flatMap((s) => s.title.split(/\W+/).filter((w) => w.length > 3)))].slice(0, 40);
+    const queries = [...words, "penguin rescued", "crickt", "zzqxvv", "the", "guardian", moved.title].flatMap((q) => [{ q }, { q, older: true }, { q, preset: "balanced" }, { q, facets: true, limit: 2 }]);
+    let found = 0;
+    for (const q of queries) {
+      const quick = await search(q, false);
+      expect(quick, JSON.stringify(q)).toEqual(await search(q, true));
+      found += quick.total;
+      for (const i of quick.items) expect([withdrawn, paused]).not.toContain(i.story.sourceId);
+    }
+    expect(found).toBeGreaterThan(50);
+    expect((await search({ q: "penguin rescued" }, false)).total).toBe(withdrawn ? 0 : 1);
+    expect((await search({ q: "crickt" }, false)).correctedQuery).toBe("cricket");
   });
 });
 

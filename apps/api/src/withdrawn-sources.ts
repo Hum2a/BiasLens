@@ -13,7 +13,7 @@ export function withdrawnSourceIds(registry: Pick<SourceRegistry, "feeds">): Set
 
 /**
  * The store as readers may see it: stories from withdrawn outlets are left out of every lookup, so no endpoint can
- * show one by mistake. Ingestion and backups use the full store.
+ * show one by mistake. Every store method that returns stories must be listed here. Ingestion and backups use the full store.
  */
 export function withoutWithdrawnSources<T extends Store>(store: T, withdrawn: () => Set<string>): T {
   const visible = (sourceIds: string[]) => {
@@ -41,6 +41,18 @@ export function withoutWithdrawnSources<T extends Store>(store: T, withdrawn: ()
       const c = await store.findClusterForStory(id);
       return c && visible(c.sourceIds) ? c : undefined;
     },
+    ...(store.searchText && {
+      searchText: async () => {
+        const all = await store.searchText!();
+        return withdrawn().size === 0 ? all : all.filter((t) => visible(t.group.sourceIds)).map((t) => ({ ...t, members: t.members.filter((m) => visible([m.sourceId])) }));
+      },
+    }),
+    ...(store.listLiveGroups && {
+      listLiveGroups: async (ids) => {
+        const all = await store.listLiveGroups!(ids);
+        return { clusters: all.clusters.filter((c) => visible(c.sourceIds)), stories: all.stories.filter((s) => visible([s.sourceId])) };
+      },
+    }),
   };
   return new Proxy(store, {
     get(target, key) {
