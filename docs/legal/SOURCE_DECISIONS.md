@@ -22,6 +22,12 @@ Each page below was opened and read on 30 December 2026. Nothing here is from me
 | US National Weather Service | Public domain, but each alert links only to raw data, not a page a person can read. About 290 serious alerts are active at once. |
 | Wikinews | CC BY 4.0, but the feed address we tried no longer works |
 
+## Looked at on 1 January 2027, not added
+
+| Outlet | Why not |
+| --- | --- |
+| US Congress (congress.gov) | Its robots file turns away a long list of AI crawlers by name. Our bot is not on the list, but we score stories for AI agents, so we stay out unless someone at Congress says otherwise. |
+
 ## Ruled out by their terms
 
 These are in `packages/shared/src/termsRefusals.ts`. Turning one on fails the registry check, and anyone who suggests one is told the reason. Remove an outlet from that file only with written permission or after reading changed terms.

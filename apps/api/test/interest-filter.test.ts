@@ -114,6 +114,14 @@ describe("pre-save interestingness filter", () => {
     expect(res.stats.droppedByReason).toEqual({ filler: 0, low_score: 0, run_cap: 1, too_old: 0 });
   });
 
+  it("keeps the monthly US jobs figures, even on a full update", () => {
+    const jobs = makeStory("jobs", "Nov. payroll employment (-6,000) essentially unchanged; jobless rate (4.0%) changes little", { sourceId: "bls", feedId: "bls-jobs-atom", publishedAt: "2026-12-04T12:57:35.779Z" });
+    const news = Array.from({ length: 5 }, (_, i) => makeStory(`n${i}`, `Prime Minister calls general election vote ${i}`));
+    const r = filterStoriesByInterest([...news, jobs], [], { maxStoriesPerRun: 2 }, { oldestIso: "2026-12-01T00:00:00.000Z" });
+    expect(r.stories.map((s) => s.id)).toContain("jobs");
+    expect(r.stories).toHaveLength(3);
+  });
+
   it("keeps recent official releases whatever their score, and leaves out stories past retention", () => {
     const dry = "Index of Private Housing Rental Prices: methods note";
     const all = [
